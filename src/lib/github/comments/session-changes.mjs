@@ -55,7 +55,8 @@ import { lstat, open, readlink, stat } from 'node:fs/promises';
 import { isAiToolScratchFile, isSolverBookkeepingFile } from '../../agents/ai-tool-scratch.mjs';
 import { draftPlannerStop, writeDraftSessionReceipt } from '../../formal-ai/draft-session.mjs';
 import { isFormalAiModel } from '../../formal-ai/model.mjs';
-import { ensurePullRequestIsReady, getInitialDraftState, markPullRequestLeftInDraft } from '../pulls/pr-draft-state.mjs';
+import { inspectSubmodules } from '../../git/submodules.mjs';
+import { trackDraftWorkspace, ensurePullRequestIsReady, getInitialDraftState, markPullRequestLeftInDraft } from '../pulls/pr-draft-state.mjs';
 import { describeObservedToolCallLoop, getObservedToolCallLoopHistory } from '../../agents/repeated-tool-call-breaker.mjs';
 import { checkForAiCreatedComments } from '../solve/session-comments.mjs';
 import { FINISHED_WITHOUT_CHANGES_MARKER, postTrackedComment, SESSION_EFFECT_UNVERIFIED_MARKER } from './tool-comments.mjs';
@@ -129,11 +130,17 @@ const readText = async (run, command) => {
 // Porcelain v2 includes staged blob IDs. An unstaged or untracked file can
 // change without its status changing, so also stream those bytes into a digest.
 // Never follow symlinks, open a FIFO or include a filename in an error.
-async function workingTreeSnapshot(directory, text) {
-  if (!text) return '';
+async function workingTreeSnapshot(directory, text, $, depth = 0) {
   const snapshot = [];
   const signal = AbortSignal.timeout(15000);
   try {
+    const children = await inspectSubmodules({ tempDir: directory, $, depth });
+    for (const child of children) {
+      if (child.missing) throw new Error();
+      const nested = await readText($({ cwd: child.dir, mirror: false, signal })`git status --porcelain=v2 --no-renames --untracked-files=all -z`, 'submodule status');
+      const content = await workingTreeSnapshot(child.dir, nested, $, depth + 1);
+      if (content || child.commits.length || child.head !== child.base) snapshot.push([child.path, child.head, child.commits, content]);
+    }
     for (const row of text.split('\0').filter(Boolean).sort()) {
       signal.throwIfAborted();
       const tracked = !row.startsWith('? ');
@@ -142,6 +149,7 @@ async function workingTreeSnapshot(directory, text) {
       if (!path || path.includes('\ufffd') || path.split('/').includes('..')) throw new Error();
       if (isAiToolScratchFile(path, { tracked }) || isBookkeepingPath(path)) continue;
       snapshot.push(row);
+      if (children.some(child => child.path === path)) continue;
       if (tracked && ['.', 'D'].includes(entry[1][1])) continue;
       const file = join(directory, path);
       const info = await lstat(file);
@@ -173,7 +181,7 @@ const git = ({ $, tempDir }) => {
     },
     status: async () => {
       const text = await readText(run`git status --porcelain=v2 --no-renames --untracked-files=all -z`, 'git status');
-      return workingTreeSnapshot(tempDir, text);
+      return workingTreeSnapshot(tempDir, text, $);
     },
     commits: async (from, to) => {
       const text = await readText(run`git log --format=%x1e%s --name-only ${`${from}..${to}`}`, 'git log');
@@ -234,6 +242,7 @@ async function readMetadata({ $, owner, repo, prNumber }) {
 export const captureSessionChangeBaseline = async ({ tempDir, $, log = noopLog, logFile = null, owner = null, repo = null, issueNumber = null, prNumber = null, model = null, now = new Date(), trackRun = false, env } = {}) => {
   if (baseline && !baseline.closed) return baseline;
   if (!tempDir || typeof $ !== 'function') return null;
+  if (trackRun && owner && repo) trackDraftWorkspace({ owner, repo, tempDir });
   const context = { tempDir, $, owner, repo, issueNumber, prNumber, model, logFile, logOffset: await logSize(logFile), log };
   if (trackRun) run ??= await openRunChanges({ ...context, env });
   baseline = null;

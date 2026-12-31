@@ -79,10 +79,25 @@ try {
       assert.match(queryStatus(store, observations[0].uuid, 'json').output, /removed/);
       assert.equal(writes, 0);
       if (journaled) assert.equal(store.get(observations[0].uuid).containerState, 'removed');
+      else {
+        // Simulate a writer winning after the observation's existence check.
+        const contender = new LockManager(store.lockFilePath);
+        contender.sleep = () => assert.fail('observation lock must never sleep');
+        assert.equal(contender.tryAcquire(), false);
+      }
     } finally {
       busy.release();
     }
-    assert.ok(listExecutions(store, 'json').success);
+    // A millisecond can elapse between entering acquire() and checking its
+    // deadline. The legacy backport must still try the free lock exactly once.
+    const now = Date.now;
+    let tick = now();
+    try {
+      if (!journaled) Date.now = () => ++tick;
+      assert.ok(listExecutions(store, 'json').success);
+    } finally {
+      Date.now = now;
+    }
     // 1.1.0 appends observations without touching executions.lock. The
     // next writer folds them into the canonical execution records.
     assert.equal(writes, journaled ? 0 : 1);
@@ -188,6 +203,7 @@ try {
     `#!/bin/sh
 case "$*" in
   *--format*json*) echo '${id} /${session} ${stale.uuid} ${session} ${JSON.stringify(state)}' ;;
+  *json*) echo '${JSON.stringify([id, '/' + session, stale.uuid, session, state])}' ;;
   *State.Pid*) echo '/${session} ${id} 0 false 137 false ${started} ${finished} exited false' ;;
   *) exit 1 ;;
 esac
@@ -218,7 +234,13 @@ esac
   assert.equal(store.get(stale.uuid).options.launchPending, true, 'preserve an active reservation');
   stale.options.launchOwner.pid = 2147483647;
   store.save(stale);
-  await fs.writeFile(docker, `#!/bin/sh\necho '${id} /${session} another-execution ${session} ${JSON.stringify(state)}'\n`);
+  await fs.writeFile(
+    docker,
+    `#!/bin/sh\ncase "$*" in
+  *--format*json*) echo '${id} /${session} another-execution ${session} ${JSON.stringify(state)}' ;;
+  *json*) echo '${JSON.stringify([id, '/' + session, 'another-execution', session, state])}' ;;
+esac\n`
+  );
   query('--status', session);
   assert.equal(store.get(stale.uuid).options.launchPending, true, 'reject a reused container name');
   console.log('Status and list reconcile only abandoned, matching Docker launch reservations.');

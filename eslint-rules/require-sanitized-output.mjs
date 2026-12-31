@@ -4,6 +4,8 @@
  * sanitizer or a shared helper that sanitizes internally.
  */
 
+import { staticMemberName } from './hive-rule-support.mjs';
+
 const SANITIZER_NAMES = new Set(['sanitizeForPublication', 'writeSanitizedPublicationFile']);
 const SAFE_HELPERS = new Set(['postTrackedComment', 'postTrackedCommentFromFile', 'uploadLogWithGhUploadLog', 'createTaskIssue']);
 const COMMAND_EXECUTOR_NAMES = new Set(['$', 'command', 'commandRunner', 'exec', 'execSync', 'execGhWithRetry', 'gh$']);
@@ -23,8 +25,7 @@ const flattenTemplateLiteral = node => {
 const calleeName = node => {
   if (!node) return null;
   if (node.type === 'Identifier') return node.name;
-  if (node.type === 'MemberExpression' && node.property?.type === 'Identifier') return node.property.name;
-  return null;
+  return staticMemberName(node);
 };
 
 const isSanitizerCall = node => node?.type === 'CallExpression' && SANITIZER_NAMES.has(calleeName(node.callee));
@@ -98,7 +99,7 @@ const templateHasUnsafeExpression = (node, sanitizedIdentifiers = new Set()) => 
 
   for (let index = 0; index < node.expressions.length; index++) {
     const preceding = node.quasis[index]?.value?.raw || '';
-    if (/(?:--body(?:-file)?|\s-b|--title|--comment|--notes(?:-file)?|--field\s+body=|-f\s+body=)\s*["']?$/.test(preceding) && !expressionIsSanitized(node.expressions[index], sanitizedIdentifiers)) {
+    if (/(?:--body(?:-file)?|\s-b|--title|--comment|--notes(?:-file)?|--field\s+body=|-f\s+body=)\s*=?["']?$/.test(preceding) && !expressionIsSanitized(node.expressions[index], sanitizedIdentifiers)) {
       return true;
     }
   }
@@ -123,7 +124,7 @@ const ARGV_SINK_FLAGS = new Set(['--body', '-b', '--body-file', '-F', '--title',
 const ARGV_SUBJECTS = new Set(['issue', 'pr', 'gist', 'release']);
 
 /** argv[1] values that identify a publishing (rather than reading) action. */
-const ARGV_ACTIONS = new Set(['create', 'comment', 'edit', 'review']);
+const ARGV_ACTIONS = new Set(['create', 'comment', 'edit', 'review', 'close', 'reopen']);
 
 const literalStringOf = node => (node?.type === 'Literal' && typeof node.value === 'string' ? node.value : null);
 

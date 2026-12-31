@@ -163,7 +163,7 @@ export async function resolveOomKilledState(sessionName, sessionInfo, statusResu
     if (verbose) {
       console.log(`[VERBOSE] Session ${sessionName} reported oomKilled=true with an ordinary exit ${statusExitCode} and no log footer yet; the main process exited by itself, so it SURVIVED the OOM event (${correctedStatus}, issue #2408)`);
     }
-    const endTime = statusResult?.endTime || footer?.endTime || statusResult?.currentTime || null;
+    const endTime = statusResult?.endTime || footer?.endTime || null;
     return { running: false, exitCode: statusExitCode, status: correctedStatus, statusResult: { ...statusResult, status: correctedStatus, exitCode: statusExitCode, endTime }, oomEventObserved: true };
   }
 
@@ -172,7 +172,7 @@ export async function resolveOomKilledState(sessionName, sessionInfo, statusResu
   if (statusExitCode !== null && statusExitCode > 0) {
     exitCode = statusExitCode;
   }
-  const endTime = statusResult?.endTime || footer?.endTime || statusResult?.currentTime || null;
+  const endTime = statusResult?.endTime || footer?.endTime || null;
   const corrected = { ...statusResult, status: 'oom-killed', exitCode, endTime };
   markOomEventObserved(sessionInfo, persistSnapshot);
 

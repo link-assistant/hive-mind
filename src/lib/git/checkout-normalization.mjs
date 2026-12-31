@@ -84,6 +84,7 @@ export const runGit = async (args, { cwd, input } = {}) => {
   }
   return new Promise((resolve, reject) => {
     const child = execFile('git', args, options, (error, stdout) => (error ? reject(error) : resolve(stdout)));
+    child.stdin.on('error', reject);
     child.stdin.end(input);
   });
 };
@@ -179,17 +180,22 @@ export const classifyStatusEntries = async ({ cwd, entries }) => {
  */
 export const describeConversion = async ({ cwd, paths }) => {
   const described = paths.slice(0, MAX_DESCRIBED_PATHS);
-  const result = { paths: [], config: {}, gitVersion: '' };
+  const result = { paths: [], config: {}, gitVersion: '', failures: [] };
+  const record = (operation, error) => result.failures.push({ operation, code: error.code ?? error.signal ?? 'unknown' });
   try {
     result.gitVersion = (await runGit(['--version'], { cwd })).trim();
-  } catch {
-    // diagnostics only
+  } catch (error) {
+    record('version', error);
   }
   for (const key of ['core.autocrlf', 'core.eol', 'core.safecrlf']) {
     try {
       result.config[key] = (await runGit(['config', '--get', key], { cwd })).trim();
-    } catch {
-      result.config[key] = '(unset)';
+    } catch (error) {
+      if (error.code === 1 && !error.stderr) result.config[key] = '(unset)';
+      else {
+        record(key, error);
+        result.config[key] = '(unavailable)';
+      }
     }
   }
   if (described.length === 0) return result;
@@ -201,8 +207,8 @@ export const describeConversion = async ({ cwd, paths }) => {
       const [filePath, name, value] = fields.slice(index, index + 3);
       if (attributes.has(filePath) && value !== 'unspecified') attributes.get(filePath)[name] = value;
     }
-  } catch {
-    // diagnostics only
+  } catch (error) {
+    record('check-attr', error);
   }
   const eol = new Map();
   try {
@@ -211,8 +217,8 @@ export const describeConversion = async ({ cwd, paths }) => {
       const tab = record.indexOf('\t');
       if (tab > 0) eol.set(record.slice(tab + 1), record.slice(0, tab).replace(/\s+/g, ' ').trim());
     }
-  } catch {
-    // diagnostics only
+  } catch (error) {
+    record('ls-files', error);
   }
   for (const filePath of described) result.paths.push({ path: filePath, attributes: attributes.get(filePath), eol: eol.get(filePath) });
   return result;
@@ -224,6 +230,42 @@ const resolveInfoAttributesPath = async cwd => {
   return path.resolve(cwd, gitPath);
 };
 
+// Git's lockfile convention serializes cooperating writers. Keep the lock
+// until the complete replacement has been written and closed.
+async function updateAttributes(file, change) {
+  const lock = file + '.lock';
+  const handle = await fs.open(lock, 'wx', 0o600);
+  let committed = false;
+  try {
+    let result;
+    try {
+      let previous = null;
+      try {
+        const stat = await fs.lstat(file);
+        if (!stat.isFile()) throw new Error('Expected regular info/attributes file');
+        const bytes = await fs.readFile(file);
+        previous = bytes.toString('utf8');
+        if (!Buffer.from(previous).equals(bytes)) throw new Error('Invalid UTF-8 in info/attributes');
+        await handle.chmod(stat.mode & 0o777);
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+      }
+      result = change(previous);
+      if (result.content != null) await handle.writeFile(result.content);
+    } finally {
+      await handle.close();
+    }
+    if (result.content === null) await fs.rm(file);
+    else if (result.content !== undefined) {
+      await fs.rename(lock, file);
+      committed = true;
+    }
+    return result;
+  } finally {
+    if (!committed) await fs.rm(lock, { force: true });
+  }
+}
+
 /**
  * Write the artifact paths to `.git/info/attributes` with every conversion
  * unset. Idempotent.
@@ -233,27 +275,24 @@ const resolveInfoAttributesPath = async cwd => {
  */
 export const neutralizeCheckoutArtifacts = async ({ cwd, paths }) => {
   const file = await resolveInfoAttributesPath(cwd);
-  let previous = null;
-  try {
-    previous = await fs.readFile(file, 'utf8');
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
-  }
-  const existing = previous || '';
-  const existingLines = new Set(existing.split('\n').map(line => line.trim()));
-  const lines = paths.map(filePath => `${toAttributesPattern(filePath)} ${NEUTRALIZED_ATTRIBUTES.join(' ')}`).filter(line => !existingLines.has(line));
-  if (lines.length === 0) return { file, previous, added: [] };
-  const separator = existing && !existing.endsWith('\n') ? '\n' : '';
-  const header = existingLines.has(CHECKOUT_NORMALIZATION_HEADER) ? '' : `${CHECKOUT_NORMALIZATION_HEADER}\n`;
   await fs.mkdir(path.dirname(file), { recursive: true });
-  await fs.writeFile(file, `${existing}${separator}${header}${lines.join('\n')}\n`, 'utf8');
-  return { file, previous, added: lines };
+  return updateAttributes(file, previous => {
+    const existing = previous || '';
+    const existingLines = new Set(existing.split('\n').map(line => line.trim()));
+    const lines = paths.map(filePath => `${toAttributesPattern(filePath)} ${NEUTRALIZED_ATTRIBUTES.join(' ')}`).filter(line => !existingLines.has(line));
+    if (lines.length === 0) return { file, previous, added: [] };
+    const separator = existing && !existing.endsWith('\n') ? '\n' : '';
+    const header = existingLines.has(CHECKOUT_NORMALIZATION_HEADER) ? '' : `${CHECKOUT_NORMALIZATION_HEADER}\n`;
+    return { file, previous, added: lines, content: `${existing}${separator}${header}${lines.join('\n')}\n` };
+  });
 };
 
-/** Undo neutralizeCheckoutArtifacts when it did not make the tree clean. */
-const restoreInfoAttributes = async ({ file, previous }) => {
-  if (previous === null) await fs.rm(file, { force: true });
-  else await fs.writeFile(file, previous, 'utf8');
+const restoreInfoAttributes = async ({ file, previous, content }) => {
+  if (content === undefined) return;
+  await updateAttributes(file, current => {
+    if (current !== content) throw new Error('Cannot restore info/attributes after a concurrent edit');
+    return { content: previous };
+  });
 };
 
 const formatAttributes = attributes =>
@@ -263,8 +302,9 @@ const formatAttributes = attributes =>
 
 const logConversionDetails = async ({ log, description, options }) => {
   await log(`   ${description.gitVersion || 'git version unknown'}; ${Object.entries(description.config).map(([key, value]) => `${key}=${value || '(empty)'}`).join(', ')}`, options); // prettier-ignore
+  for (const { operation, code } of description.failures) await log(`   Git diagnostic unavailable for ${operation} (${code})`, options);
   for (const entry of description.paths) {
-    await log(`   • ${entry.path}: attributes ${formatAttributes(entry.attributes)}; ${entry.eol || 'line endings unknown'}`, options);
+    await log(`   • ${entry.path}: attributes ${description.failures.some(item => item.operation === 'check-attr') ? '(unavailable)' : formatAttributes(entry.attributes)}; ${entry.eol || 'line endings unknown'}`, options);
   }
 };
 
@@ -287,8 +327,8 @@ export const RENORMALIZE_COMMAND = 'git add --renormalize . && git commit -m "No
  *   changes - real changes (never an artifact, unless neutralizing failed);
  *   statusOutput - the entries `git status` still reports, one per line.
  */
-export const resolveCheckoutArtifacts = async ({ cwd, log = async () => {}, neutralize = true, notifyUser = true }) => {
-  const { artifacts, changes, entries } = await classifyStatusEntries({ cwd });
+export const resolveCheckoutArtifacts = async ({ cwd, log = async () => {}, neutralize = true, notifyUser = true }, { classify = classifyStatusEntries } = {}) => {
+  const { artifacts, changes, entries } = await classify({ cwd });
   const userLog = notifyUser ? { level: 'warning' } : { verbose: true };
   const detailLog = notifyUser ? {} : { verbose: true };
   const format = list => list.map(formatStatusEntry).join('\n');
@@ -303,7 +343,17 @@ export const resolveCheckoutArtifacts = async ({ cwd, log = async () => {}, neut
   const paths = artifacts.map(entry => entry.path);
   const description = await describeConversion({ cwd, paths });
   const neutralization = await neutralizeCheckoutArtifacts({ cwd, paths });
-  const after = await classifyStatusEntries({ cwd });
+  let after;
+  try {
+    after = await classify({ cwd });
+  } catch (error) {
+    try {
+      await restoreInfoAttributes(neutralization);
+    } catch (rollback) {
+      throw new AggregateError([error, rollback], 'Checkout verification failed and could not restore info/attributes', { cause: rollback });
+    }
+    throw error;
+  }
   const artifactPaths = new Set(paths);
   if (after.entries.some(entry => artifactPaths.has(entry.path))) {
     await restoreInfoAttributes(neutralization);

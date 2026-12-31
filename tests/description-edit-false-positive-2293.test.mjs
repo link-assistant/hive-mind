@@ -16,7 +16,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { buildSolverSessionWindows, classifyContentEdits, formatEditEvidence, parseContentEdits } from '../src/lib/github/issues/description-edits.mjs';
+import { fetchContentEdits, buildSolverSessionWindows, classifyContentEdits, formatEditEvidence, parseContentEdits } from '../src/lib/github/issues/description-edits.mjs';
 import { detectAndCountFeedback } from '../src/lib/github/solve/feedback.mjs';
 import { checkForIssueMetadataChanges } from '../src/lib/github/merge/auto-merge-helpers.mjs';
 
@@ -40,7 +40,7 @@ const BODY_V3 = `${BODY_V2}\n\nPlease also support Kotlin.`;
 
 const edit = (editedAt, diff, login = 'konard', typename = 'User') => ({ editedAt, diff, editor: { __typename: typename, login } });
 const editsPayload = ({ createdAt, edits = [], renames = [] }) => ({
-  data: { repository: { issueOrPullRequest: { __typename: 'PullRequest', createdAt, lastEditedAt: edits[0]?.editedAt || null, userContentEdits: { totalCount: edits.length, nodes: edits }, timelineItems: { nodes: renames } } } },
+  data: { repository: { issueOrPullRequest: { __typename: 'PullRequest', createdAt, lastEditedAt: edits[0]?.editedAt || null, userContentEdits: { pageInfo: { hasNextPage: false }, totalCount: edits.length, nodes: edits }, timelineItems: { pageInfo: { hasNextPage: false }, nodes: renames } } } },
 });
 const PR_CREATED = '2026-09-23T10:00:00Z';
 const ISSUE_NO_EDITS = editsPayload({ createdAt: '2026-09-20T14:31:31Z' });
@@ -172,4 +172,26 @@ test('the auto-restart loop does not watch the pull request itself as its "issue
   body = BODY_V3;
   const changed = await checkForIssueMetadataChanges(OWNER, 'relative-meta-logic', 183, baseline.snapshot, false, runner, { pullRequestNumber: 184 });
   assert.equal(changed.changed, true);
+});
+
+test('require complete independent title and description pages and reject partial GraphQL success', async () => {
+  const first = editsPayload({ createdAt: PR_CREATED, edits: [edit(LAST_COMMIT, BODY_V2)], renames: [{ createdAt: LAST_COMMIT, previousTitle: 'before', currentTitle: 'after' }] });
+  const second = editsPayload({ createdAt: PR_CREATED, edits: [edit(PR_CREATED, BODY_V1)] });
+  first.data.repository.issueOrPullRequest.userContentEdits.pageInfo = { hasNextPage: true, endCursor: 'next' };
+  const read = (...pages) =>
+    fetchContentEdits({
+      owner: OWNER,
+      repo: REPO,
+      number: PR,
+      $: async strings => {
+        if (!Array.isArray(strings)) throw new Error('tag only');
+        return response(pages.shift());
+      },
+    });
+  assert.equal((await read({ ...second, errors: [{ message: 'denied' }] })).ok, false);
+  assert.equal((await read(first, first, second)).ok, false);
+  const result = await read(first, second);
+  assert.equal(result.ok, true, result.error);
+  assert.equal(result.edits.length, 2);
+  assert.equal(result.edits.find(row => row.field === 'body').diffSummary.added, 3);
 });

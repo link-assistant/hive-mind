@@ -63,11 +63,15 @@ const makeFake$ = (statusOutput = '') => {
   const fake = () => async strings => {
     const cmd = strings.join(' ');
     calls.push(cmd);
+    if (cmd.includes('git rev-parse --verify HEAD')) return { code: 0, stdout: '4'.repeat(40) };
+    if (cmd.includes('git ls-remote')) return { code: 0, stdout: '3'.repeat(40) + '\trefs/heads/my-branch' };
     if (cmd.includes('git status')) return { code: 0, stdout: statusOutput, stderr: '' };
     // Issue #2315: the work is snapshotted into a private index and committed to recovery/<branch>.
-    if (cmd.includes('write-tree')) return { code: 0, stdout: 'a1b2c3', stderr: '' };
-    if (cmd.includes('HEAD^{tree}')) return { code: 0, stdout: 'f0e0d0', stderr: '' };
-    if (cmd.includes('commit-tree')) return { code: 0, stdout: 'c0ffee00c0ffee00', stderr: '' };
+    if (cmd.includes('git symbolic-ref')) return { code: 0, stdout: 'my-branch' };
+    if (cmd.includes('git rev-parse --git-path')) return { code: 0, stdout: '.git/MERGE_HEAD' };
+    if (cmd.includes('write-tree')) return { code: 0, stdout: '1111111111111111111111111111111111111111', stderr: '' };
+    if (cmd.includes('HEAD^{tree}')) return { code: 0, stdout: '2222222222222222222222222222222222222222', stderr: '' };
+    if (cmd.includes('commit-tree')) return { code: 0, stdout: '3333333333333333333333333333333333333333', stderr: '' };
     return { code: 0, stdout: '', stderr: '' };
   };
   fake.calls = calls;
@@ -472,19 +476,23 @@ await testAsync('Phase 1 invokes transcript repair before setting argv.resume', 
 });
 
 await testAsync('Phase 1 still resumes even if repair throws (repair must never block recovery)', async () => {
+  const warnings = [];
   const argv = {};
   const recover = createThinkingBlockRecovery({
     argv,
     tempDir: '/tmp/none',
     branchName: 'b',
     $: makeFake$(''),
-    log: noopLog,
+    log: async (message, options) => {
+      if (options?.level === 'warning') warnings.push(message);
+    },
     waitMs: 0,
     repair: async () => {
       throw new Error('boom');
     },
   });
   const proceed = await recover({ classified, source: 'result', sessionId: 'sess-xyz' });
+  assert.match(warnings.join(' '), /repair failed/i);
   assert.strictEqual(proceed, true, 'A repair failure must not abort recovery');
   assert.strictEqual(argv.resume, 'sess-xyz', 'Phase 1 must still resume after a failed repair');
 });

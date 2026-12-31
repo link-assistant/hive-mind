@@ -24,6 +24,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2144
  */
 
+import { evidenceText } from '../github/merge/merge-prerequisites.mjs';
 import { AUTOMATION_STOPPED_MARKER, AUTO_MERGE_BLOCKED_MARKER, SOLUTION_DRAFT_FAILED_MARKER, postTrackedComment } from '../github/comments/tool-comments.mjs';
 
 export { AUTOMATION_STOPPED_MARKER, AUTO_MERGE_BLOCKED_MARKER };
@@ -184,8 +185,13 @@ export const STOP_REASONS = {
   },
   ci_not_started: {
     title: 'workflow runs on the HEAD commit never started',
-    detail: 'Workflow runs on the HEAD commit stayed `queued` or `pending` with no jobs for longer than `HIVE_MIND_STUCK_PENDING_RUN_STOP_MINUTES` (a `concurrency` queue, no available runner, or GitHub Actions disabled or degraded for the repository). They were not cancelled or re-run, so they keep their place in the queue. Waiting longer would only hold this process without making progress.',
+    detail: 'Workflow runs on the HEAD commit stayed `queued` or `pending` for longer than `HIVE_MIND_STUCK_PENDING_RUN_STOP_MINUTES` (a `concurrency` queue, no available runner, or GitHub Actions disabled or degraded for the repository). They were not cancelled or re-run, so they keep their place in the queue. Waiting longer would only hold this process without making progress.',
     nextSteps: ['Open the runs linked below: check that GitHub Actions is enabled for the repository and runners are available, and which runs hold the concurrency group of this workflow; let them finish, or cancel them.', 'Once the runs have finished, merge this pull request or re-run the command to continue monitoring.'],
+  },
+  ci_runner_capacity: {
+    title: 'GitHub Actions reported constrained runner capacity',
+    detail: 'GitHub reports longer queue times for the requested runners. Restarting the agent cannot provide runner capacity.',
+    nextSteps: ['Keep queued jobs in place. Check the Actions queue and resume monitoring when runners are available.'],
   },
   ci_approval_required: {
     title: 'CI waits for a maintainer to approve the workflow runs',
@@ -299,18 +305,29 @@ export const buildAutomationStopComment = ({ reason, mode = null, message = null
  * @returns {string} markdown comment body
  */
 export const buildAutoMergeBlockedComment = ({ blockers = [], issueNumber = null }) => {
+  const completionReasons = ['incomplete_issue_requirements', 'issue_completion_verification_failed'];
   const reasons = blockers.filter(Boolean);
   const closure = reasons.find(blocker => blocker.reason === 'issue_closed');
   const ready = reasons.length === 1;
   const heading = ready ? 'this pull request is ready' : 'resolve the blockers below';
-  const sections = closure ? [`## ⚠️ ${AUTO_MERGE_BLOCKED_MARKER}: ${heading}`, '', 'Auto-merge is on hold. The pull request and branch remain available for review.'] : [`## ⚠️ ${AUTO_MERGE_BLOCKED_MARKER}: this pull request is ready, but it was not merged automatically`, '', 'All merge requirements are satisfied — CI passed, there are no conflicts, and there are no pending changes.', '', 'Auto-merge (`--auto-merge`) was requested but is being held back:'];
-
+  const sections = [`## ⚠️ ${AUTO_MERGE_BLOCKED_MARKER}: ${closure && ready ? heading : 'resolve the blockers below'}`, '', 'Auto-merge is on hold. Provider readiness alone does not satisfy merge policy. The pull request and branch remain available for review.'];
   for (const blocker of reasons) {
-    sections.push('', `- **${blocker.message}** (\`${blocker.reason}\`)`);
+    const label = String(blocker.message)
+      .split(/\r?\n/)[0]
+      .replace(/[*_`<>[\]\\]/g, '')
+      .trim();
+    sections.push('', `- **${label}** (\`${blocker.reason}\`)`);
+    const completion = completionReasons.includes(blocker.reason);
+    let remaining = 40000;
     for (const detail of blocker.details || []) {
-      sections.push(`  - ${detail}`);
+      const text = completion ? evidenceText(String(detail).replace(/\*\*/g, ''), 640) : String(detail).replace(/\s+/g, ' ').trim();
+      if (completion && (remaining -= text.length + 5) < 0) {
+        sections.push('  - Additional criteria omitted. Review the full requirements report and issue feedback.');
+        break;
+      }
+      sections.push(`  - ${text}`);
     }
-    if (blocker !== closure && blocker.resolution) {
+    if (!completion && blocker !== closure && blocker.resolution) {
       sections.push(`  - ➡️ ${blocker.resolution}`);
     }
   }
@@ -326,22 +343,17 @@ export const buildAutoMergeBlockedComment = ({ blockers = [], issueNumber = null
   // Issue #2335: so are links GitHub does not recognize or could not confirm.
   const descriptionReasons = ['missing_closing_references', 'issue_link_unverified', 'unverified_issue_links', 'issue_link_verification_failed'];
   // Issue #2406: unfinished or unverified issue requirements are work, not a link to repair.
-  const completionReasons = ['incomplete_issue_requirements', 'issue_completion_verification_failed'];
   const nextSteps = [];
-  if (reasons.some(blocker => completionReasons.includes(blocker.reason))) {
+  if (reasons.some(blocker => blocker.reason === 'issue_completion_verification_failed')) {
+    nextSteps.push('Check access to issue comments, inline comments and reviews, then repeat verification.');
+  }
+  if (reasons.some(blocker => blocker.reason === 'incomplete_issue_requirements')) {
     nextSteps.push('Complete every issue requirement listed above in this pull request, refresh the requirements report in its description with evidence for the current commit, and re-run the command.');
   }
-  if (reasons.some(blocker => !descriptionReasons.includes(blocker.reason) && !completionReasons.includes(blocker.reason))) {
-    nextSteps.push(issueNumber ? `Reopen issue #${issueNumber} and re-run the command so auto-merge can complete.` : 'Reopen the linked issue and re-run the command so auto-merge can complete.');
-  }
   if (reasons.some(blocker => descriptionReasons.includes(blocker.reason))) {
-    nextSteps.push('Add the missing closing references listed above to the pull request description and re-run the command so auto-merge can complete.');
-    nextSteps.push('Or merge this pull request manually — the issues listed above will then stay open.');
-  } else if (!reasons.some(blocker => completionReasons.includes(blocker.reason))) {
-    nextSteps.push('Or merge this pull request manually — it is ready.');
+    nextSteps.push('Add the missing closing references to the pull request description or verify existing links, then re-run the command.');
   }
-  sections.push('', '**What to do next:**');
-  sections.push(bulletList(nextSteps));
+  if (nextSteps.length) sections.push('', '**What to do next:**', bulletList(nextSteps));
   sections.push('', '---', '*Reported automatically by hive-mind with the --auto-merge flag.*');
 
   return sections.join('\n');
@@ -370,7 +382,7 @@ export const buildAutoMergeBlockedComment = ({ blockers = [], issueNumber = null
  * @param {boolean|null} [options.failureReported] whether a "Solution Draft Failed" comment for this session reached the target (issue #4087)
  * @returns {Promise<{posted: boolean, reason: string, skipped?: string, error?: string}>}
  */
-export const reportAutomationStop = async ({ $, owner, repo, targetNumber, reason, mode = null, message = null, details = [], verbose = false, log = null, body = null, signature = null, noticeAuthor = null, logAttached = null, failureReported = null }) => {
+export const reportAutomationStop = async ({ $, owner, repo, targetNumber, reason, mode = null, message = null, details = [], verbose = false, log = null, body = null, signature = null, verifyReceipt = false, noticeAuthor = null, logAttached = null, failureReported = null }) => {
   const description = describeStopReason(reason);
   const write = async text => {
     if (typeof log === 'function') await log(text);
@@ -400,13 +412,13 @@ export const reportAutomationStop = async ({ $, owner, repo, targetNumber, reaso
 
   try {
     const { checkForExistingComment } = await import('../github/merge/auto-merge-helpers.mjs');
-    const alreadyPosted = await checkForExistingComment(owner, repo, targetNumber, dedupSignature, verbose, undefined, noticeAuthor);
+    const alreadyPosted = !verifyReceipt && (await checkForExistingComment(owner, repo, targetNumber, dedupSignature, verbose, undefined, noticeAuthor));
     if (alreadyPosted) {
       await write(`   ℹ️  Stop reason already reported on #${targetNumber} (${description.reason})`);
       return { posted: false, reason: description.reason, skipped: 'duplicate' };
     }
 
-    const result = await postTrackedComment({ $, owner, repo, targetNumber, body: commentBody });
+    const result = await postTrackedComment({ $, owner, repo, targetNumber, verifyReceipt, body: commentBody });
     if (!result.ok) {
       await write(`   ⚠️  Could not post stop reason comment on #${targetNumber}: ${result.stderr?.toString() || 'unknown error'}`);
       return { posted: false, reason: description.reason, error: result.stderr?.toString() || 'post_failed' };

@@ -11,7 +11,10 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { readCleanupStatus, reviewedInstanceCleanup, scopedCleanup } from '../src/hive-manager/storage/cleanup.mjs';
+import { scanPaths } from '../src/hive-manager/storage/lib/scanner.mjs';
 import { snapshotUpper } from '../src/hive-manager/storage/lib/containerd.mjs';
+import { inspect, inventory } from '../src/hive-manager/storage/lib/docker.mjs';
+import { taskRecords } from '../src/hive-manager/storage/lib/records.mjs';
 import { openTree, planFiles, removeApproved } from '../src/hive-manager/storage/lib/files.mjs';
 import { MemoryPressure, memoryGuard, output, run } from '../src/hive-manager/storage/lib/process.mjs';
 import { cleanupPreserved, preserveLayer } from '../src/hive-manager/storage/preserve.mjs';
@@ -55,6 +58,8 @@ function fixture(t) {
 test('deploy disk and cleanup expose the bounded report and scoped preview through the CLI', () => {
   for (const [args, pattern] of [
     [['deploy', 'disk', '--help'], /bounded, read-only/],
+    [['deploy', 'disk', '--local-records', '--help'], /--local-records/],
+    [['deploy', 'tasks', 'preserve-layer', '--local-records', '--help'], /--local-records/],
     [['deploy', 'cleanup', '--help'], /cleanup --scoped/],
     [['deploy', 'cleanup', '--scoped', '--help'], /--status/],
     [['deploy', 'tasks', 'preserve-layer', '--help'], /writable layer/],
@@ -92,6 +97,51 @@ test('reads writable snapshot metadata without activating a containerd mount', {
   assert.equal(seen[0].headers[':path'], '/containerd.services.snapshots.v1.Snapshots/Mounts');
   assert.equal(seen[0].headers['containerd-namespace'], 'moby');
   assert.deepEqual(seen[0].request, Buffer.concat([field(1, 'overlayfs'), field(2, id)]));
+});
+
+test('rejects conflicting containerd status, extra mounts and corrupt path evidence', { skip: !linux, timeout: 5000 }, async t => {
+  const { cwd } = fixture(t);
+  const socket = join(cwd, 'containerd-invalid.sock');
+  const field = (n, bytes) => Buffer.concat([Buffer.from([(n << 3) | 2, bytes.length]), Buffer.from(bytes)]);
+  const overlay = field(1, 'overlay');
+  const upper = field(4, 'upperdir=/task');
+  const ok = field(1, Buffer.concat([overlay, upper]));
+  const server = createServer();
+  t.after(() => server.close());
+  let reply;
+  server.on('stream', stream => {
+    stream.resume();
+    const { headers, body } = reply;
+    const frame = Buffer.alloc(5);
+    frame.writeUInt32BE(body.length, 1);
+    stream.respond({ 'content-type': 'application/grpc', ...headers }, { waitForTrailers: true });
+    stream.once('wantTrailers', () => stream.sendTrailers({ 'grpc-status': '0' }));
+    stream.end(Buffer.concat([frame, body]));
+  });
+  server.listen(socket);
+  await once(server, 'listening');
+  for (reply of [{ body: ok, headers: { ':status': 503 } }, { body: ok, headers: { 'grpc-status': '7' } }, { body: ok, headers: { 'content-type': 'text/plain' } }, { body: Buffer.concat([ok, ok]) }, { body: Buffer.concat([ok, Buffer.from([128])]) }, { body: field(1, Buffer.concat([overlay, upper, upper])) }, { body: field(1, Buffer.concat([overlay, overlay, upper])) }, { body: field(1, Buffer.concat([overlay, field(4, Buffer.concat([Buffer.from('upperdir=/task'), Buffer.from([255])]))])) }]) await assert.rejects(snapshotUpper(socket, id), /containerd/i);
+});
+
+test('scanner receipts require zero reported errors and unambiguous paths before any selection', () => {
+  const result = { status: 'complete', errors: 0, paths: ['/task', '/task', '/keep/data'] };
+  const decode = change => scanPaths(JSON.stringify({ ...result, ...change }), ['/keep']);
+  for (const change of [{ errors: undefined }, { errors: false }, { errors: 1 }, { status: 'partial' }, { paths: ['/task', '../secret'] }, { paths: ['/'] }, { paths: [null] }, { paths: ['/task/../secret'] }]) {
+    assert.throws(() => decode(change), /disk-space-saviour/i);
+  }
+  assert.throws(() => scanPaths('secret body', []), { message: 'Invalid disk-space-saviour result.' });
+  assert.deepEqual(decode({}), ['/task']);
+});
+
+test('scanner diagnostics keep remote values out of the operator log', t => {
+  const messages = [];
+  t.mock.method(console, 'error', text => messages.push(text));
+  const receipt = JSON.stringify({ status: 'complete', paths: ['/secret'], errors: 0, diagnostics: [{ rule: 'secret', tier: 'safe', blockers: 1, action: 'remove', bytes: 25 }] });
+  scanPaths(receipt, []);
+  assert.equal(messages.length, 0);
+  scanPaths(receipt, [], true, true);
+  assert.deepEqual(JSON.parse(messages[0]).items, [{ safe: true, removal: true, blockers: 1, bytes: 25 }]);
+  assert.doesNotMatch(messages[0], /secret/);
 });
 
 test('reports running, paused and stopped layers and reads historical execution records without mutating the store', { skip: !linux }, async t => {
@@ -135,7 +185,7 @@ test('reports running, paused and stopped layers and reads historical execution 
       case 'volume ls':
         return 'fixture';
       case 'volume inspect':
-        return JSON.stringify({ Driver: 'local', Mountpoint: mount });
+        return JSON.stringify({ Name: 'fixture', Driver: 'local', Mountpoint: mount });
       default:
         assert.fail(args.join(' '));
     }
@@ -149,6 +199,7 @@ test('reports running, paused and stopped layers and reads historical execution 
       ['exited', uuid, command.slice(6), true],
     ]
   );
+  assert.equal(report.recordSource, 'deployment');
   assert.ok(report.containers[1].writableBytes > 0);
   assert.equal(report.containers[0].logBytes, statSync(log).blocks * 512);
   assert.equal(report.containers[2].writableBytes, null);
@@ -203,6 +254,9 @@ test('scoped preview skips paused and stopped tasks and protects host bind sourc
     ['container state is paused', 'container state is exited']
   );
   assert.equal(readFileSync(eligible, 'utf8'), 'remove after approval only');
+  await scopedCleanup({ ...options, approved, scan: async () => [] });
+  assert.match(reports.find(report => report.name === 'host' && report.removed === 0)?.skipped ?? '', /1 approved/);
+  assert.equal(existsSync(eligible), true);
   await scopedCleanup({ ...options, approved });
   assert.equal(existsSync(eligible), false);
   assert.equal(readFileSync(hidden, 'utf8'), 'protected by paused task');
@@ -361,6 +415,10 @@ test('the memory guard accepts the cgroup root without a limit and checks bounde
   };
   assert.doesNotThrow(await memoryGuard({ read, dockerPids: ['123'] }));
   files.set('/sys/fs/cgroup/system.slice/memory.max', '1073741824\n');
+  for (const invalid of ['', '-1', '1e3']) {
+    files.set('/sys/fs/cgroup/system.slice/memory.current', invalid);
+    assert.throws(await memoryGuard({ read, dockerPids: ['123'] }), MemoryPressure);
+  }
   files.set('/sys/fs/cgroup/system.slice/memory.current', '1000000000\n');
   const check = await memoryGuard({ read, dockerPids: ['123'] });
   assert.throws(check, /cgroup has less than 256 MiB/);
@@ -420,6 +478,9 @@ test('stopped-layer receipt verifies ownership, execution and logs before exact 
   const record = { uuid, command, status: 'executed', exitCode: 27, logPath: '/persistent/task.log', options: { isolated: 'docker', containerId: stoppedId, sessionName: 'failed' } };
   writeFileSync(join(state, 'executions.lino'), JSON.stringify([record]));
   let removed = false;
+  let acknowledgeOnly = true;
+  let lost = false;
+  let attempts = 0;
   const docker = async (args, options) => {
     switch (args.slice(0, 2).join(' ')) {
       case 'container inspect':
@@ -434,8 +495,13 @@ test('stopped-layer receipt verifies ownership, execution and logs before exact 
         return '';
       case 'container rm':
         assert.deepEqual(args, ['container', 'rm', '--', stoppedId]);
-        removed = true;
-        return '';
+        attempts++;
+        if (!acknowledgeOnly) removed = true;
+        if (lost) throw new Error('lost removal reply');
+        return stoppedId;
+      case 'container ls':
+        assert.ok(args.includes('--no-trunc') && args.includes('id=' + stoppedId));
+        return removed ? '' : stoppedId;
       default:
         assert.fail(args.join(' '));
     }
@@ -457,6 +523,82 @@ test('stopped-layer receipt verifies ownership, execution and logs before exact 
   stopped.state.Paused = true;
   await assert.rejects(cleanupPreserved(docker, evidence, checked.approval), /requires a stopped task/);
   stopped.state.Paused = false;
-  assert.equal((await cleanupPreserved(docker, evidence, checked.approval)).mode, 'removed');
+  const extra = join(upper, 'saved-later');
+  writeFileSync(extra, 'new work');
+  await assert.rejects(cleanupPreserved(docker, evidence, checked.approval), /layer changed/i);
+  rmSync(extra);
+  writeFileSync(layerPath, 'modified bytes');
+  await assert.rejects(cleanupPreserved(docker, evidence, checked.approval), /layer changed/i);
+  assert.equal(attempts, 0);
+  const revised = join(cwd, 'updated-receipt');
+  await preserveLayer(docker, 'bot', stoppedId, revised);
+  const preview = await cleanupPreserved(docker, revised);
+  await assert.rejects(cleanupPreserved(docker, revised, preview.approval), /still present/);
+  assert.equal(removed, false);
+  acknowledgeOnly = false;
+  lost = true;
+  const result = await cleanupPreserved(docker, revised, preview.approval);
+  assert.equal(result.mode, 'removed');
+  assert.match(result.warning, /reply/);
   assert.equal(removed, true);
+  assert.equal(attempts, 2);
+});
+
+test('partial, reordered or contradictory inspect data cannot authorize cleanup', async t => {
+  const { row } = fixture(t);
+  const first = row(id, 'first', 'running');
+  const second = row(stoppedId, 'second', 'exited');
+  for (const rows of [[first], [first, first], [second, first], [first, { ...second, mounts: undefined }], [first, { ...second, execution: uuid, executionEnv: ['START_EXECUTION_ID=other'] }]]) {
+    await assert.rejects(
+      inspect(async () => rows.map(entry => JSON.stringify(entry)).join('\n'), [id, stoppedId]),
+      /inventory|identity|mount/i
+    );
+  }
+  await assert.rejects(
+    inspect(async () => JSON.stringify(second), ['first']),
+    /identity/i
+  );
+  await assert.rejects(
+    inventory(async args => (args[1] === 'ls' ? id + '\n' + id : JSON.stringify(first))),
+    /list|inventory/i
+  );
+});
+
+test('a failed deployment read cannot silently select a matching local execution', async t => {
+  const { state } = fixture(t);
+  const prior = process.env.START_APP_FOLDER;
+  process.env.START_APP_FOLDER = state;
+  t.after(() => {
+    if (prior === undefined) delete process.env.START_APP_FOLDER;
+    else process.env.START_APP_FOLDER = prior;
+  });
+  writeFileSync(join(state, 'executions.lino'), JSON.stringify([{ uuid }]));
+  const query = { execution: uuid };
+  for (const response of ['broken', '{}', JSON.stringify({ uuid: 'other' })]) {
+    await assert.rejects(
+      taskRecords(async () => response, 'bot', query),
+      /execution|record/i
+    );
+  }
+  await assert.rejects(
+    taskRecords(
+      async () => {
+        throw new Error('denied');
+      },
+      'bot',
+      query
+    ),
+    /denied/
+  );
+  assert.deepEqual(await taskRecords(null, null, query), { data: { uuid }, local: true });
+});
+
+test('manager probes reject incomplete input and invalid UTF-8 in execution records', async t => {
+  const { state } = fixture(t);
+  const store = join(state, 'executions.lino');
+  const docker = async (args, options) => output('env', ['START_APP_FOLDER=' + state, ...args.slice(4)], options);
+  writeFileSync(store, Buffer.concat([Buffer.from('[{"uuid":"' + uuid + '","command":"'), Buffer.from([255]), Buffer.from('"}]')]));
+  await assert.rejects(taskRecords(docker, 'bot', { execution: uuid }), /exited/);
+  await assert.rejects(run(process.execPath, ['-e', 'process.stdin.destroy();process.exit(0)'], { input: Buffer.alloc(1024 * 1024) }), /input|EPIPE/);
+  assert.equal((await run(process.execPath, ['-e', 'process.exit(0)'])).code, 0);
 });

@@ -23,7 +23,7 @@ test('installed tool-data validation payload loads without the package filesyste
     `#!${process.execPath}
 const fs = require('node:fs');
 const args = process.argv.slice(2);
-if (args[0] === 'image') console.log('sha256:synthetic');
+if (args[0] === 'image') console.log('sha256:'+'c'.repeat(64));
 if (args[0] === 'run') {
   const mounts=args.filter(arg=>arg.startsWith('type=bind,source=')).map(arg=>Object.fromEntries(arg.split(',').map(item=>item.split('='))));
   if(mounts[0]?.target.startsWith('/__hive_mount_probe/')) {

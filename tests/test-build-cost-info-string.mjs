@@ -212,7 +212,7 @@ runTest('handles undefined token values', () => {
     modelName: 'claude-3',
     tokenUsage: {},
   });
-  assertContains(result, 'Token usage: 0 input, 0 output', 'Should default to 0');
+  assertContains(result, 'Token usage: unknown input, unknown output', 'Missing counters remain unknown');
 });
 
 runTest('does not show reasoning tokens when zero', () => {

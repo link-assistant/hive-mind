@@ -9,10 +9,11 @@ export async function pullRequestIssueUrl(context, data, run) {
   const { owner, repo, number: prNumber, provider = 'github' } = context;
   return withTarget(context, async () => {
     const targets = new Map();
+    if (data?.closingIssuesReferences !== undefined && !Array.isArray(data.closingIssuesReferences)) return undefined;
     for (const ref of data?.closingIssuesReferences ?? []) {
-      const issue = issueParts(ref.url);
+      const issue = issueParts(ref?.url);
       if (!issue || (issue.provider || 'github') !== provider) return undefined;
-      if (!isPullRequestSelf(issue, { owner, repo, prNumber })) targets.set(issueKey(issue), issue.normalized);
+      if (!isPullRequestSelf(issue, { owner, repo, prNumber })) targets.set(issueKey(issue), issue.canonical);
     }
     if (targets.size) return targets.size === 1 ? targets.values().next().value : undefined;
     if (typeof data?.body !== 'string') return undefined;

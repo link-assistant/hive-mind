@@ -36,7 +36,11 @@ export async function readDraftSessionLog(logDir) {
       const tail = Buffer.alloc(size - tailStart);
       const first = await file.read(head, 0, head.length, 0);
       const last = await file.read(tail, 0, tail.length, tailStart);
-      const log = head.subarray(0, first.bytesRead).toString('utf8') + (tailStart > headSize ? '\n' : '') + tail.subarray(0, last.bytesRead).toString('utf8');
+      const after = await file.stat();
+      if (first.bytesRead !== head.length || last.bytesRead !== tail.length || after.size !== size || after.mtimeMs !== stat.mtimeMs) return { log: '', session: null };
+      // Discard split lines at both ends of a gap. Joining an arbitrary
+      // suffix to a newline can turn quoted output into a solver marker.
+      const log = tailStart === headSize ? Buffer.concat([head, tail]).toString('utf8') : head.subarray(0, head.lastIndexOf(10) + 1).toString('utf8') + (tail.includes(10) ? tail.subarray(tail.indexOf(10) + 1).toString('utf8') : '');
       const session = parseDraftSessionReceipt(await readSmallRecord(draftSessionReceiptPath(join(logDir, name))));
       return { log, session };
     } finally {
@@ -55,7 +59,12 @@ export async function draftRunLinks(env = process.env, api = ghApi) {
 
   const endpoint = `repos/${repository}/actions/runs/${id}/attempts/${attempt}/jobs?per_page=100`;
   const pages = await api(endpoint, { paginate: true }).catch(() => []);
-  const matching = pages.flatMap(page => page.jobs ?? []).filter(job => job.runner_name === runner && job.status === 'in_progress' && Number.isSafeInteger(job.id));
+  const unknown = { run, job: null };
+  if (!Array.isArray(pages) || !pages.length || !pages.every(page => Array.isArray(page?.jobs) && !page.message && !page.error)) return unknown;
+  const jobs = pages.flatMap(page => page.jobs);
+  if (pages.some(page => page.total_count !== undefined && page.total_count !== jobs.length)) return unknown;
+  if (!jobs.every(job => Number.isSafeInteger(job?.id) && job.id > 0 && (job.run_id === undefined || String(job.run_id) === id) && (job.run_attempt === undefined || String(job.run_attempt) === attempt)) || new Set(jobs.map(job => job.id)).size !== jobs.length) return unknown;
+  const matching = jobs.filter(job => job.runner_name === runner && job.status === 'in_progress');
   return { run, job: matching.length === 1 ? `${run}/job/${matching[0].id}` : null };
 }
 
@@ -84,7 +93,7 @@ async function readSmallRecord(path) {
       if (!stat.isFile() || stat.size > 32 * 1024) return null;
       const buffer = Buffer.alloc(stat.size);
       const { bytesRead } = await file.read(buffer);
-      return buffer.subarray(0, bytesRead).toString('utf8');
+      return bytesRead === stat.size ? buffer.toString('utf8') : null;
     } finally {
       await file.close();
     }

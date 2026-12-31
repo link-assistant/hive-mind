@@ -1,4 +1,5 @@
 // @hive-mind-test-suite default
+import { receiptText } from './helpers/telegram-receipt.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, statSync } from 'node:fs';
@@ -364,7 +365,7 @@ test('an addressed resend resolves the bare pending card in the same topic after
   store.capture(10, [original, peer, different, solve, ci], botInfo.username);
   const first = store.begin(10, original);
   first.defer(0, { chat_id: 1, message_thread_id: 33, text: 'Pending' });
-  await store.deliver(10, async () => ({ chat: { id: 1 }, message_thread_id: 33, message_id: 400 }));
+  await store.deliver(10, async () => ({ text: 'Pending', chat: { id: 1 }, message_thread_id: 33, message_id: 400 }));
   assert.equal(first.notice(), 400);
   store.close();
 
@@ -387,7 +388,7 @@ test('an addressed resend resolves the bare pending card in the same topic after
     telegram: {
       callApi: async (method, payload) => {
         sent.push({ method, payload });
-        return { chat: { id: 1 }, message_thread_id: 33, message_id: payload.message_id };
+        return { ...receiptText(payload), chat: { id: 1 }, message_thread_id: 33, message_id: payload.message_id };
       },
     },
   };
@@ -694,4 +695,21 @@ test('an outbox send cannot race a second worker or replay a lost acknowledgemen
   assert.equal(calls, 1);
   assert.equal(other.health().outgoing, 0);
   assert.equal(other.health().recent[0].delivery, 'uncertain');
+});
+
+test('the receipt scanner reports an unsafe file and continues with verified rotated logs', async t => {
+  const { symlink } = await import('node:fs/promises');
+  const dir = directory(t);
+  const store = await openIntake(dir);
+  t.after(() => store.close());
+  const target = join(dir, 'private-data');
+  await writeFile(target, '2026 INFO  EVENT intake_received {"bot":10,"update":40}\n');
+  await symlink(target, join(dir, 'telegram-bot.log'));
+  await writeFile(join(dir, 'telegram-bot-2026-01-01.log'), '2026 INFO  EVENT intake_received {"bot":10,"update":41}\n');
+  await assert.rejects(store.scan(10, dir), error => error.code === 'INCOMPLETE_LOG_SCAN' && !error.message.includes(target));
+  assert.equal(store.health().gaps.length, 1);
+  assert.deepEqual(store.due(10), []);
+  store.capture(10, [update(41)]);
+  await assert.rejects(store.scan(10, dir), { code: 'INCOMPLETE_LOG_SCAN' });
+  assert.equal(store.health().gaps.length, 0);
 });

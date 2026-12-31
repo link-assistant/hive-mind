@@ -197,18 +197,20 @@ export const applyServedModelPricing = ({ tool, model, servedModels = [], baseUr
   const served = (servedModels || []).filter(Boolean);
   const usageField = resultModelUsage !== undefined ? { resultModelUsage } : {};
 
-  const registryModel = lookupServedModelPrice(model) ? model : served.length > 0 && served.every(lookupServedModelPrice) ? served[0] : null;
+  const candidates = served.length > 0 ? served : [model].filter(Boolean);
+  const registryModel = candidates.length && candidates.every(lookupServedModelPrice) ? candidates[0] : null;
   if (registryModel) {
     return { ...applyFormalAiPricingOverride({ model: registryModel, pricingInfo, publicPricingEstimate, anthropicTotalCostUSD, tokenUsage }), ...usageField, costSource: 'served-model-registry' };
   }
 
-  const candidates = served.length > 0 ? served : [model].filter(Boolean);
-  const vendorPriced = isVendorEndpoint({ tool, baseUrl }) || (candidates.length > 0 && candidates.every(modelId => isVendorModel({ tool, modelId })));
+  // A single vendor estimate cannot price a session split across providers.
+  const mixedRegistry = candidates.some(lookupServedModelPrice);
+  const vendorPriced = (!mixedRegistry && isVendorEndpoint({ tool, baseUrl })) || (candidates.length > 0 && candidates.every(modelId => isVendorModel({ tool, modelId })));
   if (vendorPriced) return { pricingInfo, publicPricingEstimate, anthropicTotalCostUSD, ...usageField, costSource: 'tool' };
 
-  const servedName = candidates[0] || null;
+  const servedName = candidates.join(', ') || null;
   return {
-    pricingInfo: { ...(pricingInfo || {}), modelId: pricingInfo?.modelId || servedName, modelName: pricingInfo?.modelName || servedName, provider: hostOf(baseUrl) || pricingInfo?.provider || null, tokenUsage: pricingInfo?.tokenUsage || tokenUsage || null, totalCostUSD: null, costSource: 'served-model' },
+    pricingInfo: { modelId: servedName, modelName: servedName, provider: hostOf(baseUrl) || pricingInfo?.provider || null, tokenUsage: pricingInfo?.tokenUsage || tokenUsage || null, totalCostUSD: null, costSource: 'served-model' },
     publicPricingEstimate: null,
     anthropicTotalCostUSD: null,
     ...(resultModelUsage !== undefined ? { resultModelUsage: withoutVendorCost(resultModelUsage) } : {}),

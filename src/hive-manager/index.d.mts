@@ -51,7 +51,7 @@ export interface TaskFailureGroups {
   }[];
 }
 
-export type TaskFailureSignature = 'launch-failed' | 'launch-persistence-failed' | 'docker-mount-backing' | 'router-sidecar-launch' | 'alias-127' | 'codex-thread-history-corrupt' | 'codex-thread-history-notadb' | 'codex-no-rollout' | 'stream-close-timeout' | 'operator-stop' | 'memory-exhaustion' | 'cgroup-oom' | 'claude-oom' | 'agent-oom' | 'gemini-oom' | 'opencode-oom' | 'qwen-code-oom' | 'codex-oom' | 'repository-empty' | 'repository-network' | 'repository-tls' | 'repository-early-eof' | 'repository-invalid-index-pack' | 'repository-incomplete' | 'repository-clone' | 'repository-permission' | 'checkout-dirty' | 'auto-restart-limit' | 'no-progress' | 'same-ci-failure' | 'authentication' | 'codex-max-output-tokens' | 'tool-content-policy' | 'tool-sanitization' | 'tool-failure';
+export type TaskFailureSignature = 'merge-prerequisite' | 'merge-prerequisite-unverified' | 'launch-failed' | 'launch-persistence-failed' | 'docker-mount-backing' | 'router-sidecar-launch' | 'alias-127' | 'codex-thread-history-corrupt' | 'codex-thread-history-notadb' | 'codex-no-rollout' | 'stream-close-timeout' | 'operator-stop' | 'memory-exhaustion' | 'cgroup-oom' | 'claude-oom' | 'agent-oom' | 'gemini-oom' | 'opencode-oom' | 'qwen-code-oom' | 'codex-oom' | 'repository-empty' | 'repository-network' | 'repository-tls' | 'repository-early-eof' | 'repository-invalid-index-pack' | 'repository-incomplete' | 'repository-clone' | 'repository-permission' | 'checkout-dirty' | 'auto-restart-limit' | 'no-progress' | 'same-ci-failure' | 'authentication' | 'codex-max-output-tokens' | 'tool-content-policy' | 'tool-sanitization' | 'tool-failure';
 
 export interface TaskSelection {
   uuid: string;
@@ -82,8 +82,15 @@ export interface TaskEvidence {
     turns?: number;
     noChanges?: boolean;
     possibleFalseSuccess?: boolean;
+    solverSuccess?: boolean;
+    confirmedSuccess?: boolean;
+    incompleteEvidence?: boolean;
+    decisionConflict?: boolean;
+    decisionSource?: 'receipt';
+    solveDecision?: { prUrl: string; at: string; decision: 'success' | 'stopped'; reason: string; checkedHeadSha?: string; developmentLogIncomplete?: boolean; publicationIncomplete?: boolean; logCommentId?: string };
     retries?: number;
     reconnects?: number;
+    reconnectScan?: { from: number | null; to: number | null; complete: boolean; indexedThrough?: number; rotations?: number; beforeRotation?: number; unverifiedIndex?: number };
     repeatedCommands?: number[];
     repeatedToolCalls?: number[];
     repeatedMessages?: number[];
@@ -235,6 +242,7 @@ export interface IncidentBatchEntry {
   finishedAt: string;
   installedVersion?: string;
   hostSignature?: IncidentHostSignature;
+  /** Launcher recorded a later executed attempt with exit code zero. Delivery and merge require separate verification. */
   laterSucceeded: boolean;
   evidence: TaskEvidence['evidence'];
   route?: number;

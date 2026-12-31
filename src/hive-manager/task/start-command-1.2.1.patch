@@ -1,0 +1,28 @@
+--- a/src/lib/status-formatter.js
++++ b/src/lib/status-formatter.js
+@@ -352,6 +352,7 @@
+     // #151).
+     enriched.status = 'executed';
+     if (record.options?.launchPending && dockerState) {
++      if (dockerState.startedAt) enriched.containerStartedAt = dockerState.startedAt;
+       enriched.options = {
+         ...record.options,
+         containerId: dockerState.containerId,
+--- a/src/lib/store-observations.js
++++ b/src/lib/store-observations.js
+@@ -61,6 +61,7 @@
+       endTime,
+       endTimeSource,
+       observedAt,
++      containerStartedAt: reported.containerStartedAt,
+       containerId: reported.options.containerId,
+     };
+   }
+@@ -109,6 +110,7 @@
+     record.endTime = exit.endTime;
+     record.endTimeSource = exit.endTimeSource;
+     record.observedAt = exit.observedAt ?? undefined;
++    if (exit.containerStartedAt) record.containerStartedAt = exit.containerStartedAt;
+     opts.launchPending = false;
+     if (exit.containerId) {
+       opts.containerId = exit.containerId;

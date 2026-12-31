@@ -98,3 +98,26 @@ fi
   assert.ok(Date.now() - writing < 3000);
   assert.equal(await readFile(join(dir, 'calls'), 'utf8'), 'api\napi\napi\nissue\nissue\nissue\n');
 });
+
+test('incident reads reject incomplete search pages and unrelated write receipts', async t => {
+  const dir = await fixture(t);
+  const { findReport } = await import('../src/lib/github/manager/issue-history.mjs');
+  const { postIncident } = await import('../src/lib/github/manager/incident-publication.mjs');
+  const old = process.env.PATH;
+  t.after(() => {
+    process.env.PATH = old;
+  });
+  process.env.PATH = dir + ':' + old;
+  await writeFile(
+    join(dir, 'gh'),
+    `#!/bin/sh
+case "$1" in
+ issue) echo https://github.com/example/project/issues/7 ;;
+ api) if [ "$6" = search/issues ]; then echo '[{"items":[]}]'; else echo '{"number":7,"body":"stale","html_url":"https://github.com/example/project/issues/7"}'; fi ;;
+esac`,
+    { mode: 0o700 }
+  );
+  const destination = 'example/project';
+  await assert.rejects(findReport({ destination, id: 'abc', attempt: 1 }), /incomplete incident/);
+  await assert.rejects(postIncident({ destination, title: 'incident', body: 'reviewed' }), /confirm incident contents/);
+});

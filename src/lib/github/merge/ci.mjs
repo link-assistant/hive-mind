@@ -11,12 +11,13 @@
 import { getWorkflowRunsForSha } from './merge.mjs';
 import { promisify } from 'util';
 import { exec as execCallback } from 'child_process';
-import { ghWithRateLimitRetry, isReadOnlyGhCommand } from '../rate-limit.mjs';
+import { isTransientNetworkError, ghWithRateLimitRetry, isReadOnlyGhCommand } from '../rate-limit.mjs';
 import { runShell } from '../../git-hosting/routing.mjs';
 import { githubLimits } from '../../config/config.mjs';
 import { cancellableSleep } from '../../runtime/interruptible-sleep.mjs';
-import { evaluateBranchCIHealth, BRANCH_CI_LOOKBACK_COMMITS, BRANCH_CI_START_GRACE_MS } from '../ci/branch-ci-health.mjs';
-import { summarizeRunStates, splitRunsByRelevance } from '../../../ci-state/lib/states.mjs';
+import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
+import { evaluateBranchCIHealth, invalidRun, unverifiedBranch, BRANCH_CI_LOOKBACK_COMMITS, BRANCH_CI_START_GRACE_MS } from '../ci/branch-ci-health.mjs';
+import { summarizeRunStates } from '../../../ci-state/lib/states.mjs';
 import { findTerminalCommitCiBlocker } from '../../../ci-state/lib/pull-request-ci.mjs';
 import { CI_STOP_REASONS } from '../../../ci-state/lib/decision.mjs';
 
@@ -54,6 +55,9 @@ export async function waitForCommitCI(owner, repo, sha, options = {}, verbose = 
   const { timeout = 60 * 60 * 1000, pollInterval = 30 * 1000, onStatusUpdate = null, isCancelled = null, getRuns = getWorkflowRunsForSha, findTerminalBlocker = findTerminalCommitCiBlocker } = options;
 
   const startTime = Date.now();
+  const cancelled = { success: false, status: 'cancelled', runs: [], failedRuns: [], error: 'Operation was cancelled' };
+  const unknown = reason => ({ success: false, status: 'unverified', runs: [], failedRuns: [], error: 'Cannot verify commit CI. ' + reason });
+  let lastRuns = [];
   let noRunsIterations = 0;
   const MAX_NO_RUNS_ITERATIONS = 10; // Wait up to ~5 minutes for runs to appear
   let actionsProbed = false;
@@ -74,16 +78,24 @@ export async function waitForCommitCI(owner, repo, sha, options = {}, verbose = 
 
     let allRuns;
     try {
-      allRuns = await getRuns(owner, repo, sha, verbose);
+      allRuns = await getRuns(owner, repo, sha, verbose, { throwOnError: true });
+      if (isCancelled?.()) return cancelled;
+      if (!Array.isArray(allRuns) || allRuns.some(run => !run)) return unknown('Unexpected workflow revision, state or conclusion.');
     } catch (error) {
-      console.error(`[ERROR] /merge: Error checking commit CI: ${error.message}`);
-      await cancellableSleep(pollInterval, isCancelled);
+      if (isCancelled?.()) return cancelled;
+      const failure = diagnoseFailure('Commit CI lookup', error);
+      if (!isTransientNetworkError(error)) return unknown(failure.message);
+      noRunsIterations = 0;
+      console.error(failure.message);
+      await cancellableSleep(Math.min(pollInterval, Math.max(0, timeout - (Date.now() - startTime))), isCancelled);
       continue;
     }
 
     // Issue #4258: dispatch/schedule runs on the same SHA are not the commit's CI.
     const summary = summarizeRunStates(allRuns);
     const runs = summary.relevantRuns;
+    if (runs.some(run => invalidRun(run, sha))) return unknown('Unexpected workflow revision, state or conclusion.');
+    lastRuns = runs;
     const ignored = summary.outOfBandRuns.filter(run => run.status !== 'completed' && !reportedOutOfBand.has(run.id));
     for (const run of ignored) {
       reportedOutOfBand.add(run.id);
@@ -92,7 +104,13 @@ export async function waitForCommitCI(owner, repo, sha, options = {}, verbose = 
 
     // Issue #4258: an approval, or disabled Actions while nothing has started, never resolves by waiting.
     const probeActions = !actionsProbed && !runs.some(run => run.status === 'in_progress' || run.status === 'completed');
-    const terminal = await findTerminalBlocker({ owner, repo, sha, runs: allRuns, probeActions, verbose });
+    let terminal;
+    try {
+      terminal = await findTerminalBlocker({ owner, repo, sha, runs: allRuns, probeActions, verbose });
+    } catch (error) {
+      return isCancelled?.() ? cancelled : unknown(diagnoseFailure('CI blocker lookup', error).message);
+    }
+    if (isCancelled?.()) return cancelled;
     if (probeActions && terminal?.actions) actionsProbed = true;
     if (terminal?.blocker) return stopFor(terminal.blocker, runs);
 
@@ -109,7 +127,7 @@ export async function waitForCommitCI(owner, repo, sha, options = {}, verbose = 
       if (verbose) {
         console.log(`[VERBOSE] /merge: No CI runs yet for commit ${sha.substring(0, 7)} (attempt ${noRunsIterations}/${MAX_NO_RUNS_ITERATIONS}). Waiting...`);
       }
-      await cancellableSleep(pollInterval, isCancelled);
+      await cancellableSleep(Math.min(pollInterval, Math.max(0, timeout - (Date.now() - startTime))), isCancelled);
       continue;
     }
 
@@ -137,10 +155,11 @@ export async function waitForCommitCI(owner, repo, sha, options = {}, verbose = 
           elapsedMs: Date.now() - startTime,
         });
       } catch (callbackError) {
-        console.error(`[ERROR] /merge: Status update callback failed: ${callbackError.message}`);
+        console.error(`[ERROR] /merge: Status update callback failed: ${diagnoseFailure('CI status notification', callbackError).message}`);
       }
     }
 
+    if (isCancelled?.()) return cancelled;
     // All runs completed
     if (inProgressRuns.length === 0) {
       // Check for failures
@@ -160,6 +179,7 @@ export async function waitForCommitCI(owner, repo, sha, options = {}, verbose = 
         };
       }
 
+      if (!summary.allPassed) return unknown('Missing passing conclusions.');
       // All passed
       if (verbose) {
         console.log(`[VERBOSE] /merge: All ${completedRuns.length} CI runs passed for commit ${sha.substring(0, 7)}`);
@@ -173,7 +193,7 @@ export async function waitForCommitCI(owner, repo, sha, options = {}, verbose = 
       console.log(`[VERBOSE] /merge: Waiting for ${inProgressRuns.length} CI run(s) to complete... (${elapsedSec}s elapsed)`);
     }
 
-    await cancellableSleep(pollInterval, isCancelled);
+    await cancellableSleep(Math.min(pollInterval, Math.max(0, timeout - (Date.now() - startTime))), isCancelled);
   }
 
   // Issue #2072: a cancel that lands while the timeout is expiring must still report
@@ -186,7 +206,7 @@ export async function waitForCommitCI(owner, repo, sha, options = {}, verbose = 
   return {
     success: false,
     status: 'timeout',
-    runs: splitRunsByRelevance(await getRuns(owner, repo, sha, verbose)).relevant,
+    runs: lastRuns,
     failedRuns: [],
     error: `Timeout waiting for CI runs on commit ${sha.substring(0, 7)}`,
   };
@@ -215,40 +235,23 @@ export async function checkBranchCIHealth(owner, repo, branch = 'main', options 
     if (verbose) console.log(`[VERBOSE] /merge: ${message}`);
   };
   const lookback = options?.lookback || BRANCH_CI_LOOKBACK_COMMITS;
-  try {
-    // Issue #1425: start from the actual HEAD of the branch (first entry of the commits list),
-    // never from "the most recently completed run", which may belong to a superseded commit.
-    let commits;
-    try {
-      // Only the newest `lookback` commits matter, so a single page is intentional.
-      /* eslint-disable-next-line gh-paginate/require-gh-paginate */
-      const { stdout } = await exec(`gh api "repos/${owner}/${repo}/commits?sha=${encodeURIComponent(branch)}&per_page=${lookback}" --jq '[.[] | {sha: .sha, parent: (.parents[0].sha // null), date: .commit.committer.date, message: (.commit.message | split("\\n")[0])}]'`);
-      commits = JSON.parse(stdout.trim() || '[]');
-    } catch (listError) {
-      log(`Error listing recent commits of ${branch}: ${listError.message}`);
-      // On error, assume healthy to avoid blocking merges due to API issues
-      return { healthy: true, pending: false, failedRuns: [], pendingRuns: [], error: null };
-    }
 
-    log(`Checking CI for latest ${branch} commit ${(commits[0]?.sha || '').substring(0, 7)}`);
-    return await evaluateBranchCIHealth({
-      branch,
-      commits,
-      lookback,
-      graceMs: options?.graceMs ?? BRANCH_CI_START_GRACE_MS,
-      log,
-      // Issue #1425: query runs for one exact SHA without a status filter, so in-progress runs are seen.
-      getRuns: async sha => {
-        const { stdout } = await exec(`gh api "repos/${owner}/${repo}/actions/runs?head_sha=${sha}&per_page=100" --paginate --slurp`);
-        return JSON.parse(stdout.trim() || '[]')
-          .flatMap(page => page.workflow_runs || [])
-          .map(run => ({ id: run.id, name: run.name, event: run.event, status: run.status, conclusion: run.conclusion, html_url: run.html_url, head_sha: run.head_sha, created_at: run.created_at }));
-      },
-    });
+  const getRuns = options?.getRuns ?? getWorkflowRunsForSha;
+  const readCommits = async (read = exec) => {
+    // Only the newest first-parent candidates are needed.
+    /* eslint-disable-next-line gh-paginate/require-gh-paginate */
+    const { stdout } = await read(`gh api "repos/${owner}/${repo}/commits?sha=${encodeURIComponent(branch)}&per_page=${lookback}"`);
+    const rows = JSON.parse(stdout);
+    if (!Array.isArray(rows) || !rows.length || rows.some(row => !/^[a-f0-9]{7,64}$/i.test(row?.sha))) throw new Error('Missing branch commit identity');
+    return rows.map(row => ({ sha: row.sha, parent: row.parents?.[0]?.sha ?? row.parents?.[0]?.hash ?? row.parent_ids?.[0], date: row.commit?.committer?.date }));
+  };
+  try {
+    const commits = await readCommits(options?.read);
+    const health = await evaluateBranchCIHealth({ branch, commits, lookback, graceMs: options?.graceMs ?? BRANCH_CI_START_GRACE_MS, log, getRuns: sha => getRuns(owner, repo, sha, verbose, { throwOnError: true }) });
+    if ((await readCommits(options?.read))[0].sha !== health.headSha) return unverifiedBranch('Branch head moved during CI verification. Check the new revision.');
+    return health;
   } catch (error) {
-    log(`Error checking branch CI health: ${error.message}`);
-    // On error, assume healthy to avoid blocking merges due to API issues
-    return { healthy: true, pending: false, failedRuns: [], pendingRuns: [], error: null };
+    return unverifiedBranch(diagnoseFailure('Branch CI verification', error).message);
   }
 }
 
@@ -267,7 +270,7 @@ export async function getMergeCommitSha(owner, repo, prNumber, verbose = false) 
     const { stdout } = await exec(`gh pr view ${prNumber} --repo ${owner}/${repo} --json mergeCommit --jq '.mergeCommit.oid'`);
     const sha = stdout.trim();
 
-    if (!sha || sha === 'null') {
+    if (!/^[a-f0-9]{7,64}$/i.test(sha)) {
       if (verbose) {
         console.log(`[VERBOSE] /merge: PR #${prNumber} has no merge commit (may not be merged yet)`);
       }
@@ -281,9 +284,9 @@ export async function getMergeCommitSha(owner, repo, prNumber, verbose = false) 
     return { sha, error: null };
   } catch (error) {
     if (verbose) {
-      console.log(`[VERBOSE] /merge: Error getting merge commit for PR #${prNumber}: ${error.message}`);
+      console.log(`[VERBOSE] /merge: Error getting merge commit for PR #${prNumber}: ${diagnoseFailure('PR read', error).message}`);
     }
-    return { sha: null, error: error.message };
+    return { sha: null, error: diagnoseFailure('PR read', error).message };
   }
 }
 
@@ -303,6 +306,7 @@ export async function getPRStatus(owner, repo, prNumber, verbose = false) {
   try {
     const { stdout } = await exec(`gh pr view ${prNumber} --repo ${owner}/${repo} --json state,mergeStateStatus,mergeable`);
     const pr = JSON.parse(stdout.trim());
+    if (!['OPEN', 'CLOSED', 'MERGED'].includes(pr.state)) throw new Error('Unavailable pull request state');
     if (verbose) {
       console.log(`[VERBOSE] /merge: PR #${prNumber} state=${pr.state}, mergeStateStatus=${pr.mergeStateStatus}, mergeable=${pr.mergeable}`);
     }
@@ -314,9 +318,9 @@ export async function getPRStatus(owner, repo, prNumber, verbose = false) {
     };
   } catch (error) {
     if (verbose) {
-      console.log(`[VERBOSE] /merge: Error getting PR #${prNumber} status: ${error.message}`);
+      console.log(`[VERBOSE] /merge: Error getting PR #${prNumber} status: ${diagnoseFailure('PR read', error).message}`);
     }
-    return { state: null, mergeStateStatus: null, mergeable: null, error: error.message };
+    return { state: null, mergeStateStatus: null, mergeable: null, error: diagnoseFailure('PR read', error).message };
   }
 }
 

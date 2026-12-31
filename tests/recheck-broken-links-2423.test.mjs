@@ -88,8 +88,8 @@ describe('GitHub contents API fallback', () => {
     assert.equal(githubContentsApiUrl('https://github.com/o/r/issues/1'), null);
   });
 
-  it('reports existence from the API status', async () => {
-    assert.equal(await existsViaGithubApi('https://github.com/o/r/blob/main/a.md', async () => response(200)), true);
+  it('reports existence from the matching API payload', async () => {
+    assert.equal(await existsViaGithubApi('https://github.com/o/r/blob/main/a.md', async () => globalThis.Response.json({ type: 'file', path: 'a.md', sha: 'a'.repeat(40), html_url: 'https://github.com/o/r/blob/main/a.md' })), true);
     assert.equal(await existsViaGithubApi('https://github.com/o/r/blob/main/a.md', async () => response(404)), false);
     assert.equal(await existsViaGithubApi('https://example.net/a', async () => response(200)), false);
   });
@@ -109,7 +109,7 @@ describe('GitHub contents API fallback', () => {
 
   it('recovers a gist that the HTML page throttles but the API confirms', async () => {
     const asked = [];
-    const ok = await existsViaGithubApi('https://gist.github.com/konard/cc12b3bf6d0dbcdcf14dfc17f28ecf35', async url => (asked.push(url), response(200)));
+    const ok = await existsViaGithubApi('https://gist.github.com/konard/cc12b3bf6d0dbcdcf14dfc17f28ecf35', async url => (asked.push(url), globalThis.Response.json({ id: 'cc12b3bf6d0dbcdcf14dfc17f28ecf35', html_url: 'https://gist.github.com/konard/cc12b3bf6d0dbcdcf14dfc17f28ecf35' })));
     assert.equal(ok, true);
     assert.deepEqual(asked, ['https://api.github.com/gists/cc12b3bf6d0dbcdcf14dfc17f28ecf35']);
   });

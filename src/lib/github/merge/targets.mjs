@@ -11,22 +11,8 @@ import { buildUrl } from '../../git-hosting/hosts.mjs';
  * @see https://github.com/link-assistant/hive-mind/issues/2013
  */
 
-import { promisify } from 'node:util';
-import { exec as execCallback } from 'node:child_process';
-
-import { runShell } from '../../git-hosting/routing.mjs';
-import { githubLimits } from '../../config/config.mjs';
 import { parseGitHubUrl } from '../index.mjs';
-import { ghWithRateLimitRetry, isReadOnlyGhCommand } from '../rate-limit.mjs';
-import { getLinkedPRsFromTimeline } from './ready-sync.mjs';
-
-const execRaw = promisify(execCallback);
-// hive-exec-timeout-ok: every call gets githubLimits.execTimeoutMs unless it passes its own timeout
-const exec = (cmd, opts = {}) =>
-  ghWithRateLimitRetry(() => runShell(execRaw, cmd, { maxBuffer: githubLimits.bufferMaxSize, timeout: githubLimits.execTimeoutMs, ...opts }), {
-    label: `gh exec (${cmd.split(/\s+/).slice(0, 3).join(' ')})`,
-    retryTruncatedReply: isReadOnlyGhCommand(cmd),
-  });
+import { getLinkedPRsFromTimeline, readMergeEntity, closesReadyIssue } from './ready-sync.mjs';
 
 const SUPPORTED_REPOSITORY_TYPES = new Set(['repo', 'issues_list', 'pulls_list']);
 const SUPPORTED_TARGET_TYPES = new Set([...SUPPORTED_REPOSITORY_TYPES, 'issue', 'pull']);
@@ -119,7 +105,7 @@ export function extractMergeTargetUrlFromText(text) {
     return { valid: false, url: null, target: null, error: 'No text to inspect for GitHub links' };
   }
 
-  const pattern = /(?:https?:\/\/)?(?:github\.com|gitlab\.com|bitbucket\.org)\/[^\s<>)\]]+|[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/(?:issues|pull)\/\d+/g;
+  const pattern = /(?<![^\s<([{'"`])(?:(?:https?:\/\/)?(?:github\.com|gitlab\.com|bitbucket\.org)\/[^\s<>)\]]+|[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/(?:issues|pull)\/\d+(?=$|[\s>)\]}'"`.,;:!?]))/gi;
   const matches = text.match(pattern) || [];
   const targetsByUrl = new Map();
 
@@ -153,9 +139,9 @@ export function extractMergeTargetUrlFromText(text) {
  * @param {boolean} verbose
  * @returns {Promise<{pr: Object, issue: Object|null, sortDate: Date}>}
  */
-export async function fetchMergeTargetPullRequest(owner, repo, prNumber, issue = null, verbose = false) {
-  const { stdout } = await exec(`gh pr view ${prNumber} --repo ${owner}/${repo} --json number,title,url,createdAt,headRefName,author,mergeable,mergeStateStatus,isDraft,state`);
-  const pr = JSON.parse(stdout.trim());
+export async function fetchMergeTargetPullRequest(owner, repo, prNumber, issue = null, verbose = false, run) {
+  const pr = await readMergeEntity('pr', owner, repo, prNumber, run);
+  if (issue && !closesReadyIssue(pr, issue.number, owner, repo)) throw new Error('PR closing declaration changed before queue initialization');
   if (verbose) {
     console.log(`[VERBOSE] /merge: Loaded target PR #${pr.number} from ${owner}/${repo}`);
   }
@@ -173,13 +159,13 @@ export async function fetchMergeTargetPullRequest(owner, repo, prNumber, issue =
  * @param {boolean} verbose
  * @returns {Promise<Array<{pr: Object, issue: Object|null, sortDate: Date}>|null>}
  */
-export async function resolveMergeTargetItems(target, verbose = false) {
+export async function resolveMergeTargetItems(target, verbose = false, run) {
   if (!target || target.mode === 'repository') {
     return null;
   }
 
   if (target.mode === 'pull') {
-    return [await fetchMergeTargetPullRequest(target.owner, target.repo, target.prNumber, null, verbose)];
+    return [await fetchMergeTargetPullRequest(target.owner, target.repo, target.prNumber, null, verbose, run)];
   }
 
   if (target.mode === 'issue') {
@@ -187,10 +173,10 @@ export async function resolveMergeTargetItems(target, verbose = false) {
       number: target.issueNumber,
       url: target.url || buildIssueUrl(target.owner, target.repo, target.issueNumber),
     };
-    const linkedPRs = await getLinkedPRsFromTimeline(target.owner, target.repo, target.issueNumber, verbose);
+    const linkedPRs = await getLinkedPRsFromTimeline(target.owner, target.repo, target.issueNumber, verbose, run);
     const items = [];
     for (const linkedPR of linkedPRs) {
-      items.push(await fetchMergeTargetPullRequest(target.owner, target.repo, linkedPR.number, issue, verbose));
+      items.push(await fetchMergeTargetPullRequest(target.owner, target.repo, linkedPR.number, issue, verbose, run));
     }
     return items.sort((a, b) => a.sortDate - b.sortDate);
   }

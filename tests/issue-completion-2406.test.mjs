@@ -325,11 +325,11 @@ test('the shared merge boundary refuses an unreported pull request and merges a 
     await chmod(ghFixture, 0o755);
     await symlink(fileURLToPath(ghFixture), join(directory, 'gh'));
     const f = fixture();
-    const invoke = async (switchEnv = { HIVE_MIND_REQUIREMENTS_REPORT: 'true' }) => {
+    const invoke = async (switchEnv = { HIVE_MIND_REQUIREMENTS_REPORT: 'true' }, checkedHeadSha = headSha) => {
       await writeFile(fixtureFile, JSON.stringify(Object.fromEntries(f.responses)));
       await writeFile(callsFile, '');
       const moduleUrl = new URL('../src/lib/github/merge/merge.mjs', import.meta.url).href;
-      const code = `import { mergePullRequest } from ${JSON.stringify(moduleUrl)}; console.log(JSON.stringify(await mergePullRequest('link-assistant', 'agent', 326, {issueNumber:322})));`;
+      const code = `import { mergePullRequest } from ${JSON.stringify(moduleUrl)}; console.log(JSON.stringify(await mergePullRequest('link-assistant', 'agent', 326, {issueNumber:322,checkedHeadSha:${JSON.stringify(checkedHeadSha)}})));`;
       const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, HIVE_MIND_REQUIREMENTS_REPORT: '', ...switchEnv, PATH: `${directory}:${process.env.PATH}`, ISSUE_2335_GH_FIXTURE: fixtureFile, ISSUE_2335_GH_CALLS: callsFile }, maxBuffer: 1024 * 1024 });
       const calls = (await readFile(callsFile, 'utf8'))
         .trim()
@@ -351,6 +351,17 @@ test('the shared merge boundary refuses an unreported pull request and merges a 
     assert.equal(allowed.result.success, true);
     assert.ok(allowed.merge.includes('--match-head-commit'));
     assert.equal(allowed.merge[allowed.merge.indexOf('--match-head-commit') + 1], headSha);
+    assert.equal(allowed.result.mergeCommitSha, 'b'.repeat(40));
+    const changed = await invoke(undefined, 'c'.repeat(40));
+    assert.equal(changed.result.success, false);
+    assert.equal(changed.merge, undefined);
+    f.responses.set('readback', { state: 'OPEN', mergeCommit: null });
+    assert.equal((await invoke()).result.unverified, true);
+    f.responses.set('readback', { headRefOid: 'c'.repeat(40) });
+    assert.equal((await invoke()).result.unverified, true);
+    f.responses.delete('readback');
+    f.responses.set('lostReply', true);
+    assert.equal((await invoke()).result.success, true);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

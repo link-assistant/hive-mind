@@ -104,7 +104,7 @@ await test('attachLogToGitHub marks the global flag on a successful upload (both
 const guaranteeSrc = readFileSync(join(repoRoot, 'src', 'lib/logging/attach-logs-guarantee.mjs'), 'utf8');
 
 await test('attach-logs-guarantee guard requires --attach-logs, a PR, and nothing attached yet', () => {
-  assert(guaranteeSrc.includes('!shouldAttachLogs || !prNumber || globalState.logAttachedToGitHub'), 'helper guard must require shouldAttachLogs && prNumber && !logAttachedToGitHub');
+  assert(guaranteeSrc.includes('!shouldAttachLogs || !prNumber || isLatestAiWorkAttached(globalState)'), 'helper guard must require shouldAttachLogs && prNumber && missing current coverage');
 });
 
 await test('solve.mjs wires the final safety net and reconciles logsAttached from it', () => {

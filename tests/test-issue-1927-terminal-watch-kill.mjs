@@ -66,7 +66,7 @@ const killedMsg = formatTerminalWatchMessage({ sessionId: 'u', statusResult: { s
 assert(killedMsg.includes('❌'), 'a killed completion renders the ❌ failure marker');
 assert(killedMsg.includes('Terminal watch complete'), 'the failure title still contains "Terminal watch complete"');
 assert(killedMsg.includes('Status: `killed`'), 'the killed status is shown on the Status line');
-const okMsg = formatTerminalWatchMessage({ sessionId: 'u', statusResult: { status: 'executed' }, logText: 'x', completed: true });
+const okMsg = formatTerminalWatchMessage({ sessionId: 'u', statusResult: { status: 'executed', exitCode: 0 }, logText: 'x', completed: true });
 assert(okMsg.includes('✅ Terminal watch complete'), 'a successful completion keeps the ✅ success title');
 
 console.log('\n  watchTerminalLogSession — stops when the footer records a kill (status stays executing):');
@@ -77,7 +77,14 @@ await fs.writeFile(logPath, 'booting...\n');
 const edits = [];
 let statusCalls = 0;
 watchTerminalLogSession({
-  bot: { telegram: { editMessageText: async (...args) => edits.push(args) } },
+  bot: {
+    telegram: {
+      editMessageText: async (...args) => {
+        edits.push(args);
+        return { message_id: args[1], chat: { id: args[0] }, text: args[3] };
+      },
+    },
+  },
   chatId: 1,
   messageId: 2,
   sessionId: 'sess',

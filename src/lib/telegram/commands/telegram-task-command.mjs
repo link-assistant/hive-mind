@@ -1,8 +1,9 @@
-import { beginProgress, updateProgress } from '../progress.mjs';
+import { findFixRepositoryArg } from './telegram-fix-args.mjs';
+import { beginProgress, beginTaskProgress, updateProgress } from '../progress.mjs';
 import { withTarget } from '../../git-hosting/context.mjs';
 import { buildUserMention } from '../buildUserMention.mjs';
 import { getLinoYargsFactory } from '../../cli/arguments.mjs';
-import { getCommandTool, validateRuntimeModelInArgs } from '../messages/telegram-command-args.mjs';
+import { getCommandTool, injectLanguageIfMissing, validateRuntimeModelInArgs } from '../messages/telegram-command-args.mjs';
 import { createYargsConfig as createTaskYargsConfig } from '../../cli/tasks/config.mjs';
 import { createCiCdIssue } from '../../cli/fix/ci-cd-issue.mjs';
 import { createUpdateDependenciesIssue } from '../../cli/fix/update-dependencies-issue.mjs';
@@ -105,7 +106,7 @@ export function buildTaskCommandArgs(text) {
  */
 export function buildTaskRepositoryCommandArgs(text) {
   const args = parseCommandArgs(text);
-  const repositoryRaw = args.find(arg => !arg.startsWith('-') && parseFixRepository(arg)) || null;
+  const repositoryRaw = findFixRepositoryArg(args);
   return {
     args,
     repositoryRaw,
@@ -150,18 +151,6 @@ function buildTaskIssueCreationUsage(commandDisplay) {
 
 function editTelegramMessage(ctx, message, text) {
   return updateProgress(ctx, message, text, { parse_mode: undefined, disable_web_page_preview: true });
-}
-
-// Issue #378: inject --language LOCALE into spawn args if no language flag is
-// already present, so spawned task sessions inherit the user's effective locale.
-function injectLanguageIfMissing(args, locale) {
-  if (!locale || !args || !Array.isArray(args)) return args;
-  const langFlags = new Set(['--language', '--ui-language', '--work-language']);
-  for (const arg of args) {
-    const flag = arg.startsWith('--') ? arg.split('=')[0] : null;
-    if (flag && langFlags.has(flag)) return args;
-  }
-  return [...args, '--language', locale];
 }
 
 export function registerTaskCommands(bot, options) {
@@ -317,7 +306,7 @@ export function registerTaskCommands(bot, options) {
     const taskLocale = resolveLocale ? resolveLocale(ctx) : null;
     const argsForExec = injectLanguageIfMissing(filteredArgs, taskLocale);
     if (await options.delegation?.delegate('task', argsForExec, text => safeReply(ctx, text, { reply_to_message_id: ctx.message.message_id }))) return;
-    const startingMessage = await beginProgress(ctx, formatStartingWorkSessionMessage({ infoBlock }), {}, safeReply);
+    const startingMessage = await beginTaskProgress(ctx, formatStartingWorkSessionMessage({ infoBlock }), {}, safeReply);
     await submitWork(ctx, startingMessage, 'task', argsForExec, infoBlock, perCommandIsolation || null, getTaskToolFromArgs(argsForExec), taskUrlContext);
   }
 

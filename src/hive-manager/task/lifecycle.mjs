@@ -27,8 +27,8 @@ async function taskInventory(watchers, records, daemon) {
   const byUuid = new Map();
   const byId = new Map();
   for (const row of containers) {
-    const [id, , , uuid] = row;
-    if (!/^[a-f0-9]{64}$/.test(id)) throw new Error('Unexpected Docker task inventory.');
+    const [id, name, state, uuid] = row;
+    if (row.length > 4 || !/^[a-f0-9]{64}$/.test(id) || byId.has(id) || !name || !['created', 'running', 'restarting', 'paused', 'exited', 'dead', 'removing'].includes(state)) throw new Error('Unexpected Docker task inventory.');
     byId.set(id, row);
     if (executionId.test(uuid ?? '')) {
       const associated = byUuid.get(uuid) ?? [];
@@ -39,9 +39,13 @@ async function taskInventory(watchers, records, daemon) {
   const counts = { running: 0, paused: 0, finished: 0, other: 0 };
   const protectedTasks = [];
   const matched = new Set();
+  const executions = new Set();
   for (const task of records) {
     if (!executionId.test(task?.uuid ?? '')) throw new Error('Invalid execution ID in the task store.');
+    if (executions.has(task.uuid.toLowerCase())) throw new Error('Duplicate execution ID in the task store.');
+    executions.add(task.uuid.toLowerCase());
     const row = byId.get(task.options?.containerId);
+    if (row?.[3] && row[3] !== task.uuid) throw new Error('Docker task owner changed.');
     const matches = [...new Set([...(byUuid.get(task.uuid) ?? []), ...(row && (!row[3] || row[3] === task.uuid) ? [row] : [])])];
     for (const [id] of matches) matched.add(id);
     const state = task.paused || matches.some(row => row[2] === 'paused') ? 'paused' : task.status === 'executing' || matches.some(row => ['running', 'restarting'].includes(row[2])) ? 'running' : ['executed', 'failed'].includes(task.status) ? 'finished' : 'other';
@@ -53,7 +57,7 @@ async function taskInventory(watchers, records, daemon) {
       id: task.uuid,
       state,
       containers: names,
-      watcher: names.some(name => watchers.has(name)) ? 'observed' : task.attempt?.watcherAttachedAt ? 'recorded-only' : 'unobserved',
+      watcher: names.some(name => watchers.has(name)) || matches.some(([id]) => watchers.has(id)) ? 'observed' : task.attempt?.watcherAttachedAt ? 'recorded-only' : 'unobserved',
     });
   }
   const unrecorded = containers.filter(([id, , state, uuid]) => !matched.has(id) && executionId.test(uuid ?? '') && ['running', 'restarting', 'paused'].includes(state));
@@ -99,7 +103,7 @@ try {
     if (!['preview', 'repair', 'recover'].includes(action) || !payload) throw new Error('Expected an execution or session UUID.');
 
     const { policy, candidate } = JSON.parse(payload);
-    if (!policy || !Array.isArray(policy.repairRecords)) throw new Error('Invalid lifecycle policy.');
+    if (!policy || !Array.isArray(policy.repairRecords) || !Number.isSafeInteger(policy.minMemoryMiB) || policy.minMemoryMiB < 128) throw new Error('Invalid lifecycle policy.');
     let result;
     if (action === 'preview') result = await preview(policy);
     else {
@@ -107,6 +111,7 @@ try {
       verifyMemory(policy.minMemoryMiB);
       if (action === 'repair' && executionId.test(candidate?.uuid ?? '')) {
         const { target } = candidate;
+        if (!policy.repairRecords.includes(candidate.uuid) || !digestPattern.test(target?.id) || !target.name || !Number.isFinite(Date.parse(target.startedAt))) throw new Error('Invalid repair target.');
         const id = target.id.slice(7);
         const outcomes = await applyTaskRecordRepair([candidate.uuid], {
           expected: { ...target, id },
@@ -116,7 +121,7 @@ try {
           },
         });
         result = outcomes[0] ?? { uuid: candidate.uuid, state: 'changed' };
-      } else if (action === 'recover' && executionId.test(candidate?.id ?? '') && digestPattern.test(candidate.approval ?? '')) {
+      } else if (action === 'recover' && policy.recovery && executionId.test(candidate?.id ?? '') && digestPattern.test(candidate.approval ?? '')) {
         result = await applyProfileRecovery({ ...policy.recovery, profile: true }, candidate);
       } else throw new Error('Invalid task lifecycle action.');
     }

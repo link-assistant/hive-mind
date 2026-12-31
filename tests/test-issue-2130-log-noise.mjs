@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { buildAuthRemedyLines } from '../src/lib/formal-ai/index.mjs';
 import { buildCodexRunDiagnostics, codexRunAlreadyFailed, describeCodexLastMessageOutcome } from '../src/lib/agents/codex/runtime/run-diagnostics.mjs';
 import { QUIET_PROBE, quietProbe } from '../src/lib/runtime/quiet-probe.mjs';
+import { getGitVersionAsync } from '../src/lib/git/index.mjs';
 import { setupGitCredentialHelper } from '../src/lib/github/repositories/repo-setup.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -284,6 +285,23 @@ test('quietProbe passes a non-function through untouched', () => {
   assert.equal(quietProbe(undefined), undefined);
 });
 
+test('version discovery captures the tag and short SHA without mirroring either', async () => {
+  const calls = [];
+  const dollar = options => async strings => {
+    const command = String(strings);
+    calls.push({ options, command });
+    if (command.includes('--exact-match')) return { code: 1, stdout: '' };
+    return { code: 0, stdout: command.includes('--short') ? 'abcdef1' : command.includes('--git-dir') ? '.git' : 'v1.2.3' };
+  };
+  assert.equal(await getGitVersionAsync(dollar, 'published'), '1.2.3.abcdef1');
+  assert.ok(calls.some(({ command }) => command.includes('rev-parse --short HEAD')));
+  for (const { options } of calls) {
+    assert.equal(options.mirror, false);
+    assert.equal(options.capture, true);
+    assert.ok(options.signal instanceof AbortSignal);
+  }
+});
+
 test('the probes evidenced in the attached logs are all quiet now', async () => {
   // Each entry is a raw payload counted in agent-11-0JuEzF.log, where 597 KB of
   // mirrored `gh` output landed in the log that is attached to the pull request.
@@ -295,7 +313,6 @@ test('the probes evidenced in the attached logs are all quiet now', async () => 
     { file: 'src/lib/github/index.mjs', pattern: /\$\(QUIET_PROBE\)`gh auth status --show-token`/, why: 'a live credential in clear text' },
     { file: 'src/lib/github/solve/feedback.mjs', pattern: /quietProbe\(\$\)`gh api repos\/\$\{owner\}\/\$\{repo\}\/pulls\/\$\{prNumber\}\/comments --paginate`/, why: 'whole comment lists per watch iteration' },
     { file: 'src/lib/github/pulls/auto-pr.mjs', pattern: /quietProbe\(\$\)`gh api graphql -f query=\$\{issueNodeQuery\}/, why: 'a bare "I_kwDO..." node ID' },
-    { file: 'src/lib/git/index.mjs', pattern: /const \$ = quietProbe\(dollar\);/, why: 'a bare commit SHA, seven times' },
   ];
 
   for (const { file, pattern, why } of probes) {

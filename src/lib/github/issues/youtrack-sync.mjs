@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { wrapDollarWithGhRetry as _wrapDollarWithGhRetry } from '../rate-limit.mjs'; // rate-limit marker (#1726): gh API calls flow through $ wrapped by caller
 import { sanitizeForPublication } from '../../logging/sanitize/token-sanitization.mjs';
+import { confirmedCommand } from '../../runtime/exec-receipt.mjs';
 import { quietProbe } from '../../runtime/quiet-probe.mjs'; // issue #4221: keep read-only probe answers out of the attached log
 
 /**
@@ -16,40 +17,29 @@ import { quietProbe } from '../../runtime/quiet-probe.mjs'; // issue #4221: keep
 const youTrackLib = await import('../../../youtrack/index.mjs');
 const { fetchYouTrackIssues } = youTrackLib;
 
-/**
- * Find existing GitHub issue for a YouTrack issue
- * @param {string} youTrackId - The YouTrack issue ID (e.g., "2-3606")
- * @param {string} owner - GitHub repository owner
- * @param {string} repo - GitHub repository name
- * @param {Object} $ - Command execution function
- * @returns {Object|null} GitHub issue if found
- */
-export async function findGitHubIssueForYouTrack(youTrackId, owner, repo, $) {
-  try {
-    // Search for both open and closed issues with the YouTrack ID in the title
-    // This prevents creating duplicates even if an issue was closed
-    // Use --paginate to get all search results (GitHub API returns max 30 per page by default)
-    const searchResult = await quietProbe($)`gh api search/issues --paginate --jq '.items' -X GET -f q="repo:${owner}/${repo} \"${youTrackId}\" in:title is:issue"`;
-
-    if (searchResult.code !== 0) {
-      return null;
-    }
-
-    const issues = JSON.parse(searchResult.stdout.toString().trim() || '[]');
-
-    // Find exact match (YouTrack ID should be in brackets or at start)
-    // Return the first matching issue (prefer open issues)
-    const openIssue = issues.find(issue => issue.state === 'open' && (issue.title.includes(`[${youTrackId}]`) || issue.title.startsWith(`${youTrackId}:`)));
-
-    if (openIssue) return openIssue;
-
-    // If no open issue, check for closed issues to prevent duplicates
-    const closedIssue = issues.find(issue => issue.state === 'closed' && (issue.title.includes(`[${youTrackId}]`) || issue.title.startsWith(`${youTrackId}:`)));
-
-    return closedIssue || null;
-  } catch {
-    return null;
+// Search indexing can lag after creation. Use one complete repository
+// listing per scan, including closed issues and excluding pull requests.
+async function issueInventory(owner, repo, $) {
+  const route = 'repos/' + owner + '/' + repo + '/issues?state=all&per_page=100';
+  const result = await quietProbe($)`gh api ${route} --paginate --slurp`;
+  if (!confirmedCommand(result)) throw new Error('Cannot list destination issues');
+  const pages = JSON.parse(result.stdout.toString());
+  if (!Array.isArray(pages) || !pages.length || !pages.every(Array.isArray)) throw new Error('Partial destination issue inventory');
+  const issues = pages.flat().filter(row => !row.pull_request);
+  const seen = new Set();
+  for (const row of issues) {
+    if (row.error || row.errors || !Number.isSafeInteger(row.number) || row.number < 1 || seen.has(row.number) || typeof row.title !== 'string' || !['open', 'closed'].includes(row.state) || row.html_url?.toLowerCase() !== `https://github.com/${owner}/${repo}/issues/${row.number}`.toLowerCase()) throw new Error('Invalid destination issue');
+    seen.add(row.number);
   }
+  return issues;
+}
+
+export async function findGitHubIssueForYouTrack(youTrackId, owner, repo, $, inventory) {
+  const issues = inventory ?? (await issueInventory(owner, repo, $));
+  const matches = issues.filter(row => row.title.includes('[' + youTrackId + ']') || row.title.startsWith(youTrackId + ':'));
+  const open = matches.filter(row => row.state === 'open');
+  if (open.length > 1) throw new Error('Multiple open GitHub issues for ' + youTrackId);
+  return open[0] ?? matches[0] ?? null;
 }
 
 /**
@@ -62,8 +52,9 @@ export async function findGitHubIssueForYouTrack(youTrackId, owner, repo, $) {
  * @param {Function} log - Logging function
  * @returns {Object} Created or updated GitHub issue
  */
-export async function syncYouTrackIssueToGitHub(youTrackIssue, owner, repo, youTrackConfig, $, log) {
-  const youTrackId = youTrackIssue.id;
+export async function syncYouTrackIssueToGitHub(youTrackIssue, owner, repo, youTrackConfig, $, log, inventory) {
+  const youTrackId = youTrackIssue.idReadable || youTrackIssue.id;
+  if (!/^[\w-]+-\d+$/.test(youTrackId)) throw new Error('Invalid YouTrack issue ID');
   const youTrackUrl = youTrackIssue.url || `${youTrackConfig.url}/issue/${youTrackId}`;
 
   // Format title with YouTrack ID for automatic linking
@@ -75,7 +66,7 @@ export async function syncYouTrackIssueToGitHub(youTrackIssue, owner, repo, youT
 
 **ID:** ${youTrackId}
 **Link:** ${youTrackUrl}
-**Stage:** ${youTrackIssue.customFields?.find(f => f.name === 'Stage')?.value?.name || 'Unknown'}
+**Stage:** ${youTrackIssue.stage || youTrackIssue.customFields?.find(f => f.name === 'Stage')?.value?.name || 'Unknown'}
 
 ## Description
 
@@ -87,73 +78,29 @@ ${youTrackIssue.description || 'No description provided.'}
 **Note:** To process this issue, ensure the 'help wanted' label exists in your repository.`);
 
   // Check if issue already exists
-  const existingIssue = await findGitHubIssueForYouTrack(youTrackId, owner, repo, $);
-
-  if (existingIssue) {
-    // If issue is closed, skip it (don't recreate or update)
-    if (existingIssue.state === 'closed') {
-      await log(`   ⏭️ Skipping ${youTrackId} - GitHub issue #${existingIssue.number} is closed`);
-      return existingIssue;
-    }
-
-    // Update existing open issue if title or body changed
-    const needsUpdate = existingIssue.title !== ghTitle || existingIssue.body !== ghBody;
-
-    if (needsUpdate) {
-      await log(`   📝 Updating issue #${existingIssue.number} for ${youTrackId}...`);
-
-      const updateResult = await $`gh issue edit ${existingIssue.number} --repo ${owner}/${repo} --title ${ghTitle} --body ${ghBody}`;
-
-      if (updateResult.code === 0) {
-        await log(`   ✅ Updated issue #${existingIssue.number}`);
-      } else {
-        await log(`   ⚠️ Failed to update issue #${existingIssue.number}`, { level: 'warning' });
-      }
-    } else {
-      await log(`   ✓ Issue #${existingIssue.number} already up to date for ${youTrackId}`);
-    }
-
-    // Ensure help wanted label is applied
-    const hasLabel = existingIssue.labels?.some(l => l.name === 'help wanted');
-    if (!hasLabel) {
-      try {
-        await $`gh issue edit ${existingIssue.number} --repo ${owner}/${repo} --add-label "help wanted"`;
-        await log(`   🏷️ Added 'help wanted' label to #${existingIssue.number}`);
-      } catch {
-        // Silently skip if label doesn't exist
-        await log("   ⚠️ Could not add 'help wanted' label (may not exist in repo)", { verbose: true });
-      }
-    }
-
-    return existingIssue;
-  } else {
-    // Create new issue
-    await log(`   ➕ Creating GitHub issue for ${youTrackId}...`);
-
-    try {
-      const createResult = await $`gh issue create --repo ${owner}/${repo} --title ${ghTitle} --body ${ghBody} --label "help wanted"`;
-
-      if (createResult.code === 0) {
-        const issueUrl = createResult.stdout.toString().trim();
-        const issueNumber = issueUrl.match(/\/issues\/(\d+)/)?.[1];
-        await log(`   ✅ Created issue #${issueNumber} for ${youTrackId}`);
-        await log(`   📍 URL: ${issueUrl}`);
-
-        return {
-          number: issueNumber,
-          title: ghTitle,
-          body: ghBody,
-          html_url: issueUrl,
-        };
-      } else {
-        await log(`   ❌ Failed to create issue for ${youTrackId}`, { level: 'error' });
-        return null;
-      }
-    } catch (error) {
-      await log(`   ❌ Error creating issue: ${error.message}`, { level: 'error' });
-      return null;
-    }
+  const existingIssue = await findGitHubIssueForYouTrack(youTrackId, owner, repo, $, inventory);
+  if (existingIssue?.state === 'closed') {
+    await log('Skipping closed GitHub issue for ' + youTrackId);
+    return null;
   }
+  const hasLabel = row => row.labels?.some(label => label.name === 'help wanted');
+  const matches = row => row.title === ghTitle && row.body?.replaceAll('\r\n', '\n').trim() === ghBody.replaceAll('\r\n', '\n').trim() && hasLabel(row);
+  if (existingIssue && matches(existingIssue)) return existingIssue;
+  let number = existingIssue?.number;
+  if (existingIssue) {
+    const saved = await $`gh issue edit ${number} --repo ${owner}/${repo} --title ${ghTitle} --body ${ghBody} --add-label "help wanted"`;
+    if (!confirmedCommand(saved)) await log('Edit unconfirmed. Checking the destination.', { level: 'warning' });
+  } else {
+    const created = await $`gh issue create --repo ${owner}/${repo} --title ${ghTitle} --body ${ghBody} --label "help wanted"`;
+    const url = created.stdout?.toString().trim();
+    number = Number(url?.split('/').at(-1));
+    if (!confirmedCommand(created) || !Number.isSafeInteger(number) || number < 1 || url.toLowerCase() !== `https://github.com/${owner}/${repo}/issues/${number}`.toLowerCase()) throw new Error('Issue creation unconfirmed for ' + youTrackId + '. Reconcile before retrying.');
+  }
+  const read = await quietProbe($)`gh api repos/${owner}/${repo}/issues/${number}`;
+  const row = confirmedCommand(read) && JSON.parse(read.stdout.toString());
+  if (!row || row.error || row.errors || row.pull_request || row.state !== 'open' || row.number !== number || row.html_url?.toLowerCase() !== `https://github.com/${owner}/${repo}/issues/${number}`.toLowerCase() || !matches(row)) throw new Error('Could not verify GitHub issue for ' + youTrackId);
+  await log('Verified ' + row.html_url + ' for ' + youTrackId);
+  return row;
 }
 
 /**
@@ -184,13 +131,14 @@ export async function syncYouTrackToGitHub(youTrackConfig, owner, repo, $, log) 
 
   // Sync each issue to GitHub
   const githubIssues = [];
+  const inventory = await issueInventory(owner, repo, $);
   for (const ytIssue of youTrackIssues) {
-    const ghIssue = await syncYouTrackIssueToGitHub(ytIssue, owner, repo, youTrackConfig, $, log);
+    const ghIssue = await syncYouTrackIssueToGitHub(ytIssue, owner, repo, youTrackConfig, $, log, inventory);
     if (ghIssue) {
       githubIssues.push({
         ...ghIssue,
         youtrackId: ytIssue.id,
-        youtrackUrl: `${youTrackConfig.url}/issue/${ytIssue.idReadable}`,
+        youtrackUrl: ytIssue.url,
       });
     }
   }
@@ -210,7 +158,7 @@ export function formatIssuesForHive(githubIssues) {
     number: issue.number,
     title: issue.title,
     html_url: issue.html_url,
-    labels: issue.labels || [{ name: 'help-wanted' }],
+    labels: issue.labels || [{ name: 'help wanted' }],
     youtrackId: issue.youtrackId,
     youtrackUrl: issue.youtrackUrl,
   }));

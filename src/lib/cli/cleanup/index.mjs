@@ -20,7 +20,7 @@ import { parseCloudUrl, cloudItems } from '../../git-hosting/hosts.mjs';
 
 import path from 'node:path';
 
-import { classifyExitStatus, isExecutingSessionStatus, isFailureSessionStatus, isTerminalSessionStatus, normalizeExitCode } from '../../sessions/status.mjs';
+import { classifyExitStatus, isExecutingSessionStatus, isFailureSessionStatus, normalizeExitCode } from '../../sessions/status.mjs';
 import { detectBranchFormat, isValidIssueBranchName, parseIssueBranchName } from '../../github/repositories/branch.mjs';
 
 /**
@@ -326,7 +326,7 @@ export function classifyEntries(entries, ctx) {
     // PR and session id — issue #1927 review: "also for non active tasks to
     // which pull request and to which session it was belonging."
     const session = activeTask ? null : folderMatchesActiveTask(gitInfo, sessionMatchers);
-    const record = { name: entry.name, path: entry.path, size: entry.size ?? null, reason, gitInfo, activeTask, session };
+    const record = { name: entry.name, path: entry.path, identity: entry.identity, size: entry.size ?? null, reason, gitInfo, activeTask, session };
     if (action === 'remove') remove.push(record);
     else keep.push(record);
   }
@@ -552,13 +552,12 @@ function normalizeDockerContainer(container) {
 
 function inferDockerContainerOutcome(container, session) {
   const sessionStatus = normalizeText(session?.status);
-  const exitCode = normalizeExitCode(container.exitCode ?? session?.exitCode);
+  const exitCode = container.exitCode;
+  const sessionExit = normalizeExitCode(session?.exitCode);
   const running = container.running || isExecutingSessionStatus(sessionStatus);
-  const containerTerminal = ['exited', 'dead', 'removing'].includes(container.state) || /^Exited\b/i.test(container.status) || exitCode !== null;
-  const sessionTerminal = isTerminalSessionStatus(sessionStatus);
-  const terminal = !running && (sessionTerminal || containerTerminal);
+  const terminal = !running && container.state === 'exited' && /^[a-f0-9]{64}$/u.test(container.id) && exitCode !== null && exitCode >= 0;
   const exitStatus = classifyExitStatus(exitCode);
-  const failed = terminal && (isFailureSessionStatus(sessionStatus) || isFailureSessionStatus(exitStatus) || (exitCode !== null && exitCode !== 0));
+  const failed = terminal && (sessionExit > 0 || isFailureSessionStatus(sessionStatus) || isFailureSessionStatus(exitStatus) || (exitCode !== null && exitCode !== 0));
   const successful = terminal && !failed && exitCode === 0;
   const unknown = terminal && !successful && !failed;
 
@@ -578,7 +577,7 @@ function dockerCleanupRecord(container, session, outcome, reason) {
     ...outcome,
     session: session || null,
     reason,
-    command: `docker rm -f ${container.name}`,
+    command: outcome.terminal ? `docker rm -- ${container.id}` : null,
   };
 }
 
@@ -677,7 +676,7 @@ export function formatDockerIsolationContainerSummary(item) {
   if (item.exitCode !== null && item.exitCode !== undefined) parts.push(`exit ${item.exitCode}`);
   if (item.session) parts.push(formatTaskSummary(item.session));
   if (item.command && ['disabled', 'failed-container-kept', 'unknown-outcome-kept'].includes(item.reason)) {
-    parts.push(`remove when done: ${item.command}`);
+    parts.push(`preserve before cleanup: hive-manager tasks backup-container ${item.name} --output backup-${item.name}`);
   }
   return parts.join(', ');
 }

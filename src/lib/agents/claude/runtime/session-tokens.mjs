@@ -31,14 +31,16 @@ export const calculateSessionTokens = async (sessionId, tempDir, resultModelUsag
   const sessionFile = path.join(homeDir, '.claude', 'projects', projectDirName, `${sessionId}.jsonl`);
   try {
     await fs.access(sessionFile);
-  } catch {
-    return null;
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw new Error('Unable to access Claude session usage (' + error.code + ')', { cause: error });
   }
-  const modelUsage = {};
+  const modelUsage = Object.create(null);
+  let invalidEntries = 0;
   // Issue #1501: Deduplicate JSONL entries by message ID (stream-json splits responses)
   const seenMessageIds = new Set();
   let duplicateCount = 0;
-  const peakContextByModel = {};
+  const peakContextByModel = Object.create(null);
   let globalPeakContext = 0;
   const subSessions = [];
   let currentSubSession = createEmptySubSessionUsage();
@@ -52,6 +54,10 @@ export const calculateSessionTokens = async (sessionId, tempDir, resultModelUsag
       if (!line.trim()) return;
       try {
         const entry = JSON.parse(line);
+        if (!entry || typeof entry !== 'object') {
+          invalidEntries++;
+          return;
+        }
         if (entry.type === 'system' && entry.subtype === 'compact_boundary') {
           if (currentSubSession.messageCount > 0) {
             subSessions.push(currentSubSession);
@@ -66,6 +72,12 @@ export const calculateSessionTokens = async (sessionId, tempDir, resultModelUsag
         }
         if (entry.message && entry.message.usage && entry.message.model) {
           // Issue #1501: Skip duplicate JSONL entries (same message ID = same API response)
+          const counters = entry.message.usage;
+          const counts = [counters.input_tokens, counters.output_tokens, counters.cache_read_input_tokens, counters.cache_creation_input_tokens, counters.cache_creation?.ephemeral_5m_input_tokens, counters.cache_creation?.ephemeral_1h_input_tokens, counters.server_tool_use?.web_search_requests];
+          if (typeof entry.message.model !== 'string' || counts.every(value => value == null) || counts.some(value => value != null && (!Number.isSafeInteger(value) || value < 0))) {
+            invalidEntries++;
+            return;
+          }
           const msgId = entry.message.id;
           if (msgId) {
             if (seenMessageIds.has(msgId)) {
@@ -101,8 +113,9 @@ export const calculateSessionTokens = async (sessionId, tempDir, resultModelUsag
             currentSubSession.peakOutputUsage = usage.output_tokens || 0;
           }
         }
-      } catch {
-        // Skip lines that aren't valid JSON
+      } catch (error) {
+        if (!(error instanceof SyntaxError)) throw error;
+        invalidEntries++;
       }
     });
     if (currentSubSession.messageCount > 0) {
@@ -110,6 +123,7 @@ export const calculateSessionTokens = async (sessionId, tempDir, resultModelUsag
     }
     mergeResultModelUsage(modelUsage, resultModelUsage);
     if (Object.keys(modelUsage).length === 0) {
+      if (invalidEntries) throw new Error('No readable usage records in incomplete transcript');
       return null;
     }
     const modelInfoPromises = Object.keys(modelUsage).map(async modelId => {
@@ -117,7 +131,7 @@ export const calculateSessionTokens = async (sessionId, tempDir, resultModelUsag
       return { modelId, modelInfo };
     });
     const modelInfoResults = await Promise.all(modelInfoPromises);
-    const modelInfoMap = {};
+    const modelInfoMap = Object.create(null);
     for (const { modelId, modelInfo } of modelInfoResults) {
       if (modelInfo) {
         modelInfoMap[modelId] = modelInfo;
@@ -128,14 +142,15 @@ export const calculateSessionTokens = async (sessionId, tempDir, resultModelUsag
       // Issue #1501: Attach peak context usage per model
       usage.peakContextUsage = peakContextByModel[modelId] || 0;
       // Calculate cost using pricing API
+      const reportedCost = usage._partialResultCost ? null : (usage._resultCostUSD ?? null);
       if (modelInfo) {
         const costData = calculateModelCost(usage, modelInfo, true);
-        usage.costUSD = costData.total;
+        usage.costUSD = costData.total ?? reportedCost;
         usage.costBreakdown = costData.breakdown;
         usage.modelName = modelInfo.name || modelId;
         usage.modelInfo = modelInfo;
       } else {
-        usage.costUSD = usage._resultCostUSD ?? null;
+        usage.costUSD = reportedCost;
         usage.costBreakdown = null;
         usage.modelName = modelId;
         // Issue #1539: Use contextWindow/maxOutputTokens from result JSON as fallback model limits
@@ -149,7 +164,7 @@ export const calculateSessionTokens = async (sessionId, tempDir, resultModelUsag
     let totalCacheReadTokens = 0;
     let totalOutputTokens = 0;
     let totalCostDecimal = new Decimal(0);
-    let hasCostData = false;
+    let completeCost = !invalidEntries;
     for (const usage of Object.values(modelUsage)) {
       totalInputTokens += usage.inputTokens;
       totalCacheCreationTokens += usage.cacheCreationTokens;
@@ -157,7 +172,8 @@ export const calculateSessionTokens = async (sessionId, tempDir, resultModelUsag
       totalOutputTokens += usage.outputTokens;
       if (usage.costUSD !== null) {
         totalCostDecimal = totalCostDecimal.plus(new Decimal(usage.costUSD));
-        hasCostData = true;
+      } else {
+        completeCost = false;
       }
     }
     const totalTokens = totalInputTokens + totalCacheCreationTokens + totalOutputTokens;
@@ -168,7 +184,8 @@ export const calculateSessionTokens = async (sessionId, tempDir, resultModelUsag
       cacheReadTokens: totalCacheReadTokens,
       outputTokens: totalOutputTokens,
       totalTokens,
-      totalCostUSD: hasCostData ? totalCostDecimal.toNumber() : null,
+      invalidEntries,
+      totalCostUSD: completeCost ? totalCostDecimal.toNumber() : null,
       // Issue #1501: Peak context usage (max single-request fill) and dedup stats
       peakContextUsage: globalPeakContext,
       duplicateEntriesSkipped: duplicateCount,

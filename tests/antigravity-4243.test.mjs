@@ -46,7 +46,7 @@ const run = async ({ capability, argv = { model: 'gemini-fixture' }, prompt = 'f
   return { invocation, result, prompt };
 };
 
-test('a shared restart keeps the native adapter when agent-commander is requested', { timeout: 10000, skip: process.platform === 'win32' }, async t => {
+test('a shared agent-commander restart preserves Antigravity quota and session evidence', { timeout: 10000, skip: process.platform === 'win32' }, async t => {
   const directory = await mkdtemp(join(tmpdir(), 'hive-agy-restart-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const executable = join(directory, 'fake-agy.mjs');
@@ -210,7 +210,7 @@ test('posts completed Antigravity replies and tool results through the interacti
     execFile: async (_command, args, options) => {
       assert.equal(args[1], 'repos/fixture/repo/issues/1/comments');
       comments.push(JSON.parse(options.input).body);
-      return { stdout: JSON.stringify({ id: comments.length }) };
+      return { stdout: JSON.stringify({ id: comments.length, body: comments.at(-1) }) };
     },
   });
   assert.equal(isInteractiveModeSupported('antigravity'), true);

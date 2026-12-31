@@ -1,88 +1,38 @@
-#!/usr/bin/env node
-import { issueParts } from '../../git-hosting/urls.mjs';
-// Library for rechecking issue conditions in hive queue processing
-
+import { withTarget } from '../../git-hosting/context.mjs';
 import { log, cleanErrorMessage } from '../../../lib.mjs';
-import { batchCheckPullRequestsForIssues, batchCheckArchivedRepositories } from '../index.mjs';
-import { reportError } from '../../telemetry/sentry.mjs';
+import { sanitizeCredentialText } from '../../logging/sanitize/credential-sanitization-core.mjs';
+import { ghJson, runLinkGh } from '../issues/issue-link-verification.mjs';
+import { parseIssueRef } from './issue-relations.mjs';
+import { batchCheckArchivedRepositories, batchCheckPullRequestsForIssues, verifiedPullCount } from '../batch.mjs';
 
-import { execGhWithRetry } from '../rate-limit.mjs';
-/**
- * Recheck conditions for an issue right before processing
- * This ensures the issue should still be processed even if conditions changed since queuing
- * @param {string} issueUrl - The URL of the issue to check
- * @param {Object} argv - Command line arguments with configuration
- * @returns {Promise<{shouldProcess: boolean, reason?: string, pullRequests?: Array}>}
- */
-export async function recheckIssueConditions(issueUrl, argv) {
-  try {
-    // Extract owner, repo, and issue number from URL
-    const urlMatch = issueParts(issueUrl);
-    if (!urlMatch) {
-      await log(`      ⚠️  Could not parse issue URL: ${issueUrl}`, { verbose: true });
-      return { shouldProcess: true }; // Process anyway if we can't parse
-    }
-
-    const { owner, repo, number: issueNumber } = urlMatch;
-    const issueNum = parseInt(issueNumber);
-
-    await log(`      🔍 Rechecking conditions for issue #${issueNum}...`, { verbose: true });
-
-    // Check 1: Verify issue is still open
+// Discovery can be minutes old by the time a worker dequeues an issue.
+// Unknown evidence leaves work eligible for the next polling iteration.
+export async function recheckIssueConditions(issueUrl, argv, { run = runLinkGh, pulls = batchCheckPullRequestsForIssues, archives = batchCheckArchivedRepositories } = {}) {
+  const ref = parseIssueRef(issueUrl);
+  if (!ref) return { shouldProcess: false, defer: true, reason: 'Invalid issue URL' };
+  const { owner, repo, number } = ref;
+  return withTarget(ref.url, async () => {
+    let phase = 'issue state';
     try {
-      // Issue #3552: async and retried, so a GitHub 502 does not skip the recheck.
-      const { stdout } = await execGhWithRetry(`gh api repos/${owner}/${repo}/issues/${issueNum} --jq .state`, { execOptions: { encoding: 'utf8', timeout: 60_000 } });
-      const issueState = String(stdout).trim();
-
-      if (issueState === 'closed') {
-        return {
-          shouldProcess: false,
-          reason: 'Issue is now closed',
-        };
+      const issue = await ghJson(run, ['issue', 'view', String(number), '--repo', owner + '/' + repo, '--json', 'url,number,state']);
+      if (issue?.error || issue?.number !== number || parseIssueRef(issue.url)?.key !== ref.key || !['OPEN', 'CLOSED'].includes(issue.state)) throw new Error('Missing or mismatched issue state');
+      if (issue.state === 'CLOSED') return { shouldProcess: false, reason: 'Issue is now closed' };
+      if (argv.skipIssuesWithPrs) {
+        phase = 'linked pull requests';
+        const info = (await pulls(owner, repo, [number], { excludeAncestorPullRequests: true }))[number];
+        if (!verifiedPullCount(info)) throw new Error(info?.error || 'Incomplete pull request inventory');
+        if (info.openPRCount > 0) return { shouldProcess: false, reason: 'Issue now has ' + info.openPRCount + ' open PR' + (info.openPRCount === 1 ? '' : 's'), pullRequests: info.linkedPRs };
       }
-      await log(`      ✅ Issue is still open`, { verbose: true });
+      phase = 'archive status';
+      const archived = (await archives([{ owner, name: repo }]))[owner + '/' + repo];
+      if (typeof archived !== 'boolean') throw new Error('Unknown repository archive status');
+      if (archived) return { shouldProcess: false, reason: 'Repository is now archived' };
+      await log('      ✅ All conditions passed, proceeding with processing', { verbose: true });
+      return { shouldProcess: true };
     } catch (error) {
-      await log(`      ⚠️  Could not check issue state: ${cleanErrorMessage(error)}`, { verbose: true });
-      // Continue checking other conditions
+      const reason = 'Could not verify ' + phase + ' for ' + ref.url;
+      await log(reason + ': ' + sanitizeCredentialText(error instanceof SyntaxError ? 'Invalid API JSON' : cleanErrorMessage(error)).slice(0, 500), { level: 'warning' });
+      return { shouldProcess: false, defer: true, reason };
     }
-
-    // Check 2: If skipIssuesWithPrs is enabled, verify issue still has no open PRs
-    if (argv.skipIssuesWithPrs) {
-      const prResults = await batchCheckPullRequestsForIssues(owner, repo, [issueNum], { excludeAncestorPullRequests: true });
-      const prInfo = prResults[issueNum];
-
-      if (prInfo && prInfo.openPRCount > 0) {
-        return {
-          shouldProcess: false,
-          reason: `Issue now has ${prInfo.openPRCount} open PR${prInfo.openPRCount > 1 ? 's' : ''}`,
-          pullRequests: prInfo.linkedPRs,
-        };
-      }
-      await log(`      ✅ Issue still has no open PRs`, { verbose: true });
-    }
-
-    // Check 3: Verify repository is not archived
-    const archivedStatusMap = await batchCheckArchivedRepositories([{ owner, name: repo }]);
-    const repoKey = `${owner}/${repo}`;
-
-    if (archivedStatusMap[repoKey] === true) {
-      return {
-        shouldProcess: false,
-        reason: 'Repository is now archived',
-      };
-    }
-    await log(`      ✅ Repository is not archived`, { verbose: true });
-
-    await log(`      ✅ All conditions passed, proceeding with processing`, { verbose: true });
-    return { shouldProcess: true };
-  } catch (error) {
-    reportError(error, {
-      context: 'recheck_issue_conditions',
-      issueUrl,
-      operation: 'recheck_conditions',
-    });
-    await log(`      ⚠️  Error rechecking conditions: ${cleanErrorMessage(error)}`, { level: 'warning' });
-    // On error, allow processing to continue (fail open)
-    return { shouldProcess: true };
-  }
+  });
 }

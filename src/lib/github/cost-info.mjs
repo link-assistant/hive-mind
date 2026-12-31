@@ -2,7 +2,8 @@
 
 import Decimal from 'decimal.js-light';
 
-const formatTokenCount = value => (Number.isFinite(value) ? value : 0).toLocaleString();
+const formatTokenCount = value => (Number.isSafeInteger(value) && value >= 0 ? value.toLocaleString() : 'unknown');
+const validCost = value => (Number.isFinite(value) && value >= 0 ? value : null);
 
 const isObservedTokenField = (usage, fieldName) => {
   const value = usage?.[fieldName];
@@ -26,8 +27,8 @@ export const isFreeModelPricing = pricingInfo => Boolean(pricingInfo?.isFreeMode
 // Compare the displayed amounts so the difference also agrees with what readers see.
 export function formatCost(publicCost, providerCost, pricingInfo, { markdown = false, includeTokenUsage = false } = {}) {
   const free = isFreeModelPricing(pricingInfo);
-  const estimate = publicCost ?? (free ? 0 : null);
-  const reported = providerCost ?? pricingInfo?.providerTotalCostUSD ?? pricingInfo?.opencodeCost;
+  const estimate = validCost(publicCost) ?? (free ? 0 : null);
+  const reported = validCost(providerCost ?? pricingInfo?.providerTotalCostUSD ?? pricingInfo?.opencodeCost);
   const hasPricing = pricingInfo?.modelName || pricingInfo?.tokenUsage || pricingInfo?.isOpencodeFreeModel;
   if (estimate == null && reported == null && !hasPricing) return '';
   const amount = value => new Decimal(value).toFixed(6);

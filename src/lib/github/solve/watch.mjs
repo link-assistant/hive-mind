@@ -156,6 +156,7 @@ export const watchForFeedback = async params => {
   let budgetExhaustion = null;
   // Issue #2247 (H3): set when the loop stopped because two sessions were identical.
   let noProgressStop = null;
+  const seenFeedback = new Set();
 
   while (true) {
     // Issue #4048: stand down while the interrupt handler commits and uploads the log.
@@ -304,6 +305,7 @@ export const watchForFeedback = async params => {
         newPrReviewComments = 0,
         newIssueComments = 0,
       } = await detectAndCountFeedback({
+        seenFeedback,
         prNumber,
         branchName: prBranch || branchName,
         owner,
@@ -470,7 +472,7 @@ export const watchForFeedback = async params => {
 
         // Execute tool using shared utility
         const runIteration = ({ argv: iterationArgv, feedbackLines }) => executeToolIteration({ issueUrl, owner, repo, issueNumber, prNumber, branchName: prBranch || branchName, tempDir, mergeStateStatus, feedbackLines, argv: iterationArgv });
-        const logStart = argv.attachLogs || argv['attach-logs'] ? (await captureAttemptLog(getLogFile()))?.end : 0;
+        const logStart = argv.attachLogs || argv['attach-logs'] ? ((await captureAttemptLog(getLogFile()))?.end ?? null) : 0;
         let toolResult = await runIteration({ argv: restartArgv, feedbackLines: restartFeedbackLines });
         // Issue #2408: a tool killed by SIGKILL (exit 137, OOM) resumes its own session in-process.
         // Issue #2498: once the pull request is merged nothing is recovered; the next pass sees the merge and finishes.

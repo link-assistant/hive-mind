@@ -16,16 +16,21 @@ export function createRouterConnectionRunner({ $, tool, useRouter = false, log, 
     const nativeEnv = { ...(env ? env() : process.env), ...(useRouter ? { HIVE_MIND_USE_ROUTER: '1' } : {}) };
     assertRouterTaskAuthentication({ tool, env: nativeEnv });
     const selected = isRouterAuthGuardRequired(nativeEnv);
-    const launch = selected || env ? $({ env: nativeEnv }) : $;
+    const launch = $({ env: nativeEnv, captureLimit: 1024 * 1024, cleanupWorkers: tool === 'opencode' });
     const command = launch(strings, ...values);
-    if (!selected) return await command;
+    const completed = async () => {
+      const reply = await command;
+      if (['stdout', 'stderr'].some(key => ['truncated', 'incomplete', 'failed'].includes(reply?.captureStatus?.[key]))) throw Object.assign(new Error('Connection probe output incomplete'), { code: 'PROBE_CAPTURE_INCOMPLETE' });
+      return reply;
+    };
+    if (!selected) return await completed();
     const monitored = streamWithRouterAuthenticationGuard({ command, tool, env: nativeEnv, log });
     if (await monitored.first) throw await monitored.close({ cancel: true });
     let result;
     let error;
     let failed = false;
     try {
-      result = await command;
+      result = await completed();
     } catch (caught) {
       failed = true;
       error = caught;
@@ -73,8 +78,31 @@ export function resolveRouterAuthenticationError(error, options) {
   return null;
 }
 
+async function streamFailure(command, cause) {
+  let childExit;
+  let observationError;
+  try {
+    childExit = await command.waitForExit?.();
+  } catch (error) {
+    observationError = error;
+  }
+  const code = Number.isInteger(childExit?.code) ? childExit.code : 'unknown';
+  return Object.assign(new Error(`Command stream failed (child exit ${code})`, { cause }), { code: 'COMMAND_STREAM_FAILED', childExit, observationError });
+}
+
 /** Arm before any post-command await; close also covers unconsumed output. */
 export function streamWithRouterAuthenticationGuard({ command, tool, env, cwd, log, cancelCommand = runner => runner.kill?.('SIGKILL') }) {
+  // command-stream can emit a synthetic exit before rejecting its own
+  // completion promise. Observe eagerly, including lazy stream startup.
+  let completion;
+  const observe = () => {
+    if (!completion && command.promise)
+      completion = command.promise.then(
+        () => null,
+        cause => ({ cause })
+      );
+  };
+  observe();
   let stopping = Promise.resolve();
   let stopRequested = false;
   let completed = false;
@@ -106,9 +134,17 @@ export function streamWithRouterAuthenticationGuard({ command, tool, env, cwd, l
       if (!guard.violation) {
         const output = command.stream();
         iterator = output[Symbol.asyncIterator]?.() ?? output[Symbol.iterator]();
+        let terminal;
         for (;;) {
-          const next = await iterator.next();
+          const pending = iterator.next();
+          observe();
+          const next = await pending;
+          observe();
           if (next.done) break;
+          if (next.value?.type === 'exit') {
+            terminal ??= next.value;
+            continue;
+          }
           if (next.value?.type === 'stdout' || next.value?.type === 'stderr') {
             const confirmation = confirmToolStart();
             if (confirmation) await confirmation;
@@ -116,7 +152,16 @@ export function streamWithRouterAuthenticationGuard({ command, tool, env, cwd, l
           yield next.value;
         }
         completed = true;
+        const failure = await completion;
+        if (failure) throw await streamFailure(command, failure.cause);
+        if (terminal) yield terminal;
       }
+    } catch (cause) {
+      // In 4.1 capture can reject the iterator itself after native exit.
+      // Preserve the OS result without cancelling a completed child.
+      if (cause?.name !== 'CaptureError' || !cause.result) throw cause;
+      completed = true;
+      throw await streamFailure(command, cause);
     } finally {
       // Cancel before returning the underlying iterator. command-stream can
       // kill the shell on return, reparenting any still-live PTY subprocesses.

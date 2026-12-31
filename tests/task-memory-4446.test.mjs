@@ -160,3 +160,67 @@ test('a stopped container rechecks its own parent after a resize without using t
   assert.equal((await apply(saved)).success, false);
   assert.equal(applied, 1000);
 });
+
+import { describeKillCause, findDiskFullMarker } from '../src/lib/sessions/kill/diagnostics.mjs';
+import { killRecoveryHeadline } from '../src/lib/sessions/kill/recovery.mjs';
+
+test('storage refusals distinguish quotas from volume exhaustion and omit private operands', () => {
+  for (const [message, cause, code] of [
+    ['EDQUOT: write /SECRET', 'disk-quota', 'EDQUOT'],
+    ['cp: /SECRET: Disk quota exceeded', 'disk-quota', 'EDQUOT'],
+    ['ENOSPC: write /SECRET', 'disk-full', 'ENOSPC'],
+  ]) {
+    const logText = '[2026-12-28T01:22:05Z] [ERROR] ' + message;
+    const diagnosis = describeKillCause({ logText, exitCode: 1 });
+    assert.equal(diagnosis.cause, cause);
+    assert.match(diagnosis.summary, new RegExp(code));
+    assert.doesNotMatch(JSON.stringify(diagnosis), /SECRET/);
+    assert.notEqual(describeKillCause({ logText, exitCode: 0 }).cause, cause);
+  }
+  assert.match(killRecoveryHeadline('disk-quota'), /quota/);
+});
+test('nested command output and historical examples are not terminal disk evidence', () => {
+  const nested = JSON.stringify({ type: 'item.completed', item: { exit_code: 0, aggregated_output: 'No space left on device' } });
+  for (const text of [nested, '[STDERR] ' + nested, '[STDOUT] ENOSPC', 'grep ENOSPC example.txt', 'An earlier run reported no space left on device.']) {
+    assert.equal(findDiskFullMarker(text), null);
+    assert.equal(describeKillCause({ logText: text, exitCode: 137 }).cause, 'forced-kill');
+  }
+});
+
+test('unknown or contradictory statfs counters never admit recovery', async () => {
+  const good = { bsize: 4096, bavail: 1000, blocks: 2000, files: 8, ffree: 7 };
+  for (const bad of [{ ffree: undefined }, { ffree: -1 }, { ffree: 9 }, { files: null }, { blocks: 999 }, { bavail: '1000' }, { bsize: 0 }]) {
+    assert.equal((await volumeHealth('/state', 0, async () => ({ ...good, ...bad }))).reason, 'unknown', JSON.stringify(bad));
+  }
+  assert.equal((await volumeHealth('/state', NaN, async () => good)).reason, 'unknown');
+  assert.equal((await volumeHealth('/state', 0, async () => ({ ...good, files: 0, ffree: 0 }))).reason, null);
+  assert.equal(
+    (
+      await volumeHealth('/state', 0, async () => {
+        throw null;
+      })
+    ).reason,
+    'unknown'
+  );
+});
+
+test('pending stop or aborted recovery during a successful disk probe denies launch', async () => {
+  for (const abort of [true, false]) {
+    const controller = new AbortController();
+    const sessionInfo = {};
+    const result = await waitForRecoveryVolumes({
+      sessionInfo,
+      signal: controller.signal,
+      runner: {
+        checkDockerDiskSpace: async () => {
+          if (abort) controller.abort();
+          else sessionInfo.stopPending = true;
+          return { availableGiB: 2 };
+        },
+      },
+      minimumBytes: 2 ** 30,
+      probe: async () => ({ bsize: 4096, bavail: 1000, files: 8, ffree: 8 }),
+    });
+    assert.equal(result.ok, false);
+  }
+});

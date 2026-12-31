@@ -14,6 +14,7 @@ import { spawnSync } from 'child_process';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { setupUpstreamAndSync } from '../src/lib/github/repositories/fork-sync.mjs';
 import { createOrCheckoutBranch } from '../src/lib/github/repositories/branch.mjs';
 
 const customBaseBranch = 'feat/lefine-quote-description';
@@ -98,6 +99,12 @@ try {
   run('git fetch upstream', workDir);
   run('git checkout release', workDir);
 
+  // An unsent local branch can have the same name as the missing fork base.
+  run(`git checkout -b ${shellQuote(customBaseBranch)}`, workDir);
+  run('git commit --allow-empty -m "Unsaved fork work"', workDir);
+  const localHead = run('git rev-parse HEAD', workDir).trim();
+  run('git checkout release', workDir);
+
   const logLines = [];
   const branchName = await createOrCheckoutBranch({
     isContinueMode: false,
@@ -123,12 +130,38 @@ try {
   assert.strictEqual(run('git branch --show-current', workDir).trim(), branchName);
   assert.strictEqual(run('git rev-parse HEAD', workDir).trim(), upstreamFeatureHead);
 
+  assert.strictEqual(run(`git rev-parse refs/heads/${customBaseBranch}`, workDir).trim(), localHead, 'sync must preserve local commits');
+
   const forkBaseRef = run(`git --git-dir ${shellQuote(forkBare)} rev-parse refs/heads/${customBaseBranch}`, tempRoot).trim();
   assert.strictEqual(forkBaseRef, upstreamFeatureHead, 'custom base branch should be pushed to fork origin');
 
   const joinedLogs = logLines.join('\n');
   assert(joinedLogs.includes('Syncing base branch:'), 'should log proactive fork base branch sync');
   assert(joinedLogs.includes('Fork updated:'), 'should log fork base branch update');
+
+  // Exercise the same preservation rule on the default branch. Only host
+  // metadata is simulated. Both remotes, history and the lease are real Git.
+  run('git checkout release', workDir);
+  run('git commit --allow-empty -m "Fork commit"', workDir);
+  run('git push origin release', workDir);
+  run('git commit --allow-empty -m "Unpublished local work"', workDir);
+  const unpublished = run('git rev-parse HEAD', workDir);
+  run('git commit --allow-empty -m "New upstream release"', upstreamWork);
+  run(`git push ${shellQuote(upstreamBare)} release`, upstreamWork);
+  const release = run('git rev-parse HEAD', upstreamWork);
+  const runner = createDollar();
+  const $ =
+    options =>
+    (strings, ...values) => {
+      const command = String.raw(strings, ...values);
+      if (command.includes('remote get-url')) return { code: 0, stdout: 'https://github.com/' + (command.includes('upstream') ? 'team' : 'me') + '/project.git' };
+      if (command.startsWith('gh api')) return { code: 0, stdout: command.includes('.default_branch') ? 'release' : 'me' };
+      return runner(options)(strings, ...values);
+    };
+  await setupUpstreamAndSync(workDir, 'me/project', 'team/project', 'team', 'project', { allowForkDivergenceResolutionUsingForcePushWithLease: true }, { $, log: async message => logLines.push(message), safeExit: async (_code, reason) => assert.fail(reason) });
+  assert.strictEqual(run('git rev-parse HEAD', workDir), unpublished);
+  assert.strictEqual(run('git rev-parse origin/release', workDir), release);
+  assert.strictEqual(run(`git --git-dir ${shellQuote(forkBare)} rev-parse refs/heads/release`, tempRoot), release);
 
   console.log('PASS issue #1772 fork custom base branch regression');
 } finally {

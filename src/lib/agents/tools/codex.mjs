@@ -1,8 +1,10 @@
 #!/usr/bin/env node
+import { checkAgentCommanderGuidance } from '../native/native-agent-command.mjs';
+import { recordAgentId } from '../../../recovery/identity.mjs';
+import { captureFailureTrace } from '../codex/failure-trace.mjs';
 import { describeAgentLimit } from '../codex/agent-limit-log.mjs';
-import { supportsCodexFlags, nativeCodexFlags, reasoningFlags, tierFlags } from '../codex/cli-flags.mjs';
+import { codexCliVersion, supportsCodexFlags, nativeCodexFlags, reasoningFlags, tierFlags } from '../codex/cli-flags.mjs';
 import { withTaskMemory } from '../../prompts/task-memory.mjs';
-import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
 import { recordThinking } from '../effective-thinking.mjs';
 import { formatCost } from '../../github/cost-info.mjs';
 import { runAutonomousTask } from '../../cli/tasks/autonomous-task.mjs';
@@ -29,8 +31,8 @@ export { getCodexErrorEventSummary, getCodexCompletionHealth, getCodexPluginProv
 import { reportError } from '../../telemetry/sentry.mjs';
 import { timeouts } from '../../config/config.mjs';
 import { detectUsageLimit, formatUsageLimitMessage } from '../../limits/usage-limit.mjs';
-import { buildSolveResumeCommand } from '../../cli/solve/resume-command.mjs'; // Issue #942
-const __codexBuildSolveResumeCmd = (argv, sessionId, tempDir) => (sessionId && argv?.url ? buildSolveResumeCommand({ issueUrl: argv.url, sessionId, tool: 'codex', model: argv.model, fallbackModel: argv.fallbackModel, tempDir }) : null);
+import { buildSolveResumeCommand, resumeTarget } from '../../cli/solve/resume-command.mjs'; // Issue #942
+const __codexBuildSolveResumeCmd = (argv, sessionId, tempDir) => (sessionId && resumeTarget(argv) ? buildSolveResumeCommand({ issueUrl: resumeTarget(argv), sessionId, tool: 'codex', model: argv.model, fallbackModel: argv.fallbackModel, tempDir, extraArgs: argv._solveResumeExtraArgs }) : null);
 import { sanitizeObjectStrings } from '../../logging/sanitize/unicode-sanitization.mjs';
 import { firstErrorText } from '../../runtime/errors/error-text.mjs'; // Issue #2141
 import { createLineBuffer } from '../../runtime/json-stream.mjs'; // Issue #2119
@@ -40,8 +42,9 @@ import { mapModelToId, resolveCodexReasoningEffort } from '../codex/runtime/opti
 import { resolveRuntimeCodexReasoningEffort } from '../codex/runtime/reasoning.mjs';
 import { buildCodexRunDiagnostics, codexRunAlreadyFailed, describeCodexLastMessageOutcome } from '../codex/runtime/run-diagnostics.mjs'; // Issue #2130
 import { abortCodexCommand, buildCodexMemoryBudgetPrompt, buildCodexProcessFailure, findCodexStderrError, normalizeCodexExit } from '../codex/runtime/process-exit.mjs';
-import { readCgroupMemory } from '../../cli/solve/resource-diagnostics.mjs';
-import { readCodexLastMessage } from '../codex/runtime/last-message.mjs';
+import { monitorProcessMemory } from '../../cli/solve/process-memory.mjs';
+import { readCgroupMemory, currentCgroupMemory, detectExecutionContext } from '../../cli/solve/resource-diagnostics.mjs';
+import { readCodexLastMessage, withCodexAttemptFiles } from '../codex/runtime/last-message.mjs';
 import { createInteractiveHandler } from '../../github/comments/interactive-mode.mjs';
 import { initProgressMonitoring } from '../../github/solve/progress-monitoring.mjs';
 import { ensureCodexPlaywrightMcpServer, getCodexPlaywrightMcpDisableConfigArgs } from '../../playwright/mcp.mjs';
@@ -58,7 +61,7 @@ import { parseSubSessionSize } from '../../cli/tasks/sub-session-size.mjs'; // I
 import { buildCodexPricingTierConfigArgs, describePricingTier, resolvePricingTier } from '../../models/pricing-tier.mjs'; // Issue #2771
 import { buildCodexMemoryDisableConfigArgs, isAgentMemoryDisabled } from '../memory-policy.mjs'; // Issue #2178
 import { buildCodexAuxiliaryDisableConfigArgs, buildCodexEssentialFeatureConfigArgs, isAuxiliaryModelCallsDisabled } from '../auxiliary-model-calls-policy.mjs'; // Issue #2236, #2406
-import { CODEX_HOSTED_APPS_DISABLE_ARGS, CODEX_PLUGIN_SYNC_DISABLE_ARGS, CODEX_REMOTE_PLUGIN_DISABLE_ARGS } from '../config/audit.mjs'; // Issue #2190
+import { CODEX_HOSTED_APPS_DISABLE_ARGS, CODEX_PLUGIN_SYNC_DISABLE_ARGS, CODEX_REMOTE_PLUGIN_DISABLE_ARGS } from '../config/codex-flags.mjs'; // Issue #2190
 import { getCumulativeContextInputTokens } from '../../prompts/context-fill.mjs';
 import { deployHandoffSkill } from '../../prompts/handoff-skill.mjs'; // Issue #1877
 import { deployPlaywrightSkill } from '../../playwright/skill.mjs'; // Issue #2190
@@ -70,7 +73,7 @@ import { createCodexResumeRolloutCheck } from '../codex/sessions.mjs'; // Issue 
 import { resolveCodexExitUsageLimit } from '../codex/rollout-usage-limit.mjs'; // Issue #3570
 import { createPullRequestBaseBranchCommandIntervention } from '../../github/pulls/pr-base-command-intervention.mjs';
 import Decimal from 'decimal.js-light';
-import { ensureAiToolScratchIgnored, filterAiToolScratchFromStatus } from '../ai-tool-scratch.mjs';
+import { createUncommittedChangesCheck } from './runtime/uncommitted-changes.mjs';
 import { CODEX_CACHE_READ_USAGE_PATHS, CODEX_CACHE_WRITE_USAGE_PATHS, CODEX_MODEL_DIAGNOSTIC_PATHS, CODEX_REASONING_USAGE_PATHS, CODEX_USAGE_FIELD_NAMES, createCodexTokenFieldAvailability, getFirstObservedNumber, hasAnyObservedPath, hasOwnPath } from '../codex/runtime/usage-fields.mjs';
 const CODEX_LONG_CONTEXT_PRICE_THRESHOLD = 272000;
 const getCodexExecEnv = (verbose = false) => (verbose ? { ...process.env, RUST_LOG: 'debug' } : { ...process.env });
@@ -98,6 +101,37 @@ export const createCodexTokenUsage = requestedModelId => ({
   tokenFieldAvailability: createCodexTokenFieldAvailability(),
 });
 import { upsertCodexSubAgentCall, upsertCodexCommandExecution, upsertCodexFileChange, upsertCodexMcpToolCall, upsertCodexWebSearch, upsertCodexTodoList, upsertCodexItemError } from '../codex/items.mjs';
+// The protocol parser already rejects stderr echoes, partial JSON and
+// primitive values. Hold only this chunk's parsed events until the command
+// checks finish. A failed observer must neither block its sibling nor cause
+// the event to be replayed. Handler errors can contain private agent output.
+export function createCodexEventObservers({ interactiveHandler, progressMonitor, log, observeRetry }) {
+  let pending = [];
+  const warned = new Set();
+  async function deliver(name, send) {
+    try {
+      await send();
+    } catch {
+      if (warned.has(name)) return;
+      warned.add(name);
+      await log('⚠️ Codex ' + name + ' update failed. Delivery is unverified. Check the session before retrying.');
+    }
+  }
+  return {
+    observe(data) {
+      observeRetry(data);
+      if (interactiveHandler || progressMonitor) pending.push(data);
+    },
+    async flush() {
+      const batch = pending;
+      pending = [];
+      for (const data of batch) {
+        if (interactiveHandler) await deliver('interactive', () => interactiveHandler.processEvent(data));
+        if (progressMonitor) await deliver('progress', () => progressMonitor.processStreamEvent(data));
+      }
+    },
+  };
+}
 // Issue #2136: `codex exec --json` writes its NDJSON protocol to **stdout** only.
 // Its stderr carries OTEL tracing text (RUST_LOG=debug under --verbose), and each
 // `codex.tool_result` record dumps the raw stdout of the command codex just ran —
@@ -210,12 +244,12 @@ export const parseCodexExecJsonOutput = (output, state = {}, requestedModelId = 
     // === 'string'` dropped every object-shaped failure — a dropped
     // `turn.failed` reads as a success — and interpolating one would have
     // published "[object Object]". Render it as text instead.
-    const streamErrorText = eventType === 'error' ? firstErrorText([data.message, data.error]) : '';
+    const streamErrorText = eventType === 'error' ? firstErrorText([data.message, data.error]) || 'Codex emitted an error event' : '';
     if (streamErrorText) {
       if ((streamErrorText.includes('401') || streamErrorText.includes('Unauthorized')) && !isEdgeBlockedResponse(streamErrorText)) nextState.authError = true;
       nextState.streamErrors.push({ message: streamErrorText });
     }
-    const turnFailureText = eventType === 'turn.failed' ? firstErrorText([data.error, data.message]) : '';
+    const turnFailureText = eventType === 'turn.failed' ? firstErrorText([data.error, data.message]) || 'Codex turn failed without an error message' : '';
     if (turnFailureText) {
       if ((turnFailureText.includes('401') || turnFailureText.includes('Unauthorized')) && !isEdgeBlockedResponse(turnFailureText)) nextState.authError = true;
       nextState.turnFailures.push({ message: turnFailureText });
@@ -226,10 +260,10 @@ export const parseCodexExecJsonOutput = (output, state = {}, requestedModelId = 
       const cacheWriteTokens = getFirstObservedNumber(data.usage, CODEX_CACHE_WRITE_USAGE_PATHS);
       const outputTokens = getFirstObservedNumber(data.usage, ['output_tokens']);
       const reasoningTokens = getFirstObservedNumber(data.usage, CODEX_REASONING_USAGE_PATHS);
-      if (hasOwnPath(data.usage, 'input_tokens')) nextState.tokenUsage.tokenFieldAvailability.inputTokens = true;
+      if (hasAnyObservedPath(data.usage, ['input_tokens'])) nextState.tokenUsage.tokenFieldAvailability.inputTokens = true;
       if (hasAnyObservedPath(data.usage, CODEX_CACHE_READ_USAGE_PATHS)) nextState.tokenUsage.tokenFieldAvailability.cacheReadTokens = true;
       if (hasAnyObservedPath(data.usage, CODEX_CACHE_WRITE_USAGE_PATHS)) nextState.tokenUsage.tokenFieldAvailability.cacheWriteTokens = true;
-      if (hasOwnPath(data.usage, 'output_tokens')) nextState.tokenUsage.tokenFieldAvailability.outputTokens = true;
+      if (hasAnyObservedPath(data.usage, ['output_tokens'])) nextState.tokenUsage.tokenFieldAvailability.outputTokens = true;
       if (hasAnyObservedPath(data.usage, CODEX_REASONING_USAGE_PATHS)) nextState.tokenUsage.tokenFieldAvailability.reasoningTokens = true;
       const nonCachedInputTokens = Math.max(0, inputTokens - cachedInputTokens);
       nextState.tokenUsage.inputTokens += nonCachedInputTokens;
@@ -380,7 +414,8 @@ export const validateCodexConnection = async (model = 'default', verbose = false
   const { resolveCodexConnectionModel } = await import('../codex/launch-model.mjs');
   const mappedModel = await resolveCodexConnectionModel(model, { useRouter, codexProvider, log });
   if (!mappedModel) return false;
-  const { reasoningEffort, rolloutTokenBudget } = await resolveRuntimeCodexReasoningEffort({ model: mappedModel, codexPath: 'codex', useRouter, _codexProvider: codexProvider }, { log });
+  const codexPath = process.env.CODEX_PATH || 'codex';
+  const { reasoningEffort, rolloutTokenBudget } = await resolveRuntimeCodexReasoningEffort({ model: mappedModel, codexPath, useRouter, _codexProvider: codexProvider }, { log });
   let native = false;
 
   try {
@@ -388,15 +423,17 @@ export const validateCodexConnection = async (model = 'default', verbose = false
     // Check if Codex CLI is installed and get version
     try {
       checkRouter(process.env);
-      const versionResult = await runConnection`timeout ${Math.floor(timeouts.codexCli / 1000)} codex --version`;
-      if (versionResult.code === 0) {
-        const version = versionResult.stdout?.toString().trim();
+      const versionResult = await runConnection`timeout ${Math.floor(timeouts.codexCli / 1000)} ${codexPath} --version`;
+      const version = versionResult.code === 0 ? codexCliVersion(versionResult.stdout?.toString()) : null;
+      if (version) {
         native = supportsCodexFlags(version);
         await log(`📦 Codex CLI version: ${version}`);
+      } else {
+        await log('Codex version unavailable. Testing the connection with legacy settings.', { verbose: true, level: 'warning' });
       }
     } catch (versionError) {
       if (versionError.routerAuthViolation) throw versionError;
-      await log(`⚠️  Codex CLI version check failed (${versionError.code}), proceeding with connection test...`);
+      await log(`⚠️  Codex CLI version check failed (${['ENOENT', 'EACCES', 124].includes(versionError.code) ? versionError.code : 'probe error'}), proceeding with connection test...`);
     }
     // Test basic Codex functionality with a simple "echo hi" command
     // Using exec mode with JSON output for validation
@@ -406,7 +443,7 @@ export const validateCodexConnection = async (model = 'default', verbose = false
     const runValidation = createRouterConnectionRunner({ $, tool: 'codex', useRouter, log, env: () => connectionEnv });
     const reasoningArgs = reasoningFlags(native, reasoningEffort, false);
     if (rolloutTokenBudget) reasoningArgs.push('-c', `rollout_token_budget=${rolloutTokenBudget}`);
-    const testResult = await runValidation`printf "echo hi" | timeout ${Math.floor(timeouts.codexCli / 1000)} codex exec --model ${mappedModel} --json --skip-git-repo-check ${reasoningArgs} ${geolocationArgs} --dangerously-bypass-approvals-and-sandbox`;
+    const testResult = await runValidation`printf "echo hi" | timeout ${Math.floor(timeouts.codexCli / 1000)} ${codexPath} exec --model ${mappedModel} --json --skip-git-repo-check ${reasoningArgs} ${geolocationArgs} --dangerously-bypass-approvals-and-sandbox`;
     if (testResult.code !== 0) {
       const stderr = testResult.stderr?.toString() || '';
       const stdout = testResult.stdout?.toString() || '';
@@ -448,15 +485,7 @@ export const checkPlaywrightMcpAvailability = ensureCodexPlaywrightMcpServer;
 export const executeCodex = async params => runAutonomousTask('codex', params, runWithPreflight);
 const runWithPreflight = async (params, taskEnv) => {
   const { issueUrl, issueNumber, prNumber, prUrl, branchName, tempDir, workspaceTmpDir, isContinueMode, mergeStateStatus, forkedRepo, feedbackLines, cloneStatusLines, forkActionsUrl, owner, repo, argv, log, formatAligned, getResourceSnapshot, codexPath = 'codex', $ } = params;
-  if (argv.promptSubagentsViaAgentCommander) {
-    try {
-      await $`which start-agent`;
-      argv.agentCommanderInstalled = true;
-    } catch {
-      argv.agentCommanderInstalled = false;
-      await log('⚠️  agent-commander not installed; prompt guidance will be skipped (npm i -g @link-assistant/agent-commander)');
-    }
-  }
+  await checkAgentCommanderGuidance({ argv, log });
   // Import prompt building functions from lib/prompts/codex.mjs
   const { buildUserPrompt, buildSystemPrompt } = await import('../../prompts/codex.mjs');
   const { checkModelVisionCapability } = await import('./claude.mjs');
@@ -584,7 +613,8 @@ const runTask = async (params, taskEnv) => {
   let codexContinuationPrompt = null;
   // Issue #2888: a recovery run may resume a thread whose rollout is not here.
   const resumeRolloutExists = createCodexResumeRolloutCheck();
-  const executeWithRetry = async () => {
+  const executeWithRetry = () => withCodexAttemptFiles(path.join(os.tmpdir(), 'codex_prompt_'), executeAttempt, log);
+  const executeAttempt = async ({ promptFile, lastMessageFile }) => {
     // Execute codex command from the cloned repository directory
     if (retryCount === 0) {
       await log(`\n${formatAligned('🤖', 'Executing Codex:', argv.model.toUpperCase())}`);
@@ -612,6 +642,8 @@ const runTask = async (params, taskEnv) => {
     let execCommand;
     let routerStream;
     let codexTurnGuard;
+    let stopSampling;
+    const trace = captureFailureTrace({ argv, log, owner, repo, prNumber, tempDir, $, upload: params.uploadTrace });
     const mappedModel = argv._codexProvider || argv.model === argv._configuredProviderModel ? argv.model : mapModelToId(argv.model);
     const codexEnv = applyCodexCapabilityEnv(capabilityPreflight?.codexBaseEnv || getCodexExecEnv(argv.verbose), {
       codexHome: capabilityPreflight?.codexHome,
@@ -659,11 +691,7 @@ const runTask = async (params, taskEnv) => {
     await log(`📈 Codex cgroup memory before execution: ${JSON.stringify(cgroupBefore)}`, { verbose: true });
     const memoryAwareSystem = process.env.HIVE_MIND_PARENT_SESSION_ID ? withTaskMemory(systemPrompt, cgroupBefore) : [systemPrompt, buildCodexMemoryBudgetPrompt(cgroupBefore)].filter(Boolean).join('\n\n');
     const combinedPrompt = [memoryAwareSystem, promptForAttempt].filter(Boolean).join('\n\n');
-    // Write the combined prompt to a file for stdin redirection
-    // Use OS temporary directory instead of repository workspace to avoid polluting the repo
-    const promptFile = path.join(os.tmpdir(), `codex_prompt_${Date.now()}_${process.pid}.txt`);
-    const lastMessageFile = path.join(os.tmpdir(), `codex_last_message_${Date.now()}_${process.pid}.txt`);
-    await fs.writeFile(promptFile, combinedPrompt);
+    await fs.writeFile(promptFile, combinedPrompt, { mode: 0o600, flag: 'wx' });
     await logFinalPrompts({ log, tool: 'codex', prompts: [{ kind: 'combined', text: combinedPrompt, delivery: `stdin from file ${promptFile}`, keepEmpty: true }] }); // PR #4083 feedback
     await log(`   Resolved model ID: ${mappedModel}`, { verbose: true });
     await log(`   Execution mode: ${isResumeMode ? 'resume' : 'new exec'}`, { verbose: true });
@@ -674,7 +702,7 @@ const runTask = async (params, taskEnv) => {
     }
 
     // Build codex command arguments once so the logged command matches the executed command.
-    const nativeFlags = await nativeCodexFlags(codexPath, codexEnv);
+    const nativeFlags = await nativeCodexFlags(codexPath, codexEnv, log);
     let codexArgs = 'exec';
     if (isResumeMode) {
       await log(`🔄 Resuming from session: ${argv.resume}`);
@@ -685,7 +713,7 @@ const runTask = async (params, taskEnv) => {
     // Issue #2259: discovery and execution must read the same CODEX_HOME. Formal
     // AI strips MCP tables from its task config, so probing the operator home
     // here would recreate an orphan `enabled=false` table in the task config.
-    const codexPlaywrightMcpDisableConfigArgs = argv.playwrightMcp === false ? await getCodexPlaywrightMcpDisableConfigArgs({ log, env: codexEnv }) : [];
+    const codexPlaywrightMcpDisableConfigArgs = argv.playwrightMcp === false ? await getCodexPlaywrightMcpDisableConfigArgs({ log, env: codexEnv, codexPath, cwd: tempDir }) : [];
     for (const arg of codexPlaywrightMcpDisableConfigArgs) {
       codexArgs += ` ${shellQuote(arg)}`;
     }
@@ -789,6 +817,7 @@ const runTask = async (params, taskEnv) => {
       const launch = $({
         cwd: tempDir,
         mirror: false,
+        capture: false,
         env: codexEnv,
       });
       // A login profile must not replace the Router environment after admission.
@@ -803,7 +832,7 @@ const runTask = async (params, taskEnv) => {
         await log(formatAligned('🍴', 'Fork:', forkedRepo, 2));
       }
       await log(`\n${formatAligned('▶️', 'Streaming output:', '')}\n`);
-      let exitCode = 0;
+      let exitCode = null;
       let signal = null;
       let stderrError = null;
       let limitReached = false;
@@ -817,19 +846,21 @@ const runTask = async (params, taskEnv) => {
         filterAuthErrors(text, source, () => {
           revoked = true;
         });
+      let interrupted = false;
+      const stopCodexSession = async () => {
+        if (!execCommand?.kill || interrupted) return false;
+        interrupted = true;
+        return execCommand.kill('SIGTERM') !== false;
+      };
       const baseBranchCommandIntervention = createPullRequestBaseBranchCommandIntervention({
         expectedBaseBranch,
         prNumber,
         log,
         toolLabel: 'Codex',
-        stopSession: async () => {
-          if (!execCommand?.kill) return false;
-          execCommand.kill('SIGTERM');
-          return true;
-        },
+        stopSession: stopCodexSession,
       });
-      const toolCallLoopGuard = createToolCallLoopGuard({ log, limit: resolveRepeatedToolCallLimit({ argv }), stopSession: async () => execCommand?.kill?.('SIGTERM') }); // Issue #2316; opt-in since #2395
-      codexTurnGuard = createCodexTurnGuard({ limits: codexTurnLimits, counters: codexTurnGuardCounters, stopSession: async () => execCommand?.kill?.('SIGTERM'), log }); // Issue #4079
+      const toolCallLoopGuard = createToolCallLoopGuard({ log, limit: resolveRepeatedToolCallLimit({ argv }), stopSession: stopCodexSession }); // Issue #2316; opt-in since #2395
+      codexTurnGuard = createCodexTurnGuard({ limits: codexTurnLimits, counters: codexTurnGuardCounters, stopSession: stopCodexSession, log }); // Issue #4079
       codexTurnGuard.start();
       let codexJsonState = {
         sessionId: null,
@@ -858,10 +889,12 @@ const runTask = async (params, taskEnv) => {
       // NDJSON record. Parsing each raw chunk dropped both halves of a split
       // record (token usage, session id, auth errors). Buffer whole lines so
       // the line-oriented Codex parser never sees a partial record.
+      const observers = createCodexEventObservers({ interactiveHandler, progressMonitor, log, observeRetry: retryProgress.observe });
       const codexStdoutLines = createLineBuffer();
       const codexStderrLines = createLineBuffer();
       const codexStderrLog = createCodexStderrLog({ tracePath: codexTracePathFor(getLogFile()) }); // Issue #2293
 
+      if (cgroupBefore && detectExecutionContext().inContainer) stopSampling = monitorProcessMemory({ read: currentCgroupMemory, log });
       for await (const chunk of routerStream) {
         if (chunk.type === 'stdout') {
           const output = filterDiagnostic(codexStdoutLines.write(chunk.data.toString()), 'stdout');
@@ -870,28 +903,14 @@ const runTask = async (params, taskEnv) => {
           await codexAttribution.observeText(output); // Issue #3279: before any commit the turn makes
           await toolCallLoopGuard.observeOutput(output);
           await codexTurnGuard.observeStdout(output);
-          codexJsonState = parseCodexExecJsonOutput(output, codexJsonState, mappedModel, { source: 'stdout', onEvent: retryProgress.observe });
+          codexJsonState = parseCodexExecJsonOutput(output, codexJsonState, mappedModel, { source: 'stdout', onEvent: observers.observe });
           await retryProgress.flushLog();
           await baseBranchCommandIntervention.handleCommandExecutions(codexJsonState.commandExecutions);
-          if (interactiveHandler || progressMonitor) {
-            for (const rawLine of output.split('\n')) {
-              const line = rawLine.trim();
-              if (!line) continue;
-              try {
-                const data = sanitizeObjectStrings(JSON.parse(line));
-                // Issue #1968: skip bare `null`/primitive lines so the handlers
-                // below never receive a non-object event (see parseCodexExecJsonOutput).
-                if (data === null || typeof data !== 'object') continue;
-                if (interactiveHandler) await interactiveHandler.processEvent(data);
-                if (progressMonitor) await progressMonitor.processStreamEvent(data);
-              } catch {
-                // Ignore non-JSON lines
-              }
-            }
-          }
+          await observers.flush();
           if (codexJsonState.sessionId && codexJsonState.sessionId !== sessionId) {
             sessionId = codexJsonState.sessionId;
             await log(`📌 Session ID: ${sessionId}`);
+            await recordAgentId(sessionId, { log });
           }
           if (codexJsonState.resultSummary) {
             lastTextContent = codexJsonState.resultSummary;
@@ -903,6 +922,7 @@ const runTask = async (params, taskEnv) => {
           }
         }
         if (chunk.type === 'stderr') {
+          await trace?.write(chunk.data);
           const errorOutput = filterDiagnostic(codexStderrLines.write(chunk.data.toString()), 'stderr');
           if (argv.verbose) for (const line of codexStderrLog.write(errorOutput)) await log(line, { stream: 'stderr' });
           stderrError = findCodexStderrError(errorOutput, stderrError);
@@ -915,8 +935,17 @@ const runTask = async (params, taskEnv) => {
         }
       }
       if (argv.verbose) for (const line of codexStderrLog.end()) await log(line, { stream: 'stderr' });
-      codexTurnGuard.end();
+      await codexTurnGuard.end();
+      // command-stream publishes a synthetic exit on kill. The native process
+      // must relinquish the checkout before any retry or continuation.
+      if (interrupted) {
+        const exit = await execCommand.waitForExit?.();
+        if (!Number.isInteger(exit?.code) && !exit?.signal) throw new Error('Codex interruption could not be verified. Inspect the previous process before resuming.');
+      }
+      if (exitCode === null) throw new Error('Codex stream ended without a process exit. Inspect the previous process before resuming.');
       const cgroupAfter = getCgroupMemory();
+      const lastSample = await stopSampling?.();
+      if (exitCode !== 0) await trace?.publish();
       await log(`📈 Codex cgroup memory after execution: ${JSON.stringify(cgroupAfter)}`, { verbose: true });
       // Release any line that was still being assembled when the stream ended.
       for (const [source, remaining] of [
@@ -929,13 +958,15 @@ const runTask = async (params, taskEnv) => {
           if (argv.verbose) await log(remaining, { stream: 'stdout' });
           await codexAttribution.observeText(remaining);
         }
-        codexJsonState = parseCodexExecJsonOutput(remaining, codexJsonState, mappedModel, { source, onEvent: retryProgress.observe });
+        codexJsonState = parseCodexExecJsonOutput(remaining, codexJsonState, mappedModel, { source, onEvent: observers.observe });
         await retryProgress.flushLog();
         await baseBranchCommandIntervention.handleCommandExecutions(codexJsonState.commandExecutions);
+        await observers.flush();
       }
       if (codexJsonState.sessionId && codexJsonState.sessionId !== sessionId) {
         sessionId = codexJsonState.sessionId;
         await log(`📌 Session ID: ${sessionId}`);
+        await recordAgentId(sessionId, { log });
       }
       if (codexJsonState.resultSummary) {
         lastTextContent = codexJsonState.resultSummary;
@@ -1052,10 +1083,8 @@ const runTask = async (params, taskEnv) => {
         const limitInfo = detectUsageLimit(limitSource);
         const retryableError = classifyRetryableError(limitSource);
         if (limitInfo.isUsageLimit) {
-          // Issue #1869: Trace the raw limit text and what we parsed out of it so
-          // a mis-parsed reset (e.g. a weekly reset read as a 5-hour reset) can be
-          // diagnosed from the log without guessing at the original message.
-          await log(`🔍 Codex usage limit detected. Raw message: ${JSON.stringify(limitSource)}`, { verbose: true });
+          // Keep reset diagnostics without copying private provider error payloads.
+          await log('🔍 Codex usage limit detected in stream events.', { verbose: true });
           await log(`🔍 Parsed reset time: ${JSON.stringify(limitInfo.resetTime)}, timezone: ${JSON.stringify(limitInfo.timezone)}`, { verbose: true });
           limitReached = true;
           [limitResetTime, limitTimezone] = [limitInfo.resetTime, limitInfo.timezone];
@@ -1098,7 +1127,7 @@ const runTask = async (params, taskEnv) => {
           await log(`\n\n❌ Codex command failed with exit code ${exitCode}`, { level: 'error' });
         }
         await logCodexResourceSnapshot({ getResourceSnapshot, log });
-        const errorInfo = buildCodexProcessFailure({ exitCode, signal, stderrError, before: cgroupBefore, after: cgroupAfter });
+        const errorInfo = buildCodexProcessFailure({ exitCode, signal, stderrError, before: cgroupBefore, after: cgroupAfter, lastSample });
         await log(`❌ ${errorInfo.message}`, { level: 'error' });
         return buildRunResult({ success: false, errorInfo, result: errorInfo.message });
       }
@@ -1142,7 +1171,7 @@ const runTask = async (params, taskEnv) => {
       }
       return buildRunResult({ success: true, pluginProvisioning });
     } catch (error) {
-      codexTurnGuard?.end();
+      await codexTurnGuard?.end();
       const routerError = (await routerStream?.close({ cancel: true })) || resolveRouterAuthenticationError(error, { tool: 'codex', env: codexEnv, cwd: tempDir });
       if (routerError) return { success: false, sessionId, routerAuthViolation: routerError.routerAuthViolation, errorInfo: { hasError: true, message: routerError.message }, result: routerError.message };
       // Don't report auth errors to Sentry as they are user configuration issues
@@ -1173,95 +1202,15 @@ const runTask = async (params, taskEnv) => {
         resultSummary: null, // Issue #1263: No result summary available on error
       };
     } finally {
-      await log(`🧹 Removing temporary Codex prompt file: ${promptFile}`, { verbose: true });
-      await fs.rm(promptFile, { force: true }).catch(() => {});
-      await log(`🧹 Removing temporary Codex last-message file: ${lastMessageFile}`, { verbose: true });
-      await fs.rm(lastMessageFile, { force: true }).catch(() => {});
+      await stopSampling?.();
+      await trace?.cleanup();
     }
   };
 
   // Start the execution with retry logic; attribution is finalized on every path (issue #3279)
   return await executeWithRetry().finally(() => codexAttribution.finalize({ branchName }));
 };
-export const checkForUncommittedChanges = async (tempDir, owner, repo, branchName, $, log, autoCommit = false, autoRestartEnabled = true) => {
-  // Similar to Claude and OpenCode version, check for uncommitted changes
-  await log('\n🔍 Checking for uncommitted changes...');
-  // Issue #2119: keep AI tool scratch state out of this check and of `git add -A`.
-  await ensureAiToolScratchIgnored(tempDir, log);
-  try {
-    const gitStatusResult = await $({ cwd: tempDir })`git status --porcelain 2>&1`;
-    if (gitStatusResult.code === 0) {
-      const statusOutput = filterAiToolScratchFromStatus(gitStatusResult.stdout.toString().trim());
-      if (statusOutput) {
-        await log('📝 Found uncommitted changes');
-        await log('Changes:');
-        for (const line of statusOutput.split('\n')) {
-          await log(`   ${line}`);
-        }
-        if (autoCommit) {
-          await log('💾 Auto-committing changes (--auto-commit-uncommitted-changes is enabled)...');
-
-          const addResult = await $({ cwd: tempDir })`git add -A`;
-          if (addResult.code === 0) {
-            const commitMessage = 'Auto-commit: Changes made by Codex during problem-solving session';
-            const commitResult = await $({ cwd: tempDir })`git commit -m ${commitMessage}`;
-            if (commitResult.code === 0) {
-              await log('✅ Changes committed successfully');
-              const pushResult = await $({ cwd: tempDir })`git push origin ${branchName} 2>&1`;
-              if (pushResult.code === 0) {
-                await log('✅ Changes pushed successfully');
-              } else {
-                await log(`⚠️ Warning: Could not push changes: ${commandOutput(pushResult)}`, {
-                  level: 'warning',
-                });
-              }
-            } else {
-              await log(`⚠️ Warning: Could not commit changes: ${commitResult.stderr?.toString().trim()}`, {
-                level: 'warning',
-              });
-            }
-          } else {
-            await log(`⚠️ Warning: Could not stage changes: ${addResult.stderr?.toString().trim()}`, {
-              level: 'warning',
-            });
-          }
-          return false;
-        } else if (autoRestartEnabled) {
-          await log('');
-          await log('⚠️  IMPORTANT: Uncommitted changes detected!');
-          await log('   Codex made changes that were not committed.');
-          await log('');
-          await log('🔄 AUTO-RESTART: Restarting Codex to handle uncommitted changes...');
-          await log('   Codex will review the changes and decide what to commit.');
-          await log('');
-          return true;
-        } else {
-          await log('');
-          await log('⚠️  Uncommitted changes detected but auto-restart is disabled.');
-          await log('   Use --auto-restart-on-uncommitted-changes to enable or commit manually.');
-          await log('');
-          return false;
-        }
-      } else {
-        await log('✅ No uncommitted changes found');
-        return false;
-      }
-    } else {
-      await log(`⚠️ Warning: Could not check git status: ${gitStatusResult.stderr?.toString().trim()}`, {
-        level: 'warning',
-      });
-      return false;
-    }
-  } catch (gitError) {
-    reportError(gitError, {
-      context: 'check_uncommitted_changes_codex',
-      tempDir,
-      operation: 'git_status_check',
-    });
-    await log(`⚠️ Warning: Error checking for uncommitted changes: ${gitError.message}`, { level: 'warning' });
-    return false;
-  }
-};
+export const checkForUncommittedChanges = createUncommittedChangesCheck('Codex');
 // Export all functions as default object too
 export default {
   validateCodexConnection,

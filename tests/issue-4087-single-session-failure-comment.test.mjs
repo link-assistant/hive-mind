@@ -33,7 +33,7 @@ const createFakeGh = () => {
       const command = strings.reduce((text, part, index) => text + part + (index < rest.length ? rest[index] : ''), '');
       if (first?.stdin) {
         posts.push({ command, body: JSON.parse(first.stdin).body });
-        return { code: 0, stdout: JSON.stringify({ id: nextId++ }), stderr: '' };
+        return { code: 0, stdout: JSON.stringify({ id: nextId++, body: JSON.parse(first.stdin).body }), stderr: '' };
       }
       return { code: 0, stdout: 'public', stderr: '' };
     };

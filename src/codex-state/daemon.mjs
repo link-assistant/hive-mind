@@ -3,7 +3,8 @@ import { open } from 'node:fs/promises';
 import { join } from 'node:path';
 import { freshUsage } from './limit-recovery.mjs';
 
-export const revokedOAuth = text => /refresh token (?:was |has been )?revoked|invalidated oauth|token_revoked/i.test(text);
+const revocation = /refresh token (?:was |has been )?revoked|invalidated oauth|token_revoked/i;
+export const revokedOAuth = text => revocation.test(text);
 
 export async function diagnoseRevocation(verify = freshUsage) {
   let result;
@@ -54,30 +55,51 @@ export async function failRevokedLogin(log) {
 // No provider text or identity leaves this function.
 export function daemonProbe(home, { verify = freshUsage, warn = console.warn, now = Date.now } = {}) {
   const offsets = new Map();
+  const unavailable = new Set();
   let next = 0;
   let checking = false;
+  async function inspect(name) {
+    const file = await open(join(home, 'app-server-daemon', name), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    try {
+      const stat = await file.stat();
+      if (!stat.isFile() || stat.uid !== process.getuid() || stat.nlink !== 1) throw Object.assign(new Error('Unsafe diagnostics'), { code: 'EPERM' });
+      if (now() - stat.mtimeMs > 60000) return false;
+      const previous = offsets.get(name);
+      const from = previous?.ino === stat.ino && previous.size <= stat.size ? previous.size : 0;
+      if (from === stat.size) return false;
+      // Overlap one possible split marker without retaining any log text.
+      // Latin-1 keeps offsets in bytes for the ASCII diagnostic patterns.
+      const start = Math.max(0, from - 32, stat.size - 16384);
+      const { buffer, bytesRead } = await file.read(Buffer.alloc(stat.size - start), 0, stat.size - start, start);
+      offsets.set(name, { ino: stat.ino, size: start + bytesRead });
+      for (const match of buffer.toString('latin1', 0, bytesRead).matchAll(new RegExp(revocation.source, 'gi'))) {
+        if (start + match.index + match[0].length > from) return true;
+      }
+      return false;
+    } finally {
+      await file.close();
+    }
+  }
   return async () => {
     if (checking || now() < next) return;
     checking = true;
     next = now() + 5000;
     try {
       for (const name of ['daemon.stderr.log', 'app-server.stderr.log']) {
-        const path = join(home, 'app-server-daemon', name);
-        const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch(() => null);
-        if (!file) continue;
-        let revoked = false;
+        let revoked;
         try {
-          const stat = await file.stat();
-          if (!stat.isFile() || stat.uid !== process.getuid() || stat.nlink !== 1 || now() - stat.mtimeMs > 60000) continue;
-          const previous = offsets.get(name);
-          const from = previous?.ino === stat.ino && previous.size <= stat.size ? previous.size : 0;
-          const bytes = Math.min(16384, stat.size - from);
-          if (!bytes) continue;
-          const { buffer, bytesRead } = await file.read(Buffer.alloc(bytes), 0, bytes, stat.size - bytes);
-          offsets.set(name, { ino: stat.ino, size: stat.size });
-          revoked = revokedOAuth(buffer.toString('utf8', 0, bytesRead));
-        } finally {
-          await file.close();
+          revoked = await inspect(name);
+          unavailable.delete(name);
+        } catch (error) {
+          if (error.code === 'ENOENT') {
+            offsets.delete(name);
+            unavailable.delete(name);
+            continue;
+          }
+          const code = /^E[A-Z]{2,15}$/.test(error.code) ? error.code : 'unavailable';
+          if (!unavailable.has(name)) warn('[codex] Daemon diagnostics unavailable. code=' + code);
+          unavailable.add(name);
+          continue;
         }
         if (revoked) {
           next = now() + 60000;

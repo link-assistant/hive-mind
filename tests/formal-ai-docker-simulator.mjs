@@ -30,8 +30,12 @@
 
 const DEFAULT_HEALTH = { version: '0.339.1', memory: { compatible: true, schema_version: 2, migration_required: false, migration_state: 'current' } };
 
+export const sidecarId = 'a'.repeat(64);
+const sidecarName = 'hive-mind-formal-ai';
+const networkId = 'b'.repeat(64);
 const fail = (message, stdout = '') => {
   const error = new Error(message);
+  error.code = 1;
   error.stderr = message;
   error.stdout = stdout;
   throw error;
@@ -201,7 +205,7 @@ export const createDockerSimulator = ({ images = {}, pull = {}, health = DEFAULT
   const inspectContainer = args => {
     const container = simulator.containers.get(args[1]);
     if (!container) fail(`Error: No such object: ${args[1]}`);
-    const format = args[3] ?? '';
+    const format = args[args.indexOf('--format') + 1] ?? '';
     if (format.includes('State.StartedAt')) return container.startedAt ?? '0001-01-01T00:00:00Z';
     if (format.includes('NetworkSettings.Networks')) return container.networks.get(format.match(/"([^"]+)"/)?.[1] ?? '') ?? '';
     return `${container.running}|${container.image}|${container.imageDigest}`;
@@ -237,6 +241,7 @@ export const createDockerSimulator = ({ images = {}, pull = {}, health = DEFAULT
     const name = args[args.length - 1];
     if (subcommand === 'inspect') {
       if (!simulator.volumes.has(name)) fail(`Error: No such volume: ${name}`);
+      if (args.includes('{{.Name}}')) return name;
       return `[{"Name":"${name}"}]`;
     }
     if (subcommand === 'create') {
@@ -362,6 +367,18 @@ export const createDockerSimulator = ({ images = {}, pull = {}, health = DEFAULT
   const run = async (command, args) => {
     if (command !== 'docker') fail(`the Formal AI lifecycle must only shell out to docker, got '${command}'`);
     simulator.calls.push(args.join(' '));
+    if (args[0] === 'container' && args[1] === 'inspect') {
+      const container = simulator.containers.get(sidecarName);
+      if (!container || ![sidecarName, sidecarId].includes(args.at(-1))) fail('Error: No such container: ' + args.at(-1));
+      return { stdout: JSON.stringify([sidecarId, '/' + sidecarName, container.labels?.includes('com.link-assistant.hive-mind.formal-ai=sidecar') ? 'sidecar' : 'other', container.running ? 'running' : 'exited', container.startedAt ?? '2026-10-20T08:00:00Z']) };
+    }
+    if (args[0] === 'network' && args[1] === 'inspect' && args.includes('--')) {
+      const network = simulator.networks.get(sidecarName);
+      if (!network) fail('Error: No such network: ' + args.at(-1));
+      return { stdout: JSON.stringify([networkId, sidecarName, 'network', network.internal, [...network.containers].filter(name => simulator.containers.get(name)?.running).length]) };
+    }
+    if (args[0] === 'network' && args[2] === networkId) args = ['network', 'rm', sidecarName];
+    if (['stop', 'rm', 'inspect', 'logs'].includes(args[0])) args = args.map(value => (value === sidecarId ? sidecarName : value));
 
     if (args[0] === 'inspect') return { stdout: inspectContainer(args) };
     if (args[0] === 'image' && args[1] === 'inspect') {
@@ -380,7 +397,7 @@ export const createDockerSimulator = ({ images = {}, pull = {}, health = DEFAULT
       return {
         stdout: [...simulator.containers.entries()]
           .filter(([, container]) => (args.includes('--all') || container.running) && (!label || container.labels?.includes(label)))
-          .map(([name]) => name)
+          .map(([name]) => (name === sidecarName && args.includes('--quiet') ? sidecarId : name))
           .join('\n'),
       };
     }

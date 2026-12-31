@@ -5,7 +5,7 @@
  * Split out of lib/agents/tools/codex.mjs to keep that file inside the max-lines budget
  * (issues #1730 / #1990 / #2140). Everything here is pure data plus pure
  * lookups: codex has renamed and re-nested its usage fields several times
- * across releases, so the parser reads whichever spelling is *present* rather
+ * across releases, so the parser reads the first valid spelling rather
  * than assuming one shape, and reports what it actually observed.
  */
 
@@ -46,14 +46,19 @@ export const hasOwnPath = (object, pathName) => {
 
 export const getPathValue = (object, pathName) => pathName.split('.').reduce((cursor, part) => cursor?.[part], object);
 
-/** First path that is actually present wins; a non-finite value counts as 0. */
+const observedCount = (object, pathName) => {
+  if (!hasOwnPath(object, pathName)) return null;
+  const value = getPathValue(object, pathName);
+  return Number.isSafeInteger(value) && value >= 0 ? value : null;
+};
+
+/** Keep explicit zero. A damaged field may have a valid alias. */
 export const getFirstObservedNumber = (object, pathNames) => {
   for (const pathName of pathNames) {
-    if (!hasOwnPath(object, pathName)) continue;
-    const value = getPathValue(object, pathName);
-    return Number.isFinite(value) ? value : 0;
+    const value = observedCount(object, pathName);
+    if (value !== null) return value;
   }
   return 0;
 };
 
-export const hasAnyObservedPath = (object, pathNames) => pathNames.some(pathName => hasOwnPath(object, pathName));
+export const hasAnyObservedPath = (object, pathNames) => pathNames.some(pathName => observedCount(object, pathName) !== null);

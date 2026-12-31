@@ -9,6 +9,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/1688
  */
 
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import { addSubscriber, removeSubscriber, isSubscribed, getSubscriberCount, notifySubscribers, resetSubscribersForTests } from '../src/lib/telegram/subscribers.mjs';
 import { appendPullRequestLine, formatSessionCompletionMessage } from '../src/lib/logging/work-session-formatting.mjs';
 import { trackSession, monitorSessions, resetSessionMonitorForTests, getActiveSessionCount, extractPullRequestUrlFromText } from '../src/lib/sessions/monitor/index.mjs';
@@ -128,12 +129,12 @@ const fakeBot = {
     forwardMessage: async (toChat, fromChat, msgId) => {
       forwardCalls.push({ toChat, fromChat, msgId });
       // Pretend user 200 has never opened a private chat with the bot
-      if (toChat === 200) throw new Error("Forbidden: bot can't initiate conversation with a user");
-      return { message_id: 9999 };
+      if (toChat === 200) throw Object.assign(new Error("Forbidden: bot can't initiate conversation with a user"), { code: 403 });
+      return { message_id: 9999, chat: { id: toChat } };
     },
     sendMessage: async (toChat, text, options) => {
       sendCalls.push({ toChat, text, options });
-      return { message_id: 8888 };
+      return { message_id: 8888, text, chat: { id: toChat } };
     },
   },
 };
@@ -187,16 +188,16 @@ const editCalls = [];
 const forwardCalls2 = [];
 const monitorBot = {
   telegram: {
-    editMessageText: async (chatId, messageId, _inline, text, options) => {
+    editMessageText: withEditReceipt(async (chatId, messageId, _inline, text, options) => {
       editCalls.push({ chatId, messageId, text, options });
       return true;
-    },
+    }),
     sendMessage: async () => {
       throw new Error('Should edit the original message, not send a new one');
     },
     forwardMessage: async (toChat, fromChat, msgId) => {
       forwardCalls2.push({ toChat, fromChat, msgId });
-      return { message_id: 555 };
+      return { message_id: 555, chat: { id: toChat } };
     },
   },
 };
@@ -255,10 +256,10 @@ try {
   const issue1905EditCalls = [];
   const issue1905Bot = {
     telegram: {
-      editMessageText: async (chatId, messageId, _inline, text, options) => {
+      editMessageText: withEditReceipt(async (chatId, messageId, _inline, text, options) => {
         issue1905EditCalls.push({ chatId, messageId, text, options });
         return true;
-      },
+      }),
       sendMessage: async () => {
         throw new Error('Should edit the original message, not send a new one');
       },

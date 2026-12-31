@@ -45,9 +45,12 @@ const toolComments = await import('../comments/tool-comments.mjs');
 const { AUTO_MERGED_MARKER, postTrackedComment } = toolComments;
 
 const stopReporting = await import('../../automation/automation-stop-reporting.mjs');
-const { AUTO_MERGE_BLOCKED_MARKER, buildAutoMergeBlockedComment, reportAutomationStop } = stopReporting;
+const { buildAutoMergeBlockedComment, reportAutomationStop } = stopReporting;
 
 // Issues #3354/#3355: mergePullRequest closes (or reports) the intended issues GitHub leaves open.
+import { asMergeBlocker, checkMergePrerequisites, prerequisiteHold } from './merge-prerequisites.mjs';
+import { reconcileNotice, refreshMergedNotice } from './reconcile-notice.mjs';
+import { postMergedNotice } from './auto-merge-ready-comment.mjs';
 import { appendIssueClosingSection, formatIssueClosingReport, issueClosingOptions } from '../issues/post-merge-issue-closing.mjs';
 // Issue #2306: never auto-merge a pull request that leaves required issues open.
 import { checkClosingReferencesBeforeMerge } from '../solve/ensure-sub-issues.mjs';
@@ -94,12 +97,21 @@ export const reportAutoMergeBlockedByIssue = async ({ owner, repo, prNumber, iss
   await log('');
   await log(formatAligned('⚠️', 'AUTO-MERGE HELD BACK:', blockers.map(b => b.message).join('; '), 2), { level: 'warning' });
   for (const blocker of blockers) {
-    if (blocker.resolution) {
+    if (blocker.resolution && !(blockers.length > 1 && blocker.reason === 'issue_closed')) {
       await log(formatAligned('', 'Action:', blocker.resolution, 4), { level: 'warning' });
     }
   }
 
   const body = buildAutoMergeBlockedComment({ blockers, issueNumber });
+  const prior = await reconcileNotice(postTrackedComment, { $: commandRunner, owner, repo, targetNumber: prNumber, body });
+  if (prior) {
+    const reason = blockers[0].reason;
+    if (!prior.ok) {
+      await log('Could not verify the existing merge notice. Check the PR conversation before retrying.', { level: 'warning' });
+      return { posted: false, reason, error: 'notice_unverified' };
+    }
+    return prior.skipped ? { posted: false, reason, skipped: prior.skipped } : { posted: true, reason };
+  }
   if (attachLogWithNotice && !isLatestAiWorkAttached(globalState)) {
     await log('📎 Attaching the latest session log together with the auto-merge held-back notice...');
     const combined = await attachLogWithNotice(body).catch(async error => {
@@ -119,8 +131,8 @@ export const reportAutoMergeBlockedByIssue = async ({ owner, repo, prNumber, iss
     verbose,
     log,
     body,
-    // Issue #2492: the pre-flight manual-merge notice shares the marker, so match this heading only.
-    signature: blockers.some(blocker => blocker.reason === 'issue_closed') ? body : `${AUTO_MERGE_BLOCKED_MARKER}: this pull request is ready`,
+    signature: body,
+    verifyReceipt: true,
   });
 };
 
@@ -155,7 +167,8 @@ export const attemptAutoMerge = async params => {
   if (terminalState.terminal) {
     if (terminalState.success) {
       await log(formatAligned('🎉', 'PR already merged:', `#${prNumber}`, 2));
-      return { success: true, reason: 'merged' };
+      await refreshMergedNotice(postTrackedComment, { $, owner, repo, targetNumber: prNumber }, terminalState.data?.pr);
+      return { success: true, reason: 'merged', checkedHeadSha: terminalState.data?.pr?.head?.sha };
     }
     await log(formatAligned('❌', 'GITHUB TARGET UNAVAILABLE:', terminalState.message, 2), { level: 'error' });
     for (const detail of terminalState.details || []) {
@@ -179,7 +192,7 @@ export const attemptAutoMerge = async params => {
 
   // Issue #2144: a disallowed closure or inaccessible issue blocks only the merge step.
   // The closing-reference check below reads a fresh issue after CI.
-  const issueMergeBlockers = terminalState.mergeBlockers.filter(blocker => blocker.reason !== 'issue_closed');
+  const issueMergeBlockers = terminalState.mergeBlockers.filter(blocker => !['issue_closed', 'issue_unavailable'].includes(blocker.reason));
 
   // Issue #1226: Check merge permissions before attempting
   const { checkAutoMergeAccess } = await import('./auto-merge-preflight.mjs');
@@ -255,44 +268,45 @@ export const attemptAutoMerge = async params => {
   // Issue #2306: and never merge while required closing references are missing.
   // Issue #2395: and never merge without the "Fixes #N" link to the issue.
   const mergeBlockers = [...issueMergeBlockers, await ensureIssueLinkBeforeMerge({ owner, repo, issueNumber, prNumber, argv, log }), await checkClosingReferencesBeforeMerge({ owner, repo, issueNumber, prNumber, argv })].filter(Boolean);
+  // A closure-only hold permits manual merge. Rule out a simultaneous
+  // dependency hold even though we won't reach the final merge boundary.
+  if (mergeBlockers.some(b => b.reason === 'issue_closed') && (argv.checkMergePrerequisites ?? argv['check-merge-prerequisites'] ?? true)) {
+    const hold = prerequisiteHold(await checkMergePrerequisites({ owner, repo, prNumber, issueNumber }));
+    if (hold) mergeBlockers.push(asMergeBlocker(hold));
+  }
   if (mergeBlockers.length > 0) {
     const notice = await reportAutoMergeBlockedByIssue({ owner, repo, prNumber, issueNumber, mergeBlockers, verbose: argv.verbose });
     return { success: false, notice, reason: mergeBlockers[0].reason, error: mergeBlockers[0].message, mergeBlockers };
   }
 
-  await log(formatAligned('✅', 'PR is mergeable:', 'Attempting to merge...', 2));
+  await log(formatAligned('✅', 'Provider checks complete.', 'Checking final merge policy...', 2));
 
   // Attempt to merge
   const deleteAfterMerge = shouldDeleteBranchAfterMerge(argv);
   if (deleteAfterMerge) {
     await log(formatAligned('', 'Branch cleanup:', 'will delete branch after successful merge', 2));
   }
-  let mergeResult = await mergePullRequest(owner, repo, prNumber, { issueNumber, squash: argv.squash || false, deleteAfter: deleteAfterMerge, closedIssuePolicy: closedIssueMergePolicy(argv), requirementsReport: argv.requirementsReport, ...issueClosingOptions(argv) }, argv.verbose);
+  let mergeResult = await mergePullRequest(owner, repo, prNumber, { checkedHeadSha: ciWaitResult.sha, issueNumber, squash: argv.squash || false, checkMergePrerequisites: argv.checkMergePrerequisites ?? argv['check-merge-prerequisites'], deleteAfter: deleteAfterMerge, closedIssuePolicy: closedIssueMergePolicy(argv), requirementsReport: argv.requirementsReport, ...issueClosingOptions(argv) }, argv.verbose);
 
   // Issue #2182: GitHub can still refuse the merge because of the draft state
   // even when `gh pr view` already answered CLEAN/MERGEABLE (stale read).
   // Restore "ready for review" once and retry the merge exactly once.
+  if (mergeResult.unverified) return { success: false, reason: 'merge_unverified', error: mergeResult.error };
   if (!mergeResult.success && classifyMergeError(mergeResult.error).category === MERGE_ERROR_CATEGORIES.DRAFT) {
     await log(formatAligned('🔧', 'Self-healing:', 'GitHub refused the merge because the PR is a draft - marking it ready', 2), { level: 'warning' });
     if (await restoreReadyForReview({ owner, repo, prNumber, reason: 'auto-merge: GitHub rejected the merge because the PR is a draft' })) {
-      mergeResult = await mergePullRequest(owner, repo, prNumber, { issueNumber, squash: argv.squash || false, deleteAfter: deleteAfterMerge, closedIssuePolicy: closedIssueMergePolicy(argv), requirementsReport: argv.requirementsReport, ...issueClosingOptions(argv) }, argv.verbose);
+      mergeResult = await mergePullRequest(owner, repo, prNumber, { checkedHeadSha: ciWaitResult.sha, issueNumber, squash: argv.squash || false, checkMergePrerequisites: argv.checkMergePrerequisites ?? argv['check-merge-prerequisites'], deleteAfter: deleteAfterMerge, closedIssuePolicy: closedIssueMergePolicy(argv), requirementsReport: argv.requirementsReport, ...issueClosingOptions(argv) }, argv.verbose);
     }
   }
 
+  if (mergeResult.unverified) return { success: false, reason: 'merge_unverified', error: mergeResult.error };
   if (mergeResult.success) {
     await log(formatAligned('🎉', 'PR MERGED SUCCESSFULLY!', ''));
     // Issue #3355: what the post-merge check closed, and what it could not.
     for (const line of formatIssueClosingReport(mergeResult.issueClosing)) await log(formatAligned('', 'Linked issues:', line, 2));
 
-    // Post success comment
-    try {
-      // Issue #2492: no footer repeating the heading.
-      const commentBody = appendIssueClosingSection(`## 🎉 ${AUTO_MERGED_MARKER}\n\nThis pull request has been automatically merged by hive-mind after all CI checks passed and the PR became mergeable.`, mergeResult.issueClosing);
-      await postTrackedComment({ $, owner, repo, targetNumber: prNumber, body: commentBody });
-    } catch {
-      // Don't fail if comment posting fails
-    }
-
+    const commentBody = appendIssueClosingSection(`## 🎉 ${AUTO_MERGED_MARKER}\n\nThis pull request has been automatically merged by hive-mind after all CI checks passed and the PR became mergeable.`, mergeResult.issueClosing);
+    await postMergedNotice(postTrackedComment, { $, owner, repo, targetNumber: prNumber, body: commentBody });
     return { success: true, reason: 'merged' };
   } else {
     if (mergeResult.blocker) {

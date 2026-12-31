@@ -44,7 +44,7 @@ export const ROUTER_STORAGE_INSPECT_FORMAT = '{"env":{{json .Config.Env}},"mount
 export async function verifyRouterSidecarStorage({ run, timeoutMs, containerName = ROUTER_SIDECAR_CONTAINER_NAME, codexMounts = [], recordConversations = false, user } = {}) {
   const refused = { valid: false, error: 'Router durable data/audit storage could not be verified; no task token was issued. Inspect the sidecar environment and its persistent volume.' };
   try {
-    const raw = await dockerText(run, ['inspect', containerName, '--format', ROUTER_STORAGE_INSPECT_FORMAT], { timeoutMs });
+    const raw = await dockerText(run, ['inspect', containerName, '--type=container', '--format', ROUTER_STORAGE_INSPECT_FORMAT], { timeoutMs });
     if (raw.length > 256 * 1024) return refused;
     const inspected = JSON.parse(raw);
     if (!Array.isArray(inspected.env) || inspected.env.length > 256 || !inspected.env.every(value => typeof value === 'string')) return refused;
@@ -66,18 +66,23 @@ export async function verifyRouterSidecarStorage({ run, timeoutMs, containerName
       if (actual.length !== 1 || actual[0].Type !== 'bind' || actual[0].Source !== mount.source || actual[0].RW !== !mount.readOnly) return refused;
       if (mount.envVar && inspected.env.filter(entry => entry.startsWith(`${mount.envVar}=`)).join() !== `${mount.envVar}=${mount.target}`) return refused;
     }
-    let canonical = 0;
-    for (const mount of inspected.mounts) {
-      const destination = mount?.Destination;
-      if (typeof destination !== 'string' || !destination.startsWith('/') || (destination !== '/' && destination.endsWith('/')) || destination.includes('//') || destination.split('/').some(part => part === '.' || part === '..') || /[\0\r\n]/u.test(destination)) return refused;
-      const overlaps = destination === '/' || destination === ROUTER_DATA_MOUNT || destination.startsWith(`${ROUTER_DATA_MOUNT}/`) || ROUTER_DATA_MOUNT.startsWith(`${destination}/`);
-      if (!overlaps) continue;
-      if (destination !== ROUTER_DATA_MOUNT || mount.Type !== 'volume' || mount.Name !== ROUTER_DATA_VOLUME_NAME || mount.RW !== true) return refused;
-      canonical++;
-    }
-    return canonical === 1 ? { valid: true, error: null } : refused;
+    return hasRouterDataVolume(inspected.mounts) ? { valid: true, error: null } : refused;
   } catch {
     // Native Docker errors may include environment values or input excerpts.
     return refused;
   }
+}
+
+export function hasRouterDataVolume(mounts) {
+  if (!Array.isArray(mounts) || mounts.length > 256) return false;
+  let canonical = 0;
+  for (const mount of mounts) {
+    const destination = mount?.Destination;
+    if (typeof destination !== 'string' || !destination.startsWith('/') || (destination !== '/' && destination.endsWith('/')) || destination.includes('//') || destination.split('/').some(part => part === '.' || part === '..') || /[\0\r\n]/u.test(destination)) return false;
+    const overlaps = destination === '/' || destination === ROUTER_DATA_MOUNT || destination.startsWith(`${ROUTER_DATA_MOUNT}/`) || ROUTER_DATA_MOUNT.startsWith(`${destination}/`);
+    if (!overlaps) continue;
+    if (destination !== ROUTER_DATA_MOUNT || mount.Type !== 'volume' || mount.Name !== ROUTER_DATA_VOLUME_NAME || mount.RW !== true) return false;
+    canonical++;
+  }
+  return canonical === 1;
 }

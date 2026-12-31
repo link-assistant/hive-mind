@@ -38,6 +38,12 @@ export async function taskCredentials(provider, env, run = execute) {
 
 export const missingFeature = error => error.code === 'ENOENT' || /^\s*(?:error:\s*)?(?:unknown (?:command|flag|shorthand flag)|unrecognized option|unsupported (?:command|flag)|unknown JSON field)\b/i.test(error.stderr || '');
 
+function parseReply(text, diagnostic) {
+  const value = text.trim() ? JSON.parse(text) : null;
+  if (value?.error != null || (value?.errors != null && (!Array.isArray(value.errors) || value.errors.length))) throw new Error(`${diagnostic} returned an API error envelope`);
+  return value;
+}
+
 export class Transport {
   constructor(name, { run = execute, fetch = globalThis.fetch, env = process.env, trace, signal, maxAttempts = 3, apiOnly = false } = {}) {
     this.host = hosts[name];
@@ -74,7 +80,7 @@ export class Transport {
           maxAttempts: this.maxAttempts,
           readOnly: method === 'GET' || method === 'HEAD',
           read: value => {
-            if (!headersOnly && !raw) return value.trim() ? JSON.parse(value) : null;
+            if (!headersOnly && !raw) return parseReply(value, diagnostic);
             return value;
           },
         });
@@ -106,7 +112,7 @@ export class Transport {
     const read = async response => {
       if (!response.ok) return { response };
       const text = await response.text();
-      return { response, value: raw ? text : headersOnly ? response : text ? JSON.parse(text) : null };
+      return { response, value: raw ? text : headersOnly ? response : parseReply(text, diagnostic) };
     };
     let { response, value } = await fetchWithRetry(graphql ? 'https://gitlab.com/api/graphql' : url.href, { method, headers, body: form ?? input, redirect: (name === 'bitbucket' || jobLog) && method === 'GET' ? 'manual' : 'error', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(60000)]) : AbortSignal.timeout(60000) }, { fetchImpl: this.fetch, read, timeoutMs: 60000, maxAttempts: this.maxAttempts });
     if (jobLog && response.status === 302) {
@@ -161,8 +167,15 @@ export class Transport {
       }
       items.push(...values);
       if (verifyTotal && items.length === total) break;
-      if (bitbucket) next = data.next;
-      else {
+      if (bitbucket) {
+        next = data.next;
+        if (next != null) {
+          if (typeof next !== 'string' || !next.trim()) throw new Error('Invalid Bitbucket pagination link');
+          const pageUrl = new URL(next, url);
+          if (pageUrl.origin !== url.origin || pageUrl.pathname !== url.pathname || pageUrl.username || pageUrl.password || pageUrl.hash) throw new Error('Rejected a foreign Bitbucket pagination link');
+          next = pageUrl.href;
+        }
+      } else {
         url.searchParams.set('page', String(page + 1));
         next = values.length >= size ? url.href : null;
       }

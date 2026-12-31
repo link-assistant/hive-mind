@@ -54,6 +54,8 @@
  */
 
 import fs from 'node:fs';
+import { dockerErrorMessage } from '../docker/sidecar.mjs';
+import { confirmedDockerResult } from '../docker/receipt.mjs';
 
 import { dockerExecFileAsync, pullDockerImage } from '../docker/pull-detached.mjs';
 import { classifyDockerRegistryError, describeInterruptedPullLeftovers, readAcceptedFormalAiImage, resolveFormalAiFallbackImage } from './image.mjs';
@@ -98,7 +100,7 @@ export const parseJsonBlock = text => {
   const raw = String(text ?? '');
   const start = raw.indexOf('{');
   const end = raw.lastIndexOf('}');
-  if (start < 0 || end <= start) throw new Error(`Expected a JSON object in Formal AI output but found none: ${raw.slice(0, 400)}`);
+  if (start < 0 || end <= start) throw new Error('Expected a JSON object in Formal AI output but found none');
   return JSON.parse(raw.slice(start, end + 1));
 };
 
@@ -125,7 +127,8 @@ export const describeMemoryRefusal = payload => {
 
 const dockerText = async (run, args, { timeoutMs = DEFAULT_DOCKER_TIMEOUT_MS } = {}) => {
   const result = await run('docker', args, { encoding: 'utf8', timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 });
-  return String(result?.stdout ?? '').trim();
+  if (!confirmedDockerResult(result) || result.killed || result.signal || (result.code !== undefined && result.code !== 0)) throw Object.assign(new Error('Docker command failed'), result);
+  return String(result.stdout ?? '').trim();
 };
 
 /**
@@ -138,7 +141,10 @@ const dockerText = async (run, args, { timeoutMs = DEFAULT_DOCKER_TIMEOUT_MS } =
 export const runFormalAiMemoryCommand = async (image, memoryArgs, { run = execFileAsync, timeoutMs } = {}) => {
   const args = ['run', '--rm', '--env', 'DIND_SKIP_DAEMON=1', '--env', `FORMAL_AI_MEMORY_PATH=${FORMAL_AI_MEMORY_PATH}`, '--volume', `${FORMAL_AI_MEMORY_VOLUME_NAME}:${FORMAL_AI_MEMORY_MOUNT}`, image, 'formal-ai', 'memory', ...memoryArgs];
   try {
-    return parseJsonBlock(await dockerText(run, args, { timeoutMs }));
+    const payload = parseJsonBlock(await dockerText(run, args, { timeoutMs }));
+    const refusal = describeMemoryRefusal(payload);
+    if (refusal || payload.error || payload.status === 'refused') throw Object.assign(new Error(refusal || 'Formal AI refused the persisted memory'), { payload });
+    return payload;
   } catch (error) {
     // A refusal is *also* a documented answer: `memory upgrade-status` and
     // `memory migrate` print their JSON on stdout and only then exit nonzero.
@@ -173,17 +179,26 @@ export const rollbackFormalAiMemory = async ({ image, receipt, run = execFileAsy
   const backupPath = receipt?.backup_path;
   if (!backupPath) return { restored: false, verified: false, error: 'the migration receipt named no backup path' };
 
-  const memoryPath = receipt.memory_path || FORMAL_AI_MEMORY_PATH;
+  const memoryPath = FORMAL_AI_MEMORY_PATH;
+  const schema = receipt.from_schema_version;
+  if (receipt.memory_path !== memoryPath || !Number.isSafeInteger(schema) || schema < 0 || backupPath !== `${memoryPath}.schema-${schema}.bak` || !/^[a-f0-9]{64}$/u.test(receipt.original_sha256) || receipt.rollback_supported !== true || receipt.rollback_strategy !== 'restore_backup_path') {
+    return { restored: false, verified: false, error: 'Invalid memory rollback receipt' };
+  }
+  const backupSha = await readMemoryFileSha256(image, backupPath, { run, timeoutMs });
+  if (backupSha !== receipt.original_sha256) return { restored: false, verified: false, error: 'Unverified backup checksum' };
   try {
-    await dockerText(run, ['run', '--rm', '--entrypoint', 'sh', '--volume', `${FORMAL_AI_MEMORY_VOLUME_NAME}:${FORMAL_AI_MEMORY_MOUNT}`, image, '-c', `cp -- '${backupPath}' '${memoryPath}' && sync`], { timeoutMs });
+    // Pass paths as arguments. Stage beside the destination so a full disk
+    // or interrupted copy cannot truncate the only live database.
+    const restore = `set -eu; test -f "$1" && test ! -L "$1" || exit 1; tmp=$(mktemp "$2.restore.XXXXXX"); trap 'rm -f -- "$tmp"' EXIT; cp -- "$1" "$tmp"; test "$(sha256sum "$tmp" | cut -d " " -f1)" = "$3"; mv -T -- "$tmp" "$2"; sync "$2"`;
+    await dockerText(run, ['run', '--rm', '--network', 'none', '--entrypoint', 'sh', '--volume', `${FORMAL_AI_MEMORY_VOLUME_NAME}:${FORMAL_AI_MEMORY_MOUNT}`, image, '-c', restore, 'sh', backupPath, memoryPath, backupSha], { timeoutMs });
   } catch (error) {
-    return { restored: false, verified: false, error: error?.stderr?.toString?.().trim() || error?.message || String(error) };
+    return { restored: false, verified: false, error: dockerErrorMessage(error) };
   }
 
   const restoredSha = await readMemoryFileSha256(image, memoryPath, { run, timeoutMs });
   const verified = Boolean(receipt.original_sha256) && restoredSha === receipt.original_sha256;
   if (log) await log(verified ? `↩️ Formal AI memory restored byte-exactly from ${backupPath} (sha256 ${restoredSha})` : `🚨 Formal AI memory rollback could not be verified: expected sha256 ${receipt.original_sha256}, found ${restoredSha}`);
-  return { restored: true, verified, sha256: restoredSha, error: verified ? null : 'restored file did not match the receipt SHA-256' };
+  return { restored: verified, verified, sha256: restoredSha, error: verified ? null : 'restored file did not match the receipt SHA-256' };
 };
 
 /**
@@ -200,7 +215,7 @@ const verifyImageServesMemory = async ({ image, env, fsImpl, run, timeoutMs, log
   await dockerText(run, buildFormalAiSidecarRunArgs({ image, env }), { timeoutMs });
   const health = await waitForFormalAiSidecarHealth({ run, attempts: healthAttempts, delayMs: healthDelayMs, sleepImpl, log, verbose });
   const memory = health.health?.memory ?? null;
-  const ok = health.healthy && memory?.compatible !== false && memory?.migration_required !== true;
+  const ok = health.healthy && memory?.compatible === true && memory?.migration_required === false;
   await stopFormalAiSidecar({ env, fsImpl, run, timeoutMs, log: null, verbose, reason: 'verification complete' });
   return { ok, health: health.health, error: ok ? null : health.error || `memory not ready after update (state=${memory?.migration_state ?? 'unknown'}, required=${memory?.migration_required ?? 'unknown'})` };
 };
@@ -300,7 +315,7 @@ export const updateFormalAiSidecarWhenIdle = async ({ env = process.env, fsImpl 
       try {
         await pullDockerImage(['pull', '--quiet', image], { run, timeoutMs: pullTimeoutMs });
       } catch (error) {
-        const message = error?.stderr?.toString?.().trim() || error?.message || String(error);
+        const message = dockerErrorMessage(error);
         // Issue #2154: this warning fired every ~5 minutes for hours ("Could not
         // pull … unauthorized") without ever saying that the registry was
         // refusing us, and the operator only learned of it when a Formal AI task
@@ -320,27 +335,28 @@ export const updateFormalAiSidecarWhenIdle = async ({ env = process.env, fsImpl 
       }
 
       const pulledDigest = await readDockerImageDigest(image, { run, timeoutMs });
-      if (pulledDigest && pulledDigest === runningDigest) {
+      if (!pulledDigest) return { status: 'failed', stage: 'pull', image, error: 'Missing image digest after pull' };
+      if (pulledDigest === runningDigest) {
         if (verbose && log) await log(`[VERBOSE] formal-ai-updater: ${image} already at ${pulledDigest}`);
         return { status: 'up-to-date', image, digest: pulledDigest };
       }
 
       // Memory must not be touched while a container has it open.
       await stopFormalAiSidecar({ env, fsImpl, run, timeoutMs, log, verbose, reason: 'updating the Formal AI image' });
-      await ensureFormalAiMemoryVolume({ image, run, timeoutMs, log, verbose });
+      await ensureFormalAiMemoryVolume({ image: pulledDigest, run, timeoutMs, log, verbose });
 
       let preflight;
       try {
-        preflight = await runFormalAiMemoryCommand(image, ['upgrade-status', '--path', FORMAL_AI_MEMORY_PATH, '--format', 'json'], { run, timeoutMs });
+        preflight = await runFormalAiMemoryCommand(pulledDigest, ['upgrade-status', '--path', FORMAL_AI_MEMORY_PATH, '--format', 'json'], { run, timeoutMs });
       } catch (error) {
-        const message = error?.payload ? error.message : error?.stderr?.toString?.().trim() || error?.message || String(error);
+        const message = dockerErrorMessage(error);
         if (log) await log(`🚨 Formal AI ${image} refused the persisted memory during preflight; keeping ${runningDigest ?? 'the current image'}: ${message}`);
         return { status: 'failed', stage: 'preflight', image, digest: pulledDigest, preflight: error?.payload ?? null, error: message };
       }
 
-      if (preflight.compatible === false) {
-        if (log) await log(`🚨 Formal AI ${image} reports the persisted memory as incompatible (${preflight.refusal_code ?? 'unknown'}: ${preflight.refusal_reason ?? 'no reason given'}); update abandoned`);
-        return { status: 'failed', stage: 'preflight', image, digest: pulledDigest, preflight, error: preflight.refusal_reason || 'incompatible memory' };
+      if (preflight.compatible !== true || typeof preflight.migration_required !== 'boolean' || (preflight.migration_required && (preflight.path_exists !== true || !Number.isSafeInteger(preflight.detected_schema_version) || !/^[a-f0-9]{64}$/u.test(preflight.source_sha256)))) {
+        if (log) await log(`🚨 Formal AI ${image} could not confirm compatibility with persisted memory (${preflight.refusal_code ?? 'unknown'}: ${preflight.refusal_reason ?? 'no reason given'}); update abandoned`);
+        return { status: 'failed', stage: 'preflight', image, digest: pulledDigest, preflight, error: preflight.refusal_reason || 'incompatible or incomplete memory preflight' };
       }
 
       let receipt = null;
@@ -349,37 +365,36 @@ export const updateFormalAiSidecarWhenIdle = async ({ env = process.env, fsImpl 
         const receiptPath = `${FORMAL_AI_MEMORY_MOUNT}/memory-upgrade-receipt.json`;
         if (log) await log(`🧬 Migrating Formal AI memory from schema ${preflight.detected_schema_version} to ${preflight.target_schema_version} (${preflight.migration_id ?? 'unnamed migration'})`);
         try {
-          receipt = await runFormalAiMemoryCommand(image, ['migrate', '--path', FORMAL_AI_MEMORY_PATH, '--backup', backupPath, '--receipt', receiptPath, '--format', 'json'], { run, timeoutMs });
+          receipt = await runFormalAiMemoryCommand(pulledDigest, ['migrate', '--path', FORMAL_AI_MEMORY_PATH, '--backup', backupPath, '--receipt', receiptPath, '--format', 'json'], { run, timeoutMs });
         } catch (error) {
-          const message = error?.payload ? error.message : error?.stderr?.toString?.().trim() || error?.message || String(error);
+          const message = dockerErrorMessage(error);
           // The contract is refuse-or-succeed: a failed migrate leaves the file alone.
-          if (log) await log(`🚨 Formal AI memory migration refused to modify the file; keeping the current image: ${message}`);
+          if (log) await log(`🚨 Formal AI memory migration was not confirmed. Inspect the volume before retrying: ${message}`);
           return { status: 'failed', stage: 'migrate', image, digest: pulledDigest, preflight, refusal: error?.payload ?? null, error: message };
         }
 
-        // A preflight that mutated the file would break the contract's core
-        // promise, so prove it did not before trusting the rest.
-        if (preflight.source_sha256 && receipt.original_sha256 && preflight.source_sha256 !== receipt.original_sha256) {
-          if (log) await log(`🚨 Formal AI preflight changed the memory file (${preflight.source_sha256} → ${receipt.original_sha256}); rolling back`);
-          const rollback = await rollbackFormalAiMemory({ image, receipt, run, timeoutMs, log });
-          return { status: 'rolled-back', stage: 'preflight-side-effect', image, digest: pulledDigest, preflight, receipt, rollback };
+        // Bind the migration to the observed source and verify the recovery copy before acceptance.
+        if (receipt.original_sha256 !== preflight.source_sha256 || receipt.memory_path !== FORMAL_AI_MEMORY_PATH || receipt.backup_path !== backupPath || receipt.from_schema_version !== preflight.detected_schema_version || receipt.to_schema_version !== preflight.target_schema_version || receipt.migration_id !== preflight.migration_id || receipt.rollback_supported !== true || receipt.rollback_strategy !== 'restore_backup_path' || (await readMemoryFileSha256(pulledDigest, backupPath, { run, timeoutMs })) !== receipt.original_sha256) {
+          const error = 'Migration receipt does not match preflight. Preserve the volume and backup for investigation.';
+          if (log) await log(`🚨 ${error}`);
+          return { status: 'failed', stage: 'migration-receipt', image, digest: pulledDigest, preflight, receipt, error };
         }
         if (verbose && log) await log(`[VERBOSE] formal-ai-updater: migration ${receipt.migration_id} ${receipt.from_schema_version}→${receipt.to_schema_version}, ${receipt.event_count} event(s), backup ${receipt.backup_path}, rollback=${receipt.rollback_supported}`);
       } else if (verbose && log) {
         await log(`[VERBOSE] formal-ai-updater: no memory migration required (schema ${preflight.detected_schema_version ?? 'none'}, state ${preflight.migration_state})`);
       }
 
-      const verification = await verifyImageServesMemory({ image, env, fsImpl, run, timeoutMs, log, verbose, sleepImpl, healthAttempts, healthDelayMs });
+      const verification = await verifyImageServesMemory({ image: pulledDigest, env, fsImpl, run, timeoutMs, log, verbose, sleepImpl, healthAttempts, healthDelayMs });
       if (!verification.ok) {
         if (log) await log(`🚨 Formal AI ${image} could not serve the persisted memory after the update: ${verification.error}`);
-        const rollback = receipt ? await rollbackFormalAiMemory({ image, receipt, run, timeoutMs, log }) : { restored: false, verified: true, error: null };
-        return { status: 'rolled-back', stage: 'verify', image, digest: pulledDigest, preflight, receipt, rollback, error: verification.error };
+        const rollback = receipt ? await rollbackFormalAiMemory({ image: pulledDigest, receipt, run, timeoutMs, log }) : { restored: false, verified: true, error: null };
+        return { status: rollback.verified ? 'rolled-back' : 'failed', stage: 'verify', image, digest: pulledDigest, preflight, receipt, rollback, error: verification.error };
       }
 
       const updatedAt = now().toISOString();
       // The registry digest pins exactly this build, so it can be pulled back
       // after an idle unload even once `:latest` has moved on (issue #2305).
-      const repoDigest = await readFormalAiRepoDigest(image, { run, timeoutMs });
+      const repoDigest = await readFormalAiRepoDigest(pulledDigest, { run, timeoutMs });
       await writeFormalAiSidecarState({ ...(await readFormalAiSidecarState({ env, fsImpl })), image, imageDigest: pulledDigest, lastUpdate: { image, digest: pulledDigest, repoDigest, previousDigest: runningDigest, version: verification.health?.version ?? null, migrationId: receipt?.migration_id ?? null, memorySchemaVersion: verification.health?.memory?.schema_version ?? null, updatedAt } }, { env, fsImpl });
 
       if (log) await log(`✅ Formal AI updated to ${verification.health?.version ?? pulledDigest}${receipt ? ` (memory migrated ${receipt.from_schema_version}→${receipt.to_schema_version}, backup ${receipt.backup_path})` : ''}; the sidecar stays stopped until a Formal AI task needs it`);

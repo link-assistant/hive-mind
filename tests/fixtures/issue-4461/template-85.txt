@@ -1,0 +1,26 @@
+Fixes #84
+Fixes #80
+Fixes #81
+Fixes #82
+Fixes #83
+
+## Changes and reproduction
+
+- **Native audit (#80)**. Return clean vulnerability counts together with a partial error. The previous validator accepted this as clean. Reject nonempty `error`, `errors` and `conan_error` at both report and reference level. Empty lists remain valid. A failing CLI exit independently invalidates clean JSON. See `test_audit_dependencies.py`.
+- **Dependabot (#81)**. Place an unknown state or a missing user after a valid page. The old filter dropped the record. Validate state and author before filtering and distinguish deleted accounts with explicit null users. `test_check_dependabot_health.py` covers malformed later pages, empty lists, humans, closed PRs and stale bots.
+- **Manual release requests (#82)**. Create a changelog PR with the built-in token and leave approval pending. The parent previously reported creation success even with zero jobs. Following [Memory PR 226](https://github.com/linksplatform/Memory/pull/226), use the [action outputs](https://github.com/peter-evans/create-pull-request/blob/3ffccacd46053766916f087ce41d627c0b8cf2d1/action.yml) to match PR number, event and exact head across paginated Actions runs. Allow one minute for registration. CI/CD Pipeline, Security and Docs have no PR path filters, so require all three and also inspect optional runs. Report missing, failed or approval-blocked checks. Registration alone does not indicate passing checks. The PR tells a writer to review and select **Approve workflows to run**. An optional [GitHub App token](https://github.com/actions/create-github-app-token) is restricted to the current repository with Contents and Pull requests write access. No automatic approval. See `docs/ci-cd.md` and `test_check_release_pr.py`.
+- **Runner recovery (#83)**. Pair an annotated runner shortage with a failed unit test or omit the test while retaining total_count=2. Both previously allowed a [failed-jobs replay](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs). Require distinct IDs covering the full attempt and account for every failure and cancellation. Only the exact failed aggregate step with a diagnostic naming the affected prerequisites may accompany capacity failures. Recheck the live attempt and newest workflow run on that branch and event before each mutation, including retries. Keep reporting separate from replay eligibility. See `test_recovery_safety.py`, `test_unacquired_jobs.py` and `test_github_retry.py`.
+
+## Verification
+
+- Reproduced the false-clean and unsafe replay cases with offline fixtures. Read-only live checks detected seven matching runs and the approval block on [Memory PR 224](https://github.com/linksplatform/Memory/pull/224) and verified normal registration on this PR. No release dispatch, App credentials, approvals or real reruns were used.
+- The pre-commit runner was unavailable. Ran applicable hooks manually before commits including whitespace, EOF, YAML, large files, conflict markers, LF endings, file sizes and `python3 -m pytest -q scripts/tests`. No JSON or C++ files changed. No hook bypass flag used. All 668 local script tests passed.
+- Included the patch fragment for automatic versioning.
+
+## CI investigation
+
+The [first pipeline](https://github.com/link-foundation/cpp-ai-driven-development-pipeline-template/actions/runs/52797312460) passed. On the [ready-for-review run](https://github.com/link-foundation/cpp-ai-driven-development-pipeline-template/actions/runs/52797321020/attempts/1), GitHub reported hosted runner capacity constraints on the [macOS job](https://github.com/link-foundation/cpp-ai-driven-development-pipeline-template/actions/runs/52797321020/job/163425851105). The Jobs API showed cancelled with zero steps, but line 202 of the [gate log](https://github.com/link-foundation/cpp-ai-driven-development-pipeline-template/actions/runs/52797321020/job/163438215484) showed an abandoned test matrix. Line 237 rejected the result before emitting the runner diagnostic. The new recovery helper correctly refused to replay on an unexplained gate failure in a read-only dry run.
+
+Treat abandoned prerequisites as failures so the gate can report runner evidence while remaining red. Replayed the original needs context against the live first-attempt jobs and annotations. The corrected gate exited 1 and identified the macOS shortage. Added `test_abandoned_matrix_result_preserves_gate_evidence` to cover this case.
+
+The [earlier run passed on attempt 2](https://github.com/link-foundation/cpp-ai-driven-development-pipeline-template/actions/runs/52797321020/attempts/2) after the default branch recovery workflow retried it. On 343a873 all five workflows passed on attempt 1 with 31 successful checks and five conditional skips, including the [pipeline](https://github.com/link-foundation/cpp-ai-driven-development-pipeline-template/actions/runs/52801826670), [Security](https://github.com/link-foundation/cpp-ai-driven-development-pipeline-template/actions/runs/52801826770) and [workflow checks](https://github.com/link-foundation/cpp-ai-driven-development-pipeline-template/actions/runs/52801826679).

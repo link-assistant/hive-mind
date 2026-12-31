@@ -24,9 +24,11 @@ function harness({ diff, mode = 'changeset', changesets = 1 }) {
   const runner = async (command, args = []) => {
     const key = [command, ...args].join(' ');
     calls.push(key);
-    if (key === 'git rev-parse HEAD') return { code: 0, stdout: 'aaa\n', stderr: '' };
-    if (key.startsWith('git rev-parse origin/')) return { code: 0, stdout: 'bbb\n', stderr: '' };
-    if (key === 'git diff --name-only aaa bbb') return { code: 0, stdout: diff, stderr: '' };
+    if (key.startsWith('git ls-remote ')) return { code: 0, stdout: 'a'.repeat(40) + '\trefs/heads/main\n' };
+    if (key === 'git show HEAD:package.json') return { code: 0, stdout: JSON.stringify({ version: '2.0.1' }) };
+    if (key === 'git rev-parse HEAD') return { code: 0, stdout: 'a'.repeat(40), stderr: '' };
+    if (key.startsWith('git rev-parse origin/')) return { code: 0, stdout: 'b'.repeat(40), stderr: '' };
+    if (key.startsWith('git diff --no-renames --name-only ')) return { code: 0, stdout: diff, stderr: '' };
     if (key === 'git show origin/main:package.json') return { code: 0, stdout: '{"version":"2.0.1"}', stderr: '' };
     if (key === 'git status --porcelain') return { code: 0, stdout: ' M package.json\n', stderr: '' };
     if (key.startsWith('git diff-tree')) return { code: 0, stdout: 'package.json\nCHANGELOG.md\n', stderr: '' };
@@ -38,7 +40,7 @@ function harness({ diff, mode = 'changeset', changesets = 1 }) {
       bumpType: 'patch',
       runner,
       output: (key, value) => (outputs[key] = value),
-      readVersion: () => '2.0.1',
+      readVersion: () => (calls.some(call => call.includes('changeset:version')) ? '2.0.1' : '1.0.0'),
       countChangesets: () => changesets,
       logger: { log: message => logs.push(message), error() {} },
       sleeper: async () => {},
@@ -72,7 +74,7 @@ function harness({ diff, mode = 'changeset', changesets = 1 }) {
 // 3. Instant (dispatched) releases fail instead of silently dropping the request.
 {
   const h = harness({ diff: 'src/cli/solve.mjs\n', mode: 'instant' });
-  await assert.rejects(h.call, /changed after this run validated aaa \(src\/cli\/solve\.mjs\)\. Dispatch the release again/);
+  await assert.rejects(h.call, /changed after this run validated a{40} \(src\/cli\/solve\.mjs\)\. Dispatch the release again/);
   assert.ok(!h.calls.some(call => call.startsWith('git push')));
 }
 
@@ -82,7 +84,7 @@ function harness({ diff, mode = 'changeset', changesets = 1 }) {
   const result = await h.call();
   assert.notEqual(result.skippedUntestedRemote, true);
   assert.ok(
-    h.calls.some(call => call === 'git rebase origin/main'),
+    h.calls.some(call => call === 'git rebase ' + 'b'.repeat(40)),
     'the rebase onto a metadata-only advance is unchanged'
   );
   assert.equal(h.outputs.version_committed, 'true');

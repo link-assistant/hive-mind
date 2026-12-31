@@ -36,7 +36,7 @@ const gitHandshake = 'gnutls_handshake() failed';
 const tlsInterruptions = ['gnutls recv error', 'tls connection was non-properly terminated', 'tls handshake timeout'];
 export const isTlsInterruption = text => text.toLowerCase().includes(gitHandshake) || tlsInterruptions.some(pattern => text.toLowerCase().includes(pattern));
 
-export const NETWORK_TRANSIENT_PATTERNS = Object.freeze(['i/o timeout', 'dial tcp', 'connection refused', 'econnrefused', 'connection timed out', 'unable to connect', 'could not resolve host', 'could not resolve proxy', 'no such host', 'host not found', 'no route to host', 'ssl error', ...tlsInterruptions, 'connection reset', 'econnreset', 'econnaborted', 'epipe', 'etimedout', 'enotfound', 'eai_again', 'ehostunreach', 'enetunreach', 'network is unreachable', 'temporary failure', 'ssl_error', 'socket hang up', 'unexpected eof', 'client.timeout exceeded', 'context deadline exceeded', 'request timed out', 'timeout awaiting response headers']);
+export const NETWORK_TRANSIENT_PATTERNS = Object.freeze(['i/o timeout', 'dial tcp', 'connection refused', 'econnrefused', 'connection timed out', 'unable to connect', 'error connecting to api.github.com', 'failed to connect to api.github.com', 'could not connect to api.github.com', 'could not resolve host', 'could not resolve proxy', 'no such host', 'host not found', 'no route to host', 'ssl error', ...tlsInterruptions, 'connection reset', 'econnreset', 'econnaborted', 'epipe', 'etimedout', 'enotfound', 'eai_again', 'ehostunreach', 'enetunreach', 'network is unreachable', 'temporary failure', 'ssl_error', 'socket hang up', 'unexpected eof', 'client.timeout exceeded', 'context deadline exceeded', 'request timed out', 'timeout awaiting response headers']);
 
 /**
  * GitHub-side faults: the request reached GitHub and GitHub failed to serve
@@ -215,7 +215,7 @@ export const isGitHubServerError = error => matchPattern(error, GITHUB_SERVER_TR
  * @param {unknown} error
  * @returns {string|null}
  */
-export const matchTransientPattern = error => matchPattern(error, ALL_TRANSIENT_PATTERNS) || (hasNetworkEof(collectErrorText(error)) ? 'EOF' : null);
+export const matchTransientPattern = error => describeTransientError(error).matchedPattern;
 
 /**
  * Extract GitHub's support reference id from an error.
@@ -259,7 +259,7 @@ export const describeTransientError = (error, { truncatedReplyIsTransient = fals
 
   // Generic Git prefixes (unable to access, fetch-pack) can also precede
   // permanent errors. Never spend the network window on those.
-  const permanent = /authentication failed|permission denied|repository (?:\S+ )?not found|could not read username|invalid username or password|access denied|publickey|write error|read-only file system|not a git repository|unsupported url protocol|no space left on device|disk quota exceeded|certificate (?:problem|verification failed|has expired)|ssl peer certificate|host key verification failed|\b(?:http|error:) 40[0134]\b/i.test(text);
+  const permanent = /authentication failed|permission denied|repository (?:\S+ )?not found|could not read username|invalid username or password|access denied|publickey|write error|read-only file system|not a git repository|does not appear to be a git repository|unsupported url protocol|no space left on device|disk quota exceeded|certificate (?:problem|verification failed|has expired)|ssl peer certificate|host key verification failed|\b(?:http|error:) 40[0134]\b/i.test(text);
   const networkPattern = find(NETWORK_TRANSIENT_PATTERNS) || (hasNetworkEof(text) ? 'EOF' : null);
   const serverPattern = find(GITHUB_SERVER_TRANSIENT_PATTERNS);
   const gitPattern = find(GIT_TRANSIENT_PATTERNS);

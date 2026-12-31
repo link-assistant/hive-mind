@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-// Run `npm install` / `npm ci` (or any npm subcommand) with automatic retries on
+// Run `npm install` / `npm ci` with automatic retries on
 // transient network failures. GitHub-hosted runners intermittently drop the
 // connection to the npm registry mid-download, which surfaces as:
 //
@@ -60,24 +60,25 @@ export const runNpm = (args, { spawner = spawn } = {}) =>
       process.stderr.write(chunk);
     });
     child.on('error', error => resolve({ code: 1, stdout, stderr, message: error.message }));
-    child.on('close', code => resolve({ code: code ?? 1, stdout, stderr, message: '' }));
+    child.on('close', (code, signal) => resolve({ code: code ?? 1, signal, stdout, stderr, message: '' }));
   });
 
 export const installWithRetry = async ({ args, attempts, networkRetryBudgetMs, baseDelayMs = DEFAULT_BASE_DELAY_MS, runner = runNpm, sleeper = sleep } = {}) => {
   const retry = createNpmRetry({ attempts, fallbackAttempts: DEFAULT_MAX_ATTEMPTS, networkRetryBudgetMs, baseDelayMs, sleeper, logRetry: log });
+  const label = ['install', 'ci', 'i', 'clean-install'].includes(args[0]) ? args[0] : 'command';
   for (let attempt = 1; ; attempt++) {
-    log(`attempt ${attempt}: npm ${args.join(' ')}`);
+    log(`attempt ${attempt}: npm ${label}`);
     const result = await runner(args);
     if (result.code === 0) {
-      log(`✅ npm ${args.join(' ')} succeeded on attempt ${attempt}`);
+      log(`✅ npm ${label} succeeded on attempt ${attempt}`);
       return { ok: true, attempt };
     }
 
     log(`⚠️  attempt ${attempt} failed (exit ${result.code})`);
     debug(`stderr tail: ${(result.stderr || '').split('\n').slice(-5).join(' / ') || '(none)'}`);
 
-    if (!(await retry(result, attempt))) {
-      log(`❌ giving up on \`npm ${args.join(' ')}\` after ${attempt} attempt(s)`);
+    if (result.signal || label === 'command' || !(await retry(result, attempt))) {
+      log(`❌ giving up on \`npm ${label}\` after ${attempt} attempt(s)`);
       return { ok: false, attempt, result };
     }
   }

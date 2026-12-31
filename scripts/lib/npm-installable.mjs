@@ -21,15 +21,43 @@
  * @returns {Promise<{installable: boolean, detail: string}>}
  */
 export async function checkInstallable(spec, { runner, fetcher = globalThis.fetch, quiet = true }) {
-  const view = await runner('npm', ['view', spec, 'dist.tarball'], { quiet });
-  const tarball = String(view.stdout || '').trim();
-  if (view.code !== 0 || !tarball) return { installable: false, detail: 'version metadata not visible' };
+  const view = await runner('npm', ['view', spec, 'version', 'dist.tarball', '--json'], { quiet });
+  if (/\b(?:E40[13]|ENEEDAUTH|npm error 40[13])\b/iu.test(view.stderr)) throw new Error('Registry access denied for ' + spec);
+  if (view.code !== 0) return { installable: false, detail: 'version metadata not visible (npm exit ' + view.code + ')' };
+  let url;
   try {
-    const response = await fetcher(tarball, { method: 'HEAD', signal: AbortSignal.timeout(30_000) });
-    return { installable: response.ok, detail: `tarball ${tarball} → HTTP ${response.status}` };
-  } catch (error) {
-    return { installable: false, detail: `tarball ${tarball} → ${error.message}` };
+    const result = JSON.parse(view.stdout);
+    if (result.version !== spec.slice(spec.lastIndexOf('@') + 1)) return { installable: false, detail: 'registry version mismatch' };
+    url = new URL(result['dist.tarball']);
+    if (url.protocol !== 'https:' || url.username || url.password) throw new Error('Invalid tarball URL');
+  } catch {
+    return { installable: false, detail: 'invalid tarball metadata' };
   }
+  const label = url.origin + url.pathname;
+  let response;
+  try {
+    response = await fetcher(url.href, { method: 'HEAD', signal: AbortSignal.timeout(30_000) });
+  } catch (error) {
+    return { installable: false, detail: `tarball ${label} → ${error.name}` };
+  }
+  if ([401, 403].includes(response.status)) throw new Error('Tarball access denied for ' + spec);
+  return { installable: response.ok && response.status === 200, detail: `tarball ${label} → HTTP ${response.status}` };
+}
+
+/** npm returns just the requested version when optionalDependencies is absent. */
+export function readOptionalDependencies(result, version) {
+  if (result.code === 0) {
+    let metadata;
+    try {
+      metadata = JSON.parse(result.stdout);
+    } catch {
+      throw new Error('Invalid npm release metadata');
+    }
+    if (metadata === version) return {};
+    const optional = metadata?.optionalDependencies;
+    if (metadata?.version === version && optional && typeof optional === 'object' && !Array.isArray(optional) && Object.values(optional).every(pin => typeof pin === 'string' && pin.trim())) return optional;
+  }
+  throw new Error('Could not verify npm release metadata for ' + version + ' (exit ' + result.code + ')');
 }
 
 /**
@@ -48,6 +76,7 @@ export async function checkInstallable(spec, { runner, fetcher = globalThis.fetc
  * @returns {Promise<string[]>} the specs that never became installable (empty on success)
  */
 export async function waitUntilInstallable(specs, { runner, fetcher = globalThis.fetch, sleeper, attempts = 30, delayMs = 10000, maxDelayMs = 30000, quiet = true, logger = console }) {
+  if (!Number.isSafeInteger(attempts) || attempts < 1 || ![delayMs, maxDelayMs].every(ms => Number.isFinite(ms) && ms >= 0 && ms <= 2147483647)) throw new Error('Invalid npm availability retry settings');
   let pending = [...specs];
   let delay = delayMs;
   let waitedMs = 0;

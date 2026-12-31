@@ -52,6 +52,11 @@ function fakeGh({ prs = incidentPrs, settings = { allow_merge_commit: true, allo
     if (args[0] === 'api' && args[1]?.endsWith('/languages')) return { code: 0, stdout: '{"C#": 100}', stderr: '' };
     if (args[0] === 'api' && args[1] === `repos/${repository.fullName}`) return { code: 0, stdout: 'main', stderr: '' };
     if (args[0] === 'api' && args[1]?.includes('/git/trees/')) return { code: 0, stdout: '{"files":["csharp/Link.Foundation.Links.Notation.csproj"],"truncated":false}', stderr: '' };
+    if (args[0] === 'api' && args[1]?.startsWith(`repos/${repository.fullName}/issues?state=open`)) {
+      assert.ok(args.includes('--paginate') && args.includes('--slurp'));
+      return { code: 0, stdout: '[[]]', stderr: '' };
+    }
+    if (args.includes('search/issues')) return { code: 0, stdout: '{"items":[],"incomplete_results":false,"total_count":0}', stderr: '' };
     if (args[0] === 'issue' && args[1] === 'create') {
       calls.at(-1).body = await readFile(args[args.indexOf('--body-file') + 1], 'utf8');
       return { code: 0, stdout: `${repository.url}/issues/348\n`, stderr: '' };

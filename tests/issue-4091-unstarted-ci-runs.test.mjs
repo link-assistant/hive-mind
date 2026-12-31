@@ -33,7 +33,7 @@ const CHECK_INTERVAL = 5 * MINUTE;
 const run = overrides => ({ id: 101, name: 'W', status: 'pending', conclusion: null, html_url: 'https://github.com/o/r/actions/runs/101', event: 'pull_request', createdAt: new Date(START - 4 * HOUR).toISOString(), runStartedAt: null, ...overrides });
 
 /** The watch loop's view: one onPendingWorkflowRuns call per check until it says stop. */
-const simulateWatch = async ({ headRun, maxChecks = 200, config = {} }) => {
+const simulateWatch = async ({ headRun, jobs = 0, maxChecks = 200, config = {} }) => {
   let clock = START;
   const posted = [];
   const calls = [];
@@ -46,7 +46,7 @@ const simulateWatch = async ({ headRun, maxChecks = 200, config = {} }) => {
     formatAligned: (icon, label, text) => `${icon} ${label} ${text}`,
     postComment: async ({ body }) => posted.push(body),
     getWorkflowRunsForSha: async () => [headRun],
-    getWorkflowRunJobsCount: async () => 0,
+    getWorkflowRunJobsCount: async () => jobs,
     cancelWorkflowRun: async (_o, _r, id) => (calls.push(`cancel:${id}`), { success: true }),
     rerunWorkflowRun: async (_o, _r, id) => (calls.push(`rerun:${id}`), { success: true }),
     config: { queuedMinutes: 30, rerunAttempts: 1, disagreeNoticeChecks: 3, ...config },
@@ -185,4 +185,13 @@ test('wiring: the watch loop reports the stop decision and passes quietProbe to 
   const monitorSrc = readFileSync(join(srcDir, 'lib/github/merge/auto-merge-stuck-ci.mjs'), 'utf8');
   const unstartedBlock = monitorSrc.slice(monitorSrc.indexOf('const handleUnstartedRuns'), monitorSrc.indexOf('return {', monitorSrc.indexOf('const handleUnstartedRuns')));
   assert.doesNotMatch(unstartedBlock, /cancelWorkflowRun|rerunWorkflowRun/, 'the unstarted-run path never cancels or re-runs');
+});
+
+test('a queued run with jobs keeps its place and stops monitoring after one notice', async () => {
+  const { decisions, posted, calls } = await simulateWatch({ headRun: { id: 77, name: 'CI', event: 'pull_request', createdAt: new Date(START - 4 * HOUR).toISOString(), status: 'queued' }, jobs: 2 });
+  assert.equal(decisions.at(-1).decision.reason, 'ci_not_started');
+  assert.match(decisions.at(-1).decision.message, /runner/);
+  assert.equal(posted.length, 1);
+  assert.doesNotMatch(posted[0], /all checks passed|every check run.*passed|no jobs/i);
+  assert.deepEqual(calls, []);
 });

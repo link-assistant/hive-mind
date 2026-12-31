@@ -7,6 +7,7 @@
  * Telegram message is successfully updated.
  */
 
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import { getActiveSessionCount, getSessionStats, monitorSessions, resetSessionMonitorForTests, trackSession } from '../src/lib/sessions/monitor/index.mjs';
 import { assert, printSummary, getFailCount } from './test-helpers.mjs';
 
@@ -42,13 +43,13 @@ let editCalls = 0;
 const edits = [];
 const bot = {
   telegram: {
-    editMessageText: async (chatId, messageId, _inlineMessageId, text, options) => {
+    editMessageText: withEditReceipt(async (chatId, messageId, _inlineMessageId, text, options) => {
       editCalls++;
       edits.push({ chatId, messageId, text, options });
       if (editCalls === 1) {
         throw new Error('temporary Telegram API failure');
       }
-    },
+    }),
     sendMessage: async () => {
       throw new Error('Expected monitor to edit the original Telegram message');
     },

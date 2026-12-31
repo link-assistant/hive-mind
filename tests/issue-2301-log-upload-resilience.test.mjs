@@ -209,7 +209,7 @@ test('attachLogToGitHub posts the upload-failure comment when gh-upload-log fail
       return async (strings, ...rest) => {
         const command = strings.reduce((text, part, index) => text + part + (index < rest.length ? rest[index] : ''), '');
         if (first?.stdin) posts.push({ command, body: JSON.parse(first.stdin).body });
-        return { code: 0, stdout: first?.stdin ? '{"id":123}' : 'public', stderr: '' };
+        return { code: 0, stdout: first?.stdin ? JSON.stringify({ id: 123, body: JSON.parse(first.stdin).body }) : 'public', stderr: '' };
       };
     };
     const logs = [];

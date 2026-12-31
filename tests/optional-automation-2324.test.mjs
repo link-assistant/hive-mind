@@ -151,24 +151,27 @@ test('an orphan fixture contains only the README and persists partial resources'
     resources = [];
   const api = async (endpoint, options) => {
     calls.push({ endpoint, ...options });
-    return endpoint.endsWith('/issues') ? { number: 7, html_url: 'https://github.com/o/r/issues/7' } : { sha: 'fixture' };
+    if (endpoint.endsWith('/refs')) return { ref: options.body.ref, object: { sha: options.body.sha } };
+    return endpoint.endsWith('/issues') ? { number: 7, html_url: 'https://github.com/o/hive-mind-e2e/issues/7' } : { sha: 'a'.repeat(40) };
   };
   const fixture = await createBranchFixture({ repository: 'o/hive-mind-e2e', env: { ENABLE_REAL_GITHUB_E2E: 'true', HIVE_MIND_FIXTURE_REPOSITORY: 'o/hive-mind-e2e' }, baseBranch: 'e2e/hello-world/1/agent-formal-ai', readme: 'task', title: 'Hello', body: 'body', api, runGh: async args => assert.ok(!args.includes('--force')), onResource: resource => resources.push(globalThis.structuredClone(resource)) });
-  assert.deepEqual(calls.find(call => call.endpoint.endsWith('/git/trees')).body, { tree: [{ path: 'README.md', mode: '100644', type: 'blob', sha: 'fixture' }] });
+  assert.deepEqual(calls.find(call => call.endpoint.endsWith('/git/trees')).body, { tree: [{ path: 'README.md', mode: '100644', type: 'blob', sha: 'a'.repeat(40) }] });
   assert.deepEqual(calls.find(call => call.endpoint.endsWith('/git/commits')).body.parents, []);
   assert.ok(resources[0].branches.includes(fixture.baseBranch));
   assert.equal(fixture.issueNumber, 7);
   assert.ok(calls.find(call => call.endpoint.endsWith('/issues')).body.labels.includes('e2e-task'));
 });
 
-test('cleanup tries every resource even after one API error', async () => {
+test('cleanup attempts independent branch removal after a failed issue close', async () => {
   const calls = [];
   const { errors } = await cleanupBranchFixture(
-    { repository: 'o/r', pullRequestNumber: 2, issueNumber: 1, branches: ['base', 'head'] },
+    { repository: 'o/r', pullRequestNumber: 2, issueNumber: 1, branches: ['base', 'head'], tips: { base: 'a'.repeat(40), head: 'a'.repeat(40) } },
     {
       api: async (endpoint, options) => {
+        if (options.method === 'GET') return calls.some(([path]) => path.endsWith(endpoint.split('/matching-refs/')[1])) ? [[]] : [[{ ref: 'refs/' + endpoint.split('/matching-refs/')[1], object: { sha: 'a'.repeat(40) } }]];
         calls.push([endpoint, options.method]);
-        if (endpoint.includes('/pulls/')) throw new Error('403');
+        if (endpoint.includes('/issues/')) throw new Error('403');
+        if (options.method === 'PATCH') return { number: 2, state: 'closed' };
       },
     }
   );
@@ -183,8 +186,26 @@ test('cleanup tries every resource even after one API error', async () => {
 const generatedRun = { id: 12, name: 'Hello', path: '.github/workflows/run.yml', event: 'pull_request', head_sha: 'sha', html_url: 'https://github.com/o/r/actions/runs/12', status: 'completed', conclusion: 'success' };
 const verificationArgs = { repository: 'o/r', pullRequest: { headRefOid: 'sha' }, workflows: ['.github/workflows/run.yml'], timeoutMs: 10, discoveryMs: 0, now: () => 20, runGh: async () => 'Hello, World!\n' };
 
+test('an incomplete workflow inventory cannot authorize approval or fallback', async () => {
+  for (const page of [{ workflow_runs: [] }, { total_count: 2, workflow_runs: [generatedRun] }, { total_count: 2, workflow_runs: [generatedRun, generatedRun] }]) {
+    const calls = [];
+    await assert.rejects(
+      verifyGeneratedWorkflow({
+        ...verificationArgs,
+        api: async (_, options) => {
+          calls.push(options);
+          return [page];
+        },
+        runAct: () => assert.fail('Cannot infer missing runs from incomplete pages'),
+      }),
+      /Incomplete GitHub workflow_runs inventory/
+    );
+    assert.deepEqual(calls, [{ paginate: true }]);
+  }
+});
+
 test('real Actions conclusions and logs are verified without act', async () => {
-  const result = await verifyGeneratedWorkflow({ ...verificationArgs, layer: 'app', api: async () => [{ workflow_runs: [generatedRun] }], runAct: () => assert.fail('Unexpected act') });
+  const result = await verifyGeneratedWorkflow({ ...verificationArgs, layer: 'app', api: async () => [{ total_count: 1, workflow_runs: [generatedRun] }], runAct: () => assert.fail('Unexpected act') });
   assert.equal(result.mode, 'actions');
   assert.equal(result.checks[0].conclusion, 'SUCCESS');
   assert.equal(result.workflowLog, 'Hello, World!\n');
@@ -197,7 +218,7 @@ test('default-token approval refusal is recorded before act fallback', async () 
     api: async (endpoint, options) => {
       requests.push({ endpoint, options });
       if (options?.method === 'POST') throw new Error('HTTP 403: approval refused');
-      return [{ workflow_runs: [{ ...generatedRun, status: 'waiting', conclusion: null }] }];
+      return [{ total_count: 1, workflow_runs: [{ ...generatedRun, status: 'waiting', conclusion: null }] }];
     },
     runAct: async () => ({ code: 0, stdout: 'Hello, World!\n' }),
   });
@@ -209,19 +230,19 @@ test('default-token approval refusal is recorded before act fallback', async () 
 
 test('an approved run is awaited and its real result is retained', async () => {
   let calls = 0;
-  const result = await verifyGeneratedWorkflow({ ...verificationArgs, api: async (_, options) => (options?.method === 'POST' ? null : [{ workflow_runs: [{ ...generatedRun, status: calls++ ? 'completed' : 'waiting' }] }]), sleepImpl: async () => {} });
+  const result = await verifyGeneratedWorkflow({ ...verificationArgs, api: async (_, options) => (options?.method === 'POST' ? null : [{ total_count: 1, workflow_runs: [{ ...generatedRun, status: calls++ ? 'completed' : 'waiting' }] }]), sleepImpl: async () => {} });
   assert.equal(result.mode, 'approved-actions');
   assert.equal(result.approval[0].outcome, 'approved');
 });
 
 test('no generated run records the platform limitation and uses act only for default credentials', async () => {
-  const result = await verifyGeneratedWorkflow({ ...verificationArgs, api: async () => [{ workflow_runs: [] }], runAct: async () => ({ code: 1, stdout: 'compiler failed' }) });
+  const result = await verifyGeneratedWorkflow({ ...verificationArgs, api: async () => [{ total_count: 0, workflow_runs: [] }], runAct: async () => ({ code: 1, stdout: 'compiler failed' }) });
   assert.equal(result.mode, 'act');
   assert.deepEqual(result.approval, []);
   assert.match(result.fallbackReason, /No generated/);
   assert.equal(result.checks[0].conclusion, 'FAILURE');
   let time = 0;
-  const app = await verifyGeneratedWorkflow({ ...verificationArgs, layer: 'app', now: () => time++, api: async () => [{ workflow_runs: [] }], sleepImpl: async () => {}, runAct: () => assert.fail('App must verify real Actions') });
+  const app = await verifyGeneratedWorkflow({ ...verificationArgs, layer: 'app', now: () => time++, api: async () => [{ total_count: 0, workflow_runs: [] }], sleepImpl: async () => {}, runAct: () => assert.fail('App must verify real Actions') });
   assert.equal(app.checks[0].conclusion, 'FAILURE');
   assert.equal(app.mode, 'actions');
 });
@@ -245,7 +266,7 @@ test('lowered pins fail, open issues waive them, closed issues and registry fail
 });
 
 test('scoped app tokens cannot operate on repositories, administration requires an explicit successful grant', async () => {
-  const request = async () => ({ ok: true });
+  const request = async () => ({ ok: true, json: async () => ({ login: 'o' }) });
   assert.deepEqual(await probeRepositoryCapabilities({ token: 'fixture', layer: 'app', owner: 'o', fetchImpl: request }), { canCreateRepositories: false, canDeleteRepositories: false });
   assert.deepEqual(await probeRepositoryCapabilities({ token: 'fixture', layer: 'app', owner: 'o', administrationGranted: true, fetchImpl: request }), { canCreateRepositories: true, canDeleteRepositories: true });
 });
@@ -291,4 +312,56 @@ test('every release job checks out the local credential action before using it',
     const job = workflow.split(/^ {2}(?=[A-Za-z0-9_-]+:$)/m).find(block => block.startsWith(`${name}:`));
     assert.ok(job.indexOf('uses: actions/checkout@') < job.indexOf('uses: ./.github/actions/resolve-github-token'), `${name} checks out its local action first`);
   }
+});
+
+test('a failed or wrong-owner organization lookup cannot authorize disposable repository deletion', async () => {
+  const probe = response => probeRepositoryCapabilities({ token: 'fixture', layer: 'app', owner: 'org', administrationGranted: true, fetchImpl: async () => response });
+  for (const [status, body] of [
+    [403, { message: 'forbidden' }],
+    [404, {}],
+    [200, { message: 'unavailable' }],
+    [200, { login: 'other' }],
+  ]) {
+    const result = await probe({ ok: status === 200, status, json: async () => body });
+    assert.deepEqual(result, { canCreateRepositories: false, canDeleteRepositories: false });
+  }
+  assert.deepEqual(await probe({ ok: true, status: 200, json: async () => ({ login: 'Org' }) }), { canCreateRepositories: true, canDeleteRepositories: true });
+});
+
+test('an issue receipt from another repository never becomes a fixture cleanup target', async () => {
+  let saved;
+  const repository = 'o/hive-mind-e2e';
+  const api = async (endpoint, { body }) => {
+    if (endpoint.endsWith('/issues')) return { number: 4, html_url: 'https://github.com/another/project/issues/4' };
+    if (endpoint.endsWith('/refs')) return { ref: body.ref, object: { sha: body.sha } };
+    return { sha: 'a'.repeat(40) };
+  };
+  await assert.rejects(createBranchFixture({ repository, env: { ENABLE_REAL_GITHUB_E2E: 'true', HIVE_MIND_FIXTURE_REPOSITORY: repository }, baseBranch: 'e2e/hello-world/1/agent', api, runGh: async () => {}, onResource: r => (saved = r) }), /issue receipt/);
+  assert.equal(saved.issueNumber, undefined);
+});
+
+test('lost approval response cannot start a second local run or leak credentials', async () => {
+  let approvals = 0;
+  let clock = 0;
+  const result = await verifyGeneratedWorkflow({
+    ...verificationArgs,
+    now: () => clock++,
+    sleepImpl: async () => {},
+    api: async (_, options) => {
+      if (options.method === 'POST') {
+        approvals++;
+        assert.equal(options.singleAttempt, true);
+        throw new Error('private-canary');
+      }
+      return [{ total_count: 1, workflow_runs: [{ ...generatedRun, status: 'waiting', conclusion: null }] }];
+    },
+    runAct: () => assert.fail('unconfirmed approval'),
+  });
+  assert.equal(approvals, 1);
+  assert.equal(result.approval[0].outcome, 'unconfirmed');
+  assert.doesNotMatch(JSON.stringify(result), /private-canary/);
+  assert.ok(result.checks.some(check => check.conclusion === 'FAILURE'));
+});
+test('an invalid workflow deadline cannot disable termination', async () => {
+  await assert.rejects(verifyGeneratedWorkflow({ ...verificationArgs, timeoutMs: NaN, api: async () => [{ total_count: 1, workflow_runs: [generatedRun] }] }), /deadline/);
 });

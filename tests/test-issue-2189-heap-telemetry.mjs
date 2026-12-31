@@ -233,10 +233,11 @@ assert(emptyPhases.length === 0, `no upload happened, so no upload phase is samp
 
 // Telemetry may never change the outcome of an upload.
 const throwingPhases = [];
+// A previous write to PR 42 has an uncertain receipt and must not be retried.
 const survivedTelemetryFailure = await attachLogToGitHub({
   logFile: smallLog,
   targetType: 'pr',
-  targetNumber: 42,
+  targetNumber: 43,
   owner: 'link-assistant',
   repo: 'hive-mind',
   $: () => async () => ({ code: 1, stdout: '', stderr: 'stubbed' }),

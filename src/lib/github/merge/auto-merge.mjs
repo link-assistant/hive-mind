@@ -57,15 +57,16 @@ const { formatAutoIterationLimit, hasReachedAutoIterationLimit, normalizeAutoIte
 const autoRestartBudget = await import('../../automation/auto-restart-budget.mjs');
 const { beginAutoRestartBudget, consumeAutoRestartIteration, formatAutoRestartLabel, formatAutoRestartLimit, getRemainingAutoRestartIterations, hasExhaustedAutoRestartBudget } = autoRestartBudget;
 const { buildAutoRestartComment, failOnAutoRestartBudgetExhausted } = await import('../../automation/auto-restart-exhaustion.mjs');
-const { collectRestartEvidence, createCiFailureRepeatTracker, formatReasonWithEvidence } = await import('../../sessions/restart-evidence.mjs'); // Issue #2293: evidence for every restart reason
+const { buildCiEvidence, collectRestartEvidence, createCiFailureRepeatTracker, formatReasonWithEvidence } = await import('../../sessions/restart-evidence.mjs'); // Issue #2293: evidence for every restart reason
 const { handleBillingLimitBlocker } = await import('../../automation/billing-limit-stop.mjs');
 const { failOnRepeatedCiFailure, stopWhenSessionRepeated } = await import('../../sessions/progress.mjs');
 const { buildCiFailureGuidance, buildPreExistingCiFeedback, detectPreExistingCiFailures } = await import('../ci/ci-pre-existing-failure.mjs');
 const { buildEmptyPullRequestBlocker, getPullRequestChangeStats } = await import('../pulls/pull-request-changes.mjs');
 const { getPullRequestLeftInDraft } = await import('../pulls/pr-draft-state.mjs');
 const { appendIssueClosingSection, formatIssueClosingReport, issueClosingOptions } = await import('../issues/post-merge-issue-closing.mjs');
-const { createReviewGate, resolveReviewGateOptions } = await import('./auto-merge-review-gate.mjs');
-const { buildReadyCiLine, createReadyCommentState, postReadyStatusComment, resetReadyCommentState } = await import('./auto-merge-ready-comment.mjs');
+const { createReviewGate, resolveReviewGateOptions, reviewReadsComplete } = await import('./auto-merge-review-gate.mjs');
+import { refreshMergedNotice } from './reconcile-notice.mjs';
+const { readinessAfterChecks, postMergedNotice, buildReadyCiLine, createReadyCommentState, postReadyStatusComment, resetReadyCommentState } = await import('./auto-merge-ready-comment.mjs');
 const shouldDeleteBranchAfterMerge = argv => argv.autoDeleteBranchOnMerge || argv.deleteBranchAfterMerge || false;
 
 /** Watch and restart until mergeable with timestamped progress (#4091). */
@@ -120,6 +121,7 @@ const runWatchLoop = async (params, watch) => {
   // we silently restored "ready for review" on a pull request left as a draft.
   // Mutable on purpose: the guard helpers update it in place.
   const guardState = { consecutiveMergeFailures: 0, draftSelfHealCount: 0 };
+  let incompleteReviewReads = 0;
   const reviewGate = createReviewGate({ owner, repo, prNumber, issueNumber, commandRunner: quietProbe($), options: resolveReviewGateOptions(argv), log, formatAligned });
 
   await log('');
@@ -192,7 +194,8 @@ const runWatchLoop = async (params, watch) => {
       await log(formatAligned('🎉', 'PR MERGED!', 'Stopping auto-restart-until-mergeable mode'));
       await log(formatAligned('', 'Pull request:', `#${prNumber} has been merged`, 2));
       await log('');
-      return { success: true, reason: 'merged', latestSessionId, latestAnthropicCost };
+      await refreshMergedNotice(postTrackedComment, { $, owner, repo, targetNumber: prNumber }, terminalState.data?.pr);
+      return { success: true, reason: 'merged', checkedHeadSha: terminalState.data?.pr?.head?.sha, latestSessionId, latestAnthropicCost };
     }
     if (terminalState.terminal) {
       await log('');
@@ -206,10 +209,8 @@ const runWatchLoop = async (params, watch) => {
       await reportAutomationStop({ $, owner, repo, targetNumber: prNumber, reason: terminalState.reason, mode: 'auto-restart-until-mergeable', message: terminalState.message, details: terminalState.details, verbose: argv.verbose, log });
       return { success: false, reason: terminalState.reason, latestSessionId, latestAnthropicCost };
     }
-    // Issue #2144: issue-scoped problems (closed / deleted linked issue) never
-    // stop this loop. They are carried to the merge decision below.
-    // For auto-merge the closing-reference check refreshes the issue after CI.
-    const issueMergeBlockers = terminalState.mergeBlockers.filter(blocker => !isAutoMerge || blocker.reason !== 'issue_closed');
+    // Issue #2144: refresh linked issue blockers after CI.
+    const issueMergeBlockers = terminalState.mergeBlockers.filter(blocker => !isAutoMerge || !['issue_closed', 'issue_unavailable'].includes(blocker.reason));
     if (issueMergeBlockers.length > 0 && iteration === 1) {
       for (const blocker of issueMergeBlockers) {
         await log(formatAligned('⚠️', 'Linked issue:', `${blocker.message} Continuing to make the pull request mergeable.`, 2), { level: 'warning' });
@@ -295,7 +296,7 @@ const runWatchLoop = async (params, watch) => {
       // Check for new comments from non-bot users. At this point the AI tool
       // is not executing, so same-account non-tool comments can be trusted as
       // human feedback while known tool comments remain filtered by markers/IDs.
-      const { hasNewComments, comments } = await checkForNonBotComments(owner, repo, prNumber, issueNumber, lastCheckTime, argv.verbose, quietProbe($), { trustAuthenticatedUserComments: true, reviewBots: reviewGate.options.reviewBots, countReviewBotInlineComments: !reviewGate.options.threadsEnabled }); // Issue #4081: review apps' findings count; CI bots stay ignored
+      const feedbackRead = await checkForNonBotComments(owner, repo, prNumber, issueNumber, lastCheckTime, argv.verbose, quietProbe($), { trustAuthenticatedUserComments: true, reviewBots: reviewGate.options.reviewBots, countReviewBotInlineComments: !reviewGate.options.threadsEnabled }); // Issue #4081: review apps' findings count; CI bots stay ignored
       // Issue #2007: Detect issue title/description edits (user-owned feedback
       // surfaces) so the fallback resumes the AI with them. The first iteration
       // seeds the baseline and never reports a change.
@@ -304,6 +305,18 @@ const runWatchLoop = async (params, watch) => {
       const hasNewReviewThreads = threadState.fresh.length > 0;
       // Issue #4081: review apps still reviewing the head commit, and findings their summaries report.
       const botState = await reviewGate.checkReviewBots();
+      // Keep the feedback cutoff until all enabled sources have answered.
+      if (!reviewReadsComplete(feedbackRead, threadState, botState)) {
+        reviewGate.resetReviewWindow();
+        const missing = [...(feedbackRead.failures || []).map(item => item.stage + ' (' + item.code + ')'), ...(!threadState.ok ? ['threads'] : []), ...(!botState.ok ? ['review activity'] : [])];
+        const message = 'Merge readiness is unknown. Could not verify ' + missing.join(', ') + '.';
+        if (++incompleteReviewReads >= 3) return await stopWatch('review_status_unavailable', message);
+        await log(message + ' Retrying without advancing the feedback cutoff.', { level: 'warning' });
+        await interruptibleSleep(currentBackoffSeconds * 1000);
+        continue;
+      }
+      incompleteReviewReads = 0;
+      const { hasNewComments, comments } = feedbackRead;
       const hasNewReviewBotFindings = botState.fresh.length > 0;
       const metadataCheck = await checkForIssueMetadataChanges(owner, repo, issueNumber, issueMetadataSnapshot, argv.verbose, quietProbe($), { pullRequestNumber: prNumber });
       issueMetadataSnapshot = metadataCheck.snapshot || issueMetadataSnapshot;
@@ -420,7 +433,7 @@ const runWatchLoop = async (params, watch) => {
             continue;
           }
         }
-        await log(formatAligned('✅', 'PR IS MERGEABLE!', ''));
+        await log(formatAligned('✅', 'Provider checks complete. Checking merge policy.', ''));
         // Issue #4082: threads the AI left unresolved and unmet merge prerequisites hold "Ready to merge" back.
         // Issue #4081: so do review-app findings the AI was given and did not clear.
         const holds = await reviewGate.collectHolds(threadState, botState);
@@ -440,23 +453,18 @@ const runWatchLoop = async (params, watch) => {
           if (deleteAfterMerge) {
             await log(formatAligned('', 'Branch cleanup:', 'will delete branch after successful merge', 2));
           }
-          const mergeResult = await mergePullRequest(owner, repo, prNumber, { issueNumber, squash: argv.squash || false, deleteAfter: deleteAfterMerge, closedIssuePolicy: closedIssueMergePolicy(argv), requirementsReport: argv.requirementsReport, ...issueClosingOptions(argv) }, argv.verbose);
+          const mergeResult = await mergePullRequest(owner, repo, prNumber, { checkedHeadSha, issueNumber, squash: argv.squash || false, checkMergePrerequisites: argv.checkMergePrerequisites ?? argv['check-merge-prerequisites'], deleteAfter: deleteAfterMerge, closedIssuePolicy: closedIssueMergePolicy(argv), requirementsReport: argv.requirementsReport, ...issueClosingOptions(argv) }, argv.verbose);
 
+          if (mergeResult.unverified) return { success: false, reason: 'merge_unverified', error: mergeResult.error, latestSessionId, latestAnthropicCost };
           if (mergeResult.success) {
             await log(formatAligned('🎉', 'PR MERGED SUCCESSFULLY!', ''));
             await log(formatAligned('', 'Pull request:', `#${prNumber} has been auto-merged`, 2));
             for (const line of formatIssueClosingReport(mergeResult.issueClosing)) await log(formatAligned('', 'Linked issues:', line, 2));
-            // Post success comment
-            try {
-              // Issue #1345: Differentiate message when no CI is configured
-              const ciLine = buildReadyCiLine({ noCiConfigured, noCiTriggered, workflowRunConclusions });
-              // Issue #2492: no footer repeating the heading.
-              const commentBody = appendIssueClosingSection(`## 🎉 ${AUTO_MERGED_MARKER}\n\nThis pull request has been automatically merged by hive-mind.\n${ciLine}`, mergeResult.issueClosing);
-              await postTrackedComment({ $, owner, repo, targetNumber: prNumber, body: commentBody });
-            } catch {
-              // Don't fail if comment posting fails
-            }
-            return { success: true, reason: 'auto-merged', latestSessionId, latestAnthropicCost };
+            const ciLine = buildReadyCiLine({ noCiConfigured, noCiTriggered, workflowRunConclusions });
+            // Issue #2492: no footer repeating the heading.
+            const commentBody = appendIssueClosingSection(`## 🎉 ${AUTO_MERGED_MARKER}\n\nThis pull request has been automatically merged by hive-mind.\n${ciLine}`, mergeResult.issueClosing);
+            await postMergedNotice(postTrackedComment, { $, owner, repo, targetNumber: prNumber, body: commentBody });
+            return { success: true, reason: 'auto-merged', checkedHeadSha, latestSessionId, latestAnthropicCost };
           } else {
             if (mergeResult.blocker) {
               const notice = await reportAutoMergeBlockedByIssue({ owner, repo, prNumber, issueNumber, mergeBlockers: [mergeResult.blocker], verbose: argv.verbose, attachLogWithNotice });
@@ -480,15 +488,20 @@ const runWatchLoop = async (params, watch) => {
             await log(formatAligned('', 'Will continue monitoring...', '', 2));
           }
         } else {
+          const { action, issueMergeBlockers } = readinessAfterChecks(await checkGitHubTerminalState({ argv, log, owner, repo, issueNumber, prNumber, commandRunner: quietProbe($) }), { checkedHeadSha, prNumber, issueNumber, holds });
+          if (action === 'stop') return stopWatch('ready_status_publish_failed', 'Could not confirm the open pull request and checked head before announcing readiness.');
+          if (action === 'refresh') {
+            await interruptibleSleep(DRAFT_RECHECK_DELAY_MS);
+            continue;
+          }
           await log(formatAligned('', holds.length > 0 ? `PR is ready for review, blocked by: ${holds.map(h => h.message).join(' ')}` : 'PR is ready to be merged manually', '', 2));
-          // Issues #1371/#1567/#4082: "Ready to merge" (or "Ready for review — blocked by …"), deduplicated in memory and on the PR.
           const ciLine = buildReadyCiLine({ noCiConfigured, noCiTriggered, workflowRunConclusions });
           const status = await postReadyStatusComment({ $, owner, repo, prNumber, holds, ciLine, issueMergeBlockers, state: readyCommentState, verbose: argv.verbose, log, formatAligned, checkForExistingComment, postTrackedComment });
           if (status === 'failed') {
             await log(formatAligned('⚠️', 'Readiness status not confirmed:', 'Check the pull request comments and GitHub API access', 2), { level: 'warning' });
             return { success: false, reason: 'ready_status_publish_failed', latestSessionId, latestAnthropicCost };
           }
-          return holds.length > 0 ? { success: true, reason: 'ready_for_review_blocked', holds, latestSessionId, latestAnthropicCost } : { success: true, reason: 'mergeable', latestSessionId, latestAnthropicCost };
+          return holds.length > 0 ? { success: true, reason: 'ready_for_review_blocked', holds, latestSessionId, latestAnthropicCost } : { success: true, reason: 'mergeable', checkedHeadSha, latestSessionId, latestAnthropicCost };
         }
       }
       // Determine if we need to restart
@@ -681,7 +694,7 @@ const runWatchLoop = async (params, watch) => {
         if (ciBlocker.message && ciBlocker.message !== 'CI/CD checks are failing') {
           feedbackLines.push(`  ${ciBlocker.message}`);
         }
-        for (const check of ciBlocker.details) feedbackLines.push(`  - ${check}`);
+        for (const check of buildCiEvidence(ciBlocker)) feedbackLines.push(`  - ${check}`);
         feedbackLines.push('', promptText('prompt.templates.solve-auto-merge.watchUntilMergeable.text9'));
         feedbackLines.push(...buildCiFailureGuidance(), ...buildPreExistingCiFeedback(preExistingCi)); // Issue #2839: pre-existing failures block the merge too
       }
@@ -824,7 +837,7 @@ const runWatchLoop = async (params, watch) => {
         // to comments posted during *this* iteration only, not across the whole watch loop.
         const iterationStartTime = new Date();
 
-        const logStart = argv.attachLogs || argv['attach-logs'] ? (await captureAttemptLog(getLogFile()))?.end : 0;
+        const logStart = argv.attachLogs || argv['attach-logs'] ? ((await captureAttemptLog(getLogFile()))?.end ?? null) : 0;
         let toolResult = await executeToolIteration({
           forkAccessChecked: true,
           codacy,
@@ -1266,7 +1279,8 @@ const runWatchLoop = async (params, watch) => {
         } else if (pendingBlocker) {
           await renderBlocker('⏳', 'Waiting for CI:', pendingBlocker);
           // Issue #4048/#4258: a HEAD workflow run never started, with all checks passed or none registered.
-          const unstarted = ciStatus?.status === 'success' || ciStatus?.status === 'no_checks' ? await stuckCiMonitor.onPendingWorkflowRuns({ sha: currentHeadSha || ciStatus.sha }) : null;
+          const queuedOnly = ciStatus?.status === 'pending' && !ciStatus.hasPending && ciStatus.hasQueued;
+          const unstarted = queuedOnly || ciStatus?.status === 'success' || ciStatus?.status === 'no_checks' ? await stuckCiMonitor.onPendingWorkflowRuns({ sha: currentHeadSha || ciStatus.sha, queuedOnly }) : null;
           if (unstarted?.summary) watchProgress.report({ blockers, unstarted }); // Issue #4091: not started, approval needed
           if (unstarted?.action === 'stop') {
             await log(formatAligned('🛑', 'CI never started:', unstarted.message, 2), { level: 'warning' });

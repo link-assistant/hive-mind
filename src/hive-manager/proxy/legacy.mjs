@@ -43,13 +43,13 @@ const exec = promisify(execFile);
 const localHost = {
   async run(program, args) {
     try {
-      const { stdout } = await exec(program, args, { maxBuffer: 2 * 1024 * 1024 });
+      const { stdout } = await exec(program, args, { maxBuffer: 2 * 1024 * 1024, timeout: 60000 });
       return stdout.trim();
     } catch (error) {
       if (program === 'systemctl' && args[0] === 'show' && error.code === 1 && /^LoadState=not-found$/m.test(error.stdout ?? '')) {
         return error.stdout.trim();
       }
-      throw new Error(`${program} ${args[0]} failed: ${error.stderr?.trim() || error.code}`, { cause: error });
+      throw new Error(`${program} ${args[0]} failed (status ${Number.isInteger(error.code) ? error.code : 'unknown'}). Check the service state before retrying.`, { cause: error });
     }
   },
   async read(path) {
@@ -97,12 +97,16 @@ function legacyName(name) {
 async function listContainers(host) {
   const format = '{{json .ID}}\t{{json .Names}}\t{{json .State}}\t{{json .Image}}\t{{json (.Label "io.github.link-assistant.hive-manager.proxy")}}';
   const output = await host.run('docker', ['container', 'ls', '--all', '--no-trunc', '--format', format]);
+  const names = new Set();
+  const ids = new Set();
   return lines(output)
     .map(line => {
       const [id, name, state, image, owner, ...rest] = line.split('\t').map(field => JSON.parse(field));
-      if (rest.length || !/^[a-f0-9]{64}$/.test(id) || ![name, state, image, owner].every(value => typeof value === 'string')) {
+      if (rest.length || typeof id !== 'string' || !/^[a-f0-9]{64}$/.test(id) || ids.has(id) || !name || names.has(name) || !image || !['created', 'restarting', 'running', 'removing', 'paused', 'exited', 'dead'].includes(state) || ![name, state, image, owner].every(value => typeof value === 'string')) {
         throw new Error('Unexpected Docker container inventory.');
       }
+      names.add(name);
+      ids.add(id);
       return { id: `sha256:${id}`, name, state, image, owner };
     })
     .sort((a, b) => a.name.localeCompare(b.name, 'en'));
@@ -114,11 +118,11 @@ async function observeMss(host) {
   const properties = ['LoadState', 'UnitFileState', 'ActiveState', 'FragmentPath', 'DropInPaths', 'NeedDaemonReload'];
   const output = await host.run('systemctl', ['show', '--all', `--property=${properties.join(',')}`, service]);
   const systemd = Object.fromEntries(lines(output).map(entry => [entry.slice(0, entry.indexOf('=')), entry.slice(entry.indexOf('=') + 1)]));
-  if (!properties.every(key => typeof systemd[key] === 'string') || !['loaded', 'not-found'].includes(systemd.LoadState)) {
+  if (lines(output).length !== properties.length || systemd.NeedDaemonReload !== 'no' || !properties.every(key => typeof systemd[key] === 'string') || !['loaded', 'not-found'].includes(systemd.LoadState)) {
     throw new Error('Could not observe the legacy MSS service state.');
   }
   const [unit, script] = await Promise.all([host.read(unitPath), host.read(scriptPath)]);
-  if ((unit !== null && unit !== unitText) || systemd.NeedDaemonReload === 'yes' || systemd.DropInPaths || (systemd.FragmentPath && systemd.FragmentPath !== unitPath)) {
+  if ((systemd.LoadState === 'loaded') !== (unit !== null) || (unit !== null && unit !== unitText) || systemd.DropInPaths || (systemd.FragmentPath && systemd.FragmentPath !== unitPath)) {
     throw new Error('The installed MSS unit differs from the legacy MTProxy unit.');
   }
   let ownedRules = [];
@@ -276,7 +280,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   try {
     await main();
   } catch (error) {
-    process.stderr.write(`hive-manager: ${error.message}\n`);
+    const detail = error instanceof SyntaxError ? 'Malformed proxy inventory or cleanup plan.' : error.message;
+    process.stderr.write(`hive-manager: ${detail}\n`);
     process.exitCode = 1;
   }
 }

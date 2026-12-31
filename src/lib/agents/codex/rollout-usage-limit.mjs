@@ -42,20 +42,23 @@ const describeCodexWindow = minutes => WINDOW_LABELS[minutes] || (Number.isFinit
  */
 export const classifyCodexRateLimitSnapshot = snapshot => {
   if (!snapshot || typeof snapshot !== 'object') return { isUsageLimit: false, reason: 'no rate_limits snapshot' };
-  const windows = ['primary', 'secondary'].map(name => ({ name, ...snapshot[name] })).filter(w => Number.isFinite(Number(w.used_percent)));
-  const reached = windows.filter(w => Number(w.used_percent) >= 100 && Number(w.resets_at) > 0).sort((a, b) => Number(b.resets_at) - Number(a.resets_at));
-  const reachedType = snapshot.rate_limit_reached_type || null;
+  const windows = ['primary', 'secondary'].map(name => ({ ...snapshot[name], name })).filter(w => Number.isFinite(w.used_percent) && w.used_percent >= 0);
+  const reached = windows.filter(w => w.used_percent >= 100 && formatEpochResetTimeUtc(w.resets_at) !== null).sort((a, b) => Number(b.resets_at) - Number(a.resets_at));
+  const reachedType = /^(?:rate_limit_reached|usage_limit_exceeded|weekly|five_hour)$/u.test(snapshot.rate_limit_reached_type) ? snapshot.rate_limit_reached_type : null;
   if (reached.length === 0) {
     const peak = windows.length ? `peak used_percent ${Math.max(...windows.map(w => Number(w.used_percent)))}` : 'no windows';
     return { isUsageLimit: false, reason: `no window at 100% with resets_at (${peak}${reachedType ? `, rate_limit_reached_type ${reachedType}` : ''})` };
   }
   // The latest reset is when every exhausted window is usable again.
   const window = reached[0];
-  const windowLabel = describeCodexWindow(Number(window.window_minutes));
+  const windowLabel = describeCodexWindow(Number.isSafeInteger(window.window_minutes) ? window.window_minutes : null);
   return { isUsageLimit: true, reason: `${window.name} ${windowLabel} window at ${window.used_percent}%${reachedType ? ` (${reachedType})` : ''}`, resetTime: formatEpochResetTimeUtc(window.resets_at), timezone: 'UTC', resetsAt: Number(window.resets_at), windowLabel };
 };
 
-const isUsageLimitErrorInfo = info => Boolean(info) && /usage_limit_exceeded/i.test(typeof info === 'string' ? info : JSON.stringify(info));
+const isUsageLimitErrorInfo = info => {
+  const code = typeof info === 'string' ? info : (info?.type ?? info?.code);
+  return typeof code === 'string' && /^usage_limit_exceeded$/iu.test(code);
+};
 
 /**
  * Read the last turn of a Codex rollout and return its newest `rate_limits`
@@ -68,7 +71,7 @@ export const readCodexRolloutLimitFacts = async ({ threadId, codexHome, homeDir 
   const sessionsDir = path.join(codexHome || path.join(homeDir, '.codex'), CODEX_SESSIONS_DIRNAME);
   const rolloutPath = await findCodexRolloutFile({ sessionsDir, threadId, fsImpl });
   if (!rolloutPath) return { found: false, reason: `no rollout under ${sessionsDir}` };
-  const lines = (await readLogTailText(rolloutPath, { fsImpl, maxBytes })).split('\n');
+  const lines = (await readLogTailText(rolloutPath, { fsImpl, maxBytes, strict: true })).split('\n');
   const facts = { found: true, rolloutPath, rateLimits: null, errorText: null, errorInfo: null };
   for (let i = lines.length - 1; i >= 0; i--) {
     let entry;
@@ -100,18 +103,18 @@ export const resolveCodexExitUsageLimit = async ({ failureSource, signal, exitCo
   // A killed process cannot report a provider limit; its last stdout may
   // contain a build log replaying an earlier network/usage error.
   if (signal) return { isUsageLimit: false, resetTime: null, timezone: null, message: null, sources: [] };
-  const rollout = await readCodexRolloutLimitFacts({ threadId, codexHome, homeDir, fsImpl }).catch(error => ({ found: false, reason: error.message }));
+  const rollout = await readCodexRolloutLimitFacts({ threadId, codexHome, homeDir, fsImpl }).catch(error => ({ found: false, reason: `rollout unavailable (${/^E[A-Z0-9_]{1,25}$/u.test(error?.code) ? error.code : 'unknown'})` }));
   const missing = { isUsageLimit: false, reason: rollout.reason };
   const verdicts = [usageLimitTextVerdict('stderr / last message', failureSource), rollout.found ? usageLimitTextVerdict('rollout error event', rollout.errorText) : { source: 'rollout error event', ...missing }, { source: 'rollout rate_limits', ...(rollout.found ? classifyCodexRateLimitSnapshot(rollout.rateLimits) : missing) }];
-  if (rollout.found && rollout.errorText && !verdicts[1].isUsageLimit) Object.assign(verdicts[1], { isUsageLimit: true, reason: `codex_error_info ${JSON.stringify(rollout.errorInfo)}` });
+  if (rollout.found && rollout.errorText && !verdicts[1].isUsageLimit) Object.assign(verdicts[1], { isUsageLimit: true, reason: 'codex_error_info usage_limit_exceeded' });
   const limitInfo = combineClaudeUsageLimitVerdicts(verdicts, 'Codex');
   await log('🔍 Usage-limit cross-check (issue #3570):', { verbose: true });
   for (const v of verdicts) await log(`   ${v.isUsageLimit ? '✔' : '·'} ${v.source}: ${v.reason}${v.resetTime ? `, reset ${v.resetTime}${v.timezone ? ` (${v.timezone})` : ''}` : ''}`, { verbose: true });
   if (rollout.rolloutPath) await log(`   rollout: ${rollout.rolloutPath}`, { verbose: true });
   if (!limitInfo.isUsageLimit) return limitInfo;
   if (!verdicts[0].isUsageLimit) await log(`⚠️ Usage limit found only in: ${limitInfo.sources.join(', ')} — Codex did not report it on stderr/stdout (issue #3570)`, { level: 'warning' });
-  // Issue #1869: Trace raw limit text + parsed reset for diagnosability.
-  await log(`🔍 Codex usage limit detected (exit ${exitCode}). Raw message: ${JSON.stringify(limitInfo.message)}`, { verbose: true });
+  // Issue #1869: Trace the source and parsed reset for diagnosability.
+  await log(`🔍 Codex usage limit detected (exit ${exitCode}) from ${limitInfo.sources.join(', ')}.`, { verbose: true });
   await log(`🔍 Parsed reset time: ${JSON.stringify(limitInfo.resetTime)}, timezone: ${JSON.stringify(limitInfo.timezone)}`, { verbose: true });
   // Issue #942: build proper solve resume command (preserves tool/model/dir).
   for (const line of formatUsageLimitMessage({ tool: 'OpenAI Codex', resetTime: limitInfo.resetTime, sessionId: threadId, solveResumeCommand: buildResumeCommand() })) await log(line, { level: 'warning' });

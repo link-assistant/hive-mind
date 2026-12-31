@@ -33,8 +33,9 @@ test('manager status, stop and report find all matching URLs and pending launche
     `#!/bin/sh
 case "$1" in
 --list) echo '${JSON.stringify({ executions })}' ;;
---status) echo '{"status":"executing"}' ;;
---stop) echo "$*" >> "${dir}/calls" ;;
+--status) printf '{"uuid":"%s","status":"executing"}' "$2" ;;
+--stop) echo "$*" >> "${dir}/calls"
+printf 'executionControl\\n  action stop\\n  identifier %s\\n  uuid %s\\n  status signal-sent\\n' "$2" "$2" ;;
 *) exit 42;;
 esac\n`,
     { mode: 0o700 }
@@ -228,4 +229,97 @@ echo '${JSON.stringify({ executions: [task] })}'
   assert.equal(evidence.signature, 'operator-stop');
   assert.doesNotMatch(collection.stdout, /private task command/);
   await assert.rejects(report('--incident'), /Operator stop .*not a publishable crash/);
+});
+
+test('a second force stop survives acknowledgement of a slower graceful stop', async t => {
+  const { createStopWatch } = await import('../src/lib/sessions/monitor/stop-watch.mjs');
+  const { requestLaunchStop, pendingLaunchStop } = await import('../src/lib/sessions/stop-request.mjs');
+  const dir = await mkdtemp(join(tmpdir(), 'stop-overlap-'));
+  const previous = process.env.HIVE_MIND_STATE_DIR;
+  process.env.HIVE_MIND_STATE_DIR = dir;
+  t.after(async () => {
+    if (previous === undefined) delete process.env.HIVE_MIND_STATE_DIR;
+    else process.env.HIVE_MIND_STATE_DIR = previous;
+    await rm(dir, { force: true, recursive: true });
+  });
+  const calls = [];
+  const options = {
+    sessions: new Map([[id(0), { isolationBackend: 'docker', sessionId: id(0), executionUuid: id(1) }]]),
+    busy: new Set(),
+    getRunner: async () => ({ listRunningDockerNames: async () => [id(0)] }),
+    stop: async (name, intent) => {
+      calls.push(intent.force);
+      if (!intent.force) await requestLaunchStop(name, true, 0);
+      return { success: true };
+    },
+    check: assert.fail,
+    onError: assert.fail,
+  };
+  await requestLaunchStop(id(0), false, 3);
+  await createStopWatch(options)();
+  assert.equal((await pendingLaunchStop(id(0)))?.force, true);
+  await createStopWatch(options)();
+  assert.deepEqual(calls, [false, true]);
+  assert.equal(await pendingLaunchStop(id(0)), null);
+  // Old files are still accepted, but malformed values cannot request a kill.
+  const path = join(dir, 'stop-' + id(0) + '.json');
+  await writeFile(path, JSON.stringify({ force: false, timeoutSeconds: 2 }));
+  assert.equal((await pendingLaunchStop(id(0))).timeoutSeconds, 2);
+  await writeFile(path, JSON.stringify({ force: 'false' }));
+  await assert.rejects(pendingLaunchStop(id(0)), /Invalid stop request/);
+});
+
+test('task controls refuse ambiguous inventories before sending any stop', { timeout: 10000 }, async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'control-evidence-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const env = { ...process.env, HIVE_MIND_STATE_DIR: dir, PATH: dir + ':' + process.env.PATH };
+  await writeFile(
+    join(dir, '$'),
+    `#!/bin/sh
+case "$1" in
+--list) cat "$HIVE_MIND_STATE_DIR/list" ;;
+--stop) echo "$2" >> "$HIVE_MIND_STATE_DIR/calls" ;;
+*) exit 42 ;;
+esac`,
+    { mode: 0o700 }
+  );
+  const task = { uuid: id(0), status: 'executing', alias: 'reused' };
+  for (const [list, target, snapshot] of [
+    [{ executions: [task, { ...task, uuid: id(1) }] }, 'reused'],
+    [{ executions: [task, task] }, task.uuid],
+    [{ executions: [task], count: 2 }, task.uuid],
+    [{ executions: [task] }, task.uuid, '{'],
+  ]) {
+    await writeFile(join(dir, 'list'), JSON.stringify(list));
+    if (snapshot) await writeFile(join(dir, 'sessions.json'), snapshot);
+    await assert.rejects(promisify(execFile)(process.execPath, ['src/hive-manager/task/control.mjs', 'stop', target], { env }), /multiple|task records|snapshot/i);
+    await assert.rejects(readFile(join(dir, 'calls')), { code: 'ENOENT' });
+  }
+});
+
+test('task controls require receipts for the selected execution and distinguish cancellation from delivery', { timeout: 10000 }, async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'control-receipts-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const env = { ...process.env, HIVE_MIND_STATE_DIR: dir, PATH: dir + ':' + process.env.PATH };
+  const task = { uuid: id(0), status: 'executing' };
+  await writeFile(
+    join(dir, '$'),
+    `#!/bin/sh
+case "$1" in
+--list) echo '${JSON.stringify({ executions: [task] })}' ;;
+--status|--stop) printf '%s' "$RESPONSE" ;;
+*) exit 42 ;;
+esac`,
+    { mode: 0o700 }
+  );
+  const run = (action, RESPONSE) => promisify(execFile)(process.execPath, ['src/hive-manager/task/control.mjs', action, task.uuid, '--output-format', 'json'], { env: { ...env, RESPONSE } });
+  const receipt = `executionControl\n  action stop\n  identifier ${task.uuid}\n  uuid ${task.uuid}\n  status signal-sent\n`;
+  for (const response of ['', receipt.replaceAll(task.uuid, id(1)), receipt + '  uuid ' + id(2), receipt.replace('signal-sent', 'failed')]) {
+    await assert.rejects(run('stop', response), err => err.code === 1 && /unconfirmed/i.test(err.stdout));
+  }
+  await assert.rejects(run('status', JSON.stringify({ ...task, uuid: id(1) })), err => err.code === 1 && /unconfirmed/i.test(err.stdout));
+  const cancelled = JSON.parse((await run('stop', receipt.replace('signal-sent', 'recovery-cancelled'))).stdout);
+  assert.equal(cancelled.delivered, false);
+  assert.equal(cancelled.recoveryCancelled, true);
+  assert.equal(JSON.parse((await run('stop', receipt)).stdout).delivered, true);
 });

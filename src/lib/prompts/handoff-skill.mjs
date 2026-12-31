@@ -1,3 +1,4 @@
+import { excludeSkill, installSkill, isTracked, linkOrCopySkill } from './skill-workspace.mjs';
 import { ensureUseM } from '../runtime/modules/use-m-bootstrap.mjs';
 /**
  * HANDOFF.md Agent Skill deployment (issue #1877)
@@ -32,7 +33,6 @@ import { ensureUseM } from '../runtime/modules/use-m-bootstrap.mjs';
 if (typeof globalThis.use === 'undefined') {
   await ensureUseM();
 }
-const fs = (await use('fs')).promises;
 const path = (await use('path')).default;
 
 import { buildHandoffSkillFile, HANDOFF_SKILL_NAME } from './handoff.mjs';
@@ -66,128 +66,6 @@ export const HANDOFF_LINKED_SKILL_DIRS = Object.freeze([
 export const HANDOFF_SKILL_DIRS = Object.freeze([HANDOFF_PRIMARY_SKILL_DIR, ...HANDOFF_LINKED_SKILL_DIRS]);
 
 /**
- * Determine whether a path is already tracked by git in the working dir. We
- * never clobber a file/dir the target repository tracks itself.
- */
-const isTracked = async ({ $, tempDir, relPath }) => {
-  if (!$) return false;
-  try {
-    const result = await $({ cwd: tempDir })`git ls-files --error-unmatch ${relPath} 2>/dev/null`;
-    return result.code === 0;
-  } catch {
-    return false;
-  }
-};
-
-/**
- * Resolve the local git exclude file (`.git/info/exclude`), honoring worktrees
- * via `git rev-parse --git-path`. Falls back to the conventional location.
- */
-const resolveExcludePath = async ({ $, tempDir }) => {
-  if ($) {
-    try {
-      const result = await $({ cwd: tempDir })`git rev-parse --git-path info/exclude 2>/dev/null`;
-      const rel = (result.stdout?.toString() || '').trim();
-      if (result.code === 0 && rel) {
-        return path.isAbsolute(rel) ? rel : path.join(tempDir, rel);
-      }
-    } catch {
-      // fall through to default
-    }
-  }
-  return path.join(tempDir, '.git', 'info', 'exclude');
-};
-
-/**
- * Append the skill directories to `.git/info/exclude` (idempotent) so the
- * deployed SKILL.md files (real dir and symlink alike) stay invisible to git.
- * Entries are written WITHOUT a trailing slash so they match both a real
- * directory and a directory symlink (git would not match a symlink against a
- * `dir/` pattern).
- */
-const updateGitExclude = async ({ $, tempDir, log }) => {
-  const excludePath = await resolveExcludePath({ $, tempDir });
-  // Only touch the exclude file if its parent (.git/info) exists — i.e. this is
-  // a real git working dir. Avoid creating a stray `.git/` in non-git dirs.
-  try {
-    await fs.access(path.dirname(excludePath));
-  } catch {
-    await log('   Handoff skill: no .git/info directory; skipping git-exclude update', { verbose: true });
-    return false;
-  }
-
-  let existing;
-  try {
-    existing = await fs.readFile(excludePath, 'utf8');
-  } catch {
-    existing = '';
-  }
-
-  const entries = HANDOFF_SKILL_DIRS.map(dir => `/${dir.split(path.sep).join('/')}`);
-  const existingLines = existing.split(/\r?\n/);
-  const missing = entries.filter(entry => !existingLines.includes(entry));
-  if (missing.length === 0) return true;
-
-  const header = '# hive-mind --use-handoff: experimental HANDOFF.md Agent Skill (issue #1877)';
-  const prefix = existing.length > 0 && !existing.endsWith('\n') ? '\n' : '';
-  const block = `${prefix}${existing.includes(header) ? '' : header + '\n'}${missing.join('\n')}\n`;
-  await fs.writeFile(excludePath, existing + block, 'utf8');
-  return true;
-};
-
-/**
- * Write the real SKILL.md into the primary skill directory.
- */
-const writeRealSkill = async ({ tempDir, content }) => {
-  const absDir = path.join(tempDir, HANDOFF_PRIMARY_SKILL_DIR);
-  await fs.mkdir(absDir, { recursive: true });
-  await fs.writeFile(path.join(absDir, SKILL_FILE), content, 'utf8');
-  return absDir;
-};
-
-/**
- * Make `relLinkDir` resolve to the same files as the primary skill directory.
- * Prefers a relative symlink (single source of truth); if symlinking is not
- * supported, falls back to writing a real copy of the SKILL.md.
- *
- * @returns {Promise<'symlink'|'copy'>}
- */
-const linkOrCopySkill = async ({ tempDir, relLinkDir, primaryAbsDir, content }) => {
-  const absLinkDir = path.join(tempDir, relLinkDir);
-  const parent = path.dirname(absLinkDir);
-  await fs.mkdir(parent, { recursive: true });
-  const relTarget = path.relative(parent, primaryAbsDir);
-
-  // Reconcile any pre-existing entry (e.g. from a prior session re-deploy).
-  try {
-    const st = await fs.lstat(absLinkDir);
-    if (st.isSymbolicLink()) {
-      const current = await fs.readlink(absLinkDir);
-      if (current === relTarget) return 'symlink'; // already correct
-      await fs.rm(absLinkDir, { recursive: true, force: true });
-    } else if (st.isDirectory()) {
-      // A real directory is already there (prior copy fallback). Refresh the
-      // copy in place rather than replacing the directory.
-      await fs.writeFile(path.join(absLinkDir, SKILL_FILE), content, 'utf8');
-      return 'copy';
-    } else {
-      await fs.rm(absLinkDir, { force: true });
-    }
-  } catch {
-    // Nothing there yet — fall through and create it.
-  }
-
-  try {
-    await fs.symlink(relTarget, absLinkDir, 'dir');
-    return 'symlink';
-  } catch {
-    await fs.mkdir(absLinkDir, { recursive: true });
-    await fs.writeFile(path.join(absLinkDir, SKILL_FILE), content, 'utf8');
-    return 'copy';
-  }
-};
-
-/**
  * Deploy the handoff SKILL.md into the session working directory.
  *
  * @param {Object} params
@@ -212,23 +90,29 @@ export const deployHandoffSkill = async ({ tempDir, argv, log = noopLog, $ = nul
   // 1. Write the single real SKILL.md (unless the repo tracks it itself).
   const primaryRelFile = path.join(HANDOFF_PRIMARY_SKILL_DIR, SKILL_FILE);
   let primaryAbsDir = path.join(tempDir, HANDOFF_PRIMARY_SKILL_DIR);
-  if (await isTracked({ $, tempDir, relPath: primaryRelFile })) {
-    await log(`   Handoff skill: ${primaryRelFile} is tracked by the repo; leaving it untouched`, { verbose: true });
-  } else {
-    try {
-      primaryAbsDir = await writeRealSkill({ tempDir, content });
+  const tracked = await isTracked({ $, tempDir, relPath: primaryRelFile });
+  if (tracked === null) {
+    return { deployed: false, reason: 'tracked-or-unverified', paths: [], shared: false };
+  }
+  try {
+    await excludeSkill({ $, tempDir, dirs: HANDOFF_SKILL_DIRS, header: '# hive-mind --use-handoff: experimental HANDOFF.md Agent Skill (issue #1877)' });
+    if (tracked) {
+      await log(`   Handoff skill: ${primaryRelFile} is tracked by the repo; leaving it untouched`, { verbose: true });
+    } else {
+      primaryAbsDir = await installSkill({ tempDir, relDir: HANDOFF_PRIMARY_SKILL_DIR, content });
       written.push(primaryRelFile);
-    } catch (error) {
-      await log(`   Handoff skill: failed to deploy ${primaryRelFile}: ${error.message}`, { verbose: true });
-      return { deployed: false, reason: 'write-failed', paths: [], shared: false };
     }
+  } catch (error) {
+    await log(`   Handoff skill: failed to deploy ${primaryRelFile}: ${error.message}`, { verbose: true });
+    return { deployed: false, reason: 'write-failed', paths: [], shared: false };
   }
 
   // 2. Point every other tool's skill dir at that same real directory.
   for (const relLinkDir of HANDOFF_LINKED_SKILL_DIRS) {
     const relFile = path.join(relLinkDir, SKILL_FILE);
-    if (await isTracked({ $, tempDir, relPath: relFile })) {
+    if ((await isTracked({ $, tempDir, relPath: relFile })) !== false) {
       await log(`   Handoff skill: ${relFile} is tracked by the repo; leaving it untouched`, { verbose: true });
+      allShared = false;
       continue;
     }
     try {
@@ -236,12 +120,12 @@ export const deployHandoffSkill = async ({ tempDir, argv, log = noopLog, $ = nul
       if (mode !== 'symlink') allShared = false;
       written.push(relFile);
     } catch (error) {
+      allShared = false;
       await log(`   Handoff skill: failed to link ${relFile}: ${error.message}`, { verbose: true });
     }
   }
 
   if (written.length > 0) {
-    await updateGitExclude({ $, tempDir, log });
     const how = allShared ? 'one shared folder via symlink' : 'copied (symlink unsupported)';
     await log(`   Handoff skill deployed (--use-handoff, ${how}): ${written.join(', ')}`, { verbose: true });
   }

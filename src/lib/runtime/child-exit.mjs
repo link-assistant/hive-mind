@@ -32,7 +32,7 @@
  */
 const SIGNAL_EXPLANATIONS = new Map([
   ['SIGABRT', 'the process aborted - for Node.js this is usually a fatal V8 error such as "Reached heap limit Allocation failed - JavaScript heap out of memory"; look for "FATAL ERROR" above'],
-  ['SIGKILL', 'the process was killed outright - usually the kernel out-of-memory killer or a container memory limit; nothing it could print survives this'],
+  ['SIGKILL', 'the cause is unknown. Check operator stops, timeout escalation and kernel or container out-of-memory records'],
   ['SIGTERM', 'the process was asked to terminate - usually a timeout, a container stop, or another process shutting it down'],
   ['SIGINT', 'the process was interrupted (Ctrl+C)'],
   ['SIGSEGV', 'the process crashed with a segmentation fault'],
@@ -64,8 +64,8 @@ export const describeChildExit = ({ command, code = null, signal = null }) => {
 /**
  * True when the ending looks like the child ran out of memory.
  *
- * Callers use this to add the one hint that would have saved the captured
- * session: the child died of memory pressure, not of a failed check.
+ * A hint for deciding whether to inspect memory evidence. The signal
+ * alone cannot identify a victim or confirm memory exhaustion.
  *
  * @param {object} params
  * @param {number|null} [params.code]
@@ -199,16 +199,25 @@ export const findFatalMemoryMarker = text => {
  * @param {Function} params.onExit - called once with `{ exitCode, code, signal, error }`.
  */
 export const attachChildExitHandlers = ({ child, command, label, errorLabel = label, log, onLogError = () => {}, onExit }) => {
-  child.on('close', (code, signal) => {
-    if (signal) {
+  let finished = false;
+  let processError = null;
+  const finish = (code, signal) => {
+    if (finished) return;
+    finished = true;
+    const missing = !Number.isInteger(code);
+    if (signal || (missing && !processError)) {
       log(`${label} ${describeChildExit({ command, code, signal })}`, { level: 'error' }).catch(logError => onLogError(logError, 'log_child_signal_exit'));
     }
-    onExit({ exitCode: signal ? 1 : code || 0, code, signal, error: null });
-  });
+    onExit({ exitCode: signal || missing || (processError && code === 0) ? 1 : code, code, signal, error: processError });
+  };
+  child.once('close', finish);
 
   child.on('error', error => {
     log(`${errorLabel} Process error: ${error.message}`, { level: 'error' }).catch(logError => onLogError(logError, 'log_child_process_error'));
-    onExit({ exitCode: 1, code: null, signal: null, error });
+    processError ??= error;
+    // A failed spawn has no PID. Failed IPC, cancellation or kill can
+    // also emit error while a real child still owns its workspace.
+    if (!child.pid) finish(null, null);
   });
 };
 

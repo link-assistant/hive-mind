@@ -48,12 +48,14 @@ const makeFake$ = (statusOutput = '') => {
     async (strings, ...values) => {
       const cmd = strings.reduce((text, part, index) => `${text}${part}${index < values.length ? values[index] : ''}`, '');
       calls.push(cmd);
+      if (cmd.includes('git rev-parse --verify HEAD')) return { code: 0, stdout: '4'.repeat(40) };
+      if (cmd.includes('git ls-remote')) return { code: 0, stdout: '3'.repeat(40) + '\trefs/heads/issue-1845' };
       if (cmd.includes('git status')) return { code: 0, stdout: statusOutput, stderr: '' };
       // Issue #2315: the work is snapshotted through a private index, so the plumbing must answer.
       if (cmd.includes('git rev-parse --git-path')) return { code: 0, stdout: '.git/hive-mind-recovery.index', stderr: '' };
-      if (cmd.includes('git write-tree')) return { code: 0, stdout: 'worktree-tree', stderr: '' };
-      if (cmd.includes('git rev-parse HEAD^{tree}')) return { code: 0, stdout: 'head-tree', stderr: '' };
-      if (cmd.includes('git commit-tree')) return { code: 0, stdout: 'abc1234567', stderr: '' };
+      if (cmd.includes('git write-tree')) return { code: 0, stdout: '1111111111111111111111111111111111111111', stderr: '' };
+      if (cmd.includes('git rev-parse HEAD^{tree}')) return { code: 0, stdout: '2222222222222222222222222222222222222222', stderr: '' };
+      if (cmd.includes('git commit-tree')) return { code: 0, stdout: '3333333333333333333333333333333333333333', stderr: '' };
       // Issue #4252: the PR branch is checked out, so the commit goes straight to it.
       if (cmd.includes('git symbolic-ref')) return { code: 0, stdout: 'issue-1845', stderr: '' };
       return { code: 0, stdout: '', stderr: '' };
@@ -111,7 +113,7 @@ await testAsync('Commits uncommitted work directly to the PR branch when cleanup
     'Should fast-forward the PR branch to the auto-commit'
   );
   assert(
-    fake$.calls.some(c => c.includes('git push origin abc1234567:refs/heads/issue-1845')),
+    fake$.calls.some(c => c.includes('git push origin 3333333333333333333333333333333333333333:refs/heads/issue-1845')),
     'Should push the exact auto-commit to the PR branch'
   );
   assert(!fake$.calls.some(c => c.includes('refs/heads/recovery/')), 'Must not divert the work to a recovery branch');

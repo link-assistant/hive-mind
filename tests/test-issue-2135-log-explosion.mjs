@@ -32,6 +32,7 @@
  * @hive-mind-test-suite default
  */
 
+import { publicationGit } from './helpers/publication-git.mjs';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
@@ -151,7 +152,7 @@ test('contributing guidelines are read from the result, not from a chained .raw(
     .filter(line => !/^\s*(\/\/|\*|\/\*)/.test(line))
     .join('\n');
   assert.ok(!code.includes('.raw()'), 'no .raw() is called on the retry-wrapped $');
-  assert.ok(source.includes('checkResult.code === 0'), 'the exit code is read from the command-stream result');
+  assert.ok(source.includes('confirmedCommand(checkResult)'), 'the exit code is read from the command-stream result');
 });
 
 // --- 3. a signalled child is reported as signalled ---------------------------
@@ -275,13 +276,17 @@ test('setLogFile starts the accounting over for the new log', async () => {
 // call and answering from a per-command table.
 const recordingGit$ = codes => {
   const commands = [];
+  let verification;
   const tag =
-    () =>
+    ({ cwd }) =>
     (strings, ...values) => {
       const command = strings.reduce((acc, part, index) => acc + part + (index < values.length ? String(values[index]) : ''), '');
       commands.push(command.trim());
       const head = 'a'.repeat(40);
       if (command.startsWith('git check-ignore ')) return Promise.resolve({ code: 1 });
+      verification ??= publicationGit(cwd);
+      const check = verification(command, values);
+      if (check) return Promise.resolve(check);
       if (command.startsWith('git symbolic-ref ')) return Promise.resolve({ code: 0, stdout: 'refs/heads/issue-191-abc' });
       if (command.startsWith('git rev-parse ')) return Promise.resolve({ code: 0, stdout: head });
       if (command.startsWith('git ls-remote ')) return Promise.resolve({ code: 0, stdout: head + '\trefs/heads/issue-191-abc' });

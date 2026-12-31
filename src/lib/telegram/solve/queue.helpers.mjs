@@ -94,8 +94,10 @@ export function formatQueueHistorySection({ items, emoji, label, max, locale, wi
   for (const item of [...items].reverse().slice(0, max)) {
     // Issue #3215: a solve that finished without changes is listed as done, but not as a success.
     const noChanges = item.sessionOutcome?.noChanges === true;
-    section += `${indent}  ${noChanges ? '⚠️' : emoji} ${formatQueueItemLink(item.url, item.resolvedIssueUrl || item.urlContext?.resolvedIssueUrl, item.resolvedPullRequestUrl)}${taskOperation(item) === 'solve' ? '' : ' · ' + taskOperation(item)}`;
+    const unconfirmed = item.sessionOutcome?.unconfirmed === true;
+    section += `${indent}  ${noChanges || unconfirmed ? '⚠️' : emoji} ${formatQueueItemLink(item.url, item.resolvedIssueUrl || item.urlContext?.resolvedIssueUrl, item.resolvedPullRequestUrl)}${taskOperation(item) === 'solve' ? '' : ' · ' + taskOperation(item)}`;
     if (withError && item.error) section += ` — ${escapeTopLevelMarkdown(item.error)}`;
+    else if (unconfirmed) section += ` — ${escapeTopLevelMarkdown(lt('queue_exit_unconfirmed', {}, { locale }))}`;
     else if (noChanges) section += ` — ${escapeTopLevelMarkdown(lt('queue_no_changes', {}, { locale }))}`;
     if (withError && item.sessionName) section += ` (\`${item.sessionName.replace(/[\r\n`]/g, '')}\`)`;
     if (withError && item.executionUuid !== item.sessionName && taskUuidPattern.test(item.executionUuid)) section += ' (`' + item.executionUuid + '`)';
@@ -401,9 +403,9 @@ export async function getRunningSessionItems(verbose = false) {
   try {
     const { getRunningSessionItems: impl } = await import('../../sessions/monitor/index.mjs');
     return await impl(verbose);
-  } catch (error) {
+  } catch {
     if (verbose) {
-      console.error('[VERBOSE] /queue error getting running session items:', error.message);
+      console.error('[VERBOSE] /queue error getting running session items');
     }
     return [];
   }
@@ -661,10 +663,13 @@ export function reportDequeueDecision(queue, headDiagnostics, selected) {
  */
 export function hydrateFailedQueueItems({ queue, events, SolveQueueItemClass, isQueued }) {
   if (!queue || !Array.isArray(events) || events.length === 0) return 0;
-  const existingSessions = new Set(queue.failed.map(entry => entry.sessionName).filter(Boolean));
+  const requests = new Set(queue.failed.map(item => item.id));
+  const executions = new Set(queue.failed.map(item => item.executionUuid));
+  const sessions = new Set(queue.failed.map(item => item.sessionName));
   let added = 0;
   for (const event of events) {
-    if (!event?.sessionName || existingSessions.has(event.sessionName)) continue;
+    if (!event?.sessionName || (event.cleanup && !(event.exitCode > 0))) continue;
+    if (event.queueItemId ? requests.has(event.queueItemId) : event.executionUuid ? executions.has(event.executionUuid) : sessions.has(event.sessionName)) continue;
     if (event.queueItemId && isQueued?.(event.queueItemId)) continue;
     const item = new SolveQueueItemClass({ id: event.queueItemId, url: event.url || event.sessionName, tool: event.tool || 'claude' });
     item.sessionName = event.sessionName;
@@ -677,7 +682,9 @@ export function hydrateFailedQueueItems({ queue, events, SolveQueueItemClass, is
     const finishedAt = event.ts ? Date.parse(event.ts) : NaN;
     if (Number.isFinite(finishedAt)) item.completedAt = finishedAt;
     queue.failed.push(item);
-    existingSessions.add(event.sessionName);
+    requests.add(item.id);
+    executions.add(event.executionUuid);
+    sessions.add(event.sessionName);
     queue.stats.totalFailed = (queue.stats.totalFailed || 0) + 1;
     added += 1;
   }

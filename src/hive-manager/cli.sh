@@ -2,7 +2,10 @@
 
 # Keep the complete program in one shell command so Bash reads the whole file
 # before an action can run, including when the entry point is piped from curl.
-exec bash -c "$(cat <<'HIVE_MANAGER_PROGRAM'
+# Bash 3.2 on macOS parses quotes inside a heredoc nested in "$(...)". Read
+# the literal script directly instead. With no NUL delimiter, EOF returns 1.
+{
+  IFS= read -r -d '' hive_manager_program <<'HIVE_MANAGER_PROGRAM' || [[ $? == 1 ]] || exit 1
 set -eo pipefail
 
 fail() {
@@ -25,6 +28,7 @@ Usage: hive-manager [--host HOST] [SSH options] COMMAND [ARGS]
   deploy                Configure, deploy and maintain a Hive Mind instance
   in-place              Control the supervised bot inside this instance
   auth                  Sign in to Claude, Codex or GitHub without opening the agent UI
+  host-metrics          Publish atomic host snapshots [FILE] [--once] [--verbose]
   cleanup               Reclaim stale task state, processes and Docker resources
   configure-claude      Apply or verify Hive Mind Claude settings
   audit-config          Check global agent settings and optionally repair them
@@ -167,6 +171,7 @@ over_ssh() {
 }
 maintenance_spec() {
   case "$1" in
+    host-metrics) bin=hive-manager; module=host-metrics.mjs ;;
     cleanup|hive-cleanup) bin=hive-cleanup; module=cleanup.mjs ;;
     deploy-storage) bin=hive-manager; module=hive-manager/storage/main.mjs ;;
     deploy-auto-fix) bin=hive-manager; module=hive-manager/auto-fix/main.mjs ;;
@@ -414,7 +419,7 @@ task_backup_identity() {
   inventory=$(docker container inspect --format "$fields" -- "$1") || fail "Cannot inspect task container: $1"
   IFS='|' read -r id name status code started finished uuid session <<<"$inventory"
   [[ $id =~ ^[a-f0-9]{64}$ && $name =~ ^/[a-zA-Z0-9][a-zA-Z0-9_.-]*$ && $inventory != *$'\n'* ]] || fail "Invalid Docker container identity"
-  [[ $status == exited && $code =~ ^[1-9][0-9]*$ ]] || fail "Only stopped task containers with a nonzero exit code can be backed up or cleaned up"
+  [[ $status == exited && $code =~ ^(0|[1-9][0-9]*)$ ]] || fail "Only stopped task containers with a known exit code can be backed up or cleaned up"
   if [[ $uuid ]]; then
     [[ $uuid =~ $uuid_pattern && $session == "${name#/}" && ( ! $2 || $uuid == "$2" ) ]] || fail "Docker task labels do not match the execution"
   else
@@ -425,7 +430,7 @@ task_backup_identity() {
       .uuid == $uuid and .options.isolated == "docker" and (
         (.status == "executed" and .exitCode == $code and .options.containerId == $id and .options.sessionName == $name)
         or any(.attemptHistory[]?; .exitCode == $code and .containerId == $id and .sessionName == $name)
-      )' >/dev/null || fail "The stored execution does not match this failed container"
+      )' >/dev/null || fail "The stored execution does not match this stopped container"
     uuid=$2
   fi
   printf '%s|%s|%s|%s|%s|%s\n' "$id" "$name" "$uuid" "$code" "$started" "$finished"
@@ -2018,6 +2023,7 @@ proxy_switch() {
     record=$(mktemp "$proxy_journal.XXXXXXXX") || exit
     trap 'rm -f -- "$record"' EXIT
     printf '%s\n' "$kind" "$old" "$old_running" "$candidate" "$candidate_name" > "$record" &&
+      { [[ ! $trial_id ]] || printf '%s\n' "$trial_id" >> "$record"; } &&
       ln -T -- "$record" "$proxy_journal"
   ) || return
   if { [[ $old_running == false ]] || docker stop "$old" >/dev/null; } &&
@@ -2035,7 +2041,10 @@ proxy_read_rollout() {
   [[ -f $proxy_journal && ! -L $proxy_journal ]] || fail "No proxy rollout recorded at $proxy_journal"
   mapfile -t record < "$proxy_journal"
   kind=${record[0]-} old=${record[1]-} old_running=${record[2]-} candidate=${record[3]-} candidate_name=${record[4]-}
-  [[ ${#record[@]} == 5 && ( $kind == update || $kind == trial ) &&
+  # Automated rollback is scoped to the exact trial. Manual recovery
+  # remains available for existing five-line rollout journals.
+  [[ ! $trial_id || ( $kind == trial && ${record[5]-} == "$trial_id" ) ]] || fail "Proxy trial identity changed. Inspect the outstanding rollout."
+  [[ ( ${#record[@]} == 5 || ( ${#record[@]} == 6 && $kind == trial && ${record[5]-} =~ ^[a-f0-9]{32}$ ) ) && ( $kind == update || $kind == trial ) &&
     $old =~ ^[a-f0-9]{64}$ && $candidate =~ ^[a-f0-9]{64}$ && $old != "$candidate" &&
     ( $old_running == true || $old_running == false ) && $candidate_name =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ &&
     $candidate_name != "$proxy" && $candidate_name != "$proxy.previous" ]] || fail "Invalid proxy rollout record: $proxy_journal"
@@ -2085,18 +2094,19 @@ proxy_init_key() {
 proxy_deploy() {
   local port=443 workers=4 proxy_image=mtproxy/mtproxy:latest secret_input='' public_host='' proxy='' mss=1200
   local seconds=15 interface=any client_ip='' observe_egress=0 observe_mss=0
-  local candidate_name='' legacy_mss=0 legacy_names=()
+  local candidate_name='' trial_id='' legacy_mss=0 legacy_names=()
   while (( $# )); do
     case "$1" in
       -h|--help) proxy_usage; return ;;
       --check-egress) observe_egress=1; shift ;;
       --check-mss) observe_mss=1; shift ;;
       --legacy-mss) legacy_mss=1; shift ;;
-      --select|--candidate|--port|--workers|--image|--secret-file|--public-host|--proxy-name|--mss|--seconds|--interface|--client-ip)
+      --select|--candidate|--trial-id|--port|--workers|--image|--secret-file|--public-host|--proxy-name|--mss|--seconds|--interface|--client-ip)
         need_value "$@"
         case "$1" in
           --select) legacy_names+=("$2") ;;
           --candidate) candidate_name=$2 ;;
+          --trial-id) [[ $2 =~ ^[a-f0-9]{32}$ && ! $trial_id ]] || fail "Invalid trial ID"; trial_id=$2 ;;
           --port) port=$2 ;;
           --workers) workers=$2 ;;
           --image) proxy_image=$2 ;;
@@ -2125,6 +2135,7 @@ proxy_deploy() {
   [[ $proxy =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] || fail "Invalid proxy name: $proxy"
   local proxy_state=$state_dir/mtproxy-$port key
   local action=$1
+  [[ ! $trial_id || $action == trial || $action == rollback ]] || fail "Unexpected trial ID"
   if [[ $action == mss-unit ]]; then
     [[ $mss =~ ^[1-9][0-9]{2,4}$ ]] && (( mss >= 536 && mss <= 65535 )) || fail "Invalid MSS: $mss"
     proxy_mss_unit "$port" "$mss"
@@ -2660,4 +2671,5 @@ else
   main "$@"
 fi
 HIVE_MANAGER_PROGRAM
-)" "${BASH_SOURCE[0]:-hive-manager}" "$@"
+  exec bash -c "$hive_manager_program" "${BASH_SOURCE[0]:-hive-manager}" "$@"
+}

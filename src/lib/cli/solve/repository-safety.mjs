@@ -1,3 +1,4 @@
+import { confirmedCommand } from '../../runtime/exec-receipt.mjs';
 import { repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -30,7 +31,7 @@ export function buildReplacementBranchSafetyDescription({ uniqueBranches = [], b
 
 async function runStep(commandPromise, failurePrefix) {
   const result = await commandPromise;
-  if (result.code !== 0) {
+  if (!confirmedCommand(result)) {
     return {
       ok: false,
       output: `${failurePrefix}: ${resultText(result) || `exit ${result.code}`}`,
@@ -39,16 +40,14 @@ async function runStep(commandPromise, failurePrefix) {
   return { ok: true, result };
 }
 
-const parseReplacementRefs = output =>
-  String(output || '')
-    .split('\n')
-    .map(line => line.trim())
-    .filter(Boolean)
-    .map(line => {
-      const [ref, sha] = line.split(/\s+/, 2);
-      return { ref, sha };
-    })
-    .filter(item => item.ref && item.sha);
+function parseReplacementRefs(output) {
+  if (!output) throw new Error('No replacement refs observed');
+  return output.split('\n').map(line => {
+    const match = /^(replacement\/\S+) ([a-f0-9]{40}(?:[a-f0-9]{24})?)$/.exec(line);
+    if (!match) throw new Error('Invalid replacement ref listing');
+    return { ref: match[1], sha: match[2] };
+  });
+}
 
 /**
  * Verify that deleting a non-fork replacement repository will not remove branch
@@ -116,8 +115,9 @@ export async function checkReplacementRepositoryBranchSafety({ $, owner, repo, e
         };
       }
 
-      const uniqueCommitCount = Number.parseInt(resultStdout(countResult.result), 10);
-      if (!Number.isFinite(uniqueCommitCount)) {
+      const count = resultStdout(countResult.result);
+      const uniqueCommitCount = Number(count);
+      if (!/^\d+$/.test(count) || !Number.isSafeInteger(uniqueCommitCount)) {
         return {
           safeToDelete: false,
           branchCount: replacementRefs.length,
@@ -132,7 +132,7 @@ export async function checkReplacementRepositoryBranchSafety({ $, owner, repo, e
           ref: ref.replace(/^replacement\//, ''),
           sha,
           uniqueCommitCount,
-          subject: subjectResult.code === 0 ? resultStdout(subjectResult) : '',
+          subject: confirmedCommand(subjectResult) ? resultStdout(subjectResult) : '',
         });
       }
     }

@@ -10,6 +10,8 @@
  * @module formal-ai-draft-checks
  */
 
+import { findDispatchedRun } from './dispatch-checks.mjs';
+
 /** Status contexts read `dispatched / <workflow file>`. */
 export const CHECK_STATUS_CONTEXT_PREFIX = 'dispatched';
 
@@ -27,10 +29,11 @@ const workflowFileOf = run => String(run?.path || '').split('@')[0];
  * @param {{sha: string, workflows: string[]}} options
  * @returns {{workflow: string, run: (object|null)}[]}
  */
-export function selectDispatchedRuns(runs, { sha, workflows }) {
+export function selectDispatchedRuns(runs, { sha, workflows, repository, ref, receipt }) {
+  if (receipt) return workflows.map(workflow => ({ workflow, run: findDispatchedRun(runs, { workflow, sha, ref, repository, started: receipt[workflow].started, url: receipt[workflow].url }) }));
   const candidates = (runs || []).filter(run => run.head_sha === sha && run.event === 'workflow_dispatch');
   return workflows.map(workflow => {
-    const matching = candidates.filter(run => workflowFileOf(run).endsWith(`/${workflow}`));
+    const matching = candidates.filter(run => workflowFileOf(run) === '.github/workflows/' + workflow);
     const newest = matching.reduce((best, run) => (!best || Date.parse(run.created_at) > Date.parse(best.created_at) ? run : best), null);
     return { workflow, run: newest };
   });
@@ -85,7 +88,7 @@ export function unfinishedRunStatus({ workflow, run }, minutes) {
 }
 
 /** True once every workflow has a run and every run has completed. */
-export const allRunsCompleted = selected => selected.every(({ run }) => run?.status === 'completed');
+export const allRunsCompleted = selected => selected.length > 0 && selected.every(({ run }) => run?.status === 'completed');
 
 /** Identifies a status, so an unchanged one is not posted again. */
 export const statusKey = status => [status.context, status.state, status.description, status.target_url || ''].join('\u0000');
@@ -115,4 +118,19 @@ export function recordPollFailure(failures, error, max = MAX_CONSECUTIVE_POLL_FA
   const next = failures + 1;
   if (next >= max) throw error;
   return next;
+}
+
+// GitHub creates a row on every POST. A lost reply can be reconciled by
+// reading the newest status for that context on the same commit.
+export async function publishCheckStatus({ status, sha, repository, api, list }) {
+  const matches = row => Number.isSafeInteger(row?.id) && row.id > 0 && !row.error && !row.message && statusKey(row) === statusKey(status);
+  const current = async () => (await list(`repos/${repository}/commits/${sha}/statuses?per_page=100`)).find(row => row.context === status.context);
+  if (matches(await current())) return;
+  let result;
+  try {
+    result = await api(`repos/${repository}/statuses/${sha}`, { method: 'POST', body: status });
+  } catch {
+    // Check for acceptance before reporting an uncertain effect.
+  }
+  if (!matches(result) && !matches(await current())) throw new Error('Could not confirm commit status for ' + status.context);
 }

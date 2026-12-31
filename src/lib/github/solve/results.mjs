@@ -1,5 +1,9 @@
 #!/usr/bin/env node
-import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
+import { closeOnFailure } from '../pulls/close-on-failure.mjs';
+import { pullUrlFor } from '../../git-hosting/context.mjs';
+import { networkFailure } from '../../network/policy.mjs';
+import { forkDestination, forkRepositoryName } from '../repositories/repository-names.mjs';
+import { commandOutput, hasNetworkEof } from '../../runtime/errors/transient-errors.mjs';
 import { isAntigravityTool } from '../../agents/antigravity/runtime.mjs';
 import { promptText } from '../../prompts/prompt-text.mjs';
 import { readFile } from 'node:fs/promises';
@@ -64,6 +68,7 @@ export const { buildClaudeResumeCommand, buildClaudeAutonomousResumeCommand, bui
 
 // Issue #942: buildSolveResumeCommand lives in its own module so it can be safely
 // imported from tool libraries (claude/codex/gemini) without circular imports.
+import { showResumeCommand } from '../../agents/claude/runtime/resume-output.mjs';
 import { buildSolveResumeCommand } from '../../cli/solve/resume-command.mjs';
 import { isCommentByCurrentIdentity, isIntegrationForbidden } from '../auth/identity.mjs';
 export { buildSolveResumeCommand };
@@ -79,30 +84,8 @@ const { buildIssueReference } = prIssueLinking;
 // Issue #2119: the one place that decides whether a pull request changed anything.
 const { formatChangesSection, getPullRequestChangeStats } = await import('../pulls/pull-request-changes.mjs');
 const { buildNoChangesNotice, capWorkingSessionSummary, formatWorkingSessionSummaryMarkdown, redactWorkspacePaths, replaceEchoedToolOutputSummary } = await import('../../sessions/working-session-summary.mjs');
-/**
- * Placeholder patterns used to detect auto-generated PR content that was not updated by the agent.
- * These patterns match the initial WIP PR created by lib/github/pulls/auto-pr.mjs.
- */
-export const PR_TITLE_PLACEHOLDER_PREFIX = '[WIP]';
-
-export const PR_BODY_PLACEHOLDER_PATTERNS = ['_Details will be added as the solution draft is developed..._', '**Work in Progress** - The AI assistant is currently analyzing and implementing the solution draft.', '### 🚧 Status'];
-/**
- * Check if PR title still contains auto-generated placeholder content
- * @param {string} title - PR title
- * @returns {boolean} - true if title has placeholder content
- */
-export const hasPRTitlePlaceholder = title => {
-  return title && title.startsWith(PR_TITLE_PLACEHOLDER_PREFIX);
-};
-
-/**
- * Check if PR body still contains auto-generated placeholder content
- * @param {string} body - PR body
- * @returns {boolean} - true if body has placeholder content
- */
-export const hasPRBodyPlaceholder = body => {
-  return body && PR_BODY_PLACEHOLDER_PATTERNS.some(pattern => body.includes(pattern));
-};
+import { hasPRTitlePlaceholder, hasPRBodyPlaceholder } from '../pulls/placeholder.mjs';
+export { hasPRTitlePlaceholder, hasPRBodyPlaceholder, PR_TITLE_PLACEHOLDER_PREFIX, PR_BODY_PLACEHOLDER_PATTERNS } from '../pulls/placeholder.mjs';
 /**
  * Build a short factual hint for auto-restart when PR title/description was not updated.
  * Uses neutral, fact-stating language (no forcing words).
@@ -504,7 +487,7 @@ export const cleanupClaudeFile = async (tempDir, branchName, claudeCommitHash = 
   }
 };
 // Show session summary and handle limit reached scenarios
-export const showSessionSummary = async (sessionId, limitReached, argv, issueUrl, tempDir, shouldAttachLogs = false) => {
+export const showSessionSummary = async (sessionId, limitReached, argv, issueUrl, tempDir, shouldAttachLogs = false, claudePath) => {
   const shouldContinueOnReset = limitReached && (argv.autoResumeOnLimitReset || argv.autoRestartOnLimitReset) && (global.limitResetTime || argv.tool === 'codex');
   await log('\n=== Session Summary ===');
   // Issue #1745: report how many tokens were masked during this run, with the
@@ -523,23 +506,7 @@ export const showSessionSummary = async (sessionId, limitReached, argv, issueUrl
     // Always use absolute path for log file display
     const absoluteLogPath = path.resolve(getLogFile());
     await log(`✅ Complete log file: ${absoluteLogPath}`);
-    // Show three resume options:
-    //   1. Interactive claude  - opens Claude Code interactively (claude only)
-    //   2. Autonomous claude   - one-shot claude --resume w/ --dangerously-skip-permissions -p (claude only)
-    //   3. Solve resume        - re-enters solve.mjs with --resume so the full flow continues
-    //                            (works for every supported tool, including codex/gemini/etc.)
-    const tool = argv.tool || 'claude';
-    await log('');
-    await log('💡 To continue this session:');
-    if (tool === 'claude') {
-      await log(`   Interactive mode:    ${buildClaudeResumeCommand({ tempDir, sessionId, model: argv.model })}`);
-      await log(`   Autonomous mode:     ${buildClaudeAutonomousResumeCommand({ tempDir, sessionId, model: argv.model })}`);
-    }
-    if (issueUrl) {
-      const solveResumeCmd = buildSolveResumeCommand({ issueUrl, sessionId, tool, model: argv.model, fallbackModel: argv.fallbackModel, tempDir });
-      await log(`   Solve resume mode:   ${solveResumeCmd}`);
-    }
-    await log('');
+    await showResumeCommand(sessionId, tempDir, claudePath, argv.model, log, argv._solveTarget ? argv : { ...argv, _solveTarget: issueUrl });
 
     if (limitReached && !shouldContinueOnReset) {
       await log('⏰ LIMIT REACHED DETECTED!');
@@ -671,6 +638,52 @@ export const buildSessionBudgetStatsData = async ({ argv, sessionId = null, temp
   return budgetStatsData;
 };
 
+function resultReadFailure(result) {
+  const text = result.stderr?.toString() || '';
+  return hasNetworkEof(text) ? 'EOF' : networkFailure(text, { cli: true }).code;
+}
+
+function readResultJson(result) {
+  if (result.code !== 0) throw new Error(`Failed to check pull requests: ${resultReadFailure(result)}`);
+  try {
+    return JSON.parse(result.stdout.toString());
+  } catch {
+    throw new Error('Incomplete pull request response');
+  }
+}
+
+// A head branch can be reused by different forks and by successive sessions.
+// Only discover by time if no target was supplied. Re-read that candidate by
+// number because GitLab list rows can omit the source project.
+async function sessionPullRequest({ owner, repo, branchName, prNumber, prUrl, referenceTime, argv, login }) {
+  const canonical = number => pullUrlFor(owner, repo, number).toLowerCase();
+  const recent = row => {
+    const dates = [row?.createdAt, row?.updatedAt].map(value => (typeof value === 'string' ? Date.parse(value) : NaN));
+    if (!dates.every(Number.isFinite) || !Number.isFinite(+referenceTime)) throw new Error('Incomplete pull request timestamps');
+    return dates.some(date => date > referenceTime);
+  };
+  const valid = row => Number.isSafeInteger(row?.number) && row.number > 0 && !row.error && !row.errors && row.headRefName === branchName && row.url?.toLowerCase() === canonical(row.number);
+  const discover = !prUrl && prNumber == null;
+  let number = prNumber ?? prUrl?.split('/').at(-1);
+  if (discover) {
+    // Include merged results (#1008). A full page cannot establish uniqueness.
+    const rows = readResultJson(await $(QUIET_PROBE)`gh pr list --repo ${owner}/${repo} --head ${branchName} --state all --limit 31 --json number,url,createdAt,headRefName,updatedAt`);
+    if (!Array.isArray(rows) || rows.length >= 31 || !rows.every(valid)) throw new Error('Incomplete pull request listing');
+    const candidates = rows.filter(recent);
+    if (!candidates.length) return null;
+    if (candidates.length !== 1) throw new Error('Multiple recent pull requests share the session branch');
+    number = candidates[0].number;
+  }
+  if (!/^[1-9]\d*$/.test(number) || !Number.isSafeInteger(Number(number)) || (prUrl && prUrl.toLowerCase() !== canonical(number))) throw new Error('Conflicting pull request coordinates');
+  const row = readResultJson(await $(QUIET_PROBE)`gh pr view ${number} --repo ${owner}/${repo} --json number,url,createdAt,headRefName,headRepository,title,state,updatedAt,isDraft`);
+  if (!valid(row) || row.number !== Number(number) || !['OPEN', 'MERGED'].includes(row.state) || typeof row.title !== 'string') throw new Error('Cannot confirm the requested open or merged pull request');
+  if (discover) {
+    const source = argv.fork ? `${forkDestination(login)}/${forkRepositoryName(owner, repo, argv.prefixForkNameWithOwnerName)}` : `${owner}/${repo}`;
+    if (!recent(row) || row.headRepository?.nameWithOwner?.toLowerCase() !== source.toLowerCase()) throw new Error('Cannot confirm the session source repository');
+  }
+  return row;
+}
+
 // Verify results by searching for new PRs and comments
 export const verifyResults = async (owner, repo, branchName, issueNumber, prNumber, prUrl, referenceTime, argv, shouldAttachLogs, shouldRestart = false, sessionId = null, tempDir = null, anthropicTotalCostUSD = null, publicPricingEstimate = null, pricingInfo = null, errorDuringExecution = false, sessionType = 'new', resultModelUsage = null, streamTokenUsage = null, subAgentCalls = null, precomputedBudgetStatsData = null) => {
   await log('\n🔍 Searching for created pull requests or comments...');
@@ -691,113 +704,84 @@ export const verifyResults = async (owner, repo, branchName, issueNumber, prNumb
     // Get the current user's GitHub username
     const userResult = await $(QUIET_PROBE)`gh api user --jq .login`;
 
-    let currentUser = null;
-    if (userResult.code !== 0) {
-      const userError = userResult.stderr?.toString() || '';
-      // Issue #2625: installation tokens (GITHUB_TOKEN) cannot read GET /user;
-      // the PR search does not need a login and comments are matched by app.
-      if (!isIntegrationForbidden(userError)) {
-        throw new Error(`Failed to get current user (gh api user --jq .login): ${userError || 'Unknown error'}`);
-      }
-      await log('  ℹ️  Integration token cannot read the authenticated user; matching comments written by the app', { verbose: true });
-    } else {
-      currentUser = userResult.stdout.toString().trim();
-      if (!currentUser) {
-        throw new Error('Unable to determine current GitHub user');
-      }
+    if (userResult.code !== 0 && !isIntegrationForbidden(userResult.stderr?.toString())) {
+      throw new Error(`Failed to get current user (gh api user --jq .login, exit ${userResult.code}, ${resultReadFailure(userResult)})`);
     }
 
     // Search for pull requests created from our branch
     await log('\n🔍 Checking for pull requests from branch ' + branchName + '...');
-    // First, get all PRs from our branch
-    // IMPORTANT: Use --state all to find PRs that may have been merged during the session (Issue #1008)
-    // Without --state all, gh pr list only returns OPEN PRs, missing merged ones
-    // Issue #2135: `mirror: false` - the pull requests found are named below.
-    const allBranchPrsResult = await $(QUIET_PROBE)`gh pr list --repo ${owner}/${repo} --head ${branchName} --state all --json number,url,createdAt,headRefName,title,state,updatedAt,isDraft`;
-    if (allBranchPrsResult.code !== 0) {
-      throw new Error(`Failed to check pull requests: ${allBranchPrsResult.stderr?.toString() || 'unknown error'}`);
-    }
+    const pr = await sessionPullRequest({ owner, repo, branchName, prNumber, prUrl, referenceTime, argv, login: userResult.code === 0 ? userResult.stdout.toString().trim() : '' });
+    if (pr) {
+      await log(`  ✅ Found pull request #${pr.number}: "${pr.title}"`);
 
-    const allBranchPrs = allBranchPrsResult.stdout.toString().trim() ? JSON.parse(allBranchPrsResult.stdout.toString().trim()) : [];
-    // Check if we have any PRs from our branch
-    // If auto-PR was created, it should be the one we're working on
-    if (allBranchPrs.length > 0) {
-      const pr = allBranchPrs[0]; // Get the most recent PR from our branch
+      // Check if PR was merged during the session (Issue #1008)
+      const isPrMerged = pr.state === 'MERGED';
+      if (isPrMerged) {
+        await log(`  ℹ️  PR #${pr.number} was merged during the session`);
+      }
+      // Declare placeholder detection variables outside block scopes for use in return value
+      let prTitleHasPlaceholder = false;
+      let prBodyHasPlaceholder = false;
+      let noChanges = false; // Issue #3211: this run committed, changed and posted nothing
+      let effectUnverified = false; // Issue #3330: what this run changed could not be measured
+      // Skip PR body update and ready conversion for merged PRs (they can't be edited)
+      if (!isPrMerged) {
+        const issueLinkResult = await ensurePullRequestIssueLink({
+          prNumber: pr.number,
+          issueNumber,
+          owner,
+          repo,
+          argv,
+          command: $,
+          logger: log,
+        });
+        const prBody = issueLinkResult.body || '';
 
-      // If we created a PR earlier in this session, it would be prNumber
-      // Or if the PR was updated during the session (updatedAt > referenceTime)
-      const isPrFromSession = (prNumber && pr.number.toString() === prNumber) || (prUrl && pr.url === prUrl) || new Date(pr.updatedAt) > referenceTime || new Date(pr.createdAt) > referenceTime;
-      if (isPrFromSession) {
-        await log(`  ✅ Found pull request #${pr.number}: "${pr.title}"`);
-
-        // Check if PR was merged during the session (Issue #1008)
-        const isPrMerged = pr.state === 'MERGED';
-        if (isPrMerged) {
-          await log(`  ℹ️  PR #${pr.number} was merged during the session`);
-        }
-        // Declare placeholder detection variables outside block scopes for use in return value
-        let prTitleHasPlaceholder = false;
-        let prBodyHasPlaceholder = false;
-        let noChanges = false; // Issue #3211: this run committed, changed and posted nothing
-        let effectUnverified = false; // Issue #3330: what this run changed could not be measured
-        // Skip PR body update and ready conversion for merged PRs (they can't be edited)
-        if (!isPrMerged) {
-          const issueLinkResult = await ensurePullRequestIssueLink({
-            prNumber: pr.number,
-            issueNumber,
-            owner,
-            repo,
-            argv,
-            command: $,
-            logger: log,
-          });
-          const prBody = issueLinkResult.body || '';
-
-          // Issue #1162: Detect if PR title/description still have auto-generated placeholder content
-          // Track this before cleanup for --auto-restart-on-non-updated-pull-request-description
-          prTitleHasPlaceholder = hasPRTitlePlaceholder(pr.title);
-          prBodyHasPlaceholder = hasPRBodyPlaceholder(prBody);
-          // Issue #1162: Remove [WIP] prefix from title if still present
-          // Skip cleanup if auto-restart-on-non-updated-pull-request-description is enabled
-          // (let the agent handle it on restart instead)
-          if (prTitleHasPlaceholder && !argv.autoRestartOnNonUpdatedPullRequestDescription) {
-            const updatedTitle = await sanitizeForPublication(pr.title.replace(/^\[WIP\]\s*/, ''));
-            await log(`  📝 Removing [WIP] prefix from PR title...`);
-            const titleResult = await $(QUIET_PROBE)`gh pr edit ${pr.number} --repo ${owner}/${repo} --title ${updatedTitle}`;
-            if (titleResult.code === 0) {
-              await log(`  ✅ Updated PR title to: "${updatedTitle}"`);
-            } else {
-              await log(`  ⚠️  Could not update PR title: ${titleResult.stderr?.toString() ? titleResult.stderr.toString().trim() : 'Unknown error'}`);
-            }
+        // Issue #1162: Detect if PR title/description still have auto-generated placeholder content
+        // Track this before cleanup for --auto-restart-on-non-updated-pull-request-description
+        prTitleHasPlaceholder = hasPRTitlePlaceholder(pr.title);
+        prBodyHasPlaceholder = hasPRBodyPlaceholder(prBody);
+        // Issue #1162: Remove [WIP] prefix from title if still present
+        // Skip cleanup if auto-restart-on-non-updated-pull-request-description is enabled
+        // (let the agent handle it on restart instead)
+        if (prTitleHasPlaceholder && !argv.autoRestartOnNonUpdatedPullRequestDescription) {
+          const updatedTitle = await sanitizeForPublication(pr.title.replace(/^\[WIP\]\s*/, ''));
+          await log(`  📝 Removing [WIP] prefix from PR title...`);
+          const titleResult = await $(QUIET_PROBE)`gh pr edit ${pr.number} --repo ${owner}/${repo} --title ${updatedTitle}`;
+          if (titleResult.code === 0) {
+            await log(`  ✅ Updated PR title to: "${updatedTitle}"`);
+          } else {
+            await log(`  ⚠️  Could not update PR title: ${titleResult.stderr?.toString() ? titleResult.stderr.toString().trim() : 'Unknown error'}`);
           }
+        }
 
-          // Issue #1162: Update PR description if still contains placeholder text
-          // Skip cleanup if auto-restart-on-non-updated-pull-request-description is enabled
-          const hasPlaceholder = prBodyHasPlaceholder;
-          if (hasPlaceholder && !argv.autoRestartOnNonUpdatedPullRequestDescription) {
-            await log(`  📝 Updating PR description to remove placeholder text...`);
-            // Issue #2119: measure the net diff. The reproduction PRs published
-            // "1 file(s) modified, 1 line(s) added" for a pull request that
-            // changed nothing, because the stats were never checked for being
-            // empty.
-            const changeStats = await getPullRequestChangeStats({ owner, repo, prNumber: pr.number, $, log });
-            if (!changeStats.hasChanges) {
-              await log(`  ⚠️  PR #${pr.number} has an empty diff - the description will say so instead of claiming changes`, { level: 'warning' });
-            }
-            // Get the issue title for context
-            const issueTitleResult = await $(QUIET_PROBE)`gh issue view ${issueNumber} --repo ${owner}/${repo} --json title --jq .title 2>&1`;
-            const issueTitle = issueTitleResult.code === 0 ? issueTitleResult.stdout.toString().trim() : 'the issue';
+        // Issue #1162: Update PR description if still contains placeholder text
+        // Skip cleanup if auto-restart-on-non-updated-pull-request-description is enabled
+        const hasPlaceholder = prBodyHasPlaceholder;
+        if (hasPlaceholder && !argv.autoRestartOnNonUpdatedPullRequestDescription) {
+          await log(`  📝 Updating PR description to remove placeholder text...`);
+          // Issue #2119: measure the net diff. The reproduction PRs published
+          // "1 file(s) modified, 1 line(s) added" for a pull request that
+          // changed nothing, because the stats were never checked for being
+          // empty.
+          const changeStats = await getPullRequestChangeStats({ owner, repo, prNumber: pr.number, $, log });
+          if (!changeStats.hasChanges) {
+            await log(`  ⚠️  PR #${pr.number} has an empty diff - the description will say so instead of claiming changes`, { level: 'warning' });
+          }
+          // Get the issue title for context
+          const issueTitleResult = await $(QUIET_PROBE)`gh issue view ${issueNumber} --repo ${owner}/${repo} --json title --jq .title 2>&1`;
+          const issueTitle = issueTitleResult.code === 0 ? issueTitleResult.stdout.toString().trim() : 'the issue';
 
-            // Build new description
-            const fs = (await use('fs')).promises;
-            const issueRef = buildIssueReference({ issueNumber, owner, repo, fork: argv.fork });
-            // Issue #2492: an empty diff implements nothing, so do not say it does.
-            const summaryLine = changeStats.hasChanges ? `This pull request implements a solution for ${issueRef}: ${issueTitle}` : `This pull request is for ${issueRef}: ${issueTitle}. It has no changes yet.`;
-            // Issue #2406: the merge guard reads the requirements report from the description, so keep it.
-            const { preserveRequirementsReport } = await import('../issues/issue-requirements.mjs');
-            const newDescription = preserveRequirementsReport(
-              prBody,
-              `## Summary
+          // Build new description
+          const fs = (await use('fs')).promises;
+          const issueRef = buildIssueReference({ issueNumber, owner, repo, fork: argv.fork });
+          // Issue #2492: an empty diff implements nothing, so do not say it does.
+          const summaryLine = changeStats.hasChanges ? `This pull request implements a solution for ${issueRef}: ${issueTitle}` : `This pull request is for ${issueRef}: ${issueTitle}. It has no changes yet.`;
+          // Issue #2406: the merge guard reads the requirements report from the description, so keep it.
+          const { preserveRequirementsReport } = await import('../issues/issue-requirements.mjs');
+          const newDescription = preserveRequirementsReport(
+            prBody,
+            `## Summary
 
 ${summaryLine}
 
@@ -808,116 +792,118 @@ Fixes ${issueRef}
 
 ---
 *This PR was created automatically by the AI issue solver*`
-            );
-            const tempBodyFile = `/tmp/pr-body-finalize-${pr.number}-${Date.now()}.md`;
-            await writeSanitizedPublicationFile(tempBodyFile, newDescription);
-            try {
-              const descResult = await $(QUIET_PROBE)`gh pr edit ${pr.number} --repo ${owner}/${repo} --body-file ${tempBodyFile}`;
-              await fs.unlink(tempBodyFile).catch(() => {});
+          );
+          const tempBodyFile = `/tmp/pr-body-finalize-${pr.number}-${Date.now()}.md`;
+          await writeSanitizedPublicationFile(tempBodyFile, newDescription);
+          try {
+            const descResult = await $(QUIET_PROBE)`gh pr edit ${pr.number} --repo ${owner}/${repo} --body-file ${tempBodyFile}`;
+            await fs.unlink(tempBodyFile).catch(() => {});
 
-              if (descResult.code === 0) {
-                await log(`  ✅ Updated PR description with solution summary`);
-                await ensurePullRequestIssueLink({ owner, repo, issueNumber, prNumber: pr.number, argv });
-              } else {
-                await log(`  ⚠️  Could not update PR description: ${descResult.stderr?.toString() ? descResult.stderr.toString().trim() : 'Unknown error'}`);
-              }
-            } catch (descError) {
-              await fs.unlink(tempBodyFile).catch(() => {});
-              await log(`  ⚠️  Error updating PR description: ${descError.message}`);
+            if (descResult.code === 0) {
+              await log(`  ✅ Updated PR description with solution summary`);
+              await ensurePullRequestIssueLink({ owner, repo, issueNumber, prNumber: pr.number, argv });
+            } else {
+              await log(`  ⚠️  Could not update PR description: ${descResult.stderr?.toString() ? descResult.stderr.toString().trim() : 'Unknown error'}`);
             }
-          }
-          // Issue #2549: a description the agent wrote is left as it is.
-          // Only the placeholder above is replaced; issue links are repaired
-          // separately. No generated "Changes" section is appended to it.
-          // Check if PR is ready for review (convert from draft if necessary).
-          // Issue #2182: this used to be an inline `gh pr ready` that bypassed
-          // lib/github/pulls/pr-draft-state.mjs, so it neither skipped merged/closed PRs nor cleared the
-          // session draft registry that guarantees the ready transition on every exit path.
-          //
-          // Issue #2247: `requireChanges` is what makes "solution draft verified"
-          // mean something. All three reproduction runs converted a pull request
-          // with an empty diff — the Rust one had zero commits on the branch —
-          // and the reason string was published as if the diff had been read.
-          //
-          // Issue #3211: the diff against the base branch includes earlier sessions'
-          // commits, so what this run changed is measured too (lib/github/comments/session-changes.mjs).
-          // Issue #3332: a push GitHub refused for want of the workflows permission is a credential problem, reported on the PR.
-          const logText = getLogFile() ? await readFile(getLogFile(), 'utf8').catch(() => '') : '';
-          await reportWorkflowPushRejection({ owner, repo, prNumber: pr.number, logText, $, log });
-          const sessionOutcome = await reportSessionWithoutChanges({ owner, repo, prNumber: pr.number, issueNumber, $, log });
-          noChanges = sessionOutcome.noChanges;
-          effectUnverified = sessionOutcome.unmeasured === true;
-          if (!sessionOutcome.keepsDraft) {
-            const { ensurePullRequestIsReady } = await import('../pulls/pr-draft-state.mjs');
-            const readyResult = await ensurePullRequestIsReady({ owner, repo, prNumber: pr.number, $, log, reason: 'solution draft verified', requireChanges: true });
-            if (readyResult.reason === 'no_changes' && !noChanges) {
-              await postNoChangesProducedComment({ owner, repo, prNumber: pr.number, changeStats: readyResult.changeStats, $, log });
-            }
+          } catch (descError) {
+            await fs.unlink(tempBodyFile).catch(() => {});
+            await log(`  ⚠️  Error updating PR description: ${descError.message}`);
           }
         }
-
-        // Upload log file to PR if requested
-        let logUploadSuccess = false;
-        if (shouldAttachLogs) {
-          await log('\n📎 Uploading solution draft log to Pull Request...');
-          logUploadSuccess = await attachLogToGitHub({
-            logFile: getLogFile(),
-            targetType: 'pr',
-            targetNumber: pr.number,
-            owner,
-            repo,
-            $,
-            log,
-            sanitizeLogContent,
-            verbose: argv.verbose,
-            sessionId,
-            tempDir,
-            anthropicTotalCostUSD,
-            // Pass agent tool pricing data when available
-            publicPricingEstimate,
-            pricingInfo,
-            // Issue #1088: Pass errorDuringExecution for "Finished with errors" state
-            errorDuringExecution,
-            // Issue #1152: Pass sessionType for differentiated log comments
-            sessionType,
-            // Issue #1225: Pass model and tool info for PR comments
-            argv,
-            requestedModel: argv.originalModel || argv.model,
-            tool: argv.tool || 'claude',
-            // Issue #1454: Pass resultModelUsage for accurate multi-model display
-            resultModelUsage,
-            // Issue #1491: Pass budget stats for token budget display in comment
-            budgetStatsData,
-          });
+        // Issue #2549: a description the agent wrote is left as it is.
+        // Only the placeholder above is replaced; issue links are repaired
+        // separately. No generated "Changes" section is appended to it.
+        // Check if PR is ready for review (convert from draft if necessary).
+        // Issue #2182: this used to be an inline `gh pr ready` that bypassed
+        // lib/github/pulls/pr-draft-state.mjs, so it neither skipped merged/closed PRs nor cleared the
+        // session draft registry that guarantees the ready transition on every exit path.
+        //
+        // Issue #2247: `requireChanges` is what makes "solution draft verified"
+        // mean something. All three reproduction runs converted a pull request
+        // with an empty diff — the Rust one had zero commits on the branch —
+        // and the reason string was published as if the diff had been read.
+        //
+        // Issue #3211: the diff against the base branch includes earlier sessions'
+        // commits, so what this run changed is measured too (lib/github/comments/session-changes.mjs).
+        // Issue #3332: a push GitHub refused for want of the workflows permission is a credential problem, reported on the PR.
+        const logText = getLogFile() ? await readFile(getLogFile(), 'utf8').catch(() => '') : '';
+        await reportWorkflowPushRejection({ owner, repo, prNumber: pr.number, logText, $, log });
+        const sessionOutcome = await reportSessionWithoutChanges({ owner, repo, prNumber: pr.number, issueNumber, $, log });
+        noChanges = sessionOutcome.noChanges;
+        effectUnverified = sessionOutcome.unmeasured === true;
+        if (errorDuringExecution || shouldRestart) {
+          const { ensurePullRequestStaysDraftAfterFailure } = await import('../pulls/pr-draft-state.mjs');
+          await ensurePullRequestStaysDraftAfterFailure({ owner, repo, prNumber: pr.number, $, log, reason: errorDuringExecution ? 'execution failed' : 'working tree changes remain' });
+          effectUnverified = true;
+        } else if (!sessionOutcome.keepsDraft) {
+          const { ensurePullRequestIsReady } = await import('../pulls/pr-draft-state.mjs');
+          const readyResult = await ensurePullRequestIsReady({ owner, repo, prNumber: pr.number, $, log, tempDir, reason: 'solution draft verified', requireChanges: true });
+          if (readyResult.reason === 'submodule_unverified') throw new Error(readyResult.error);
+          if (readyResult.reason === 'no_changes' && !noChanges) {
+            await postNoChangesProducedComment({ owner, repo, prNumber: pr.number, changeStats: readyResult.changeStats, $, log });
+          }
         }
-        if (effectUnverified) await log("\n⚠️  A pull request is open, but this run's effect could not be verified, so it was not marked ready");
-        else if (!noChanges) await log('\n🎉 SUCCESS: A solution draft has been prepared as a pull request');
-        await log(`📍 URL: ${pr.url}`);
-        if (shouldAttachLogs && logUploadSuccess) {
-          await log('📎 Solution draft log has been attached to the Pull Request');
-        } else if (shouldAttachLogs && !logUploadSuccess) {
-          await log('⚠️  Solution draft log upload was requested but failed');
-        }
-        if (!noChanges) await log('\n✨ Please review the pull request for the proposed solution draft.');
-        // Don't exit if watch mode is enabled OR if auto-restart is needed for uncommitted changes
-        // Also don't exit if auto-restart-on-non-updated-pull-request-description detected placeholders
-        // Issue #1219: Also don't exit if auto-merge or auto-restart-until-mergeable is enabled
-        const shouldAutoRestartForPlaceholder = argv.autoRestartOnNonUpdatedPullRequestDescription && (prTitleHasPlaceholder || prBodyHasPlaceholder);
-        if (shouldAutoRestartForPlaceholder) {
-          await log('\n🔄 Placeholder detected in PR title/description - auto-restart will be triggered');
-        }
-        const shouldWaitForAutoMerge = argv.autoMerge || argv.autoRestartUntilMergeable;
-        if (shouldWaitForAutoMerge) await log(describePostSessionMergeWait(argv));
-        if (!argv.watch && !shouldRestart && !shouldAutoRestartForPlaceholder && !shouldWaitForAutoMerge) {
-          if (noChanges && (await reevaluateRunWithoutChanges({ log }))) await safeExit(getSolveNoChangesExitCode(), 'Finished without changes', { skipPreExit: true, warning: true });
-          await safeExit(0, 'Process completed successfully');
-        }
-        // Issue #1154: Return logUploadSuccess to prevent duplicate log uploads
-        // Issue #1162: Return placeholder detection status for auto-restart
-        return { logUploadSuccess, prTitleHasPlaceholder, prBodyHasPlaceholder }; // Return for watch mode or auto-restart
-      } else {
-        await log(`  ℹ️  Found pull request #${pr.number} but it appears to be from a different session`);
       }
+
+      // Upload log file to PR if requested
+      let logUploadSuccess = false;
+      if (shouldAttachLogs) {
+        await log('\n📎 Uploading solution draft log to Pull Request...');
+        logUploadSuccess = await attachLogToGitHub({
+          logFile: getLogFile(),
+          targetType: 'pr',
+          targetNumber: pr.number,
+          owner,
+          repo,
+          $,
+          log,
+          sanitizeLogContent,
+          verbose: argv.verbose,
+          sessionId,
+          tempDir,
+          anthropicTotalCostUSD,
+          // Pass agent tool pricing data when available
+          publicPricingEstimate,
+          pricingInfo,
+          // Issue #1088: Pass errorDuringExecution for "Finished with errors" state
+          errorDuringExecution,
+          // Issue #1152: Pass sessionType for differentiated log comments
+          sessionType,
+          // Issue #1225: Pass model and tool info for PR comments
+          argv,
+          requestedModel: argv.originalModel || argv.model,
+          tool: argv.tool || 'claude',
+          // Issue #1454: Pass resultModelUsage for accurate multi-model display
+          resultModelUsage,
+          // Issue #1491: Pass budget stats for token budget display in comment
+          budgetStatsData,
+        });
+      }
+      if (effectUnverified) await log("\n⚠️  A pull request is open, but this run's effect could not be verified, so it was not marked ready");
+      else if (!noChanges) await log('\n🎉 SUCCESS: A solution draft has been prepared as a pull request');
+      await log(`📍 URL: ${pr.url}`);
+      if (shouldAttachLogs && logUploadSuccess) {
+        await log('📎 Solution draft log has been attached to the Pull Request');
+      } else if (shouldAttachLogs && !logUploadSuccess) {
+        await log('⚠️  Solution draft log upload was requested but failed');
+      }
+      if (!noChanges) await log('\n✨ Please review the pull request for the proposed solution draft.');
+      // Don't exit if watch mode is enabled OR if auto-restart is needed for uncommitted changes
+      // Also don't exit if auto-restart-on-non-updated-pull-request-description detected placeholders
+      // Issue #1219: Also don't exit if auto-merge or auto-restart-until-mergeable is enabled
+      const shouldAutoRestartForPlaceholder = argv.autoRestartOnNonUpdatedPullRequestDescription && (prTitleHasPlaceholder || prBodyHasPlaceholder);
+      if (shouldAutoRestartForPlaceholder) {
+        await log('\n🔄 Placeholder detected in PR title/description - auto-restart will be triggered');
+      }
+      const shouldWaitForAutoMerge = argv.autoMerge || argv.autoRestartUntilMergeable;
+      if (shouldWaitForAutoMerge) await log(describePostSessionMergeWait(argv));
+      if (!argv.watch && !shouldRestart && !shouldAutoRestartForPlaceholder && !shouldWaitForAutoMerge) {
+        if (noChanges && (await reevaluateRunWithoutChanges({ log }))) await safeExit(getSolveNoChangesExitCode(), 'Finished without changes', { skipPreExit: true, warning: true });
+        await safeExit(0, 'Process completed successfully');
+      }
+      // Issue #1154: Return logUploadSuccess to prevent duplicate log uploads
+      // Issue #1162: Return placeholder detection status for auto-restart
+      return { logUploadSuccess, prTitleHasPlaceholder, prBodyHasPlaceholder }; // Return for watch mode or auto-restart
     } else {
       await log(`  ℹ️  No pull requests found from branch ${branchName}`);
     }
@@ -928,18 +914,14 @@ Fixes ${issueRef}
     // Use --paginate to get all comments - GitHub API returns max 30 per page by default
     // Issue #2135: `mirror: false` - the counts below are the report; the raw
     // answer is every comment body on the issue.
-    const allCommentsResult = await $(QUIET_PROBE)`gh api repos/${owner}/${repo}/issues/${issueNumber}/comments --paginate`;
-    if (allCommentsResult.code !== 0) {
-      throw new Error(`Failed to check comments: ${allCommentsResult.stderr?.toString() || 'unknown error'}`);
-    }
-
-    const allComments = JSON.parse(allCommentsResult.stdout.toString().trim() || '[]');
-    // Filter for new comments by current user
-    const newCommentsByUser = allComments.filter(comment => isCommentByCurrentIdentity(comment, currentUser) && new Date(comment.created_at) > referenceTime);
+    const currentUser = await sessionComments.resolveCommentAuthorLogins({ $, log, userResult });
+    if (!currentUser) throw new Error('Unable to determine the comment author for this token');
+    const allComments = await sessionComments.readCommentPages($, probe => probe`gh api repos/${owner}/${repo}/issues/${issueNumber}/comments --paginate --slurp`);
+    const newCommentsByUser = allComments.filter(comment => isCommentByCurrentIdentity(comment, currentUser) && new Date(comment.created_at) > referenceTime && !isToolTrackedCommentId(comment.id) && !isToolGeneratedComment(comment.body) && typeof comment.body === 'string' && comment.body.trim());
 
     if (newCommentsByUser.length > 0) {
       const lastComment = newCommentsByUser[newCommentsByUser.length - 1];
-      await log(`  ✅ Found new comment by ${currentUser || lastComment.user?.login}`);
+      await log(`  ✅ Found new comment by ${lastComment.user.login}`);
       // Upload log file to issue if requested
       // Issue #2492: report and return the real upload result instead of assuming success.
       let issueLogUploaded = false;
@@ -1069,22 +1051,7 @@ export const handleExecutionError = async (error, shouldAttachLogs, owner, repo,
   // Issue #2492: the close comment no longer says "Logs have been attached" -
   // that was posted even without --attach-logs or after a failed upload.
   if (argv.autoClosePullRequestOnFail && global.createdPR && global.createdPR.number) {
-    await log('\n🔒 Auto-closing pull request due to failure...');
-    try {
-      const result = await $`gh pr close ${global.createdPR.number} --repo ${owner}/${repo} --comment "Auto-closed due to execution failure."`;
-      if (result.exitCode === 0) {
-        await log('✅ Pull request closed successfully');
-      } else {
-        await log(`⚠️  Could not close pull request: ${result.stderr}`, { level: 'warning' });
-      }
-    } catch (closeError) {
-      reportError(closeError, {
-        context: 'close_success_pr',
-        prNumber: global.createdPR?.number,
-        operation: 'close_pull_request',
-      });
-      await log(`⚠️  Could not close pull request: ${closeError.message}`, { level: 'warning' });
-    }
+    await closeOnFailure({ $, owner, repo, prNumber: global.createdPR.number, log });
   }
   await safeExit(1, 'Execution error');
 };
@@ -1246,6 +1213,10 @@ export const maybeAttachWorkingSessionSummary = async ({ argv, resultSummary, wo
   } else if (autoAttachFlag) {
     await log('🔍 Checking if AI created any comments during session (--auto-attach-solution-summary)...');
     const aiCreatedComments = await checkForAiCreatedComments(workStartTime, owner, repo, prNumber, issueNumber);
+    if (aiCreatedComments == null) {
+      await log('⚠️ Comment history incomplete, skipping automatic summary attachment', { level: 'warning' });
+      return { attached: false, reason: 'comment_history_unavailable' };
+    }
     if (aiCreatedComments) {
       await log('ℹ️  AI created comments during session, skipping working session summary attachment');
       return { attached: false, reason: 'ai_comments_present' };

@@ -128,3 +128,69 @@ test('recovery exposes the native rollout name only after copying has finished',
   assert.equal(await fs.readFile(source, 'utf8'), 'complete recovered evidence');
   assert.deepEqual((await fs.readdir(root)).sort(), ['rollout.jsonl', 'stopped-rollout']);
 });
+
+test('publication rejects linked, changing and incomplete rollout sources', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-4461-copy-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const source = path.join(root, 'source');
+  const target = path.join(root, 'canonical');
+  await fs.writeFile(source, 'original');
+  const link = path.join(root, 'alias');
+  await fs.symlink(source, link);
+  await assert.rejects(publishCodexRollout({ source: link, target }), /regular file/u);
+  for (const copyFile of [
+    async (_, to) => fs.writeFile(to, 'short'),
+    async (...args) => {
+      await fs.copyFile(...args);
+      await fs.appendFile(source, 'more');
+    },
+  ]) {
+    await assert.rejects(publishCodexRollout({ source, target, fsImpl: { ...fs, copyFile } }), /changed|incomplete/u);
+    await assert.rejects(fs.access(target), { code: 'ENOENT' });
+  }
+});
+
+test('rollout links require observable publication even after a lost response', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-4461-link-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const source = path.join(root, 'source');
+  const target = path.join(root, 'canonical');
+  await fs.writeFile(source, 'original');
+  await assert.rejects(publishCodexRollout({ source, target, fsImpl: { ...fs, link: async () => {} } }));
+  const lost =
+    method =>
+    async (...args) => {
+      await method(...args);
+      throw Object.assign(new Error('lost'), { code: 'EIO' });
+    };
+  assert.equal((await publishCodexRollout({ source, target, fsImpl: { ...fs, link: lost(fs.link) } })).published, true);
+  assert.equal(await fs.readFile(target, 'utf8'), 'original');
+  const options = { baseCodexHome: path.join(root, 'base'), codexHome: path.join(root, 'task') };
+  assert.equal((await shareScopedCodexSessions({ ...options, fsImpl: { ...fs, symlink: async () => {} } })).status, 'failed');
+  assert.equal((await shareScopedCodexSessions({ ...options, fsImpl: { ...fs, symlink: lost(fs.symlink) } })).status, 'shared');
+});
+
+test('container recovery refuses redirected storage and surfaces copy and cleanup failures', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-4461-recover-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const hostSessionsDir = path.join(root, 'sessions');
+  const outside = path.join(root, 'other');
+  await fs.mkdir(outside);
+  await fs.symlink(outside, hostSessionsDir);
+  const options = { containerName: 'stopped', sessionInfo: { url: 'https://github.com/link-assistant/hive-mind/issues/4461' }, threadId: 'thread-4461', hostSessionsDir, tmpDir: root };
+  const runner = {
+    copyFromDockerContainer: async (_, __, directory) => {
+      await fs.writeFile(path.join(directory, 'rollout-test-thread-4461.jsonl'), 'recovered');
+      return { success: true };
+    },
+  };
+  assert.equal((await restoreCodexRolloutFromContainer({ ...options, runner })).restored, false);
+  assert.deepEqual(await fs.readdir(outside), []);
+  const denied = async () => {
+    throw Object.assign(new Error('private-data'), { code: 'EACCES' });
+  };
+  const failed = await restoreCodexRolloutFromContainer({ ...options, runner: { copyFromDockerContainer: denied }, fsImpl: { ...fs, rm: denied } });
+  assert.match(failed.error, /docker cp.*EACCES/u);
+  assert.match(failed.warning, /cleanup.*EACCES/u);
+  assert.doesNotMatch(JSON.stringify(failed), /private-data/u);
+});

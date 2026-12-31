@@ -49,6 +49,7 @@ Four flags are chosen rather than inherited:
 ### Image, binary and Formal AI's own state
 
 - The script pulls `konard/hive-mind:<version>` explicitly, retrying a registry timeout after 15 s, 30 s, 1 min and 2 min, so the container runs the same hive-mind as the scripts beside it. If the registry reports the selected image unavailable, the draft fails with `DRAFT_IMAGE_UNAVAILABLE`. Publish the versioned release image or choose a compatible image explicitly through the reusable workflow's `image` input or the `FORMAL_AI_DRAFT_IMAGE` variable, then rerun the draft. For an explicit image that cannot be pulled, verify the reference and the runner's registry access.
+- A successful pull must report one complete digest. The draft runs the selected repository at that digest, so a later tag move cannot change the launched image. A conflicting or missing digest stops setup with `DRAFT_IMAGE_RECEIPT_UNCONFIRMED`. Registry access failures produce `DRAFT_IMAGE_ACCESS_DENIED`. Check the runner's registry access and image reference before retrying. If the deadline expires during a pull, the download can finish in the background. The expired attempt starts no solver.
 - The Formal AI server the session starts gets `FORMAL_AI_CACHE_DIR` under its own home. Formal AI still writes `data/cache/derivations/` in the clone, so that directory, like `.formal-ai/`, is excluded from the uncommitted-changes check and from the work preserved on `recovery/<branch>` branches: it is the tool's state, not the user's work.
 - The container is started with `--rm`, so a failure comment never points at a path inside it. It links the workflow run, whose artifact holds the session log.
 - The workflow passes the draft job's retry deadline with 30 seconds reserved for failure handling. When invoking `scripts/formal-ai-draft.mjs` directly, set `HIVE_MIND_DEADLINE_AT_MS` to the caller's absolute Unix deadline in milliseconds. The script defaults to 19 minutes and 30 seconds from process start, including image pulls, for a 20-minute attempt. It forwards the deadline and any `HIVE_MIND_INITIAL_TRANSIENT_ERROR_DELAY_MS`, `HIVE_MIND_MIN_TRANSIENT_ERROR_DELAY_MS`, and `HIVE_MIND_MAX_TRANSIENT_ERROR_DELAY_MS` overrides to `solve`.
@@ -56,6 +57,8 @@ Four flags are chosen rather than inherited:
 ### Checks on the pull request
 
 A pull request opened with the default token starts no `pull_request` runs, and the checks dispatched on its head are attached to no pull request. The `report-checks` job therefore posts each dispatched run as a commit status (`dispatched / release.yml`, …) on the draft head and keeps it current until the run finishes, so the draft shows its checks.
+
+The dispatch step passes the original revision, branch and run URLs to the reporter. When GitHub returns no run details, the reporter requires a unique matching dispatch within the observation window. A missing or ambiguous match cannot turn green. If a status write loses its acknowledgement, the reporter checks the latest status for that context on the original revision before reporting an uncertain write.
 
 `--auto-merge` and `--auto-close-pull-request-on-fail` are never passed. Both default to off; `tests/formal-ai-draft-2233.test.mjs` asserts they stay absent, because turning either on would break the failure policy silently.
 
@@ -84,7 +87,9 @@ The first configured, working layer wins. `AUTOMATION_TOKEN` needs repository co
 
 Default-token pull requests can create workflow runs waiting for approval. The draft immediately dispatches `release.yml`, `security.yml`, `links.yml` and `workflows.yml` on its head with `mode=checks`; these workflow files exist on the default branch. Manual dispatch defaults to checks, and publishing requires an explicit release mode on `main`. The job summary names the selected layer. Missing optional credentials never deny an eligible draft.
 
-The shared actions requested in [link-foundation/.github#1](https://github.com/link-foundation/.github/issues/1) have not been published. Local compatibility actions under `.github/actions/` implement that input/output contract; replace their `uses:` paths when the shared actions ship. A daily health job reports actual attempts over seven days and fails if eligible issues received none. It also fails when the last five draft runs ended with the same decision code or primary outcome. The report links the exact runs and jobs. Older runs use a labeled annotation fallback.
+The local actions in `.github/actions/` implement the workflow contract discussed in [link-foundation/.github#1](https://github.com/link-foundation/.github/issues/1). The published token action still lacks the `repository-operations` opt-in and the separate `can-delete-repositories` result. Keep the local checks until the shared actions support the required inputs and outputs.
+
+A daily health job reports actual attempts over seven days and fails if eligible issues received none. It also fails when the last five draft runs ended with the same decision code or primary outcome. The report links the exact runs and jobs. Older runs use a labeled annotation fallback. Manual dispatches are reported separately. Setup failures before the solver starts and invalid outcome receipts receive no execution credit. The report recommends filing a new issue only after a complete search confirms zero open matches.
 
 ## Running a draft from another repository
 

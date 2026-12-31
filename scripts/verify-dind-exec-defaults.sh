@@ -2,20 +2,31 @@
 set -euo pipefail
 
 image="${1:?Usage: verify-dind-exec-defaults.sh IMAGE}"
-container_name="hive-mind-dind-verify"
-snapshot_container="hive-mind-dind-verify-snapshot"
-snapshot_image="hive-mind-dind-verify-snapshot:$$"
+container_name=
+snapshot_container=
+snapshot_image=
 
 echo ""
 echo "=== Verifying Docker-in-Docker exec defaults ==="
-docker rm -f "$container_name" "$snapshot_container" >/dev/null 2>&1 || true
-docker run -d --privileged --name "$container_name" "$image" sleep infinity
-
+# Only remove objects whose creation returned a full ID to this run.
 cleanup_dind_verify() {
-  docker rm -f "$container_name" "$snapshot_container" >/dev/null 2>&1 || true
-  docker rmi -f "$snapshot_image" >/dev/null 2>&1 || true
+  local status=$? id
+  for id in "$snapshot_container" "$container_name"; do
+    if [[ $id =~ ^[0-9a-f]{64}$ ]] && ! docker rm -f "$id" >/dev/null; then
+      echo "ERROR: failed to remove verification container $id" >&2
+      status=1
+    fi
+  done
+  if [[ $snapshot_image =~ ^sha256:[0-9a-f]{64}$ ]] && ! docker rmi "$snapshot_image" >/dev/null; then
+    echo "ERROR: failed to remove verification snapshot $snapshot_image" >&2
+    status=1
+  fi
+  exit "$status"
 }
 trap cleanup_dind_verify EXIT
+created=$(docker run -d --privileged "$image" sleep infinity)
+[[ $created =~ ^[0-9a-f]{64}$ ]]
+container_name=$created
 
 dind_ready=0
 for attempt in $(seq 1 60); do
@@ -77,7 +88,7 @@ if [ "$restart_ready" != "1" ]; then
   docker logs --tail 60 "$container_name" || true
   exit 1
 fi
-docker logs "$container_name" 2>&1 | grep '\[hive-mind-dind\] removed stale /var/run/docker.pid'
+docker logs "$container_name" 2>&1 | grep -E '\[(hive-mind-dind|dind-entrypoint)\] [Rr]emoved stale /var/run/docker\.pid'
 
 # Issue #3214: start-command also resumes from a snapshot, `docker commit` of
 # the killed container plus a new container from it. The snapshot keeps
@@ -87,8 +98,12 @@ echo ""
 echo "=== Verifying the nested dockerd starts in a new container from a commit ==="
 docker exec -u root "$container_name" sh -c 'echo 1 > /var/run/docker.pid'
 docker kill "$container_name" >/dev/null
-docker commit "$container_name" "$snapshot_image" >/dev/null
-docker run -d --privileged --name "$snapshot_container" "$snapshot_image" sleep infinity >/dev/null
+created=$(docker commit "$container_name")
+[[ $created =~ ^sha256:[0-9a-f]{64}$ ]]
+snapshot_image=$created
+created=$(docker run -d --privileged "$snapshot_image" sleep infinity)
+[[ $created =~ ^[0-9a-f]{64}$ ]]
+snapshot_container=$created
 
 snapshot_ready=0
 for attempt in $(seq 1 60); do
@@ -105,4 +120,4 @@ if [ "$snapshot_ready" != "1" ]; then
   docker logs --tail 60 "$snapshot_container" || true
   exit 1
 fi
-docker logs "$snapshot_container" 2>&1 | grep '\[hive-mind-dind\] removed stale /var/run/docker.pid'
+docker logs "$snapshot_container" 2>&1 | grep -E '\[(hive-mind-dind|dind-entrypoint)\] [Rr]emoved stale /var/run/docker\.pid'

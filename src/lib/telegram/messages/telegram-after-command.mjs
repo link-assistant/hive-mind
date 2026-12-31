@@ -108,13 +108,12 @@ export async function planSolveLaunchWait({ dependsOn = null, respectBlockers = 
       return { action: 'reject', reason: tr('telegram.solve_after_blockers_not_queued', { blockers: escape(missing), description: escape(blockers.description) }) };
     }
     if (blockers.action === 'wait') {
-      const known = new Set(targets.map(target => target.item?.id || [...(target.names || [])].join('|')));
+      const identity = target => target.item?.id || [...(target.names || [])].sort().join('|');
       for (const target of blockers.targets) {
-        const id = target.item?.id || [...(target.names || [])].join('|');
-        if (known.has(id)) continue;
-        known.add(id);
-        // A GitHub blocker must succeed, even for an `/enqueue` task.
-        targets.push({ ...target, mode: DEPENDENCY_MODE.SUCCESS });
+        const index = targets.findIndex(current => identity(current) === identity(target));
+        // A GitHub blocker must succeed, including an existing /enqueue target.
+        if (index >= 0) targets[index] = { ...targets[index], mode: DEPENDENCY_MODE.SUCCESS };
+        else targets.push({ ...target, mode: DEPENDENCY_MODE.SUCCESS });
       }
       lines.push(tr('telegram.solve_after_waiting_blockers', { tasks: escape(blockers.targets.map(target => target.label).join(', ')), description: escape(blockers.description) }));
     } else if (blockers.note) notes.push(blockers.note);

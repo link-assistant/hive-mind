@@ -14,10 +14,6 @@ on:
         type: choice
         default: checks
         options: [checks, release]
-      build_custom_codex:
-        description: Build and package the custom Codex fallback
-        type: boolean
-        default: false
       build_docker:
         description: Build and verify the selected branch's Docker images
         type: boolean
@@ -89,6 +85,8 @@ jobs:
           # lookup. Only the API token needs to be passed explicitly.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/detect-code-changes.mjs
+      - name: Enforce upstream CLI distributions
+        run: node --test tests/upstream-agents.mjs && node scripts/check-upstream-agents.mjs
       - name: Check image pins and installed launcher paths without building images
         if: steps.changes.outputs.docker == 'true'
         run: node tests/test-issue-2187-current-dependency-pins.mjs && node tests/image-launcher-4430.test.mjs
@@ -162,7 +160,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     needs: [detect-changes]
-    if: needs.detect-changes.outputs.mjs-changed == 'true' || needs.detect-changes.outputs.docs-changed == 'true' || needs.detect-changes.outputs.package-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true'
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -186,6 +183,12 @@ jobs:
         run: node scripts/check-package-manager.mjs
       - name: Install dependencies
         run: node scripts/npm-install-with-retry.mjs ci
+      - name: Require dispositions for changed failures and dependency workarounds
+        env:
+          FAILURE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: node scripts/failure-inventory.mjs
+      - name: Check all reachable bot modules without inline overrides
+        run: node scripts/check-bot-blocking.mjs
       - name: Run Prettier format check
         run: |
           echo "Running Prettier format check..."
@@ -210,6 +213,23 @@ jobs:
           echo "Running secretlint credential scan..."
           npm run check:secrets
           echo "Secret scan passed"
+      - name: Rehearse offline Telegram receipt handoff and rollback
+        run: |
+          node scripts/npm-install-with-retry.mjs ci --prefix experiments/issue-4461/anygram --ignore-scripts --no-audit --no-fund
+          node experiments/issue-4461/anygram/cutover.mjs
+      - name: Compare dependency sources, upstream release notes and popular issues
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node --test tests/issue-4461-dependencies.test.mjs
+          node experiments/issue-4461/upstream-signals.mjs --live > "$RUNNER_TEMP/upstream-report.json"
+      - name: Retain the dependency review report
+        uses: actions/upload-artifact@v7
+        with:
+          name: upstream-report
+          path: ${{ runner.temp }}/upstream-report.json
+          if-no-files-found: error
+          retention-days: 14
   check-file-line-limits:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -245,7 +265,7 @@ jobs:
       !contains(needs.*.result, 'failure') &&
       (github.event_name == 'push' || needs.changeset-check.result == 'success' || needs.changeset-check.result == 'skipped') &&
       needs.test-compilation.result == 'success' &&
-      (needs.lint.result == 'success' || needs.lint.result == 'skipped') &&
+      needs.lint.result == 'success' &&
       (needs.check-file-line-limits.result == 'success' || needs.check-file-line-limits.result == 'skipped') &&
       (needs.detect-changes.outputs.any-code-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true')
     steps:
@@ -297,7 +317,7 @@ jobs:
       !contains(needs.*.result, 'failure') &&
       (github.event_name == 'push' || needs.changeset-check.result == 'success' || needs.changeset-check.result == 'skipped') &&
       needs.test-compilation.result == 'success' &&
-      (needs.lint.result == 'success' || needs.lint.result == 'skipped') &&
+      needs.lint.result == 'success' &&
       (needs.check-file-line-limits.result == 'success' || needs.check-file-line-limits.result == 'skipped') &&
       (needs.detect-changes.outputs.any-code-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true')
     steps:
@@ -347,7 +367,7 @@ jobs:
       !contains(needs.*.result, 'failure') &&
       (github.event_name == 'push' || needs.changeset-check.result == 'success' || needs.changeset-check.result == 'skipped') &&
       needs.test-compilation.result == 'success' &&
-      (needs.lint.result == 'success' || needs.lint.result == 'skipped') &&
+      needs.lint.result == 'success' &&
       (needs.check-file-line-limits.result == 'success' || needs.check-file-line-limits.result == 'skipped') &&
       (needs.detect-changes.outputs.any-code-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true')
     steps:
@@ -389,21 +409,15 @@ jobs:
         run: |
           node tests/docs-validation.mjs
           node tests/test-docs-language-sync.mjs
-  custom-codex-build:
-    name: Verified custom Codex fallback
-    needs: [release-preflight]
-    if: github.event_name == 'workflow_dispatch' && inputs.build_custom_codex && needs.release-preflight.result == 'success'
-    uses: ./.github/workflows/custom-codex-build.yml
   docker-pr-check:
-    needs: [detect-changes, changeset-check, test-compilation, lint, check-file-line-limits, custom-codex-build]
+    needs: [detect-changes, changeset-check, test-compilation, lint, check-file-line-limits]
     # PR builds stay opt-in (#4017). Manual checks can request Docker verification.
     if: |
       !cancelled() &&
-      (!inputs.build_custom_codex || needs.custom-codex-build.result == 'success') &&
       !contains(needs.*.result, 'failure') &&
       (needs.changeset-check.result == 'success' || needs.changeset-check.result == 'skipped') &&
       (needs.test-compilation.result == 'success' || needs.test-compilation.result == 'skipped') &&
-      (needs.lint.result == 'success' || needs.lint.result == 'skipped') &&
+      needs.lint.result == 'success' &&
       (needs.check-file-line-limits.result == 'success' || needs.check-file-line-limits.result == 'skipped') &&
       ((vars.ENABLE_DOCKER_PR_BUILDS == 'true' &&
         github.event_name == 'pull_request' &&
@@ -413,16 +427,12 @@ jobs:
         ((github.event_name == 'push' && (needs.detect-changes.outputs.any-code-changed == 'true' || needs.detect-changes.outputs.docker-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true')) ||
          (github.event_name == 'workflow_dispatch' && inputs.mode == 'release'))))
     uses: ./.github/workflows/docker-image-check.yml
-    with:
-      custom_codex: ${{ github.event_name == 'workflow_dispatch' && inputs.build_custom_codex }}
   docker-coolify-check:
-    needs: [custom-codex-build]
     # Coolify builds from the checkout and does not participate in publication.
-    if: ${{ !cancelled() && (!inputs.build_custom_codex || needs.custom-codex-build.result == 'success') && github.event_name == 'workflow_dispatch' && inputs.build_docker }}
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.build_docker }}
     uses: ./.github/workflows/docker-image-check.yml
     with:
       coolify: true
-      custom_codex: ${{ inputs.build_custom_codex }}
   helm-pr-check:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -469,12 +479,10 @@ jobs:
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
   release:
     name: Release
-    needs: [detect-changes, version-check, changeset-check, test-compilation, lint, check-file-line-limits, test-suites, test-execution, memory-check-linux, validate-docs, docker-pr-check, helm-pr-check, release-preflight, custom-codex-build]
-    if: ${{ !cancelled() && (!inputs.build_custom_codex || needs.custom-codex-build.result == 'success') && needs.docker-pr-check.result == 'success' && github.ref == 'refs/heads/main' && github.event_name == 'push' && !contains(needs.*.result, 'failure') && needs.release-preflight.result == 'success' && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && (needs.test-suites.result == 'success' || needs.test-suites.result == 'skipped') && (needs.test-execution.result == 'success' || needs.test-execution.result == 'skipped') && (needs.memory-check-linux.result == 'success' || needs.memory-check-linux.result == 'skipped') && (needs.detect-changes.outputs.any-code-changed == 'true' || needs.detect-changes.outputs.docker-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true') }}
+    needs: [detect-changes, version-check, changeset-check, test-compilation, lint, check-file-line-limits, test-suites, test-execution, memory-check-linux, validate-docs, docker-pr-check, helm-pr-check, release-preflight]
+    if: ${{ !cancelled() && needs.docker-pr-check.result == 'success' && github.ref == 'refs/heads/main' && github.event_name == 'push' && !contains(needs.*.result, 'failure') && needs.release-preflight.result == 'success' && needs.lint.result == 'success' && (needs.test-suites.result == 'success' || needs.test-suites.result == 'skipped') && (needs.test-execution.result == 'success' || needs.test-execution.result == 'skipped') && (needs.memory-check-linux.result == 'success' || needs.memory-check-linux.result == 'skipped') && (needs.detect-changes.outputs.any-code-changed == 'true' || needs.detect-changes.outputs.docker-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true') }}
     runs-on: ubuntu-24.04
     # Post-publish verification takes up to 25 minutes (#2923: 2.35.1 took 874s).
-    # Custom Codex variants are published only by a manual instant release with
-    # build_custom_codex (#4248), so the extra variant window is kept for parity.
     timeout-minutes: 75
     outputs:
       published: ${{ steps.publish.outputs.published }}
@@ -859,12 +867,10 @@ jobs:
         run: bash scripts/upload-release-assets.sh "v${{ needs.release.outputs.published_version }}" .helm-packages/*.tgz
   instant-release:
     name: Instant Release
-    needs: [detect-changes, version-check, changeset-check, test-compilation, lint, check-file-line-limits, test-suites, test-execution, memory-check-linux, validate-docs, docker-pr-check, helm-pr-check, release-preflight, custom-codex-build]
+    needs: [detect-changes, version-check, changeset-check, test-compilation, lint, check-file-line-limits, test-suites, test-execution, memory-check-linux, validate-docs, docker-pr-check, helm-pr-check, release-preflight]
     # Issue #2221: a manual release publishes too, so it waits on the same proof.
-    if: ${{ !cancelled() && (!inputs.build_custom_codex || needs.custom-codex-build.result == 'success') && needs.docker-pr-check.result == 'success' && !contains(needs.*.result, 'failure') && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'release' && github.event.inputs.release_mode == 'instant' && needs.release-preflight.result == 'success' }}
+    if: ${{ !cancelled() && needs.docker-pr-check.result == 'success' && !contains(needs.*.result, 'failure') && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'release' && github.event.inputs.release_mode == 'instant' && needs.lint.result == 'success' && needs.release-preflight.result == 'success' }}
     runs-on: ubuntu-24.04
-    # Optional custom Codex variants (build_custom_codex, #4248) may take ~32 minutes to
-    # become installable (#4055: 15m42s), then post-publish verification as in the release job (#2923).
     timeout-minutes: 75
     outputs:
       published: ${{ steps.publish.outputs.published }}
@@ -906,13 +912,9 @@ jobs:
           BUMP_TYPE: ${{ github.event.inputs.bump_type }}
           RELEASE_DESCRIPTION: ${{ github.event.inputs.description }}
         run: node scripts/version-and-commit.mjs --mode instant --bump-type "$BUMP_TYPE" --description "$RELEASE_DESCRIPTION"
-      - uses: ./.github/actions/assemble-native-codex
-        if: inputs.build_custom_codex
       - name: Publish to npm
         if: steps.version.outputs.version_committed == 'true' || steps.version.outputs.already_released == 'true'
         id: publish_npm
-        env:
-          HIVE_MIND_BUILD_CUSTOM_CODEX: ${{ inputs.build_custom_codex }}
         run: node scripts/publish-to-npm.mjs
       - name: Set publish outputs
         # This step explicitly sets the outputs using shell (more reliable than Node.js appendFileSync)
@@ -993,7 +995,6 @@ jobs:
           build-args: |
             HIVE_MIND_AGENTIC_CLI_REFRESH=${{ github.run_id }}-${{ github.run_attempt }}
             HIVE_MIND_VERSION=${{ needs.instant-release.outputs.published_version }}
-            HIVE_MIND_BUILD_CUSTOM_CODEX=${{ inputs.build_custom_codex }}
           # Registry cache for faster parallel export. See: docs/case-studies/issue-1415/README.md
           cache-from: type=registry,ref=${{ env.IMAGE_NAME }}:buildcache-${{ matrix.cache_suffix }}
           cache-to: type=registry,ref=${{ env.IMAGE_NAME }}:buildcache-${{ matrix.cache_suffix }},mode=max,image-manifest=true,ignore-error=true
@@ -1124,7 +1125,6 @@ jobs:
           build-args: |
             HIVE_MIND_AGENTIC_CLI_REFRESH=${{ github.run_id }}-${{ github.run_attempt }}
             HIVE_MIND_VERSION=${{ needs.instant-release.outputs.published_version }}
-            HIVE_MIND_BUILD_CUSTOM_CODEX=${{ inputs.build_custom_codex }}
           cache-from: type=registry,ref=${{ env.IMAGE_NAME }}:buildcache-dind-${{ matrix.cache_suffix }}
           cache-to: type=registry,ref=${{ env.IMAGE_NAME }}:buildcache-dind-${{ matrix.cache_suffix }},mode=max,image-manifest=true,ignore-error=true
           outputs: type=image,name=${{ env.IMAGE_NAME }},push-by-digest=true,name-canonical=true,push=true
@@ -1267,7 +1267,7 @@ jobs:
           npx prettier --write ".changeset/*.md"
           echo "Formatted changeset files"
       - name: Create Pull Request
-        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
+        uses: peter-evans/create-pull-request@e5b5aa8e18f676760a46ca8f5678522165749f77 # v8.1.5
         with:
           token: ${{ steps.gh.outputs.token }}
           commit-message: 'chore: add changeset for manual ${{ github.event.inputs.bump_type }} release'
@@ -1302,7 +1302,6 @@ jobs:
       - test-execution
       - memory-check-linux
       - validate-docs
-      - custom-codex-build
       - docker-pr-check
       - docker-coolify-check
       - helm-pr-check
@@ -1329,10 +1328,10 @@ jobs:
         env: # The script uses the runner's Node; see its header for the policy (#4025).
           REQUIRED_SUCCESS_JOBS: >-
             ${{ needs.detect-changes.outputs.run-checks == 'false' && 'detect-changes' || 'detect-changes release-preflight' }}
+            lint
             ${{ (needs.detect-changes.outputs.any-code-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true') && 'test-compilation test-suites test-execution memory-check-linux' || '' }}
             ${{ github.event_name == 'pull_request' && vars.ENABLE_DOCKER_PR_BUILDS == 'true' && (needs.detect-changes.outputs.docker-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true') && 'docker-pr-check' || '' }}
             ${{ inputs.build_docker && 'docker-pr-check docker-coolify-check' || '' }}
-            ${{ inputs.build_custom_codex && 'custom-codex-build' || '' }}
             ${{ github.ref == 'refs/heads/main' && (inputs.mode == 'release' || (github.event_name == 'push' && (needs.detect-changes.outputs.any-code-changed == 'true' || needs.detect-changes.outputs.docker-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true'))) && 'docker-pr-check' || '' }}
           NEEDS_JSON: ${{ toJSON(needs) }}
           IS_MAIN: ${{ github.ref == 'refs/heads/main' }}

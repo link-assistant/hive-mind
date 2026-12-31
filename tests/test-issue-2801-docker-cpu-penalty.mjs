@@ -9,6 +9,7 @@
  * every CPU busy for another 15 minutes.
  */
 
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import assert from 'node:assert/strict';
 
 import { DOCKER_CPU_PENALTY_DEFAULTS, evaluateDockerCpuPenalty, formatDockerCpuPenaltySection, getDockerHostCpus, normalizeDockerCpuPenaltyConfig, parseDockerStatsCpuOutput, parseDurationMs, resetDockerCpuPenaltyCachesForTests, runDockerCpuPenaltyPass, updateDockerContainerCpus } from '../src/lib/docker/cpu-penalty.mjs';
@@ -278,7 +279,7 @@ await test('monitorSessions runs the pass for running Docker sessions only when 
   try {
     trackSession('issue-2801-session', { chatId: 1, messageId: 2, startTime: new Date(), url: 'https://github.com/example/project/issues/2801', command: 'solve', isolationBackend: 'docker', sessionId: 'issue-2801-container' }, false);
     const statusProvider = async () => ({ exists: true, status: 'executing', exitCode: null, raw: '' });
-    const bot = { telegram: { editMessageText: async () => {}, sendMessage: async () => {} } };
+    const bot = { telegram: { editMessageText: withEditReceipt(async () => {}), sendMessage: async () => {} } };
     let sampled = 0;
     const cpuPenaltyDeps = { sampleCpu: async () => (sampled++, new Map([['issue-2801-container', 1]])), hostCpus: async () => 6, inspectCpus: async () => null, updateCpus: async () => ({ success: true }) };
     await monitorSessions(bot, false, { statusProvider, dockerContainerSizeProvider: async () => null, cpuPenaltyDeps });

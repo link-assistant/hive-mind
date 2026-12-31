@@ -40,6 +40,10 @@ export const AUTO_RESTART_LIMIT_REACHED_REASON = 'auto_restart_limit_reached';
 // object, so this is what lets `finalizeSolveProcess` exit non-zero. Without it
 // the run reported success even though the blocker was never resolved.
 let limitFailure = null;
+let exhaustion;
+export function watchStopped(result) {
+  return Boolean(result?.autoRestartLimitReached || result?.success === false || exhaustion || limitFailure);
+}
 
 /** @returns {boolean} true once any auto-restart loop exhausted the shared budget */
 export const hasAutoRestartLimitFailure = () => Boolean(limitFailure);
@@ -50,6 +54,7 @@ export const getAutoRestartLimitFailure = () => limitFailure;
 /** Clear the recorded failure. Intended for tests. */
 export const resetAutoRestartLimitFailure = () => {
   limitFailure = null;
+  exhaustion = undefined;
 };
 
 /**
@@ -99,7 +104,12 @@ No more sessions will start automatically. Resolve the blocker, or rerun with a 
  * @param {string} [params.ciHeadSha] commit evaluated by the CI snapshot
  * @returns {Promise<{reason: string, iterationsUsed: number, committed: boolean, pushed: boolean}>}
  */
-export const failOnAutoRestartBudgetExhausted = async ({ owner, repo, prNumber, tempDir, branchName, $, log, formatAligned, blocker = 'uncommitted changes', subsystem = 'auto-restart', ciBlocker = null, ciHeadSha }) => {
+export function failOnAutoRestartBudgetExhausted(options) {
+  // Claim the run before the first asynchronous effect, including logging.
+  return (exhaustion ??= Promise.resolve().then(() => preserveAndReport(options)));
+}
+
+const preserveAndReport = async ({ owner, repo, prNumber, tempDir, branchName, $, log, formatAligned, blocker = 'uncommitted changes', subsystem = 'auto-restart', ciBlocker = null, ciHeadSha }) => {
   const iterationsUsed = getAutoRestartIterationsUsed();
   const label = formatAutoRestartLabel(iterationsUsed);
 

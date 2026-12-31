@@ -1,6 +1,27 @@
 // CI helpers must be able to retry GitHub calls without first fetching
 // the solver's dynamic dependencies from a public CDN.
-import { parseIntegerEnv as parseIntWithDefault, parseNumberEnv as parseFloatWithDefault } from '../../config/env-config.mjs';
+import { parseIntegerEnv, parseNumberEnv, warnExplicitEnv } from '../../config/env-config.mjs';
+
+const explicitLimits = new Set();
+function parseIntWithDefault(key, fallback) {
+  const value = parseIntegerEnv(key, fallback);
+  // Node turns overflowing single timeouts into a one millisecond timer.
+  const maximum = key.endsWith('_DELAY_MS') ? 2147483647 : Number.MAX_SAFE_INTEGER;
+  if (value < 0 || value > maximum) {
+    warnExplicitEnv(key, 'retry-range', `[config] ${key} must be between 0 and ${maximum}. Using default ${fallback}.`);
+    return fallback;
+  }
+  if (/^[+-]?\d+$/.test(process.env[key]?.trim()) && Number(process.env[key]) === value) explicitLimits.add(key);
+  return value;
+}
+
+function retryMultiplier() {
+  const key = 'HIVE_MIND_RETRY_BACKOFF_MULTIPLIER';
+  const multiplier = parseNumberEnv(key, 2);
+  if (multiplier >= 1) return multiplier;
+  warnExplicitEnv(key, 'retry-range', '[config] HIVE_MIND_RETRY_BACKOFF_MULTIPLIER must be at least one. Using default 2.');
+  return 2;
+}
 
 // Auto-resume on limit reset configurations
 // See: https://github.com/link-assistant/hive-mind/issues/1152
@@ -24,7 +45,7 @@ export const limitReset = {
 const gitDefaults = { maxGitHubTransientRetries: 6, maxGitRetries: 5 };
 export function networkAttemptLimit(key) {
   const variable = key === 'maxGitRetries' ? 'HIVE_MIND_MAX_GIT_RETRIES' : 'HIVE_MIND_MAX_GITHUB_TRANSIENT_RETRIES';
-  return process.env[variable] || retryLimits[key] !== gitDefaults[key] ? retryLimits[key] : Infinity;
+  return explicitLimits.has(variable) || retryLimits[key] !== gitDefaults[key] ? retryLimits[key] : Infinity;
 }
 
 // Retry configurations
@@ -46,7 +67,7 @@ export const retryLimits = {
   // Issue #2168: network-facing git operations (push/fetch/clone) get the same
   // treatment via `gitCmdRetry` in src/lib.mjs.
   maxGitRetries: parseIntWithDefault('HIVE_MIND_MAX_GIT_RETRIES', gitDefaults.maxGitRetries),
-  retryBackoffMultiplier: parseFloatWithDefault('HIVE_MIND_RETRY_BACKOFF_MULTIPLIER', 2),
+  retryBackoffMultiplier: retryMultiplier(),
   // Unified retry config for all transient API errors (Overloaded, 503, Internal Server Error)
   // Issue #2169: count backstop only. With the defaults below (3 min → 30 min backoff) the 12-hour
   // budget is exhausted after ~26 retries, so this cap never fires unless an operator shortens the

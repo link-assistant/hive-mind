@@ -53,7 +53,7 @@ const SPLIT_KINDS = new Set(['turn-time', 'turn-tokens']);
 
 const parseLimit = value => {
   const text = String(value ?? '').trim();
-  return /^\d+$/.test(text) ? Number(text) : null;
+  return /^\d+$/.test(text) && Number.isSafeInteger(Number(text)) ? Number(text) : null;
 };
 
 /** @returns {typeof CODEX_TURN_GUARD_DEFAULTS} */
@@ -195,6 +195,7 @@ export const createCodexTurnBudget = ({ maxTurnMinutes = CODEX_TURN_GUARD_DEFAUL
         if (event.type === 'turn.started') {
           turnStartedAt = now();
           inputTokens = 0;
+          counted.clear();
           openItems.clear();
         } else if (event.type === 'turn.completed' || event.type === 'turn.failed') turnStartedAt = null;
         else if (event.type === 'item.started' && WORKING_TREE_ITEM_TYPES.has(event.item?.type)) openItems.add(event.item.id);
@@ -203,9 +204,9 @@ export const createCodexTurnBudget = ({ maxTurnMinutes = CODEX_TURN_GUARD_DEFAUL
     },
     observeStderr: text => {
       for (const line of String(text ?? '').split('\n')) {
-        if (!line.includes('event.kind=response.completed')) continue;
-        const tokens = line.match(/\binput_token_count=(\d+)/);
-        if (!tokens) continue;
+        if (turnStartedAt === null || !TRACING_LINE.test(line.replace(ANSI, '')) || !/\bevent\.name="codex\.sse_event"\s+event\.kind=response\.completed\s/u.test(line)) continue;
+        const tokens = line.match(/\binput_token_count=(\d+)(?=\s|$)/);
+        if (!tokens || !Number.isSafeInteger(Number(tokens[1]))) continue;
         const key = `${line.match(/\bevent\.timestamp=(\S+)/)?.[1]} ${tokens[1]} ${line.match(/\boutput_token_count=(\d+)/)?.[1]}`;
         if (counted.has(key)) continue;
         if (counted.size > 64) counted.clear();
@@ -244,30 +245,51 @@ export const createCodexTurnGuard = ({ limits, counters, stopSession, log, now =
   let degenerateLogged = false;
   let timer = null;
 
-  const stop = async reason => {
-    stopReason = reason;
+  let pendingStop;
+  let ended = false;
+  let timerError;
+  const stop = (reason, message) => {
+    if (ended || pendingStop) return pendingStop;
     if (timer) clearInterval(timer);
-    await stopSession();
+    // Reserve the stop before any asynchronous logging. Another observer
+    // can otherwise terminate the following command while this one waits.
+    pendingStop = Promise.resolve().then(async () => {
+      let accepted;
+      try {
+        accepted = (await stopSession()) !== false;
+      } catch {
+        accepted = false;
+      }
+      if (accepted) stopReason = reason;
+      await log(accepted ? message : '⚠️ Codex stop request unconfirmed. Automatic turn continuation disabled for this attempt.', { level: 'warning' });
+    });
+    return pendingStop;
   };
   const afterDegenerate = async finding => {
     if (!finding || degenerateLogged || stopReason) return;
     degenerateLogged = true;
-    await log(`\n⚠️ Codex output degenerated: ${finding.count} consecutive repeated or empty lines (${JSON.stringify(finding.line)}) in the model's ${finding.source === 'stderr' ? 'tool call arguments' : 'output'} (issue #4079)`, { level: 'warning' });
-    if (canResumeTruncation) await stop({ kind: 'degenerate-output', ...finding });
-    else await log(`   Not stopping: the ${limits.maxTruncationResumes} automatic resume(s) for truncated output are used up (${CODEX_TURN_GUARD_ENV.maxTruncationResumes})`, { level: 'warning' });
+    const message = `\n⚠️ Codex output degenerated: ${finding.count} consecutive repeated or empty lines (${JSON.stringify(finding.line)}) in the model's ${finding.source === 'stderr' ? 'tool call arguments' : 'output'} (issue #4079)`;
+    if (canResumeTruncation) return stop({ kind: 'degenerate-output', ...finding }, message);
+    await log(message, { level: 'warning' });
+    await log(`   Not stopping: the ${limits.maxTruncationResumes} automatic resume(s) for truncated output are used up (${CODEX_TURN_GUARD_ENV.maxTruncationResumes})`, { level: 'warning' });
   };
   const checkBudget = async () => {
     if (stopReason) return;
     const reason = budget.check();
     if (!reason) return;
-    await log(`\n⏱️ Codex turn is ${reason.kind === 'turn-time' ? `${reason.minutes} minutes long` : `${reason.tokens.toLocaleString('en-US')} input tokens long`}; ending it between tool calls to resume in a new turn (issue #4079, ${reason.kind === 'turn-time' ? CODEX_TURN_GUARD_ENV.maxTurnMinutes : CODEX_TURN_GUARD_ENV.maxTurnInputTokens})`, { level: 'warning' });
-    await stop(reason);
+    await stop(reason, `\n⏱️ Codex turn is ${reason.kind === 'turn-time' ? `${reason.minutes} minutes long` : `${reason.tokens.toLocaleString('en-US')} input tokens long`}; ending it between tool calls to resume in a new turn (issue #4079, ${reason.kind === 'turn-time' ? CODEX_TURN_GUARD_ENV.maxTurnMinutes : CODEX_TURN_GUARD_ENV.maxTurnInputTokens})`);
   };
 
   return {
     start: () => {
-      if (!canSplit || !(limits.maxTurnMinutes || limits.maxTurnInputTokens)) return;
-      timer = setInterval(() => checkBudget().catch(() => {}), checkIntervalMs);
+      if (ended || timer || !canSplit || !(limits.maxTurnMinutes || limits.maxTurnInputTokens)) return;
+      timer = setInterval(
+        () =>
+          checkBudget().catch(error => {
+            timerError = error;
+          }),
+        checkIntervalMs
+      );
       timer.unref?.();
     },
     observeStdout: async text => {
@@ -282,9 +304,13 @@ export const createCodexTurnGuard = ({ limits, counters, stopSession, log, now =
       await afterDegenerate(degenerate.observeStderr(text));
       await checkBudget();
     },
-    end: () => {
+    end: async () => {
+      if (ended) return;
+      ended = true;
       if (timer) clearInterval(timer);
       timer = null;
+      await pendingStop;
+      if (timerError) throw timerError;
     },
     getStopReason: () => stopReason,
   };

@@ -14,8 +14,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from selection import (
-    READ_FLAGS, VERSION, archive_identity, container_root, docker_tar,
-    host_identity, open_source, ownership, recheck_plan, within,
+    CheckedHeader, READ_FLAGS, VERSION, archive_identity, container_root, docker_tar,
+    host_identity, open_source, ownership, recheck_plan, verify_archive_end, within,
 )
 
 
@@ -283,7 +283,7 @@ def extract_bundle(stream, target, owner):
     for namespace in ("state", "additional"):
         (target / namespace).mkdir(mode=0o700)
     with gzip.GzipFile(fileobj=stream, mode="rb") as compressed:
-        with tarfile.open(mode="r|", fileobj=compressed) as archive:
+        with tarfile.open(mode="r|", fileobj=compressed, tarinfo=CheckedHeader) as archive:
             for member in archive:
                 if manifest is not None:
                     raise ValueError("Bundle manifest must be the last archive entry")
@@ -296,12 +296,7 @@ def extract_bundle(stream, target, owner):
                 else:
                     restore_entry(archive, member, target, owner, entries)
                 archive.members.clear()
-            if archive.fileobj.read(tarfile.BLOCKSIZE) != b"\0" * tarfile.BLOCKSIZE:
-                raise ValueError("Missing bundle archive end marker")
-            # Drain tar's buffered bytes and check the gzip trailer before publication.
-            while block := archive.fileobj.read(BLOCK):
-                if block.strip(b"\0"):
-                    raise ValueError("Unexpected data after the bundle archive")
+            verify_archive_end(archive, "bundle")
     if manifest is None:
         raise ValueError("Private bundle has no manifest")
     for path, entry in reversed(entries.items()):

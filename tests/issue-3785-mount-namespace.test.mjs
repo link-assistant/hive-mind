@@ -43,6 +43,28 @@ async function fixture(t) {
   return { root, auth, identity: `${info.dev}:${info.ino}:file`, mounts: [{ source: auth, target: '/probe-auth.json' }] };
 }
 
+const imageId = 'sha256:' + 'c'.repeat(64);
+
+test('uncertain inspect and a remote context overriding DOCKER_HOST cannot pull or probe', async t => {
+  const value = await fixture(t);
+  for (const failure of ['context', 'denied', 'partial', 'timeout']) {
+    const effects = [];
+    const run = async (_, args) => {
+      if (args[0] === 'context') return { stdout: '"ssh://remote"' };
+      if (args[0] === 'image') {
+        if (failure === 'context') return { stdout: imageId };
+        if (failure === 'partial') return { stdout: 'sha256:c' };
+        throw new Error(failure);
+      }
+      effects.push(args[0]);
+      return { stdout: JSON.stringify([value.identity]) };
+    };
+    const env = { DOCKER_HOST: 'unix:///local', DOCKER_CONTEXT: failure === 'context' ? 'remote' : '' };
+    await assert.rejects(resolveDockerIsolationMountSources({ mounts: value.mounts, image: 'synthetic:image', env, run, pull: () => effects.push('pull') }), { code: 'MOUNT_BACKING' });
+    assert.deepEqual(effects, []);
+  }
+});
+
 test('a same-namespace source requires a bounded read-only backing probe and reaps it', { timeout: 5000 }, async t => {
   const value = await fixture(t);
   const calls = [];
@@ -55,11 +77,38 @@ test('a same-namespace source requires a bounded read-only backing probe and rea
       assert.ok(args.includes(`type=bind,source=${value.auth},target=/__hive_mount_probe/0,readonly`));
       return { stdout: JSON.stringify([value.identity]) };
     }
-    return { stdout: '' };
+    return { stdout: args[0] === 'image' ? imageId : '' };
   };
   assert.deepEqual(await resolveDockerIsolationMountSources({ mounts: value.mounts, image: 'synthetic:image', env: {}, run }), value.mounts);
-  assert.equal(calls.filter(args => args[0] === 'rm').length, 1);
+  assert.ok(calls.find(args => args[0] === 'run').includes('--rm'));
+  assert.ok(calls.find(args => args[0] === 'run').includes(imageId));
+  assert.equal(calls.filter(args => args[0] === 'rm').length, 0);
   assert.equal(await fs.readFile(value.auth, 'utf8'), 'synthetic-protected-state');
+});
+
+test('an unconfirmed probe cannot remove by name or start another mount probe', async t => {
+  const value = await fixture(t);
+  for (const output of ['short', 'b'.repeat(64)]) {
+    let name;
+    const effects = [];
+    const run = async (_, args) => {
+      if (args[0] === 'image') return { stdout: imageId };
+      if (args[0] === 'run') {
+        effects.push('run');
+        name = args[args.indexOf('--name') + 1];
+        assert.ok(args.includes('hive-mind.mount-probe=' + name));
+        throw new Error('client timed out');
+      }
+      if (args[0] === 'ps') {
+        assert.ok(args.includes('label=hive-mind.mount-probe=' + name));
+        return { stdout: output };
+      }
+      effects.push(args);
+      return { stdout: '' };
+    };
+    await assert.rejects(resolveDockerIsolationMountSources({ mounts: value.mounts, image: 'synthetic:image', env: { DOCKER_HOST: 'unix:///daemon.sock' }, run }), { cleanupUnconfirmed: true });
+    assert.deepEqual(effects, output === 'short' ? ['run'] : ['run', ['rm', '-f', '--', output]]);
+  }
 });
 
 test('host-socket translation is verified after a wrong same-path identity', { timeout: 5000 }, async t => {
@@ -79,7 +128,7 @@ test('host-socket translation is verified after a wrong same-path identity', { t
       assert.equal(args.at(-1), id);
       return { stdout: JSON.stringify([{ Type: 'bind', Source: '/daemon/state', Destination: value.root }]) };
     }
-    return { stdout: '' };
+    return { stdout: args[0] === 'image' ? imageId : '' };
   };
   assert.deepEqual(await resolveDockerIsolationMountSources({ mounts: value.mounts, image: 'synthetic:image', env: { DOCKER_HOST: 'unix:///daemon.sock' }, io, run }), [{ ...value.mounts[0], source: '/daemon/state/auth.json' }]);
   assert.equal(probes, 2);
@@ -91,14 +140,14 @@ test('a missing image is pulled before probing, using the selected daemon enviro
   let installed = false;
   let probes = 0;
   const run = async (_binary, args) => {
-    if (args[0] === 'image' && !installed) throw new Error('missing');
+    if (args[0] === 'image' && !installed) throw Object.assign(new Error('missing'), { code: 1, stderr: 'Error: No such image: synthetic:image' });
     if (args[0] === 'run') {
       assert.equal(installed, true);
       assert.equal(args[args.indexOf('--pull') + 1], 'never');
       probes++;
       return { stdout: JSON.stringify([value.identity]) };
     }
-    return { stdout: '' };
+    return { stdout: args[0] === 'image' ? imageId : '' };
   };
   const pull = async options => {
     assert.deepEqual(options, { image: 'synthetic:image', env });
@@ -123,7 +172,7 @@ for (const variant of ['remote', 'malformed', 'changed', 'symlink']) {
         throw new Error('private-path-sentinel');
       },
     };
-    const run = async (_binary, args) => ({ stdout: args[0] === 'run' ? (variant === 'malformed' ? 'private-response-sentinel' : JSON.stringify([value.identity])) : '' });
+    const run = async (_binary, args) => ({ stdout: args[0] === 'run' ? (variant === 'malformed' ? 'private-response-sentinel' : JSON.stringify([value.identity])) : args[0] === 'image' ? imageId : '' });
     const expected = ['changed', 'symlink'].includes(variant) ? sourceDiagnostic(value.auth) : diagnostic;
     await assert.rejects(resolveDockerIsolationMountSources({ mounts: value.mounts, image: 'synthetic:image', env: { DOCKER_HOST: variant === 'remote' ? 'tcp://remote:2376' : 'unix:///daemon.sock' }, run, io }), error => error.message === expected);
   });
@@ -163,7 +212,7 @@ for (const credentialState of ['valid', 'dangling', 'inline OpenCode override'])
     const operatorAuth = path.join(value.root, '.codex/auth.json');
     if (dangling) await fs.symlink('../.hive-mind/codex-auth/auth.json', operatorAuth);
     else await fs.writeFile(operatorAuth, 'synthetic-protected-state');
-    await fs.writeFile(path.join(bin, 'docker'), `#!${process.execPath}\nconst fs=require('node:fs');const args=process.argv.slice(2);fs.appendFileSync(${JSON.stringify(callsPath)},JSON.stringify(args)+'\\n');if(args[0]==='version')console.log('29.0.0');else if(args[0]==='image')console.log('sha256:synthetic');else if(args[0]==='context')console.log(JSON.stringify('unix:///synthetic.sock'));else{console.error('private-docker-diagnostic-sentinel');process.exitCode=1;}`, { mode: 0o700 });
+    await fs.writeFile(path.join(bin, 'docker'), `#!${process.execPath}\nconst fs=require('node:fs');const args=process.argv.slice(2);fs.appendFileSync(${JSON.stringify(callsPath)},JSON.stringify(args)+'\\n');if(args[0]==='version')console.log('29.0.0');else if(args[0]==='image')console.log('sha256:'+'c'.repeat(64));else if(args[0]==='ps'||args[0]==='rm')console.log('d'.repeat(64));else if(args[0]==='context')console.log(JSON.stringify('unix:///synthetic.sock'));else{console.error('private-docker-diagnostic-sentinel');process.exitCode=1;}`, { mode: 0o700 });
     const oldUse = globalThis.use;
     const oldPath = process.env.PATH;
     const oldError = console.error;
@@ -177,7 +226,7 @@ for (const credentialState of ['valid', 'dangling', 'inline OpenCode override'])
           options =>
           async (strings, ...args) => {
             commands.push([String.raw(strings, ...args), options.stdin]);
-            if (strings[0] === 'which $') return { stdout: '/synthetic/start-command' };
+            if (strings[0] === 'which $') return { code: 0, stdout: '/synthetic/start-command' };
             return { code: 0, stdout: '' };
           },
       });
@@ -226,7 +275,7 @@ for (const credentialState of ['valid', 'dangling', 'inline OpenCode override'])
         'the production path performs the backing probe'
       );
       assert.ok(
-        calls.some(args => args[0] === 'rm'),
+        calls.some(args => args[0] === 'rm' && args.at(-1) === 'd'.repeat(64)),
         'the failed probe is reaped'
       );
       if (!dangling) assert.equal(await fs.readFile(operatorAuth, 'utf8'), 'synthetic-protected-state');

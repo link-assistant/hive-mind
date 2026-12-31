@@ -65,6 +65,11 @@ test('failed Docker task cleanup checks the exact verified backup and protects c
 esac`
   );
 
+  writeFileSync(join(cwd, 'inventory'), inventory.replace('|27|', '|0|') + '\n');
+  const zero = standalone(['tasks', 'backup-container', 'failed', '--output', 'zero']);
+  assert.equal(zero.status, 0, zero.stderr);
+  assert.match(readFileSync(join(cwd, 'zero', 'receipt.txt'), 'utf8'), /\|0\|/);
+  writeFileSync(join(cwd, 'inventory'), inventory + '\n');
   const backup = standalone(['tasks', 'backup-container', 'failed', '--output', 'preserved folder']);
   assert.equal(backup.status, 0, backup.stderr);
   assert.match(backup.stderr, /staged=1 unstaged=1 untracked=1/);
@@ -328,9 +333,11 @@ test('proxy matrices continue after a failing route and omit secrets from result
           return { id: 1 };
         },
         async getMessages() {
-          return [{ id: 1, message }];
+          return [message ? { id: 1, message } : undefined];
         },
-        async deleteMessages() {},
+        async deleteMessages() {
+          message = undefined;
+        },
         async destroy() {},
       };
     },
@@ -519,12 +526,12 @@ test('task report counts states and keeps command lines and paths out of its out
     `[[ "$*" == '--list --output-format json' ]]
 cat <<'RECORDS'
 {"executions":[
-  {"status":"executing"},
-  {"status":"executing","paused":true},
-  {"status":"executed","exitCode":0,"uuid":"recovered","attempt":{"number":2},"attemptHistory":[{"number":1,"status":"executed","exitCode":137,"oomKilled":true,"finishedAt":"2026-11-20T10:00:00Z"},{"number":2,"status":"executed","exitCode":1}]},
+  {"uuid":"active","status":"executing"},
+  {"uuid":"paused","status":"executing","paused":true},
+  {"status":"executed","exitCode":0,"uuid":"recovered","attempt":{"number":2},"attemptHistory":[{"number":1,"status":"executed","exitCode":137,"oomKilled":true,"finishedAt":"2026-11-20T10:00:00Z"}]},
   {"status":"executed","exitCode":137,"uuid":"first","oomKilled":true,"exitReason":"out-of-memory","command":"secret argument","logPath":"/private/log"},
   {"status":"executed","exitCode":1,"uuid":"second","exitReason":"API_TOKEN=SYNTHETIC_TEST_TOKEN_123456"},
-  {"status":"executed","exitCode":null}
+  {"uuid":"unknown","status":"executed","exitCode":null}
 ]}
 RECORDS`
   );
@@ -563,10 +570,14 @@ test('failed-task recovery previews only confirmed memory failures with an idle 
   const records = [task(1), task(2), task(3, 2, { exitCode: 0, oomKilled: false }), task(4), task(5, 5, { oomKilled: false }), task(6, 6, { options: { ...task(6).options, resumeCount: 1 } }), task(7), task(8, 7, { status: 'executing', command: 'solve https://github.com/Test/Repo/issues/7' })];
   executable(
     '$',
-    `if [[ $1 == --resume ]]; then printf '%s\n' "$2" >> invoked; exit; fi
+    `if [[ $1 == --resume ]]; then printf '%s\n' "$2" >> invoked; echo '${JSON.stringify({ uuid: id(1), mode: 'docker-start', sessionName: 'task-1', backend: 'docker' })}'; exit; fi
 [[ "$*" == '--list --output-format json' ]]
 if [[ \${COMPLETE_RETRY:-false} == true && -f invoked ]]; then
   printf '%s\\n' '${JSON.stringify({ executions: [{ ...records[0], attempt: { number: 3 }, attemptHistory: [{ number: 2, status: 'executed', exitCode: 0 }] }] })}'
+  exit
+fi
+if [[ -s invoked ]]; then
+  printf '%s\\n' '${JSON.stringify({ executions: [{ ...records[0], status: 'executing', attempt: { number: 2 }, options: { ...records[0].options, sessionName: 'task-1' } }] })}'
   exit
 fi
 cat <<'RECORDS'
@@ -623,6 +634,9 @@ test('upload diagnostics distinguish CPU stalls from progress and guard terminat
   }
   assert.equal(classifyUpload(baseline, observation, { ...thresholds, uptime: 1000 }).stalled, false);
   assert.equal(classifyUpload(baseline, { ...observation, started: 10001 }, thresholds), null);
+  assert.equal(classifyUpload(baseline, { ...observation, pid: 101 }, thresholds), null);
+  assert.equal(classifyUpload(baseline, observation, { ...thresholds, seconds: 0 }), null);
+  assert.equal(classifyUpload({ ...baseline, io: {} }, { ...observation, io: {} }, thresholds).stalled, false);
   assert.match(run(['tasks', 'check-uploads', '--help']).stdout, /Inspect same-user Linux log upload processes/);
   if (process.platform === 'linux') {
     const unrelated = run(['tasks', 'check-uploads', '--terminate', String(process.pid)]);
@@ -645,11 +659,11 @@ if [[ "$1" == api ]]; then
     echo 'API rate limit exceeded. Retry-After: 3600' >&2
     exit 1
   fi
-  if [[ "$6" == search/issues ]]; then echo '[{"items":[]}]'; else echo '[]'; fi
+  if [[ "$6" == repos/example/project/issues/43 ]]; then cat receipt; elif [[ "$6" == search/issues ]]; then echo '[{"incomplete_results":false,"total_count":0,"items":[]}]'; else echo '[]'; fi
 else
   [[ "$1" == issue ]] || exit 1
   echo created >> called
-  if [[ -n "\${ACCEPT:-}" ]]; then echo https://github.com/example/project/issues/43; else exit 1; fi
+  if [[ -n "\${ACCEPT:-}" ]]; then node -e 'console.log(JSON.stringify({html_url:"https://github.com/example/project/issues/43",title:process.argv[1],body:process.argv[2]}))' -- "$4" "\${@: -1}" > receipt; echo https://github.com/example/project/issues/43; else exit 1; fi
 fi`
   );
   const state = join(cwd, 'state');
@@ -682,7 +696,7 @@ test('a lost issue response is recovered before search indexing without a second
 case "$1" in
   api)
     case "$6" in
-      search/issues) echo '[{"items":[]}]' ;;
+      search/issues) echo '[{"incomplete_results":false,"total_count":0,"items":[]}]' ;;
       repos/example/project/issues) echo '[{"number":42,"body":"<!-- hive-manager-task: ${uuid}/1 -->"}]' ;;
       *) exit 1 ;;
     esac ;;
@@ -718,13 +732,14 @@ test('task incidents publish reviewed historical evidence and keep retries idemp
 case "$1 $2" in
   'api --hostname')
     case "$6" in
-      search/issues) printf '[{"incomplete_results":false,"items":[]}]\\n' ;;
+      search/issues) printf '[{"incomplete_results":false,"total_count":0,"items":[]}]\\n' ;;
+      repos/example/project/issues/17|repos/example/project/issues/comments/19) cat receipt ;;
       repos/example/project/issues/18|repos/example/project/issues/19) printf '{"number":%s,"state":"%s"}\\n' "\${6##*/}" "\${ISSUE_STATE:-open}" ;;
       repos/example/project/issues/18/comments*) printf '[[]]\\n' ;;
       *) exit 1 ;;
     esac ;;
-  'issue create') printf 'created\\n' >> called; printf 'https://github.com/example/project/issues/17\\n' ;;
-  'issue comment') [[ $3 == 18 ]]; printf 'commented\\n' >> called; printf 'https://github.com/example/project/issues/18#issuecomment-19\\n' ;;
+  'issue create') printf 'created\\n' >> called; node -e 'console.log(JSON.stringify({html_url:"https://github.com/example/project/issues/17",title:process.argv[1],body:process.argv[2]}))' -- "$4" "\${@: -1}" > receipt; printf 'https://github.com/example/project/issues/17\\n' ;;
+  'issue comment') [[ $3 == 18 ]]; printf 'commented\\n' >> called; node -e 'console.log(JSON.stringify({html_url:"https://github.com/example/project/issues/18#issuecomment-19",title:process.argv[1],body:process.argv[2]}))' -- "$4" "\${@: -1}" > receipt; printf 'https://github.com/example/project/issues/18#issuecomment-19\\n' ;;
   *) exit 1 ;;
 esac`
   );
@@ -892,6 +907,11 @@ test('browser activity authorizes only an evidenced idle Claude browser without 
   assert.equal(inspect(call(359, 'tool-2', 'mcp__playwright__browser_snapshot').replace(cwd, '/subagent/checkout')).idle, false);
   assert.equal(inspect(call(359, 'tool-2', 'mcp__playwright__browser_snapshot'), result(360, 'tool-2')).idle, false);
   assert.equal(inspect('malformed'), null);
+  const pending = call(359, 'tool-2', 'mcp__playwright__browser_snapshot');
+  for (const event of [pending.replace('tool-2', ''), pending.replace(/"timestamp":"[^"]+"/, '"timestamp":null'), call(361, 'tool-3', 'mcp__playwright__browser_snapshot'), lines[0], lines[1]]) {
+    assert.notEqual(inspect(event)?.idle, true);
+  }
+  assert.notEqual(inspect(pending, result(360, 'tool-2').replace(cwd, '/other'))?.pending, 0);
   assert.equal(claudeBrowserActivity(lines.join('\n'), start, start + 360 * 1000, '/unrelated/checkout').idle, false);
   if (process.platform === 'linux') assert.match(run(['tasks', 'check-browser', String(process.pid), '--detached']).stderr, /same-user Chrome or Chromium/);
 });
@@ -914,14 +934,15 @@ test('archive-sessions stages only public, attributable, inactive sessions with 
   // github-retry-ok: This creates the fake GitHub CLI for the fixture.
   executable(
     'gh',
-    `[[ "$*" == 'api --hostname github.com repos/example/project --jq .visibility' ]]
+    `[[ "$*" == 'api --hostname github.com repos/example/project --jq '* ]]
 if [[ \${FAIL_DURING_ARCHIVE:-} && -d staged ]]; then exit 1; fi
-printf '%s\\n' "\${REPO_VISIBILITY:-public}"`
+printf '{"full_name":"example/project","visibility":"%s","default_branch":"main"}\\n' "\${REPO_VISIBILITY:-public}"`
   );
   const checkout = join(cwd, 'checkout');
   executable(
     'git',
-    `[[ "$1" == -C && "$2" == ${JSON.stringify(checkout)} ]]
+    `if [[ "$1" == check-ref-format ]]; then exit 0; fi
+[[ "$1" == -C && "$2" == ${JSON.stringify(checkout)} ]]
 printf '%s\\n' 'git@github.com:example/project.git'`
   );
   executable('conversation', '[[ "$1" == import && ( "$2" == claude || "$2" == codex ) ]]; cp -- "$3" "$4"');
@@ -988,7 +1009,7 @@ test('archive publication checks approval, visibility, and commits only the revi
   const { cwd, run, executable } = fixture(t);
   const repository = join(cwd, 'destination.git');
   const configuration = join(cwd, 'gitconfig');
-  const environment = { GIT_CONFIG_GLOBAL: configuration, GIT_CONFIG_NOSYSTEM: '1' };
+  const environment = { GIT_CONFIG_GLOBAL: configuration, GIT_CONFIG_NOSYSTEM: '1', GIT_ALLOW_PROTOCOL: 'file' };
   const git = (...args) => {
     const result = spawnSync('git', args, { cwd, env: { ...process.env, ...environment }, encoding: 'utf8', timeout: 5000 });
     assert.equal(result.status, 0, result.stderr);
@@ -1188,10 +1209,10 @@ test('Telegram probe verifies only its own Saved Messages and cleans up on failu
       assert.equal(peer, 'me');
       return send({ message });
     },
-    sendFile(peer, { file, forceDocument }) {
+    sendFile(peer, { file, forceDocument, caption }) {
       assert.equal(peer, 'me');
       assert.equal(file.name, forceDocument ? 'hive-manager-probe.bin' : 'hive-manager-probe.png');
-      return send({ media: file });
+      return send({ media: file, message: caption });
     },
     getMessages(peer, { ids }) {
       assert.equal(peer, 'me');

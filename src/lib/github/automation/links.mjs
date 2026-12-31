@@ -1,4 +1,4 @@
-import { fetchWithRetry } from '../../network/retry.mjs';
+import { fetchJsonWithRetry } from '../../network/retry.mjs';
 
 const verbose = process.env.RECHECK_VERBOSE === 'true';
 
@@ -37,6 +37,28 @@ export function githubApiUrl(url) {
   return null;
 }
 
+function matchesTarget(url, data) {
+  if (!data || data.error || data.errors || data.message) return false;
+  const { hostname, pathname } = new URL(url);
+  const [, owner, repo, type, ref, ...parts] = pathname.split('/');
+  if (hostname === 'gist.github.com') {
+    const path = pathname.replace(/\/$/, '');
+    return data.id === path.split('/').at(-1) && (path === '/' + data.id || data.html_url === 'https://gist.github.com' + path);
+  }
+  const base = 'https://github.com/' + owner + '/' + repo + '/';
+  if (type === 'issues' || type === 'pull') {
+    if (data.number !== Number(ref)) return false;
+    const isPull = data.pull_request?.html_url === base + 'pull/' + ref;
+    return (type === 'issues' || isPull) && data.html_url === base + (isPull ? 'pull/' : 'issues/') + ref;
+  }
+  if (type === 'commit') return /^[a-f0-9]{40}$/.test(data.sha) && data.sha.startsWith(ref.toLowerCase()) && data.html_url === base + 'commit/' + data.sha;
+  const file = decodeURIComponent(parts.join('/')).replace(/\/$/, '');
+  const itemMatches = (item, path) => item?.path === path && /^[a-f0-9]{40}$/.test(item.sha) && typeof item.html_url === 'string' && decodeURIComponent(item.html_url) === base + (item.type === 'dir' ? 'tree' : 'blob') + '/' + decodeURIComponent(ref) + '/' + path;
+  if (type === 'blob') return data.type !== 'dir' && itemMatches(data, file);
+  if (type !== 'tree' || !Array.isArray(data) || !data.length) return false;
+  return data.every(item => typeof item?.path === 'string' && item.path.split('/').slice(0, -1).join('/') === file && itemMatches(item, item.path));
+}
+
 /**
  * Ask the GitHub REST API whether a GitHub page's target exists.
  * @param {string} url
@@ -49,11 +71,11 @@ export async function existsViaGithubApi(url, fetchImpl = fetch) {
   const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'broken-link-recheck/1.0' };
   if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
   try {
-    const response = await fetchWithRetry(apiUrl, { headers, signal: AbortSignal.timeout(30000) }, { fetchImpl });
-    if (verbose) console.log(`  GitHub API ${apiUrl}: ${response.status}`);
-    return response.ok;
+    const { response, data } = await fetchJsonWithRetry(apiUrl, { headers, redirect: 'error', signal: AbortSignal.timeout(30000) }, { fetchImpl });
+    if (verbose) console.log(`  GitHub API status: ${response.status}`);
+    return response.status === 200 && matchesTarget(url, data);
   } catch (error) {
-    if (verbose) console.log(`  GitHub API ${apiUrl}: ${error.message}`);
+    if (verbose) console.log(`  GitHub API verification failed: ${error.name}`);
     return false;
   }
 }

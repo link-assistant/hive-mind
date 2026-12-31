@@ -8,7 +8,9 @@ async function readStore() {
   const { ids, uuids, execution } = JSON.parse(process.argv[1]);
   const records = await readExecutionStore();
   if (execution) {
-    const record = records.find(item => item?.uuid?.toLowerCase() === execution);
+    const matches = records.filter(item => item?.uuid?.toLowerCase() === execution);
+    if (matches.length > 1) throw new Error('Ambiguous execution in the start-command store.');
+    const [record] = matches;
     if (!record) throw new Error('Execution absent from the start-command store.');
     process.stdout.write(JSON.stringify(record));
     return;
@@ -31,9 +33,16 @@ export async function taskRecords(docker, instance, query, options) {
   const script = `${readExecutionStore.toString()}\nawait (${readStore.toString()})();`;
   const args = ['--max-old-space-size=192', '--input-type=module', '-e', script, '--', JSON.stringify(query)];
   const currentOptions = () => (typeof options === 'function' ? options() : options);
+  // The host and deployment can have separate stores containing the same
+  // execution UUID. A failed exec cannot authorize switching between them.
+  const local = !instance;
+  const reply = local ? await output(process.execPath, args, currentOptions()) : await docker(['exec', '--user', 'box', instance, 'node', ...args], currentOptions());
+  let data;
   try {
-    return { data: JSON.parse(await docker(['exec', '--user', 'box', instance, 'node', ...args], currentOptions())), local: false };
+    data = JSON.parse(reply);
   } catch {
-    return { data: JSON.parse(await output(process.execPath, args, currentOptions())), local: true };
+    throw new Error('Invalid execution record response.');
   }
+  if (query.execution ? data?.uuid?.toLowerCase() !== query.execution : !Array.isArray(data) || data.some(record => typeof record?.uuid !== 'string')) throw new Error('Unexpected execution record identity.');
+  return { data, local };
 }

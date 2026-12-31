@@ -440,6 +440,8 @@ await test('prepare + create collect the context and open one typed issue', asyn
     if (endpoint.endsWith('owner/repo')) return { code: 0, stdout: 'main\n', stderr: '' };
     if (endpoint.includes('/commits/')) return { code: 0, stdout: JSON.stringify({ sha: 'abcdef1234567', message: 'Latest', url: 'https://github.com/owner/repo/commit/abcdef1' }), stderr: '' };
     if (endpoint.includes('/git/trees/')) return { code: 0, stdout: treeResponse, stderr: '' };
+    if (endpoint.includes('/issues?state=open')) return { code: 0, stdout: '[[]]' };
+    if (args.includes('search/issues')) return { code: 0, stdout: '{"items":[]}' };
     if (args[0] === 'issue' && args[1] === 'create') return { code: 0, stdout: 'https://github.com/owner/repo/issues/9\n', stderr: '' };
     return { code: 0, stdout: '', stderr: '' };
   };

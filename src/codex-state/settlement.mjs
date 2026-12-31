@@ -1,0 +1,88 @@
+import path from 'node:path';
+import os from 'node:os';
+import fs from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { codexStatePaths } from './shared.mjs';
+
+const filename = '.settlement.json';
+const attempts = 5;
+export async function readSettlement(root) {
+  const handle = await fs.open(path.join(root, filename), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch(error => {
+    if (error.code !== 'ENOENT') throw error;
+  });
+  if (!handle) return null;
+  try {
+    const stat = await handle.stat();
+    if (!stat.isFile() || stat.nlink !== 1 || stat.size > 4096) throw new Error('Unsafe settlement receipt');
+    const record = JSON.parse(await handle.readFile('utf8'));
+    if (!Number.isSafeInteger(record.attempt) || record.attempt < 1 || !['docker', 'local'].includes(record.kind) || !['pending', 'failed', 'exhausted', 'retained'].includes(record.status) || !Number.isFinite(record.retryAt)) throw new Error('Invalid settlement receipt');
+    return record;
+  } finally {
+    await handle.close();
+  }
+}
+
+async function write(root, record) {
+  const temporary = path.join(root, '.settlement-' + randomUUID());
+  try {
+    await fs.writeFile(temporary, JSON.stringify(record), { flag: 'wx', mode: 0o600, flush: true });
+    await fs.rename(temporary, path.join(root, filename));
+  } finally {
+    await fs.rm(temporary, { force: true });
+  }
+}
+
+// Written only after disposal or the monitor's last-writer check. Neither
+// a directory's age nor a missing task record proves it is safe to merge.
+export async function settle(root, owner, kind, operation, legacyIdentity) {
+  if ((await fs.realpath(root)) !== root) throw new Error('Unsafe settlement directory');
+  const previous = await readSettlement(root);
+  const attempt = (previous?.status === 'retained' ? 0 : (previous?.attempt ?? 0)) + 1;
+  const record = { kind, owner, attempt, legacyIdentity, startedAt: Date.now(), status: 'pending', retryAt: Date.now() + 60000 };
+  await write(root, record);
+  try {
+    const result = await operation();
+    // Non-retained successful forks have already been deleted.
+    if (result)
+      await write(root, { ...record, status: 'retained', retryAt: 0 }).catch(error => {
+        if (error.code !== 'ENOENT') throw error;
+      });
+    return result;
+  } catch (error) {
+    const cause = error.errcode != null ? 'SQLITE_' + error.errcode : error.code || (/Incompatible Codex schemas/.test(error.message) ? 'SCHEMA_MISMATCH' : 'UNVERIFIED');
+    await write(root, { ...record, status: attempt >= attempts ? 'exhausted' : 'failed', cause, retryAt: Date.now() + Math.min(3600000, 30000 * 2 ** Math.min(7, attempt - 1)) }).catch(() => {});
+    throw error;
+  }
+}
+
+export async function settlementHealth(homeDir = os.homedir(), active = new Set()) {
+  const directory = codexStatePaths(homeDir).sqlite + '-forks';
+  const forks = [];
+  try {
+    for (const entry of await fs.readdir(directory, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const root = path.join(directory, entry.name);
+      try {
+        if ((await fs.realpath(root)) !== root) throw new Error('Unsafe fork');
+        const record = await readSettlement(root);
+        const started = record?.startedAt ?? (await fs.stat(root)).mtimeMs;
+        let bytes = 0;
+        for (const part of ['base', 'work']) {
+          const folder = path.join(root, part);
+          if (!(await fs.lstat(folder)).isDirectory()) throw new Error('Missing directory');
+          for (const file of await fs.readdir(folder, { withFileTypes: true })) {
+            if (file.isFile()) bytes += (await fs.lstat(path.join(folder, file.name))).size;
+          }
+        }
+        forks.push({ owner: record?.owner ?? entry.name, ageMs: Math.max(0, Date.now() - started), bytes, status: record?.status ?? (active.has(entry.name) ? 'active' : 'unconfirmed'), attempt: record?.attempt, cause: record?.cause, retryAt: record?.retryAt });
+      } catch (error) {
+        if (error.code !== 'ENOENT') forks.push({ owner: entry.name, status: 'unreadable' });
+      }
+    }
+  } catch (error) {
+    if (error.code !== 'ENOENT') return { degraded: true, unavailable: true, forks };
+  }
+  const backlog = forks.filter(fork => ['failed', 'exhausted', 'unreadable', 'unconfirmed'].includes(fork.status) || (fork.status === 'pending' && fork.ageMs > 600000));
+  return { forks, backlog: backlog.length, degraded: backlog.length > 0 };
+}

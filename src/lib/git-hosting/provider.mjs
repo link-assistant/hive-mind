@@ -1,3 +1,4 @@
+import { mergeVerifiedPull } from './merge.mjs';
 import { retryFreshClone } from '../git/fresh-clone.mjs';
 import { basename } from 'node:path';
 import { readFile } from 'node:fs/promises';
@@ -8,6 +9,7 @@ import { parseUrl } from './urls.mjs';
 import { comment, entity, repository, user, web } from './records.mjs';
 
 const encode = encodeURIComponent;
+const validId = id => ['string', 'number'].includes(typeof id) && /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id));
 export function projectPath(name, { owner, repo }) {
   if (!validPath(owner) || !validPath(repo) || repo.includes('/') || (name !== 'gitlab' && owner.includes('/'))) throw new TypeError('Invalid repository name');
   const fullName = `${owner}/${repo}`;
@@ -46,7 +48,7 @@ export class GitHostingProvider {
   }
   route(target) {
     const type = target.type === 'pull' ? this.pulls : 'issues';
-    if (target.number != null && !/^[1-9]\d*$/.test(String(target.number))) throw new TypeError('Invalid issue or pull request number');
+    if (target.number != null && !validId(target.number)) throw new TypeError('Invalid issue or pull request number');
     return `${this.path(target)}/${type}${target.number ? '/' + target.number : ''}`;
   }
   isRateLimitError(error) {
@@ -68,10 +70,13 @@ export class GitHostingProvider {
   async verifyAuth() {
     // An installation has repository permissions but no user profile.
     if (this.name === 'github' && isInstallationToken(credentials(this.name, this.client.env).token ?? '')) {
-      await this.client.request('installation/repositories?per_page=1');
+      const page = await this.client.request('installation/repositories?per_page=1');
+      if (!Number.isSafeInteger(page?.total_count) || page.total_count < 0 || !Array.isArray(page.repositories) || page.repositories.length !== Math.min(page.total_count, 1)) throw new Error('Cannot verify GitHub installation access');
       return null;
     }
-    return this.getCurrentUser();
+    const account = await this.getCurrentUser();
+    if (typeof account?.login !== 'string' || !account.login.trim()) throw new Error('Missing authenticated account identity');
+    return account;
   }
   async checkAuth() {
     try {
@@ -95,7 +100,13 @@ export class GitHostingProvider {
     return data.permissions?.push ?? (this.gl ? false : null);
   }
   async isRepositoryArchived(target) {
-    return (await this.getRepository(target)).archived;
+    const data = await this.client.request(this.path(target));
+    const name = this.gl ? data?.path_with_namespace : data?.full_name;
+    if (data?.error || data?.errors || name !== target.owner + '/' + target.repo) throw new Error('Missing repository identity');
+    // Bitbucket Cloud may omit archive metadata. Require an identified repository.
+    if (this.bb && data.archived === undefined) return false;
+    if (typeof data.archived !== 'boolean') throw new Error('Missing archive state');
+    return data.archived;
   }
   async getBranch(target) {
     const name = encode(target.branch || target.branchName);
@@ -259,12 +270,17 @@ export class GitHostingProvider {
     }`;
     const items = [];
     let after = null;
+    const seen = new Set();
     do {
       const data = await this.client.request('graphql', { method: 'POST', body: { query, variables: { owner, number, after } } });
       const page = data.data?.[root]?.projectV2?.items;
-      if (!page || data.errors?.length) throw new Error('Cannot read GitHub project. Check project number and token scopes.');
+      if (!Array.isArray(page?.nodes) || typeof page.pageInfo?.hasNextPage !== 'boolean' || data.errors?.length) throw new Error('Cannot read GitHub project. Check project number and token scopes.');
       for (const row of page.nodes) if (row.content?.number) items.push({ content: { ...row.content, type: 'Issue' }, fieldValueByName: { Status: row.fieldValueByName } });
       after = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : null;
+      if (page.pageInfo.hasNextPage) {
+        if (typeof after !== 'string' || !after.trim() || seen.has(after)) throw new Error('Invalid GitHub project cursor');
+        seen.add(after);
+      }
     } while (after);
     return items;
   }
@@ -367,10 +383,14 @@ export class GitHostingProvider {
   }
   async addComment(target) {
     const { body, commentId } = target;
+    if (!validId(target.number) || (commentId !== undefined && !validId(commentId)) || typeof body !== 'string' || !body.trim()) throw new Error('Invalid comment target or body');
     const base = this.commentsRoute(target);
     const path = commentId ? (this.name === 'github' ? `${this.path(target)}/issues/comments/${commentId}` : `${base}/${commentId}`) : base;
     const method = commentId ? (this.name === 'github' ? 'PATCH' : 'PUT') : 'POST';
-    return comment(await this.client.request(path, { method, body: this.bb ? { content: { raw: body } } : { body } }), { ...target, provider: this.name });
+    const saved = await this.client.request(path, { method, body: this.bb ? { content: { raw: body } } : { body } });
+    const text = this.bb ? saved?.content?.raw : saved?.body;
+    if (!validId(saved?.id) || (commentId !== undefined && String(saved.id) !== String(commentId)) || saved.deleted || saved.system || typeof text !== 'string' || text.replaceAll('\r\n', '\n') !== body.replaceAll('\r\n', '\n')) throw new Error('Cannot confirm comment write. Check the conversation before retrying.');
+    return comment(saved, { ...target, provider: this.name });
   }
   commentOnIssue(target) {
     return this.addComment({ ...target, type: 'issue' });
@@ -379,13 +399,7 @@ export class GitHostingProvider {
     return this.addComment({ ...target, type: 'pull' });
   }
   async mergePullRequest(target) {
-    const path = `${this.route({ ...target, type: 'pull' })}/merge`;
-    const { sha, method, deleteBranch } = target;
-    if (this.bb && sha && (await this.getPullRequest(target)).headRefOid !== sha) throw new Error('Pull request head changed');
-    const body = this.gl ? { sha, squash: method === 'squash', should_remove_source_branch: deleteBranch } : this.bb ? { merge_strategy: method === 'merge' ? 'merge_commit' : method, close_source_branch: deleteBranch } : { sha, merge_method: method };
-    const result = await this.client.request(path, { method: this.bb ? 'POST' : 'PUT', body });
-    if (result?.merged === false || (this.gl && result.state !== 'merged') || (this.bb && result.state !== 'MERGED')) throw new Error('Merge has not been confirmed');
-    return result;
+    return mergeVerifiedPull(this, { ...target, type: 'pull' });
   }
   async createGist({ filePath, filename, content, description = '', isPublic = false }) {
     const name = filename || basename(filePath);

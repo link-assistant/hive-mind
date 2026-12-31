@@ -18,7 +18,7 @@ const requests = [];
 let output = '';
 let lastDownload;
 const rows = E2E_MATRIX.map(({ tool, model }) => ({ name: `${tool} / ${model}`, status: 'completed', conclusion: 'success' }));
-const candidateRows = scenario === 'complete' ? rows : scenario === 'missing' ? rows.slice(1) : rows.map(row => ({ ...row, conclusion: scenario === 'failed' ? 'failure' : 'skipped' }));
+const candidateRows = ['complete', 'stale'].includes(scenario) ? rows : scenario === 'missing' ? rows.slice(1) : rows.map(row => ({ ...row, conclusion: scenario === 'failed' ? 'failure' : 'skipped' }));
 const exportsFor = {
   'node:fs': {
     appendFileSync: (_, text) => {
@@ -57,7 +57,7 @@ const exportsFor = {
     gh: async args => {
       requests.push(args);
       lastDownload = args[2];
-      files.set(join(args.at(-1), 'matrix.json'), JSON.stringify({ formalAiTag: args[2] === '2' ? currentTag : 'v0.351.0' }));
+      files.set(join(args.at(-1), 'matrix.json'), JSON.stringify({ runId: scenario === 'stale' ? '77' : args[2], formalAiTag: args[2] === '2' ? currentTag : 'v0.351.0' }));
     },
   },
 };

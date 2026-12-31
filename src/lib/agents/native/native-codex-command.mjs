@@ -2,9 +2,7 @@
 import fs from 'node:fs/promises';
 import { constants } from 'node:fs';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
 import { locateNativeCommand as locate, nativeCommandRevision as revision } from './native-agent-command.mjs';
-import { installNativeCodexRuntime, NATIVE_CODEX_HOST_MISSING, NATIVE_CODEX_MANIFEST_SCHEMA, readNativeCodexVersion, verifyNativeCodexRuntime } from './native-codex-runtime.mjs';
 
 const refusal = () => new Error('The installed native Codex command could not be verified; installation and execution were refused.');
 
@@ -27,7 +25,7 @@ async function stockPackage(entrypoint, { allowHardLinks = false } = {}) {
   }
 }
 
-// Native storage selectors belong to Hive Mind's patched runtime.
+// Split storage selectors cannot be honored by the upstream CLI.
 export function isStockCodexAllowed(env) {
   return (env.HIVE_MIND_ALLOW_STOCK_CODEX ?? '1') === '1' && ['CODEX_AUTH_HOME', 'HIVE_MIND_CODEX_AUTH_IDENTITY', 'CODEX_ROLLOUT_HOME', 'CODEX_SESSION_INDEX_HOME', 'CODEX_MESSAGE_HISTORY_HOME', 'CODEX_ROLLOUT_MAINTENANCE_HOME'].every(key => env[key] === undefined);
 }
@@ -49,51 +47,7 @@ export async function verifyStockCodexCommand({ command = 'codex', searchPath = 
   }
 }
 
-/** Native byte/provenance admission always precedes any version/provider probe. */
-export async function verifyNativeCodexCommand({ command = 'codex', searchPath = process.env.PATH } = {}) {
-  try {
-    const packagedBin = process.env.HIVE_MIND_IMAGE_NATIVE_BIN;
-    const bin = await locate(packagedBin && command === 'codex' ? path.join(packagedBin, command) : command, searchPath);
-    const entrypoint = await fs.realpath(bin);
-    if (path.basename(entrypoint) !== 'codex') throw refusal();
-    const verified = await verifyNativeCodexRuntime(path.dirname(entrypoint));
-    if ((await fs.realpath(bin)) !== verified.entrypoint) throw refusal();
-    return { ...verified, command: bin };
-  } catch (error) {
-    throw error.code === NATIVE_CODEX_HOST_MISSING ? error : refusal();
-  }
-}
-
-/** Runs under exclusive package/image installation ownership. Native generation
- * installation leaves all configuration, credentials and history untouched.
- */
-export async function installNativeCodexCommand({ command = 'codex', searchPath = process.env.PATH } = {}) {
-  let temporary;
-  try {
-    const bin = await locate(command, searchPath);
-    const before = await fs.lstat(bin, { bigint: true });
-    if (!before.isSymbolicLink()) throw refusal();
-    const link = await fs.readlink(bin);
-    const entrypoint = await fs.realpath(bin);
-    if (path.basename(entrypoint) === 'codex') return await verifyNativeCodexCommand({ command: bin });
-    const upstream = await stockPackage(entrypoint);
-    const nativeVersion = await readNativeCodexVersion();
-    if (upstream.version !== nativeVersion) throw refusal();
-    const destination = path.join(path.dirname(upstream.root), `codex-hive-${nativeVersion}-v${NATIVE_CODEX_MANIFEST_SCHEMA}`);
-    const ready = await installNativeCodexRuntime({ destination });
-    const staged = path.join(path.dirname(bin), `.hive-codex-bin-${randomUUID()}`);
-    await fs.symlink(ready.entrypoint, staged);
-    temporary = staged;
-    if (revision(await fs.lstat(bin, { bigint: true })) !== revision(before) || (await fs.readlink(bin)) !== link || (await fs.realpath(bin)) !== entrypoint) throw refusal();
-    await fs.rename(temporary, bin);
-    temporary = undefined;
-    return await verifyNativeCodexCommand({ command: bin });
-  } catch (error) {
-    throw error.code === NATIVE_CODEX_HOST_MISSING ? error : refusal();
-  } finally {
-    if (temporary)
-      await fs.unlink(temporary).catch(() => {
-        throw refusal();
-      });
-  }
+// Existing integrations use this admission only for split-storage requests.
+export async function verifyNativeCodexCommand() {
+  throw new Error('The installed native Codex command could not be verified. Back up the selected profile, migrate it to CODEX_HOME, unset split storage selectors and install upstream @openai/codex.');
 }

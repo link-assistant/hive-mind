@@ -112,7 +112,7 @@ test('a snapshot recovery keeps its SQLite mount until the last writer has merge
   const work = await prepareTaskDatabases(task('killed'));
   execute(work, state, "CREATE TABLE threads(id TEXT PRIMARY KEY); INSERT INTO threads VALUES('before')");
   const complete = async (containerName, killRecoveryContainerName, success = true) => {
-    const action = { applies: true, shouldRemove: true, containerName };
+    const action = { applies: true, successful: true, preservation: { id: 'a'.repeat(64), current: async () => true }, shouldRemove: true, containerName };
     assert.ok(
       await finishCodexTask({
         homeDir,
@@ -308,7 +308,7 @@ test('removing a retained container settles later fork writes and deletes the fo
   execute(work, state, "INSERT INTO threads VALUES ('late')");
   let dockerState = 'exited';
   resetSessionMonitorForTests();
-  __setIsolationRunnerForTests({ inspectDockerContainerState: async () => dockerState });
+  __setIsolationRunnerForTests({ inspectDockerContainerState: async () => dockerState, listRunningDockerNames: async () => [] });
   t.after(() => {
     resetSessionMonitorForTests();
     __setIsolationRunnerForTests(null);
@@ -337,7 +337,7 @@ test('a failed late merge retains the fork when its retained container is remove
   const work = await prepareTaskDatabases(task('broken-retained'));
   execute(work, state, 'ALTER TABLE threads ADD COLUMN incompatible TEXT');
   resetSessionMonitorForTests();
-  __setIsolationRunnerForTests({ inspectDockerContainerState: async () => 'removed' });
+  __setIsolationRunnerForTests({ inspectDockerContainerState: async () => 'removed', listRunningDockerNames: async () => [] });
   t.after(() => {
     resetSessionMonitorForTests();
     __setIsolationRunnerForTests(null);
@@ -358,7 +358,9 @@ test('a failed Docker launch settles its fork only after the container is stoppe
   execute(work, state, "INSERT INTO threads VALUES ('task')");
   assert.equal(await finishFailedLaunchCodexFork({ homeDir, sessionId: 'launch-failed', inspectContainerState: async () => 'running' }), false);
   await fs.stat(work);
-  const stopped = { homeDir, sessionId: 'launch-failed', inspectContainerState: async () => 'exited' };
+  assert.equal(await finishFailedLaunchCodexFork({ homeDir, sessionId: 'launch-failed', inspectContainerState: async () => 'removed' }), false);
+  await fs.stat(work);
+  const stopped = { homeDir, sessionId: 'launch-failed', inspectContainerState: async () => 'exited', runner: { listRunningDockerNames: async () => [] } };
   assert.equal(await finishFailedLaunchCodexFork({ ...stopped, removeContainer: async () => ({ success: false }) }), false);
   await fs.stat(work);
   assert.equal(
@@ -438,9 +440,14 @@ test('launch-unobserved completion defers fork settlement until its container is
   const work = await prepareTaskDatabases(task('unobserved'));
   execute(work, state, "CREATE TABLE threads(id TEXT PRIMARY KEY); INSERT INTO threads VALUES ('late')");
   const action = { applies: true, containerName: 'unobserved', shouldRemove: true, containerRemoved: false };
-  await prepareCodexForkCompletionCleanup({ action, sessionInfo: { tool: 'codex' }, launchUnobserved: true, homeDir });
+  let dockerState = 'running';
+  const runner = { inspectDockerContainerState: async () => dockerState, listRunningDockerNames: async () => [] };
+  await prepareCodexForkCompletionCleanup({ action, sessionInfo: { tool: 'codex' }, launchUnobserved: true, homeDir, runner });
   await fs.stat(work);
   await assert.rejects(fs.stat(path.join(sqlite, state)), { code: 'ENOENT' });
+  await action.removeCodexFork();
+  await fs.stat(work);
+  dockerState = 'removed';
   await action.removeCodexFork();
   await assert.rejects(fs.stat(work), { code: 'ENOENT' });
   const db = new DatabaseSync(path.join(sqlite, state));
@@ -494,7 +501,7 @@ test('a stale terminal report cannot merge a live writer and failed removal defe
   await applyDockerTaskContainerCompletionAction(action, { removeDockerContainer: async () => ({ success: false }) });
   await assert.rejects(fs.stat(path.join(sqlite, state)), { code: 'ENOENT' });
   await fs.stat(work);
-  await monitorSessions({}, false, { homeDir, isolationRunner: { inspectDockerContainerState: async () => 'removed' } });
+  await monitorSessions({}, false, { homeDir, isolationRunner: { inspectDockerContainerState: async () => 'removed', listRunningDockerNames: async () => [] } });
   await assert.rejects(fs.stat(work), { code: 'ENOENT' });
   await fs.stat(path.join(sqlite, state));
 });

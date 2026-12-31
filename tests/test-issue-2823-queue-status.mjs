@@ -132,7 +132,10 @@ console.log('\n📋 3. Kill recovery and URL fallback matching\n');
   queue.recordSessionCompletion({ sessionName: 'recovery-1', rootSessionName: 'root-session', exitCode: 0, status: 'executed' });
   assert(item.sessionOutcome?.failed === false, 'the recovery outcome is attributed through rootSessionName');
 
-  const byUrl = await launch(queue, ROUTER(11), 'unknown');
+  // A historical launch whose session name was lost. New launches must
+  // supply a real identity to enter started history in the first place.
+  const byUrl = await launch(queue, ROUTER(11), 'legacy-11');
+  byUrl.sessionName = 'unknown';
   // `/hive` sessions are monitored too, but never come from the solve queue.
   assert(queue.recordSessionCompletion({ sessionName: 'hive-uuid', url: ROUTER(11), tool: 'codex', command: 'hive', exitCode: 1, status: 'failed' }) === null, 'a /hive session is not attributed to a queued /solve by URL');
   assert(byUrl.sessionOutcome === null, 'the queued item keeps no outcome after an unrelated /hive completion');

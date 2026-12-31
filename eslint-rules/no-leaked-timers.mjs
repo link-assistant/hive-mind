@@ -30,6 +30,8 @@
  *      ↑ timer fires once, resolves the Promise, then is GC'd naturally
  */
 
+import { importedName, staticMemberName } from './hive-rule-support.mjs';
+
 const TIMER_FUNCTIONS = new Set(['setTimeout', 'setInterval']);
 
 /**
@@ -159,7 +161,9 @@ export default {
   create(context) {
     return {
       CallExpression(node) {
-        if (node.callee.type !== 'Identifier' || !TIMER_FUNCTIONS.has(node.callee.name)) {
+        const callee = node.callee;
+        const name = callee.type === 'Identifier' ? (importedName(context.sourceCode, callee, 'timers') ?? callee.name) : ['globalThis', 'global', 'timers'].includes(callee.object?.name) ? staticMemberName(callee) : null;
+        if (!TIMER_FUNCTIONS.has(name)) {
           return;
         }
 
@@ -173,7 +177,7 @@ export default {
           context.report({
             node,
             messageId: 'bareTimer',
-            data: { name: node.callee.name },
+            data: { name },
           });
           return;
         }
@@ -183,7 +187,7 @@ export default {
           context.report({
             node,
             messageId: 'rejectTimerInPromise',
-            data: { name: node.callee.name },
+            data: { name },
           });
         }
       },

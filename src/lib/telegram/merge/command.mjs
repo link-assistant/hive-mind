@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { launchSession, unconfirmedLaunch } from '../launch-receipt.mjs';
 import { beginProgress, updateProgress } from '../progress.mjs';
 import { withTarget } from '../../git-hosting/context.mjs';
 import { parseCloudUrl } from '../../git-hosting/hosts.mjs';
@@ -189,7 +191,10 @@ export async function spawnAutoResolveSolve(target, verbose, delegation, useOrch
   applyCodexDeploymentDefault(args);
   try {
     const task = await delegation?.enqueue('solve', useOrchestrator ? [...args, '--use-orchestrator'] : args);
-    if (task) return { success: true, sessionName: task.id, error: null, warning: null };
+    if (task) {
+      const sessionName = launchSession({ success: true, sessionId: task.id }, 'solve');
+      return { success: Boolean(sessionName), sessionName, error: sessionName ? null : unconfirmedLaunch, warning: null };
+    }
     const result = await executeStartScreen('solve', args, { verbose });
     if (result.warning) {
       return { success: false, sessionName: null, error: null, warning: result.warning };
@@ -197,8 +202,8 @@ export async function spawnAutoResolveSolve(target, verbose, delegation, useOrch
     if (!result.success) {
       return { success: false, sessionName: null, error: result.error || 'spawn failed', warning: null };
     }
-    const match = result.output && (result.output.match(/session:\s*(\S+)/i) || result.output.match(/screen -R\s+(\S+)/));
-    const sessionName = match ? match[1] : null;
+    const sessionName = launchSession(result, 'solve');
+    if (!sessionName) return { success: false, sessionName: null, error: unconfirmedLaunch, warning: null };
     return { success: true, sessionName, error: null, warning: null };
   } catch (error) {
     return { success: false, sessionName: null, error: error.message || String(error), warning: null };
@@ -254,6 +259,7 @@ function formatUserError(error, verbose) {
 export function registerMergeCommand(bot, options) {
   const { VERBOSE = false, isOldMessage, isForwarded, isForwardedOrReply, isGroupChat, isChatAuthorized, isTopicAuthorized, buildAuthErrorMessage, addBreadcrumb, isChatStopped, getStoppedChatRejectMessage, detachHandler = handler => handler } = options;
 
+  const { checkPermissions = checkLabelPermissions, ensureLabel = ensureReadyLabel, createQueue = createMergeQueueProcessor } = options;
   const handleMergeCommand = async ctx => {
     VERBOSE && console.log('[VERBOSE] /merge command received');
 
@@ -274,7 +280,7 @@ export function registerMergeCommand(bot, options) {
     }
 
     const authorize = isTopicAuthorized || (ctx => isChatAuthorized(ctx.chat.id));
-    if (!authorize(ctx)) {
+    if (!(await authorize(ctx))) {
       const errMsg = buildAuthErrorMessage ? buildAuthErrorMessage(ctx) : `This chat (ID: ${ctx.chat.id}) is not authorized.`;
       return await ctx.reply(errMsg, { reply_to_message_id: ctx.message.message_id });
     }
@@ -317,31 +323,45 @@ export function registerMergeCommand(bot, options) {
 
     // Check if a merge operation is already running for this repository (per-repository concurrency)
     if (activeMergeOperations.has(repoKey)) {
-      const existingOp = activeMergeOperations.get(repoKey);
-      if (existingOp.processor.status === MergeStatus.RUNNING) {
-        return await safeReply(ctx, `A merge operation is already running for ${escapeMarkdownV2(owner)}/${escapeMarkdownV2(repo)}\\.\n\nPlease wait for it to complete or cancel it\\.`, {
-          parse_mode: 'MarkdownV2',
-          reply_to_message_id: ctx.message.message_id,
-        });
-      }
+      return await safeReply(ctx, `A merge operation is already running for ${escapeMarkdownV2(owner)}/${escapeMarkdownV2(repo)}\\.\n\nPlease wait for it to complete or cancel it\\.`, {
+        parse_mode: 'MarkdownV2',
+        reply_to_message_id: ctx.message.message_id,
+      });
     }
 
-    // Send initial status message (reply to the /merge command)
-    const statusMessage = await beginProgress(ctx, `Initializing merge queue for ${escapeMarkdownV2(owner)}/${escapeMarkdownV2(repo)}\\.\\.\\.\n\nThis may take a moment\\.`, {
-      parse_mode: 'MarkdownV2',
-      reply_to_message_id: ctx.message.message_id,
-    });
-
+    // Reserve before the first status send. Concurrent requests must see the
+    // reservation throughout permission checks, label sync and queue startup.
+    const operation = { id: randomUUID(), chatId, processor: null };
+    activeMergeOperations.set(repoKey, operation);
+    const ownsQueue = () => activeMergeOperations.get(repoKey) === operation;
+    const release = () => {
+      if (ownsQueue()) activeMergeOperations.delete(repoKey);
+    };
+    let running = false;
+    let statusMessage;
     try {
+      // Send initial status message (reply to the /merge command)
+      statusMessage = await beginProgress(ctx, `Initializing merge queue for ${escapeMarkdownV2(owner)}/${escapeMarkdownV2(repo)}\\.\\.\\.\n\nThis may take a moment\\.`, {
+        parse_mode: 'MarkdownV2',
+        reply_to_message_id: ctx.message.message_id,
+      });
+
+      if (!ownsQueue()) return;
       // Check permissions
-      const permCheck = await withTarget(target.url, () => checkLabelPermissions(owner, repo, VERBOSE));
+      const permCheck = await withTarget(target.url, () => checkPermissions(owner, repo, VERBOSE));
+      if (!ownsQueue()) return;
+      if (permCheck.error) {
+        await updateProgress(ctx, statusMessage, 'Could not verify repository permissions. ' + permCheck.error);
+        return;
+      }
       if (!permCheck.canManageLabels) {
         await updateProgress(ctx, statusMessage, `No permission to manage repository ${escapeMarkdownV2(owner)}/${escapeMarkdownV2(repo)}\\.\n\nPlease ensure you have write access to this repository\\.`, { parse_mode: 'MarkdownV2' });
         return;
       }
 
       // Ensure ready label exists
-      const labelResult = await withTarget(target.url, () => ensureReadyLabel(owner, repo, VERBOSE));
+      const labelResult = await withTarget(target.url, () => ensureLabel(owner, repo, VERBOSE));
+      if (!ownsQueue()) return;
       if (!labelResult.success) {
         await updateProgress(ctx, statusMessage, `Failed to setup 'ready' label: ${escapeMarkdownV2(labelResult.error)}`, {
           parse_mode: 'MarkdownV2',
@@ -353,7 +373,7 @@ export function registerMergeCommand(bot, options) {
 
       // Create the merge queue processor
       let lastProgressRendered = null;
-      const processor = await createMergeQueueProcessor(owner, repo, {
+      const processor = await createQueue(owner, repo, {
         verbose: VERBOSE,
         target,
         // Issue #1805: forward the --auto-resolve flag and inject the spawner.
@@ -368,18 +388,18 @@ export function registerMergeCommand(bot, options) {
             // Issue #1588: Do not show cancel button once cancellation has been requested.
             // Without this check, progress updates from CI wait loops would re-add
             // the cancel button after the cancel handler had already removed it.
-            const replyMarkup = processor.isCancelled ? undefined : { inline_keyboard: [[{ text: '🛑 Cancel', callback_data: `merge_cancel_${repoKey}` }]] };
+            const replyMarkup = processor.isCancelled ? undefined : { inline_keyboard: [[{ text: '🛑 Cancel', callback_data: `merge_cancel_${operation.id}` }]] };
             // Issue #2571: an unchanged edit still counts against Telegram's limits.
             const rendered = `${message}\n${JSON.stringify(replyMarkup ?? null)}`;
             if (rendered === lastProgressRendered) return;
             // A missed progress refresh is harmless; replies keep their reserve.
-            await withTelegramRequestPriority(TELEGRAM_PRIORITY_LOW, () =>
+            const confirmed = await withTelegramRequestPriority(TELEGRAM_PRIORITY_LOW, () =>
               updateProgress(ctx, statusMessage, message, {
                 parse_mode: 'MarkdownV2',
                 ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
               })
             );
-            lastProgressRendered = rendered;
+            if (confirmed) lastProgressRendered = rendered;
           } catch (err) {
             // Ignore message edit errors (e.g., message not modified)
             if (!err.message?.includes('message is not modified')) {
@@ -391,15 +411,15 @@ export function registerMergeCommand(bot, options) {
           try {
             const message = processor.formatFinalMessage();
             // Remove cancel button on completion
-            await updateProgress(ctx, statusMessage, message, {
+            const confirmed = await updateProgress(ctx, statusMessage, message, {
               parse_mode: 'MarkdownV2',
             });
-            VERBOSE && console.log(`[VERBOSE] /merge: Merge queue completed successfully for ${repoKey}`);
+            if (!confirmed) console.warn('[WARN] /merge: Final message delivery unconfirmed for ' + repoKey);
+            else if (VERBOSE) console.log('[VERBOSE] /merge: Final status delivered for ' + repoKey);
           } catch (err) {
             // Issue #1269: Always log completion failures (critical for debugging)
             console.error(`[ERROR] /merge: Error sending final message for ${repoKey}: ${err.message}`);
           }
-          activeMergeOperations.delete(repoKey);
         },
         onError: async error => {
           // Issue #1269: Always log errors (not just in verbose mode)
@@ -413,20 +433,23 @@ export function registerMergeCommand(bot, options) {
             await updateProgress(ctx, statusMessage, `❌ *Merge queue failed*\n\n⚠️ *Error:* ${escapeMarkdownV2(userMessage)}\n\n${finalReport}`, {
               parse_mode: 'MarkdownV2',
               reply_markup: {
-                inline_keyboard: [[{ text: '❌ Failed - Click to dismiss', callback_data: `merge_dismiss_${repoKey}` }]],
+                inline_keyboard: [[{ text: '❌ Failed - Click to dismiss', callback_data: `merge_dismiss_${operation.id}` }]],
               },
             });
           } catch (err) {
             // Issue #1269: Always log notification failures
             console.error(`[ERROR] /merge: Error sending error message for ${repoKey}: ${err.message}`);
           }
-          activeMergeOperations.delete(repoKey);
         },
       });
 
+      if (!ownsQueue()) return;
+      operation.processor = processor;
+      operation.receipt = statusMessage;
       // Initialize the processor
       const initResult = await processor.initialize();
 
+      if (!ownsQueue()) return;
       if (!initResult.success) {
         const userMessage = formatUserError(new Error(initResult.error), VERBOSE);
         await updateProgress(ctx, statusMessage, `Failed to initialize merge queue: ${escapeMarkdownV2(userMessage)}`, {
@@ -447,24 +470,16 @@ export function registerMergeCommand(bot, options) {
       await updateProgress(ctx, statusMessage, `*Merge Queue \\- ${escapeMarkdownV2(owner)}/${escapeMarkdownV2(repo)}*${labelMsg}\n\n${getTargetFoundText(target, initResult.count)}${escapeMarkdownV2(truncatedMsg)}\n\nStarting merge process\\.\\.\\.`, {
         parse_mode: 'MarkdownV2',
         reply_markup: {
-          inline_keyboard: [[{ text: '🛑 Cancel', callback_data: `merge_cancel_${repoKey}` }]],
+          inline_keyboard: [[{ text: '🛑 Cancel', callback_data: `merge_cancel_${operation.id}` }]],
         },
       });
 
-      // Store processor for this repository
-      activeMergeOperations.set(repoKey, {
-        processor,
-        chatId,
-        messageId: statusMessage.message_id,
-      });
-
+      if (!ownsQueue()) return;
+      operation.messageId = statusMessage.message_id;
       // Run the merge queue (this runs asynchronously)
       // Issue #1269: Improved error handling - always log errors and notify users
       processor
         .run()
-        .then(() => {
-          VERBOSE && console.log(`[VERBOSE] /merge: Merge queue completed for ${repoKey}`);
-        })
         .catch(async error => {
           // Always log errors (not just in verbose mode) - critical for debugging stuck queues
           console.error(`[ERROR] /merge: Unhandled error in run() for ${repoKey}:`, error.message);
@@ -479,18 +494,19 @@ export function registerMergeCommand(bot, options) {
             await updateProgress(ctx, statusMessage, `❌ *Merge queue failed unexpectedly*\n\n⚠️ *Error:* ${escapeMarkdownV2(userMessage)}\n\n_The queue processing has stopped\\. Please try again or check server logs\\._`, {
               parse_mode: 'MarkdownV2',
               reply_markup: {
-                inline_keyboard: [[{ text: '❌ Failed - Click to dismiss', callback_data: `merge_dismiss_${repoKey}` }]],
+                inline_keyboard: [[{ text: '❌ Failed - Click to dismiss', callback_data: `merge_dismiss_${operation.id}` }]],
               },
             });
           } catch (notifyError) {
             // Log notification failure but don't throw
             console.error(`[ERROR] /merge: Failed to notify user about error: ${notifyError.message}`);
           }
-
-          activeMergeOperations.delete(repoKey);
-        });
+        })
+        .finally(release);
+      running = true;
     } catch (error) {
       VERBOSE && console.error('[VERBOSE] /merge error:', error);
+      if (!statusMessage) throw error;
 
       try {
         const userMessage = formatUserError(error, VERBOSE);
@@ -498,6 +514,8 @@ export function registerMergeCommand(bot, options) {
       } catch (editError) {
         VERBOSE && console.error('[VERBOSE] /merge: Failed to edit error message:', editError);
       }
+    } finally {
+      if (!running) release();
     }
   };
 
@@ -505,11 +523,9 @@ export function registerMergeCommand(bot, options) {
 
   // Handle cancel button callback
   bot.action(/^merge_cancel_(.+)$/, async ctx => {
-    const repoKey = ctx.match[1];
-    VERBOSE && console.log(`[VERBOSE] /merge cancel callback received for ${repoKey}`);
-
-    const operation = activeMergeOperations.get(repoKey);
-    if (!operation || operation.processor.status !== MergeStatus.RUNNING) {
+    const operation = [...activeMergeOperations.values()].find(entry => entry.id === ctx.match[1]);
+    const messageId = ctx.callbackQuery?.message?.message_id;
+    if (!operation || operation.processor?.status !== MergeStatus.RUNNING || !Number.isSafeInteger(messageId) || messageId !== operation.receipt?.message_id || operation.chatId !== ctx.chat?.id) {
       await ctx.answerCbQuery('No active merge operation found.');
       return;
     }
@@ -518,6 +534,7 @@ export function registerMergeCommand(bot, options) {
     operation.processor.cancel();
     // Issue #1407: Acknowledge the cancel with a short toast message
     await ctx.answerCbQuery('Cancellation requested.');
+    if (operation.processor.status !== MergeStatus.RUNNING || operation.receipt.message_id !== messageId) return;
 
     // Issue #1407: Immediately hide the cancel button and update the message to show
     // that the queue is being cancelled. Without this, the button stays visible until
@@ -541,7 +558,7 @@ export function registerMergeCommand(bot, options) {
       }
     }
 
-    VERBOSE && console.log(`[VERBOSE] /merge: Cancelled operation for ${repoKey}`);
+    VERBOSE && console.log(`[VERBOSE] /merge: Cancelled operation ${operation.id}`);
   });
 
   // Handle dismiss button callback (Issue #1269: for error acknowledgement)
@@ -578,9 +595,7 @@ export function getActiveMergeOperation(owner, repo, url) {
  */
 export function clearAllMergeOperations() {
   for (const [, operation] of activeMergeOperations) {
-    if (operation.processor.status === MergeStatus.RUNNING) {
-      operation.processor.cancel();
-    }
+    operation.processor?.cancel();
   }
   activeMergeOperations.clear();
 }

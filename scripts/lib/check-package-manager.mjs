@@ -18,8 +18,7 @@
  *
  *   Two independent things have to hold for that never to happen again:
  *     1. package.json declares the package manager (`packageManager` or
- *        `devEngines.packageManager`), which the detector honours *before*
- *        falling back to the lockfile table.
+ *        `devEngines.packageManager`) for declaration-based detection.
  *     2. No lockfile belonging to a different package manager sits at the root,
  *        so the fallback is right even where the declaration is not read.
  *
@@ -42,6 +41,8 @@ export const LOCKFILE_AGENTS = Object.freeze({
   'bun.lockb': 'bun',
   'deno.lock': 'deno',
   'nub.lock': 'nub',
+  'upm.lock': 'upm',
+  'vlt-lock.json': 'vlt',
   'pnpm-lock.yaml': 'pnpm',
   'pnpm-workspace.yaml': 'pnpm',
   'yarn.lock': 'yarn',
@@ -61,12 +62,8 @@ export const LOCKFILE_AGENTS = Object.freeze({
 export function readDeclaredAgent(packageJson) {
   const pkg = packageJson || {};
 
-  if (typeof pkg.packageManager === 'string' && pkg.packageManager.trim()) {
-    return pkg.packageManager.replace(/^\^/, '').split('@')[0] || null;
-  }
-
-  const name = pkg.devEngines?.packageManager?.name;
-  return typeof name === 'string' && name.trim() ? name : null;
+  const name = typeof pkg.packageManager === 'string' ? pkg.packageManager.replace(/^\^/, '').split('@')[0] : pkg.devEngines?.packageManager?.name;
+  return Object.values(LOCKFILE_AGENTS).includes(name) ? name : null;
 }
 
 /**
@@ -123,7 +120,8 @@ export function inspectPackageManager({ files, packageJson }) {
   if (!declared) {
     problems.push({
       kind: 'missing-declaration',
-      message: 'package.json declares no package manager. Add `devEngines.packageManager.name` (or `packageManager`) so tools that shell out to a package manager — @changesets/format among them — cannot guess it from a stray lockfile (issue #2198).',
+      file: 'package.json',
+      message: 'package.json declares no recognized package manager. Set `devEngines.packageManager.name` or `packageManager` and remove stray lockfiles (issue #2198).',
     });
 
     const agents = [...new Set(lockfiles.map(lockfile => LOCKFILE_AGENTS[lockfile]))];

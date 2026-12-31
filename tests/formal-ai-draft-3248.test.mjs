@@ -21,7 +21,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { buildDockerArgv, buildRunContextEnv, buildSolveArgv, DRAFT_SOLVE_FLAGS, FORMAL_AI_BINARY_CONTAINER_PATH, draftFailureReason, firstErrorLine, formatWorkflowAnnotation } from '../src/lib/github/automation/formal-ai-draft.mjs';
-import { classifyPullFailure, HIVE_MIND_IMAGE_REPOSITORY, pullDraftImage, pullImageWithRetry, resolveDraftImages } from '../src/lib/docker/formal-ai-draft-image.mjs';
+import { classifyPullFailure, imageAtPullDigest, HIVE_MIND_IMAGE_REPOSITORY, pullDraftImage, pullImageWithRetry, resolveDraftImages } from '../src/lib/docker/formal-ai-draft-image.mjs';
 
 const ISSUE_URL = 'https://github.com/link-assistant/hive-mind/issues/3248';
 const workflowText = readFileSync('.github/workflows/formal-ai-draft.yml', 'utf8');
@@ -57,9 +57,23 @@ test('the image follows the selected version or explicit override without an imp
   }
 });
 
+test('access and unknown Docker failures stop without exposing raw registry output', async () => {
+  const digest = 'sha256:' + 'a'.repeat(64);
+  assert.equal(imageAtPullDigest('registry:1234/o/i:v1', 'Digest: ' + digest).reference, 'registry:1234/o/i@' + digest);
+  assert.throws(() => imageAtPullDigest('o/i@' + digest, 'Digest: sha256:' + 'b'.repeat(64)), { code: 'DRAFT_IMAGE_RECEIPT_UNCONFIRMED' });
+  for (const [cause, code] of [
+    ['permission denied', 'DRAFT_IMAGE_ACCESS_DENIED'],
+    ['file not found', 'DRAFT_IMAGE_PULL_FAILED'],
+  ]) {
+    const run = async () => ({ code: 1, output: cause + ' private-sentinel' });
+    await assert.rejects(pullDraftImage({ version: '1.0.0', run, sleep: assert.fail }), error => error.code === code && !/sentinel|Publish/.test(error.message));
+  }
+  await assert.rejects(pullDraftImage({ version: '1.0.0', run: async () => ({ code: 1, output: 'timeout' }), sleep: assert.fail, deadlineAtMs: Date.now() + 1000 }), { code: 'DRAFT_IMAGE_DEADLINE' });
+});
+
 test('pull failures are classified: a missing tag is not retried, a registry timeout is', () => {
   assert.equal(classifyPullFailure('Error response from daemon: manifest for konard/hive-mind:9.9.9 not found: manifest unknown: manifest unknown'), 'missing');
-  assert.equal(classifyPullFailure("Error response from daemon: pull access denied for konard/nope, repository does not exist or may require 'docker login'"), 'missing');
+  assert.equal(classifyPullFailure("Error response from daemon: pull access denied for konard/nope, repository does not exist or may require 'docker login'"), 'denied');
   assert.equal(classifyPullFailure('Error response from daemon: Get "https://registry-1.docker.io/v2/": net/http: request canceled while waiting for connection (Client.Timeout exceeded while awaiting headers)'), 'transient');
   assert.equal(classifyPullFailure('Error response from daemon: Head "https://registry-1.docker.io/v2/konard/hive-mind/manifests/latest": Get "https://auth.docker.io/token?…": context deadline exceeded'), 'transient');
   assert.equal(classifyPullFailure('toomanyrequests: You have reached your pull rate limit.'), 'transient');
@@ -318,7 +332,7 @@ test('dispatched check results are reported on the draft head with the permissio
 test('every translation documents the reuse, the pinned image and the reported checks', () => {
   for (const suffix of ['', '.ru', '.zh', '.hi']) {
     const doc = readFileSync(`docs/FORMAL-AI-DRAFTS${suffix}.md`, 'utf8');
-    for (const term of ['workflow_call', 'formal_ai_binary_artifact', '--no-auto-restart-on-uncommitted-changes', 'konard/hive-mind:<version>', 'report-checks', 'FORMAL_AI_CACHE_DIR']) {
+    for (const term of ['workflow_call', 'formal_ai_binary_artifact', '--no-auto-restart-on-uncommitted-changes', 'konard/hive-mind:<version>', 'report-checks', 'FORMAL_AI_CACHE_DIR', 'DRAFT_IMAGE_RECEIPT_UNCONFIRMED', 'DRAFT_IMAGE_ACCESS_DENIED', 'repository-operations', 'can-delete-repositories']) {
       assert.ok(doc.includes(term), `docs/FORMAL-AI-DRAFTS${suffix}.md mentions ${term}`);
     }
   }

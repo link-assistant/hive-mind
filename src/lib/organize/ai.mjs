@@ -1,4 +1,5 @@
-import { withTaskMemory } from '../prompts/task-memory.mjs';
+import { formatTaskMemory } from '../prompts/memory-instruction.mjs';
+import { currentCgroupMemory } from '../cli/solve/resource-sampling.mjs';
 import { SECRET_TOOL_ENV_NAMES } from '../github/auth/tool-env-gh-auth.mjs';
 import { DEFAULT_TOOL } from '../agents/default-tool.mjs';
 import { spawn } from 'node:child_process';
@@ -13,8 +14,8 @@ import { resolveCodexReasoningEffort } from '../agents/codex/runtime/options.mjs
 import { resolveRuntimeCodexReasoningEffort } from '../agents/codex/runtime/reasoning.mjs';
 import { getClaudeEnv, getThinkingLevelToTokens } from '../config/config.mjs';
 import { logFinalPrompts } from '../logging/prompt-log.mjs';
-import { buildAntigravityPlanningInvocation } from '../agents/antigravity/planning.mjs';
-import { resolveAntigravityEffort } from '../agents/tools/antigravity.mjs';
+import { buildAntigravityPlanningInvocation } from '../agents/antigravity/runtime.mjs';
+import { resolveAntigravityEffort } from '../agents/antigravity/runtime.mjs';
 import { isFormalAiModel } from '../formal-ai/model.mjs';
 import { resolveFormalAiToolExecution } from '../formal-ai/index.mjs';
 import { buildGeolocationEnv, withGeolocationPolicy } from '../prompts/geolocation-policy.mjs';
@@ -211,7 +212,7 @@ export function describeOrganizationPrompts({ tool, invocation, prompts, tempDir
 
 /** Run one classification chunk. This function has no GitHub client or token. */
 export async function runOrganizationClassifier({ prompts: original, tool = DEFAULT_TOOL, model = null, think = null, run = runProcess, log = null }) {
-  const prompts = { ...original, system: withTaskMemory(original.system) };
+  const prompts = { ...original, system: formatTaskMemory(original.system, process.env.HIVE_MIND_PARENT_SESSION_ID ? await currentCgroupMemory() : null) };
   const normalizedTool = String(tool || DEFAULT_TOOL).toLowerCase();
   if (!ORGANIZE_TOOLS.includes(normalizedTool)) throw new Error(`Unsupported organization tool "${normalizedTool}". Supported tools: ${ORGANIZE_TOOLS.join(', ')}`);
   const { resolveRuntimeDefaultModel, validateRuntimeModelName } = await import('../../models/index.mjs');

@@ -22,7 +22,13 @@ function fixture(body) {
   const calls = [];
   const ready = [];
   const $ = (strings, ...values) => {
-    if (!Array.isArray(strings)) return $;
+    if (!Array.isArray(strings)) {
+      if (typeof strings.stdin !== 'string' || !strings.stdin.startsWith('{')) return $;
+      return async (parts, ...args) => {
+        await $(parts, ...args);
+        return { code: 0, stdout: JSON.stringify({ id: 900, body: JSON.parse(strings.stdin).body }) };
+      };
+    }
     const command = strings.reduce((text, part, i) => text + part + (i < values.length ? String(values[i]) : ''), '');
     calls.push(command);
     if (command.startsWith('gh pr diff')) return Promise.resolve({ code: 0, stdout: 'diff --git a/f.txt b/f.txt\n--- a/f.txt\n+++ b/f.txt\n@@ -1 +1 @@\n-before\n+after\n' });
@@ -44,8 +50,8 @@ function fixture(body) {
 async function complete(body, restart = false, argv = {}) {
   const f = fixture(body);
   const source = read(restart ? 'lib/github/solve/restart-shared.mjs' : 'lib/github/solve/results.mjs');
-  const start = source.indexOf(restart ? '      // Repair links even when' : '        let prTitleHasPlaceholder = false;');
-  const end = source.indexOf(restart ? '\n    }\n  }\n};' : '        // Upload log file to PR if requested', start);
+  const start = source.indexOf(restart ? '      // Repair links even when' : 'let prTitleHasPlaceholder = false;');
+  const end = source.indexOf(restart ? '\n    }\n  }\n};' : '// Upload log file to PR if requested', start);
   assert.ok(start >= 0 && end > start, 'production finalization block is present');
   const block = source.slice(start, end).replace(/await import\('\.{1,2}\/[^']+'\)/g, 'deps');
   const deps = {
@@ -70,6 +76,9 @@ async function complete(body, restart = false, argv = {}) {
     argv,
     pr: { number: 2, title: 'Example' },
     isPrMerged: false,
+    errorDuringExecution: false,
+    tempDir: null,
+    shouldRestart: false,
     toolResult: { success: true },
     ensurePullRequestIssueLink: f.repair,
     hasPRTitlePlaceholder: title => title.startsWith('[WIP]'),
@@ -142,13 +151,13 @@ test('multi-issue repair preserves every byte and appends only missing links onc
       body = readFileSync(args[args.indexOf('--body-file') + 1], 'utf8');
       edits++;
       data = {};
-    } else if (args[1].endsWith('/pulls/2')) data = { body };
+    } else if (args[1].endsWith('/pulls/2')) data = { number: 2, body };
     else if (args[1].endsWith('/issues/1')) data = { number: 1, body: '', title: 'Primary' };
     else if (args[1].endsWith('/issues/1/sub_issues')) data = [[{ number: 3, body: '', title: 'Child', repository_url: 'https://api.github.com/repos/o/r' }]];
     else if (args[1].endsWith('/issues/3')) data = { number: 3, body: '', title: 'Child' };
     else if (args[1].endsWith('/issues/3/sub_issues')) data = [[]];
     // Issue #3174: no earlier repair added #3, and no other open pull request closes #3.
-    else if (args[1] === 'graphql' && args.some(arg => String(arg).includes('userContentEdits'))) data = [{ data: { repository: { pullRequest: { userContentEdits: { nodes: [] } } } } }];
+    else if (args[1] === 'graphql' && args.some(arg => String(arg).includes('userContentEdits'))) data = [{ data: { repository: { pullRequest: { userContentEdits: { nodes: [], pageInfo: { hasNextPage: false } } } } } }];
     else if (args[1] === 'graphql') data = { data: { repository: { i3: { closedByPullRequestsReferences: { nodes: [] }, timelineItems: { nodes: [] } } } } };
     else throw new Error(`unexpected: ${args.join(' ')}`);
     return { code: 0, stdout: JSON.stringify(data) };

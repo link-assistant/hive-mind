@@ -42,7 +42,7 @@ try {
 | `collectTaskEvidence(tasks, { uuid, attempt })` | 返回有长度限制的尝试日志摘要。两个选择函数省略 `attempt` 时均取最近一次尝试。                                                           | `tasks report --collect UUID`    |
 | `previewTaskRecordRepair({ uuids, appFolder })` | 读取 start-command 的存储并检查运行中的 Docker 快照。对匹配 UUID 返回带容器名的 `eligible` 或 `ambiguous`。无合格快照则该 UUID 无结果。 | `tasks repair-records [UUID...]` |
 
-将 start-command JSON 任务清单或现有快照中的 `executions` 数组传给检查函数。`collectTaskEvidence` 读取选定记录中的 `logPath`。只提供任务主机上的可信记录。记录修复预览需 start-command 0.44.0 至 0.48.0 或 1.0.0 的可执行文件（`$`）及位于 `PATH` 的 Docker。`appFolder` 默认取 `START_APP_FOLDER` 或 `~/.start-command`。`uuids` 为空或省略时检查全部记录。
+将 start-command JSON 任务清单或现有快照中的 `executions` 数组传给检查函数。`collectTaskEvidence` 读取选定记录中的 `logPath`。只提供任务主机上的可信记录。记录修复预览需 start-command 0.44.0–0.48.0, 1.0.0–1.0.4, 1.1.0–1.1.2, 1.2.1 或 1.2.2 的可执行文件（`$`）及位于 `PATH` 的 Docker。`appFolder` 默认取 `START_APP_FOLDER` 或 `~/.start-command`。`uuids` 为空或省略时检查全部记录。
 
 根据 `HiveManagerError.code` 处理无效选择（`INVALID_INPUT`、`TASK_NOT_FOUND`、`ATTEMPT_NOT_FOUND`、`TASK_WINDOW_UNAVAILABLE`）以及修复依赖或读取故障（`START_COMMAND_UNAVAILABLE`、`TASK_RECORDS_UNAVAILABLE`、`DOCKER_INSPECTION_FAILED`）。预览会报告歧义。只有 `tasks repair-records --apply` 在复核资格后接管快照并连接监视进程。部署配置、调度、事故通知和秘密由运营者管理。部署应用、接管及发布沿用既有 CLI 批准参数。
 
@@ -177,9 +177,7 @@ HIVE_MIND_ALLOW_STOCK_CODEX=1 node src/verify-agent-runtime.mjs
 
 从 Hive Mind 的检出目录或软件包目录运行。Codex
 必须解析到包管理器入口。标准
-Codex 存储配合原版模式。使用 Hive Mind 原生 Codex 存储路径的
-部署需要自定义适配器，只有使用
-`--build-arg HIVE_MIND_BUILD_CUSTOM_CODEX=true` 构建的镜像才包含它（issue #4248）。配置审计接受已验证的软件包
+Codex 存储配合原版模式。配置审计接受已验证的软件包
 原版目录树，或所选上游软件包产生的目录树。若以前的
 安装留下不兼容的目录树，先停止 Codex 进程，再把
 `skills/.system` 移出受影响的 Codex 主目录，让 Codex 重建。保留
@@ -254,7 +252,7 @@ hive-manager deploy --profile ./production.conf --force update
 
 ### 按配置执行自动修复
 
-在 Linux Docker 守护进程的主机上用 Node.js 24.15.0 或更新版本 和本地 Unix 套接字运行 `deploy auto-fix`。主机和现有部署需用同一 Manager 版本。任务检查以 `box` 用户运行。Docker 任务恢复需要从该实例访问任务守护进程及存储。修复记录需要 start-command 0.44.0 至 0.48.0 或 1.0.0。应用与状态检查以 root 使用 `flock`。可选的守护进程启动需要 systemd 和默认套接字。照常传部署配置和 OpenSSH 路由参数，配置在选定主机读取。
+在 Linux Docker 守护进程的主机上用 Node.js 24.15.0 或更新版本 和本地 Unix 套接字运行 `deploy auto-fix`。主机和现有部署需用同一 Manager 版本。任务检查以 `box` 用户运行。Docker 任务恢复需要从该实例访问任务守护进程及存储。修复记录需要 start-command 0.44.0–0.48.0, 1.0.0–1.0.4, 1.1.0–1.1.2, 1.2.1 或 1.2.2。应用与状态检查以 root 使用 `flock`。可选的守护进程启动需要 systemd 和默认套接字。照常传部署配置和 OpenSSH 路由参数，配置在选定主机读取。
 
 预览以 JSON 返回，读取主机运行时长、有限的日志计数和 Docker 状态。检查内存以及主机、部署状态、回执和守护进程文件系统的可用块和 inode。它从执行存储盘点任务，报告已观察到的监视进程与已记录的连接，以及缺少记录的活动 Docker 容器。监视观察是即时检查。执行中记录若未发现监视进程，需要运营者复核。现有任务容器和监视进程会保留。
 
@@ -337,7 +335,7 @@ hive-manager deploy --profile PROFILE tool-services --tools codex,claude --apply
 
 `tasks report` 统计状态并以 JSON 列出近期失败、退出和内存证据。`tasks attach ID --read-only` 跟随活动任务，`tasks resume ID` 重启存储的执行，`tasks resume-all` 对账运行记录和监视进程。`tasks cleanup-dry-run [ID]` 预览过期记录或容器清理，`tasks cleanup [ID]` 执行清理。`tasks alias` 与 `tasks rename` 调整任务名称，`tasks upload-log ID` 启动脱敏上传。支持哪些参数取决于已安装的 [start-command](https://github.com/link-foundation/start)。
 
-使用 `tasks list --limit NUMBER` 以所选格式显示最新记录。Hive Mind 镜像包含针对 Docker 后台任务的 start-command 补丁。使用 start-command 1.0.4 或 1.1.0–1.1.2 时，本地启动进程退出后，`tasks status`、`$ --status` 和 `$ --list` 会修复仍标记为启动中的记录。查询会核对 Docker 的执行和会话标签、容器身份及起止时间，然后在持有存储锁时保存退出码和时间戳，并清除 `launchPending`。如果启动进程仍在运行、Docker 无法确认容器已退出、记录发生变化或锁被占用，查询会保留原记录。
+使用 `tasks list --limit NUMBER` 以所选格式显示最新记录。Hive Mind 镜像使用原版 start-command 1.2.2。对于 1.2.1，请使用下方的兼容脚本保存恢复后的容器启动时间。使用 start-command 1.0.4 或 1.1.0–1.1.2 时，本地启动进程退出后，`tasks status`、`$ --status` 和 `$ --list` 会修复仍标记为启动中的记录。查询会核对 Docker 的执行和会话标签、容器身份及起止时间，然后在持有存储锁时保存退出码和时间戳，并清除 `launchPending`。如果启动进程仍在运行、Docker 无法确认容器已退出、记录发生变化或锁被占用，查询会保留原记录。
 
 1.1.0–1.1.2 在每次轮询时将删除和暂停状态记入日志，无需获取执行锁。读取时立即可见，下次写入时会合并到执行记录中。1.0.4 在存储繁忙时跳过写入。Links 镜像使用单独的锁。Docker 启动器会在停止容器前重试获取写锁。如果最终保存也失败，后续查询可根据停止凭据核对已删除容器的启动记录。使用 `START_DEBUG=1` 输出诊断信息。遇到 `LAUNCH_PERSISTENCE_FAILED` 时，可用会话或执行 ID 运行 `tasks report --incident ID`，同时查看锁错误和 Docker 退出状态。
 
@@ -375,6 +373,8 @@ hive-manager deploy cleanup --scoped --status
 
 用 `hive-manager deploy tasks cleanup-preserved NEW_DIRECTORY` 验证文件及当前容器身份。向 `--apply SHA256` 传预览批准摘要，只删除该停止的容器。需要扁平文件系统导出时用 `tasks backup-container`。
 
+默认情况下，`deploy disk` 和 `deploy tasks preserve-layer` 从所选部署读取任务记录。使用 `--local-records` 可明确选择守护进程所在主机的记录。部署读取失败时不会自动切换。删除前会检查可写层中新增或修改的文件。如有变化，请在新目录中重新保存。删除结果不确定时，重试前请核对完整的容器 ID。
+
 `tasks recover-failed` 预览已确认内存耗尽的脱离终端 Docker 任务首次重试。跳过活动或暂停的任务组、仍被 Telegram 跟踪的任务、执行工具记录的人为停止及已被成功结果取代的失败。重启后让机器人先对账，再用 `tasks status UUID` 查看最新尝试。
 
 根据执行 UUID 和失败尝试编号选择退出 127 的 Telegram solve 别名或后续确认的内存故障。依部署策略选 `--max-resumes`，默认 1，最多 10。自动重启计入限额。示例审查第二次尝试并允许再试一次。
@@ -391,7 +391,7 @@ hive-manager tasks recover-failed --execution UUID --attempt 2 --max-resumes 2 -
 
 `tasks check-uploads` 采样 Linux 同用户的上传及脱敏进程。默认检查运行至少 30 分钟、三秒内平均占单 CPU 至少 80%、没有观察到 I/O 进展的进程。`--terminate PID` 复核身份与进展后向选定进程发信号。
 
-Docker 脱离终端的续跑正在执行、记录仍为较早结束的尝试时用 `tasks repair-records [UUID]`。预览核对确切标签、启动时间、快照和原命令。用 `--apply` 接管合格快照并连接完成监视进程。支持 start-command 0.44.0 至 0.48.0 或 1.0.0 的执行存储。记录已标为运行时用 `tasks resume-all`。
+Docker 脱离终端的续跑正在执行、记录仍为较早结束的尝试时用 `tasks repair-records [UUID]`。预览核对确切标签、启动时间、快照和原命令。用 `--apply` 接管合格快照并连接完成监视进程。支持 start-command 0.44.0–0.48.0, 1.0.0–1.0.4, 1.1.0–1.1.2, 1.2.1 或 1.2.2 的执行存储。记录已标为运行时用 `tasks resume-all`。
 
 `tasks report --group` 统计重复失败，包括之后成功的任务曾有的失败，并按后端、分类和退出码分组。`tasks report --incident UUID --attempt NUMBER --destination OWNER/REPO` 预览单个确认故障的事故，默认最近尝试。故障属于现有开放问题时加 `--follow-up ISSUE_NUMBER`。审阅 JSON 后用 `--publish REVIEW_DIGEST` 创建问题或发布批准的评论。报告含执行 ID、时间、后端、退出状态和分类。需要日志可另用 `tasks upload-log ID` 上传。
 
@@ -475,6 +475,8 @@ Control Center 集成可从 `@link-assistant/hive-mind/hive-manager` 使用 `pla
 ### 审核 Telegram 队列恢复
 
 重启后将前后两份详细日志保存到私有目录。重启前后用 `deploy logs --timestamps`、`--until` 和 `--since`。两份文件都须包含初始化队列的日志行。机器人完成对账后执行 `tasks recover-queue --previous previous.log --current current.log`。将候选项与实际队列、执行记录和依赖状态核对。
+
+检查 `pending` 和 `unresolved` 两个列表。后者列出 ID 冲突和可能使用其他 ID 的匹配项。即使文本相同，也可能是不同的请求。再次执行前请逐一核对持久化的接收记录。仅凭日志预览无法确认恢复是否完整。
 
 原请求留在获授权的聊天或受限本地副本中。本地复审时带 `--include-commands` 重新运行，保存输出时用 `umask 077` 创建文件。把匹配文本与原消息对照，并向请求方核实目标、工具、参数、提示和预期依赖。原文丢失或有歧义时，从授权聊天找回，或请请求方确认完整请求。通过该聊天只提交一次，并确认进入队列或执行存储。事故报告只使用执行及尝试标识和脱敏证据。原请求及队列日志限于受限审核资料。
 

@@ -160,14 +160,16 @@ test('historical tool output is neither a stop request nor a V8 abort', () => {
   assert.equal(buildToolErrorMessage({ exitCode: 137, lastMessage: 'Waiting for lint', toolLabel: 'Claude' }), 'Claude command failed with exit code 137 (SIGKILL)');
 });
 
-test('a late log upload cannot supersede the failure of attempt 1', async () => {
+test('a late log upload cannot supersede the failure of attempt 1', async t => {
+  const logPath = join(await temporary(t), 'session.log');
+  await fs.writeFile(logPath, 'first');
   const bodies = [];
   const runCommand = async (_, args) => {
     const data = await fs.readFile(args[args.indexOf('--input') + 1], 'utf8');
     bodies.push(JSON.parse(data).body);
     return { code: 0, stdout: url + '#issuecomment-1' };
   };
-  const info = { args: ['--attach-logs'], logPath: '/nonexistent/4347', recoveryLifecycle: { kind: 'container', attempt: 1, commentUrl: url + '#issuecomment-1' }, recoveryContext: { diagnostics: 'Original solve / container exit: 1. Claude exited 137.' } };
+  const info = { args: ['--attach-logs'], logPath, recoveryLifecycle: { kind: 'container', attempt: 1, commentUrl: url + '#issuecomment-1' }, recoveryContext: { diagnostics: 'Original solve / container exit: 1. Claude exited 137.' } };
   const sent = await announceKillOnPullRequest({
     pullRequestUrl: url,
     sessionName: 'old',
@@ -245,4 +247,18 @@ test('a stale after_clone reading cannot contradict the later cgroup watcher', (
   assert.match(report, /15:22:22.427Z .*after_clone/);
   assert.match(report, /watcher.*5 process.*oom=16/);
   assert.doesNotMatch(report, /session-end|oom=0|0 process/);
+});
+
+test('an older allocation cannot remove a replacement at the same task path', async t => {
+  const home = await temporary(t);
+  const baseCodexHome = join(home, '.codex');
+  const executionHome = dockerCodexExecutionHome(home);
+  const old = createCodexTaskScopeAllocator({ executionHome });
+  await old.createScope({ baseCodexHome });
+  const next = createCodexTaskScopeAllocator({ executionHome });
+  await next.createScope({ baseCodexHome });
+  await fs.writeFile(join(executionHome, 'config.toml'), 'current');
+  await assert.rejects(old.dispose(), /replaced/);
+  assert.equal(await fs.readFile(join(executionHome, 'config.toml'), 'utf8'), 'current');
+  await next.dispose();
 });

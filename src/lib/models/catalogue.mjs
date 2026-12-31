@@ -24,6 +24,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2202
  */
 
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -107,7 +108,7 @@ export const resolveModelCatalogueCachePath = (env = process.env) => path.join(r
 export const readModelCatalogueCache = async ({ env = process.env, fsImpl = fs } = {}) => {
   try {
     const parsed = JSON.parse(await fsImpl.promises.readFile(resolveModelCatalogueCachePath(env), 'utf8'));
-    if (parsed?.version !== CACHE_VERSION) return { version: CACHE_VERSION, entries: {} };
+    if (parsed?.version !== CACHE_VERSION || !parsed.entries || typeof parsed.entries !== 'object' || Array.isArray(parsed.entries)) return { version: CACHE_VERSION, entries: {} };
     return { version: CACHE_VERSION, entries: {}, ...parsed };
   } catch {
     return { version: CACHE_VERSION, entries: {} };
@@ -118,9 +119,14 @@ export const readModelCatalogueCache = async ({ env = process.env, fsImpl = fs }
 export const writeModelCatalogueCache = async (cache, { env = process.env, fsImpl = fs } = {}) => {
   const target = resolveModelCatalogueCachePath(env);
   await fsImpl.promises.mkdir(path.dirname(target), { recursive: true });
-  const temporary = `${target}.tmp`;
-  await fsImpl.promises.writeFile(temporary, `${JSON.stringify(cache, null, 2)}\n`, 'utf8');
-  await fsImpl.promises.rename(temporary, target);
+  const temporary = `${target}.${randomUUID()}.tmp`;
+  try {
+    await fsImpl.promises.writeFile(temporary, `${JSON.stringify(cache, null, 2)}\n`, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
+    await fsImpl.promises.rename(temporary, target);
+  } catch (error) {
+    if (error.code !== 'EEXIST') await fsImpl.promises.unlink(temporary).catch(() => {});
+    throw error;
+  }
   return cache;
 };
 
@@ -130,7 +136,7 @@ export const modelCatalogueCacheKey = (sourceId, tool) => `${sourceId}:${String(
 /** Age of a cache entry in milliseconds, or null when it has no timestamp. */
 export const modelCatalogueEntryAgeMs = (entry, now = Date.now()) => {
   const fetchedAt = Date.parse(entry?.fetchedAt ?? '');
-  return Number.isFinite(fetchedAt) ? Math.max(0, now - fetchedAt) : null;
+  return Number.isFinite(fetchedAt) && fetchedAt <= now ? now - fetchedAt : null;
 };
 
 /** True when an entry is younger than the TTL. */
@@ -140,6 +146,15 @@ export const isModelCatalogueEntryFresh = (entry, { ttlMs = null, env = process.
   return age < (ttlMs ?? resolveModelCatalogueTtlMs(env));
 };
 
+const validModels = models => Array.isArray(models) && models.every(model => typeof model?.id === 'string' && model.id.trim());
+const usableEntry = (entry, now) => entry?.status === 'ok' && validModels(entry.models) && modelCatalogueEntryAgeMs(entry, now) !== null;
+const warn = async (log, message) => {
+  try {
+    await log?.(message, { level: 'warn' });
+  } catch {
+    /* Logging is optional for catalogue lookups. */
+  }
+};
 const isEmptyCodexRouterEntry = (entry, source, tool) => source === 'router' && tool === 'codex' && entry?.models?.length === 0;
 
 /**
@@ -154,7 +169,7 @@ const loadOneSource = async (source, { tool, env, cache, refresh, now, fetchers,
   const key = modelCatalogueCacheKey(source.id, tool);
   const previous = cache.entries?.[key] ?? null;
   const wrongBinary = source.id === 'codex-cli' && codexBinary && previous?.meta?.binary !== codexBinary;
-  const cached = wrongBinary || isEmptyCodexRouterEntry(previous, source.id, tool) ? null : previous;
+  const cached = !usableEntry(previous, now) || wrongBinary || isEmptyCodexRouterEntry(previous, source.id, tool) ? null : previous;
   const fresh = !refresh && isModelCatalogueEntryFresh(cached, { env, now });
   if (cacheOnlySourceIds.includes(source.id)) {
     return cached?.status === 'ok' ? { ...cached, id: source.id, label: source.label, kind: source.kind, cached: true, stale: !fresh, ageMs: modelCatalogueEntryAgeMs(cached, now) } : { id: source.id, status: 'skipped', models: [], meta: {}, error: 'no cached metadata' };
@@ -164,13 +179,19 @@ const loadOneSource = async (source, { tool, env, cache, refresh, now, fetchers,
   }
 
   const fetcher = fetchers[source.id];
-  const result = fetcher ? await fetcher({ tool, env, routerContext, codexBinary }) : { status: 'skipped', models: [], meta: {}, error: 'no reader for this source' };
+  let result;
+  try {
+    result = fetcher ? await fetcher({ tool, env, routerContext, codexBinary }) : { status: 'skipped', models: [], meta: {}, error: 'no reader for this source' };
 
+    if (!['ok', 'error', 'skipped'].includes(result?.status) || (result.status === 'ok' && (!validModels(result.models) || isEmptyCodexRouterEntry(result, source.id, tool)))) result = { status: 'error', error: 'Invalid model list' };
+  } catch {
+    result = { status: 'error', error: 'Catalogue reader failed' };
+  }
   if (result.status !== 'ok' && cached?.status === 'ok') {
     return { ...cached, id: source.id, label: source.label, kind: source.kind, cached: true, stale: true, ageMs: modelCatalogueEntryAgeMs(cached, now), error: result.error ?? null };
   }
 
-  const entry = { fetchedAt: new Date(now).toISOString(), status: result.status, models: result.models ?? [], meta: result.meta ?? {}, error: result.error ?? null };
+  const entry = { fetchedAt: new Date(now).toISOString(), status: result.status, models: result.status === 'ok' ? result.models : [], meta: result.meta ?? {}, error: result.error ?? null };
   if (result.status === 'ok') cache.entries[key] = entry;
   return { ...entry, id: source.id, label: source.label, kind: source.kind, cached: false, ageMs: 0 };
 };
@@ -202,16 +223,16 @@ export const openRouterCatalogueSession = async ({ tool, env = process.env, run 
   const endpoint = resolveRouterBaseUrl({ env });
   if (endpoint.error) return { ...closed, reason: endpoint.error };
 
-  const id = sessionId || `models-${process.pid}-${Date.now()}`;
+  const id = sessionId || `models-${process.pid}-${randomUUID()}`;
   let lease;
   try {
     lease = await acquire({ sessionId: id, tool, catalogueClient: tool === 'codex' ? 'codex' : undefined, env, log, ...(run ? { run } : {}) });
-  } catch (error) {
+  } catch {
     // Docker missing, daemon down, image unpullable: a host without a router is
     // a normal host, so this is a skipped source and not a failed command.
-    return { ...closed, reason: String(error?.message ?? error) };
+    return { ...closed, reason: 'Router acquisition failed' };
   }
-  if (lease?.error || !lease?.token) return { ...closed, reason: lease?.error || 'router issued no token' };
+  if (lease?.error || !lease?.token) return { ...closed, reason: lease?.error ? 'Router unavailable' : 'router issued no token' };
 
   const { dialect } = resolveRouterDialect({ env });
   return {
@@ -227,10 +248,10 @@ export const openRouterCatalogueSession = async ({ tool, env = process.env, run 
     close: async () => {
       if (lease.external) return;
       try {
-        await release({ sessionId: id, env, log, ...(run ? { run } : {}) });
+        const result = await release({ sessionId: id, expectedTokenId: lease.tokenId, env, log, ...(run ? { run } : {}) });
+        if (lease.tokenId && result?.revoked !== true) await warn(log, 'Router catalogue token revocation unconfirmed');
       } catch {
-        // The lease expires with its token either way; a failed release must
-        // never turn a successful catalogue read into a failed command.
+        await warn(log, 'Router catalogue lease release failed');
       }
     },
   };
@@ -279,7 +300,7 @@ export const loadModelCatalogue = async ({ tool = 'claude', env = process.env, f
 
       let routerSession = { available: false, reason: hotLoad ? 'router was not needed' : 'hot load is disabled' };
       const routerEntry = cache.entries[modelCatalogueCacheKey('router', toolName)];
-      const routerIsFresh = !refresh && routerEntry?.status === 'ok' && !isEmptyCodexRouterEntry(routerEntry, 'router', toolName) && isModelCatalogueEntryFresh(routerEntry, { env, now });
+      const routerIsFresh = !refresh && usableEntry(routerEntry, now) && !isEmptyCodexRouterEntry(routerEntry, 'router', toolName) && isModelCatalogueEntryFresh(routerEntry, { env, now });
       if (hotLoad && !routerIsFresh && !cacheOnlySourceIds.includes('router') && applicable.some(source => source.id === 'router')) {
         routerSession = await openRouter({ tool: toolName, env, run, log });
       }
@@ -289,11 +310,11 @@ export const loadModelCatalogue = async ({ tool = 'claude', env = process.env, f
         for (const source of applicable) {
           try {
             sources.push(await loadOneSource(source, { tool: toolName, env, cache, refresh, now, fetchers: readers, routerContext: routerSession, codexBinary, cacheOnlySourceIds }));
-          } catch (error) {
+          } catch {
             // A reader that throws is a bug in that reader, not a reason to
             // return nothing: the remaining sources — including `bundled`, which
             // cannot fail — still answer.
-            sources.push({ id: source.id, label: source.label, kind: source.kind, status: 'error', models: [], meta: {}, error: String(error?.message ?? error), cached: false, ageMs: 0 });
+            sources.push({ id: source.id, label: source.label, kind: source.kind, status: 'error', models: [], meta: {}, error: 'Catalogue source failed', cached: false, ageMs: 0 });
           }
         }
       } finally {
@@ -303,7 +324,7 @@ export const loadModelCatalogue = async ({ tool = 'claude', env = process.env, f
       try {
         await writeModelCatalogueCache(cache, { env, fsImpl });
       } catch {
-        // A read-only state directory degrades to "no cache", not to no answer.
+        await warn(log, 'Model catalogue cache write failed');
       }
       const metadata = sources.find(source => source.id === 'models-dev')?.meta?.metadata ?? {};
       return { tool: toolName, ttlMs: resolveModelCatalogueTtlMs(env), hotLoad, sources, metadata, router: { available: routerSession.available, reason: routerSession.reason ?? null, external: routerSession.external ?? false, transport: routerSession.transport ?? null } };

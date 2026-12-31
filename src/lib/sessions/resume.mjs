@@ -28,6 +28,8 @@ import { parseCloudUrl } from '../git-hosting/hosts.mjs';
  * without pulling in heavy transitive dependencies.
  */
 
+import { partitionFixArgs, buildSolveArgs, FIX_MODE_ALL } from '../cli/fix/args.mjs';
+import { matchesTaskLink, taskLink } from './task-target.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -111,11 +113,12 @@ export function selectLastSessionId(text) {
  * scanned backwards in bounded chunks: this normally stops after the tail
  * chunk, while still finding a valid marker that precedes a long tool trace.
  * Adjacent chunks overlap so a marker split at a chunk boundary is not lost.
- * Never throws — a missing/unreadable log yields `null`.
+ * A missing/unreadable log yields `null` unless the caller needs to distinguish a failed read.
  *
  * @param {string} logPath
  * @param {Object} [options]
  * @param {Object} [options.fsImpl=fs] - Injectable fs (for tests)
+ * @param {boolean} [options.throwOnReadError=false] Preserve read errors for cache owners.
  * @param {number} [options.tailBytes=262144] - Bytes per backwards scan chunk
  * @param {boolean} [options.verbose]
  * @returns {Promise<string|null>}
@@ -156,6 +159,7 @@ export async function readLastSessionIdFromLog(logPath, options = {}) {
       await handle.close();
     }
   } catch (error) {
+    if (options.throwOnReadError) throw error;
     if (verbose) {
       console.log(`[VERBOSE] session-resume: could not read session id from ${logPath}: ${error.message}`);
     }
@@ -266,6 +270,25 @@ export function resumablePullRequestUrl(targetUrl, pullRequestUrl) {
   return `https://github.com/${pr[1]}/${pr[2]}/pull/${pr[4]}`;
 }
 
+/** Recover a single-mode coordinator only after it handed off to solve. */
+export function fixSolveHandoff(info) {
+  if (!Array.isArray(info.args)) return null;
+  const parsed = partitionFixArgs(info.args);
+  if (!parsed.repository || !parsed.mode || parsed.mode === FIX_MODE_ALL || parsed.errors.length || parsed.dryRun || !parsed.runSolve || parsed.help || parsed.version) return null;
+  if (info.fixProgress?.phase && info.fixProgress.phase !== 'solving') return null;
+  const issue = info.resolvedIssueUrl || info.fixProgress?.issueUrl || info.urlContext?.resolvedIssueUrl;
+  const pull = info.resolvedPullRequestUrl || info.livePullRequest?.url;
+  if (!issue && !pull) return null;
+  for (const [url, type] of [
+    [issue, 'issue'],
+    [pull, 'pull'],
+  ]) {
+    if (url && (taskLink(url)?.type !== type || !matchesTaskLink(parsed.repository.url, { url }))) return null;
+  }
+  const url = pull || issue;
+  return { ...info, command: 'solve', commandAlias: null, url, resolvedPullRequestUrl: pull, args: buildSolveArgs({ issueUrl: url, mode: parsed.mode, passthrough: parsed.passthrough }) };
+}
+
 /**
  * Build the command that resumes a killed `/solve` session with its LAST tool
  * session id. Only `/solve` sessions are resumable this way — `/hive` and other
@@ -285,7 +308,11 @@ export function resumablePullRequestUrl(targetUrl, pullRequestUrl) {
 export function buildResumeCommand({ sessionInfo = {}, lastSessionId = null, binary = null } = {}) {
   if (!lastSessionId) return null;
   const command = sessionInfo.command || 'solve';
-  if (command !== 'solve') return null; // only /solve is resumable via --resume
+  if (command === 'fix') {
+    const solve = fixSolveHandoff(sessionInfo);
+    return solve ? buildResumeCommand({ sessionInfo: solve, lastSessionId, binary: 'solve' }) : null;
+  }
+  if (command !== 'solve') return null;
   const url = sessionInfo.url || (Array.isArray(sessionInfo.args) ? sessionInfo.args[0] : null);
   if (!url) return null;
 
@@ -329,7 +356,7 @@ export function planKilledSessionResume({ sessionInfo = {}, lastSessionId = null
   }
   const command = buildResumeCommand({ sessionInfo, lastSessionId });
   if (!command) {
-    return { resumable: false, reason: 'not-resumable', command: null, attempt: attempts };
+    return { resumable: false, reason: sessionInfo.command === 'fix' ? 'fix-handoff-unverified' : 'not-resumable', command: null, attempt: attempts };
   }
   if (attempts >= maxAttempts) {
     return { resumable: false, reason: 'max-attempts-reached', command, attempt: attempts };

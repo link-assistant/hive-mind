@@ -28,7 +28,7 @@
 import fs from 'node:fs';
 
 import { updateAgenticClisWhenIdle } from '../agents/cli/agentic-cli-updater.mjs';
-import { startSidecarMaintenance } from '../docker/sidecar.mjs';
+import { dockerErrorMessage, startSidecarMaintenance } from '../docker/sidecar.mjs';
 import { reconcileFormalAiSidecar, resolveFormalAiSidecarStatePath, stopFormalAiSidecar, withFormalAiSidecarLock } from './sidecar.mjs';
 import { unloadIdleFormalAiSidecar } from './unload.mjs';
 import { updateFormalAiSidecarWhenIdle } from './updater.mjs';
@@ -63,33 +63,41 @@ export const stopIdleFormalAiSidecar = async ({ env = process.env, run, log = nu
  */
 export const runFormalAiMaintenanceTick = async ({ env = process.env, run, log = null, verbose = false, updateFormalAi = updateFormalAiSidecarWhenIdle, updateClis = updateAgenticClisWhenIdle, stopIdle = stopIdleFormalAiSidecar, unloadIdle = unloadIdleFormalAiSidecar } = {}) => {
   const errors = [];
+  const recordFailure = (stage, result) => {
+    if (['failed', 'rolled-back'].includes(result?.status) || result?.failed?.length || result?.cleanup?.failed?.length || result?.cleanup?.error) {
+      errors.push({ stage, error: dockerErrorMessage(result.error || result.cleanup?.error || result.status || 'maintenance incomplete') });
+    }
+  };
 
   let idle = { leaseCount: null, stopped: false };
   try {
     idle = await stopIdle({ env, run, log, verbose });
   } catch (error) {
-    errors.push({ stage: 'stop-idle', error: error?.message || String(error) });
+    errors.push({ stage: 'stop-idle', error: dockerErrorMessage(error) });
   }
 
   let unload = null;
   try {
     unload = await unloadIdle({ env, run, log, verbose });
+    recordFailure('unload-idle', unload);
   } catch (error) {
-    errors.push({ stage: 'unload-idle', error: error?.message || String(error) });
+    errors.push({ stage: 'unload-idle', error: dockerErrorMessage(error) });
   }
 
   let formalAi = null;
   try {
     formalAi = await updateFormalAi({ env, run, log, verbose });
+    recordFailure('formal-ai-update', formalAi);
   } catch (error) {
-    errors.push({ stage: 'formal-ai-update', error: error?.message || String(error) });
+    errors.push({ stage: 'formal-ai-update', error: dockerErrorMessage(error) });
   }
 
   let agenticClis = null;
   try {
     agenticClis = await updateClis({ env, run, log, verbose });
+    recordFailure('agentic-cli-update', agenticClis);
   } catch (error) {
-    errors.push({ stage: 'agentic-cli-update', error: error?.message || String(error) });
+    errors.push({ stage: 'agentic-cli-update', error: dockerErrorMessage(error) });
   }
 
   if (log && errors.length > 0) await log(`⚠️ Formal AI maintenance tick had ${errors.length} problem(s): ${errors.map(entry => `${entry.stage}: ${entry.error}`).join('; ')}`);

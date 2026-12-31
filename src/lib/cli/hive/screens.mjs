@@ -137,8 +137,9 @@ export const listDetachedSessions = async ({ exec = execAsync } = {}) => {
     ({ stdout } = await exec('screen -ls'));
   } catch (err) {
     // `screen -ls` exits 1 when there are no sessions. It still prints the
-    // session header to stdout, so keep parsing whatever we got.
-    stdout = err.stdout || '';
+    // no-sockets header to stdout. Other errors leave the inventory unknown.
+    if ((err.code === 1 || err.code === undefined) && !err.signal && !err.killed && /^No Sockets found\b/i.test(err.stdout?.trim())) return [];
+    throw err;
   }
   const sessions = [];
   for (const rawLine of stdout.split('\n')) {
@@ -169,18 +170,14 @@ export const captureSessionScrollback = async (session, { exec = execAsync, fsMo
   const shellSession = session.replace(/'/g, "'\\''");
   const shellTmp = tmpFile.replace(/'/g, "'\\''");
   try {
-    await exec(`screen -S '${shellSession}' -X scrollback ${scrollback}`).catch(() => {});
+    await exec(`screen -S '${shellSession}' -X scrollback ${scrollback}`);
     if (settleMs > 0) await sleep(settleMs);
-    await exec(`screen -S '${shellSession}' -X hardcopy -h '${shellTmp}'`).catch(() => {});
-    let raw = '';
-    try {
-      raw = await fsModule.readFile(tmpFile, 'utf-8');
-    } catch {
-      raw = '';
-    }
-    return stripNonPrintable(raw);
+    await exec(`screen -S '${shellSession}' -X hardcopy -h '${shellTmp}'`);
+    return stripNonPrintable(await fsModule.readFile(tmpFile, 'utf-8'));
   } finally {
-    await fsModule.unlink(tmpFile).catch(() => {});
+    await fsModule.unlink(tmpFile).catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+    });
   }
 };
 
@@ -288,7 +285,13 @@ export const runHiveScreens = async (argv, deps = {}) => {
 
   const order = args.selection === 'newest' ? 'newest' : 'oldest';
   debug(`scanning detached sessions in ${order}-first order`);
-  const matches = await findMatchingSessions({ exec, fsModule, tmpDir, order, captureOptions });
+  let matches;
+  try {
+    matches = await findMatchingSessions({ exec, fsModule, tmpDir, order, captureOptions });
+  } catch (err) {
+    error(`Failed to scan screen sessions: ${err.message}`);
+    return 1;
+  }
   debug(`found ${matches.length} matching session(s)`);
 
   if (!matches.length) {
@@ -299,6 +302,7 @@ export const runHiveScreens = async (argv, deps = {}) => {
   const selected = selectMatches(matches, args.selection);
   debug(`selection=${args.selection} -> acting on ${selected.length} session(s)`);
 
+  let status = 0;
   for (const match of selected) {
     if (args.enter) {
       // Print the session name up-front so the user knows which one they
@@ -307,10 +311,12 @@ export const runHiveScreens = async (argv, deps = {}) => {
       // buffer and wipes any context we printed beforehand.
       log(`Session: ${match.session}`);
       log(`Entering ${match.session}`);
-      if (spawnScreen) {
-        await spawnScreen(match.session);
-      } else {
-        await attachScreen(match.session);
+      try {
+        await (spawnScreen ?? attachScreen)(match.session);
+      } catch (err) {
+        error(`Failed to enter ${match.session}: ${err.message}`);
+        status = 1;
+        continue;
       }
       log(`Left ${match.session}`);
       log(match.logPath ? `Log: ${match.logPath}` : 'Log: (not found)');
@@ -326,6 +332,7 @@ export const runHiveScreens = async (argv, deps = {}) => {
           await closeScreenSession(match.session);
         }
       } catch (err) {
+        status = 1;
         error(`Failed to send exit to ${match.session}: ${err.message}`);
       }
     } else {
@@ -334,7 +341,7 @@ export const runHiveScreens = async (argv, deps = {}) => {
     log(SEPARATOR);
   }
 
-  return 0;
+  return status;
 };
 
 /**
@@ -347,6 +354,6 @@ const attachScreen = async session => {
   return new Promise((resolve, reject) => {
     const child = spawn('screen', ['-r', session], { stdio: 'inherit' });
     child.on('error', reject);
-    child.on('exit', () => resolve());
+    child.on('exit', (code, signal) => (code === 0 && !signal ? resolve() : reject(new Error(`screen -r failed (${signal ?? code})`))));
   });
 };

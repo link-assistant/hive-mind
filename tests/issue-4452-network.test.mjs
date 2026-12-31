@@ -212,9 +212,9 @@ test('an interrupted invitation list cannot be reported as zero pending invitati
   );
   const list = await pendingInvitations(async args => {
     assert.deepEqual(args.slice(-2), ['--paginate', '--slurp']);
-    return { stdout: args[1].includes('repository') ? '[[],[{"id":42}]]' : '[[]]' };
+    return { stdout: args[1].includes('repository') ? '[[],[{"id":42,"repository":{"full_name":"o/r"}}]]' : '[[]]' };
   });
-  assert.deepEqual(list, { repoInvitations: [{ id: 42 }], pendingOrgs: [] });
+  assert.deepEqual(list, { repoInvitations: [{ id: 42, repository: { full_name: 'o/r' } }], pendingOrgs: [] });
 });
 
 async function helperHost(t) {
@@ -279,4 +279,61 @@ test('an unknown installed version keeps the interrupted refresh pending without
   assert.doesNotMatch(messages.join(' '), /secret|example.invalid/);
   assert.deepEqual((await readAgenticCliState({ env })).tools[id].pending, { from: '1.0.0', to: '1.0.1' });
   assert.equal(installs, 1);
+});
+
+test('a damaged update journal cannot discard pending work or authorize a new installer', async t => {
+  const { env, updateAgenticClisWhenIdle } = await helperHost(t);
+  const { writeFile, readFile } = await import('node:fs/promises');
+  const { resolveAgenticCliStatePath } = await import('../src/lib/agents/cli/agentic-cli-updater.mjs');
+  const file = resolveAgenticCliStatePath(env);
+  for (const data of ['{', '{"version":2,"tools":{}}', '{"version":1,"tools":{"gh-upload-log":{"pending":{}}}}']) {
+    await writeFile(file, data);
+    let calls = 0;
+    await assert.rejects(
+      updateAgenticClisWhenIdle({
+        env,
+        run: async () => {
+          calls++;
+          return { stdout: '1.0.0' };
+        },
+        getActiveTasksImpl: async () => [],
+      }),
+      /update journal/
+    );
+    assert.equal(calls, 0);
+    assert.equal(await readFile(file, 'utf8'), data);
+  }
+});
+
+test('a similarly named package or conflicting Bun entries cannot settle a pending operation', async t => {
+  const { id, env, writeAgenticCliState, updateAgenticClisWhenIdle } = await helperHost(t);
+  const pending = { from: '1.0.0', to: '1.0.1' };
+  for (const stdout of ['other-' + id + '@1.0.1', id + '@1.0.1\n' + id + '@1.0.0']) {
+    await writeAgenticCliState({ version: 1, tools: { [id]: { pending } } }, { env });
+    const run = async command => (command === 'bun' ? { stdout } : { stdout: '' });
+    const result = await updateAgenticClisWhenIdle({ env, run, getActiveTasksImpl: async () => [] });
+    assert.deepEqual(result.updated, []);
+    assert.match(result.failed[0].error, /installed version unknown/);
+  }
+});
+
+test('a diagnostic from npm cannot select a new version for a host', async t => {
+  const { env, updateAgenticClisWhenIdle } = await helperHost(t);
+  let installs = 0;
+  const run = async (command, args) => {
+    if (command === 'npm') return { stdout: 'expected 1.0.2, unavailable' };
+    if (args[0] === 'install') installs++;
+    return { stdout: '1.0.0' };
+  };
+  const result = await updateAgenticClisWhenIdle({ env, run, getActiveTasksImpl: async () => [] });
+  assert.equal(installs, 0);
+  assert.match(result.failed[0].error, /published version/);
+});
+
+test('a missing Git remote is a configuration failure even with the generic transport footer', async () => {
+  const { describeTransientError, isTransientNetworkError } = await import('../src/lib/runtime/errors/transient-errors.mjs');
+  const footer = 'fatal: Could not read from remote repository.';
+  assert.equal(isTransientNetworkError({ stderr: "fatal: 'origin' does not appear to be a git repository\n" + footer }), false);
+  assert.equal(describeTransientError({ stderr: "fatal: 'origin' does not appear to be a git repository\n" + footer }).transient, false);
+  assert.equal(describeTransientError({ stderr: 'fatal: early EOF\n' + footer }).transient, true);
 });

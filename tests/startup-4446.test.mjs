@@ -153,7 +153,8 @@ test('an exclusive SQLite writer blocks Codex preparation without losing history
       assert.deepEqual(stages, ['projection', 'native-auth', 'tool-data', 'history', 'codex-state', 'operator-auth', 'rollout-aliases', 'sqlite-fork']);
       assert.equal(error.errcode, 5);
       const failure = preparationFailure(error.preparationStage, error, true);
-      assert.deepEqual(failure, { stage: 'sqlite-fork', code: 'SQLITE_BUSY', retryable: true, cleanup: 'verified' });
+      assert.ok(failure.elapsedMs >= failure.queueMs && failure.queueMs >= 0);
+      assert.deepEqual(failure, { lock: 'history.lock', category: 'contention', queueMs: failure.queueMs, elapsedMs: failure.elapsedMs, stage: 'sqlite-fork', code: 'SQLITE_BUSY', retryable: true, cleanup: 'verified' });
       assert.equal(preparationFailure(error.preparationStage, error, false).retryable, false);
       const [row] = joinHistory([], [{ sessionName: 'attempt', reason: `Stage ${failure.stage} (${failure.code}), cleanup verified, retryable true.` }]);
       assert.equal(row.code, 'SQLITE_BUSY');
@@ -235,26 +236,16 @@ test('failed fork disposal still releases both sidecars and preserves the origin
 test('incomplete SQLite fork cleanup preserves the copy error and blocks retry', async t => {
   const homeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-4446-copy-'));
   const { sqlite } = codexStatePaths(homeDir);
-  const { root, work } = forkPaths(sqlite, 'attempt');
-  const copy = fs.copyFile;
-  const remove = fs.rm;
-  t.after(() => remove(homeDir, { recursive: true, force: true }));
+  const databaseWorker = new URL('../experiments/issue-4461/fork-copy-failure.mjs', import.meta.url);
+  t.after(() => fs.rm(homeDir, { recursive: true, force: true }));
   await fs.mkdir(sqlite, { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(path.join(sqlite, 'thread_history_1.sqlite'));
   db.exec('CREATE TABLE history(id INTEGER)');
   db.close();
-  t.mock.method(fs, 'copyFile', async (from, to, ...args) => {
-    if (path.dirname(to) === work) throw Object.assign(new Error('copy failed'), { code: 'EBUSY' });
-    return copy(from, to, ...args);
-  });
-  t.mock.method(fs, 'rm', async (target, opts) => {
-    if (target === root) throw Object.assign(new Error('remove failed'), { code: 'EPERM' });
-    return remove(target, opts);
-  });
-  await assert.rejects(prepareDockerIsolationHostPaths({ tool: 'codex', homeDir, sessionId: 'attempt', env: {} }), error => {
+  await assert.rejects(prepareDockerIsolationHostPaths({ tool: 'codex', homeDir, sessionId: 'attempt', env: {}, databaseWorker }), error => {
     assert.equal(error.code, 'EBUSY');
     assert.equal(error.cleanupFailed, true);
-    assert.deepEqual(preparationFailure(error.preparationStage, error, true), { stage: 'sqlite-fork', code: 'EBUSY', retryable: false, cleanup: 'unconfirmed' });
+    assert.deepEqual(preparationFailure(error.preparationStage, error, true), { lock: 'history.lock', category: 'contention', queueMs: error.queueMs, elapsedMs: error.elapsedMs, stage: 'sqlite-fork', code: 'EBUSY', retryable: false, cleanup: 'unconfirmed' });
     return true;
   });
 });
@@ -470,4 +461,63 @@ test('a malformed Git source cannot clobber the disposable copy or imply a crede
   await fs.writeFile(source, valid, { mode: 0o400 });
   await copyDockerGitConfig('task', { source, target }, env);
   assert.equal(await fs.readFile(target, 'utf8'), valid);
+});
+
+test('cleanup checks release receipts and leaves the external router alone', async () => {
+  const { cleanupFailedLaunch } = await import('../src/lib/docker/isolation/launch-cleanup.mjs');
+  for (const receipt of [{ leaseCount: -1 }, { leaseCount: 0, error: 'busy' }, { leaseCount: 1, ok: false }]) {
+    assert.equal(await cleanupFailedLaunch({ sidecar: {}, releaseFormal: async () => receipt }), false);
+  }
+  assert.equal(await cleanupFailedLaunch({ router: { tokenId: 'id' }, releaseRouter: async () => ({ revoked: true, success: false }) }), false);
+  let called = false;
+  assert.equal(
+    await cleanupFailedLaunch({
+      router: { external: true },
+      releaseRouter: async () => {
+        called = true;
+      },
+    }),
+    true
+  );
+  assert.equal(called, false);
+});
+
+test('retained cleanup preserves fourteen exits and never turns an ambiguous cleanup into a queue failure', async () => {
+  const rows = [];
+  const names = ['54d22ce2', 'af472665', '19589cb1', 'b19227b5', ...Array.from({ length: 10 }, (_, i) => 'fixture-' + i)];
+  const track = (sessionName, executionUuid, launchAttempt, completionExitCode, completionNotifiedAt) => rows.push({ type: 'track', sessionName, sessionInfo: { executionUuid, launchAttempt, queueItemId: executionUuid, completionExitCode, completionStatus: 'failed', completionNotifiedAt } });
+  const remove = (sessionName, executionUuid, launchAttempt, ts) => rows.push({ type: 'complete', sessionName, executionUuid, launchAttempt, ts, status: 'launch-failed', reason: 'retained-container-removed', exitCode: 1 });
+  track(names[0], 'earlier', 1, 137, 'earlier');
+  remove(names[0], 'earlier', 1, 'cleanup');
+  for (const [i, name] of names.entries()) {
+    track(name, 'execution-' + i, 1, 1, 'exit-' + i);
+    remove(name, 'execution-' + i, 1, 'batch-' + Math.floor(i / 6));
+  }
+  remove(names[0], undefined, undefined, 'ambiguous-session');
+  track(names[1], 'execution-1', 2, 137, 'later');
+  remove(names[1], 'execution-1', undefined, 'ambiguous-attempt');
+  remove('lost', undefined, undefined, 'missing');
+  const fsImpl = { promises: { readFile: async () => rows.map(row => JSON.stringify(row)).join('\n') } };
+  const events = await readLaunchFailedEvents({ fsImpl });
+  assert.deepEqual(
+    events.slice(1, 15).map(e => [e.exitCode, e.ts, e.cleanupAt]),
+    names.map((_, i) => [1, 'exit-' + i, 'batch-' + Math.floor(i / 6)])
+  );
+  assert.deepEqual(
+    events.slice(15).map(e => [e.status, e.exitCode, e.ts, e.queueItemId]),
+    Array.from({ length: 3 }, () => ['unknown', null, null, undefined])
+  );
+  assert.doesNotMatch(events[1].reason, /unavailable|launch-failed/i);
+  const queue = new SolveQueue({ autoStart: false });
+  // A second attempt supersedes one of the fourteen. The earlier execution
+  // with the same session name is still a separate queue request.
+  assert.equal(await queue.hydrateRecentFailures({ fsImpl }), 14);
+  assert.equal(await queue.hydrateRecentFailures({ fsImpl }), 0);
+  assert.deepEqual(
+    queue.failed.slice(0, 2).map(e => [e.id, e.sessionOutcome.exitCode]),
+    [
+      ['earlier', 137],
+      ['execution-0', 1],
+    ]
+  );
 });

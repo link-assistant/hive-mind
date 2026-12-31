@@ -26,11 +26,12 @@ test('exit 5 is a no-changes outcome only for solve and only when not killed', (
   assert.equal(classifySessionOutcome({ exitCode: 0, command: 'solve' }).noChanges, false);
 });
 
-test('docker on-failure policy removes the container of a solve that finished without changes', () => {
+test('docker on-failure policy distinguishes a solve without changes from proof of preservation', () => {
   const env = { HIVE_MIND_KEEP_TASK_CONTAINER: 'on-failure' };
   const sessionInfo = { isolationBackend: 'docker', sessionId: 'solve-no-changes', command: 'solve' };
   const noChanges = buildDockerTaskContainerCompletionAction({ sessionName: 'solve-no-changes', sessionInfo, exitCode: 5, status: 'failed', env });
-  assert.equal(noChanges.shouldRemove, true);
+  assert.equal(noChanges.successful, true);
+  assert.equal(noChanges.shouldRemove, false);
   assert.equal(noChanges.extraSection, '');
   // A real failure keeps the container, as before.
   const failed = buildDockerTaskContainerCompletionAction({ sessionName: 'solve-no-changes', sessionInfo, exitCode: 1, status: 'failed', env });

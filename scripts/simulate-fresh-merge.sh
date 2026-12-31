@@ -16,6 +16,7 @@
 
 set -euo pipefail
 
+git check-ref-format "refs/heads/$BASE_REF"
 echo "=== Synchronizing PR with latest $BASE_REF ==="
 echo "This prevents stale merge preview issues (see issue #1141)"
 echo ""
@@ -30,18 +31,23 @@ git config user.name "github-actions[bot]"
 # Fetch the latest base branch
 echo "Fetching latest $BASE_REF..."
 # Under the shared transient-fault retry loop (issue #3552).
-node "$(dirname "$0")/github-retry.mjs" git fetch origin "$BASE_REF"
+node "$(dirname "$0")/github-retry.mjs" git fetch --no-tags origin "refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
 
 # Get current and base branch info
 CURRENT_SHA=$(git rev-parse HEAD)
-BASE_SHA=$(git rev-parse "origin/$BASE_REF")
+BASE_SHA=$(git rev-parse --verify 'FETCH_HEAD^{commit}')
+TRACKING_SHA=$(git rev-parse --verify "refs/remotes/origin/$BASE_REF^{commit}")
+if [[ "$BASE_SHA" != "$TRACKING_SHA" ]]; then
+  echo "::error::The fetched base and its tracking ref disagree."
+  exit 1
+fi
 
 echo "Current checkout (merge preview): $CURRENT_SHA"
 echo "Latest base branch ($BASE_REF): $BASE_SHA"
 echo ""
 
 # Check if base branch has new commits not in the merge preview
-BEHIND_COUNT=$(git rev-list --count HEAD..origin/$BASE_REF)
+BEHIND_COUNT=$(git rev-list --count "HEAD..$BASE_SHA")
 
 if [ "$BEHIND_COUNT" -eq 0 ]; then
   echo "Merge preview is up-to-date with $BASE_REF. No simulation needed."
@@ -51,14 +57,13 @@ else
   echo ""
 
   # Attempt to merge the latest base branch
-  if git merge origin/$BASE_REF --no-edit; then
+  if git merge --no-edit "$BASE_SHA" && git merge-base --is-ancestor "$BASE_SHA" HEAD && git merge-base --is-ancestor "$CURRENT_SHA" HEAD; then
     echo ""
     echo "Fresh merge simulation successful!"
     echo "Checks will now run against the up-to-date merged state."
   else
     echo ""
-    echo "::error::Merge conflict detected! PR needs to be rebased/updated before it can be merged."
-    echo "The PR branch is out of sync with $BASE_REF and cannot be automatically merged."
+    echo "::error::Could not verify a merge containing both the PR and fetched base. Check Git diagnostics above."
     exit 1
   fi
 fi

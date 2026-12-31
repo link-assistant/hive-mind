@@ -14,6 +14,7 @@
  *   5. a tool process SIGKILLed inside the container (exit 137) stopped the solve loop;
  *   6. the queue and the headline did not show the total time or the recovery count.
  */
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { execFileSync } from 'node:child_process';
@@ -69,7 +70,7 @@ function makeHarness(statusProvider) {
   const launches = [];
   const bot = {
     telegram: {
-      editMessageText: async (_chatId, messageId, _inline, message) => edits.push({ messageId, message }),
+      editMessageText: withEditReceipt(async (_chatId, messageId, _inline, message) => edits.push({ messageId, message })),
       sendMessage: async () => ({ chat: { id: 4242 }, message_id: 1 }),
     },
   };
@@ -96,7 +97,8 @@ function makeHarness(statusProvider) {
       const editing = args.includes('--input');
       const payload = await fs.readFile(args[args.indexOf(editing ? '--input' : '--body-file') + 1], 'utf8');
       comments.push(editing ? JSON.parse(payload).body : payload);
-      return { code: 0, stdout: `${PR_URL}#issuecomment-1`, stderr: '' };
+      const commentId = args.includes('--input') ? args[1].split('/').at(-1) : comments.length;
+      return { code: 0, stdout: `${PR_URL}#issuecomment-` + commentId, stderr: '' };
     },
   };
   return { bot, edits, comments, launches, options };
@@ -319,7 +321,8 @@ test('a fresh recovery launch keeps pointing at the earlier execution logs', asy
   assert.deepEqual(collectPreviousExecutionUuids({ executionUuid: '0760afb4' }, '0760afb4'), [], 'an in-place resume keeps one log');
 
   const message = formatSessionCompletionMessage({ sessionName: '2b185a46', observedEndTime: new Date(3600_000), sessionInfo: { startTime: new Date(0), rootSessionName: '6bf35d99', executionUuid: '88951cec', previousExecutionUuids: ['0760afb4'], killRecoveryResumed: true, killRecoveryAttempts: 1 }, exitCode: 0 });
-  assert.match(message, /🆔 Execution: `88951cec` \(earlier logs: `0760afb4`\)/);
+  assert.match(message, /🆔 Execution: `88951cec`/);
+  assert.doesNotMatch(message, /0760afb4|6bf35d99/);
 });
 
 test('the exit notifier does not post a second failure report after the loop posted one', () => {
@@ -334,123 +337,180 @@ test('the exit notifier does not post a second failure report after the loop pos
   resetTrackedToolCommentIds();
 });
 
-test('#4421 consecutive main OOMs close each recovery before the next, preserving separate PR warnings and logs', { timeout: 15000 }, async t => {
+for (const shared of [false, true])
+  test('#4421 consecutive main OOMs close each recovery before the next, preserving separate PR warnings and logs with ' + (shared ? 'shared' : 'legacy') + ' UUIDs', { timeout: 15000 }, async t => {
+    await initI18n('en');
+    const root = 'd3e61a65-6503-4e6b-90d7-ce48bcc13a3c';
+    const executionUuid = shared ? root : '54d22ce2-93e7-4052-b2b6-3e59bbcc61cc';
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'hm-4421-'));
+    const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: 'pipe' }).trim();
+    const logPath = await writeLog('chain', '');
+    resetSessionMonitorForTests();
+    t.after(async () => {
+      resetSessionMonitorForTests();
+      await fs.rm(logPath, { force: true });
+      await fs.rm(dir, { recursive: true, force: true });
+    });
+    git('init', '-q');
+    await fs.writeFile(path.join(dir, 'file'), 'original');
+    git('add', 'file');
+    git('-c', 'user.name=Test', '-c', 'user.email=test@example.org', 'commit', '-qm', 'base');
+    const cards = new Map(),
+      attachments = [],
+      lifecycle = [],
+      restarts = [];
+    let exitCode;
+    const { bot, options } = makeHarness(async () => ({ exists: true, status: exitCode === null ? 'executing' : 'executed', exitCode, exitEvidence: { mainOom: exitCode === 137 }, cgroupMemory: { oomKills: 0, oomEvents: 0, limitBytes: 2079809536 }, isolation: 'docker', logPath, uuid: executionUuid }));
+    let telegramFailed = false;
+    bot.telegram.editMessageText = withEditReceipt(async (_chat, _id, _inline, message) => {
+      if (!telegramFailed && message.includes('Work session still in progress')) {
+        telegramFailed = true;
+        throw new Error('Telegram unavailable after launch');
+      }
+    });
+    options.exitFromLog = readSessionExitFromLog;
+    options.backendAlive = async () => exitCode === null;
+    options.runCommand = async (_, args) => {
+      if (args[1] === 'user') return { code: 0, stdout: '42' };
+      if (args.includes('--paginate')) return { code: 0, stdout: '' };
+      // The first successful publication can be the accepted-launch edit,
+      // after trackSession has already registered the replacement.
+      if (!restarts.length) return { code: 1, stderr: 'GitHub unavailable' };
+      const patch = args.includes('--input');
+      const id = patch ? Number(args[1].split('/').at(-1)) : cards.size + 1;
+      const payload = await fs.readFile(args[args.indexOf(patch ? '--input' : '--body-file') + 1], 'utf8');
+      cards.set(id, patch ? JSON.parse(payload).body : payload);
+      return { code: 0, stdout: PR_URL + '#issuecomment-' + id };
+    };
+    options.attachLog = async ({ logFile, customTitle, monitoringContinues }) => {
+      attachments.push({ text: await fs.readFile(logFile, 'utf8'), customTitle, monitoringContinues });
+      return true;
+    };
+    Object.assign(options.isolationRunner, {
+      listRunningDockerNames: async () => [],
+      checkDockerContainerExists: async name => name === root,
+      inspectDockerTaskLaunch: async () => ({ commandHandoff: true }),
+      resumeIsolatedSession: async (id, { command }) => {
+        restarts.push(command);
+        await fs.appendFile(logPath, 'new process output\n');
+        return { success: true, sessionName: root, mode: 'docker-start', uuid: id };
+      },
+    });
+    setSessionLogger({
+      event: (type, data) => {
+        if (type === 'session_recovery_lifecycle') lifecycle.push(data);
+      },
+    });
+    const info = makeSessionInfo(root, logPath);
+    trackSession(root, { ...info, executionUuid, args: [...info.args, '--attach-logs'], oomEventObservedAt: undefined }, false);
+    for (let n = 1; n <= 4; n++) {
+      await fs.appendFile(logPath, `2026-12-21T18:26:40.506996429Z 📂 Working directory:        ${dir}\nexecution-${n}\n📌 Session ID: ${TOOL_SESSION}\n`);
+      exitCode = null;
+      await monitorSessions(bot, false, options);
+      if (n === 3) {
+        await fs.writeFile(path.join(dir, 'file'), 'staged');
+        git('add', 'file');
+        await fs.writeFile(path.join(dir, 'file'), 'unstaged');
+        await fs.writeFile(path.join(dir, 'new'), 'untracked');
+        await fs.writeFile(path.join(dir, '.git/index.lock'), 'partial');
+      }
+      exitCode = n === 4 ? 1 : 137;
+      await fs.appendFile(logPath, `==========\nFinished: 2026-12-21 18:26:55.147\nExit Code: ${exitCode}\n`);
+      await Promise.all([monitorSessions(bot, false, options), monitorSessions(bot, false, options)]);
+      assert.equal(restarts.length, Math.min(n, 3));
+      assert.equal(telegramFailed, true);
+      assert.equal(attachments.length, restarts.length, 'Telegram failure must not interrupt PR log publication');
+      if (n === 3) {
+        assert.throws(() => git('checkout', '-q', git('branch', '--show-current')), /index\.lock.*File exists/);
+        const ref = await prepareRecoveryWorkspace(dir);
+        git('checkout', '-q', git('branch', '--show-current'));
+        assert.equal(git('show', ref + '^2:file'), 'staged');
+        assert.equal(git('show', ref + ':file'), 'unstaged');
+        assert.equal(git('show', ref + ':new'), 'untracked');
+        assert.equal(git('show', ':file'), 'staged');
+        assert.equal(await fs.readFile(path.join(dir, 'file'), 'utf8'), 'unstaged');
+        assert.equal(await fs.readFile(path.join(dir, 'new'), 'utf8'), 'untracked');
+      }
+    }
+    assert.deepEqual(
+      lifecycle.filter(e => e.phase === 'waiting' || e.outerTerminal).map(e => [e.attempt, e.phase, e.exitCode]),
+      [
+        [1, 'waiting', null],
+        [1, 'superseded', 137],
+        [2, 'waiting', null],
+        [2, 'superseded', 137],
+        [3, 'waiting', null],
+        [3, 'failed', 1],
+      ]
+    );
+    assert.match(restarts[2], /HIVE_MIND_KILL_RECOVERY/);
+    assert.equal(cards.size, 6);
+    assert.equal(attachments.length, 3);
+    for (const [index, attachment] of attachments.entries()) {
+      const n = index + 1;
+      assert.deepEqual(attachment.text.match(/execution-\d/g), ['execution-' + n]);
+      assert.doesNotMatch(attachment.text, /new process output\s*$/);
+      assert.equal(attachment.monitoringContinues, true);
+      assert.match(attachment.customTitle, /⚠️ Solution Draft Log.*OOM.*137/);
+      assert.match(cards.get(2 * n - 1), /⚠️ Solution Draft Log[\s\S]*cgroup OOM killer terminated the main process/);
+      assert.match(cards.get(2 * n), /AI Work Session Started/);
+      assert.ok(cards.get(2 * n).includes('#issuecomment-' + (2 * n - 1) + ')'));
+      assert.match(cards.get(2 * n), n === 3 ? /ended with exit code 1\./ : /ended with exit code 137/);
+    }
+  });
+
+test('the monitor keeps a resource wait on Telegram and only publishes a start after admission', async t => {
   await initI18n('en');
-  const root = 'd3e61a65-6503-4e6b-90d7-ce48bcc13a3c';
-  const executionUuid = '54d22ce2-93e7-4052-b2b6-3e59bbcc61cc';
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'hm-4421-'));
-  const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: 'pipe' }).trim();
-  const logPath = await writeLog('chain', '');
   resetSessionMonitorForTests();
+  const name = '2b185a46-0000-4000-8000-000000003530';
+  const logPath = await writeLog('deferred', `📌 Session ID: ${TOOL_SESSION}\n`);
   t.after(async () => {
     resetSessionMonitorForTests();
     await fs.rm(logPath, { force: true });
-    await fs.rm(dir, { recursive: true, force: true });
   });
-  git('init', '-q');
-  await fs.writeFile(path.join(dir, 'file'), 'original');
-  git('add', 'file');
-  git('-c', 'user.name=Test', '-c', 'user.email=test@example.org', 'commit', '-qm', 'base');
-  const cards = new Map(),
-    attachments = [],
-    lifecycle = [],
-    restarts = [];
-  let exitCode;
-  const { bot, options } = makeHarness(async () => ({ exists: true, status: exitCode === null ? 'executing' : 'executed', exitCode, exitEvidence: { mainOom: exitCode === 137 }, cgroupMemory: { oomKills: 0, oomEvents: 0, limitBytes: 2079809536 }, isolation: 'docker', logPath, uuid: executionUuid }));
-  let telegramFailed = false;
-  bot.telegram.editMessageText = async (_chat, _id, _inline, message) => {
-    if (!telegramFailed && message.includes('Work session still in progress')) {
-      telegramFailed = true;
-      throw new Error('Telegram unavailable after launch');
-    }
-  };
-  options.exitFromLog = readSessionExitFromLog;
-  options.backendAlive = async () => exitCode === null;
-  options.runCommand = async (_, args) => {
-    if (args[1] === 'user') return { code: 0, stdout: '42' };
-    if (args.includes('--paginate')) return { code: 0, stdout: '' };
-    // The first successful publication can be the accepted-launch edit,
-    // after trackSession has already registered the replacement.
-    if (!restarts.length) return { code: 1, stderr: 'GitHub unavailable' };
-    const patch = args.includes('--input');
-    const id = patch ? Number(args[1].split('/').at(-1)) : cards.size + 1;
-    const payload = await fs.readFile(args[args.indexOf(patch ? '--input' : '--body-file') + 1], 'utf8');
-    cards.set(id, patch ? JSON.parse(payload).body : payload);
-    return { code: 0, stdout: PR_URL + '#issuecomment-' + id };
-  };
-  options.attachLog = async ({ logFile, customTitle, monitoringContinues }) => {
-    attachments.push({ text: await fs.readFile(logFile, 'utf8'), customTitle, monitoringContinues });
-    return true;
-  };
-  Object.assign(options.isolationRunner, {
-    listRunningDockerNames: async () => [],
-    checkDockerContainerExists: async name => name === root,
-    inspectDockerTaskLaunch: async () => ({ commandHandoff: true }),
-    resumeIsolatedSession: async (id, { command }) => {
-      restarts.push(command);
-      await fs.appendFile(logPath, 'new process output\n');
-      return { success: true, sessionName: root, mode: 'docker-start', uuid: id };
-    },
-  });
-  setSessionLogger({
-    event: (type, data) => {
-      if (type === 'session_recovery_lifecycle') lifecycle.push(data);
-    },
-  });
-  const info = makeSessionInfo(root, logPath);
-  trackSession(root, { ...info, executionUuid, args: [...info.args, '--attach-logs'], oomEventObservedAt: undefined }, false);
-  for (let n = 1; n <= 4; n++) {
-    await fs.appendFile(logPath, `2026-12-21T18:26:40.506996429Z 📂 Working directory:        ${dir}\nexecution-${n}\n📌 Session ID: ${TOOL_SESSION}\n`);
-    exitCode = null;
-    await monitorSessions(bot, false, options);
-    if (n === 3) {
-      await fs.writeFile(path.join(dir, 'file'), 'staged');
-      git('add', 'file');
-      await fs.writeFile(path.join(dir, 'file'), 'unstaged');
-      await fs.writeFile(path.join(dir, 'new'), 'untracked');
-      await fs.writeFile(path.join(dir, '.git/index.lock'), 'partial');
-    }
-    exitCode = n === 4 ? 1 : 137;
-    await fs.appendFile(logPath, `==========\nFinished: 2026-12-21 18:26:55.147\nExit Code: ${exitCode}\n`);
-    await Promise.all([monitorSessions(bot, false, options), monitorSessions(bot, false, options)]);
-    assert.equal(restarts.length, Math.min(n, 3));
-    assert.equal(telegramFailed, true);
-    assert.equal(attachments.length, restarts.length, 'Telegram failure must not interrupt PR log publication');
-    if (n === 3) {
-      assert.throws(() => git('checkout', '-q', git('branch', '--show-current')), /index\.lock.*File exists/);
-      const ref = await prepareRecoveryWorkspace(dir);
-      git('checkout', '-q', git('branch', '--show-current'));
-      assert.equal(git('show', ref + '^2:file'), 'staged');
-      assert.equal(git('show', ref + ':file'), 'unstaged');
-      assert.equal(git('show', ref + ':new'), 'untracked');
-      assert.equal(git('show', ':file'), 'staged');
-      assert.equal(await fs.readFile(path.join(dir, 'file'), 'utf8'), 'unstaged');
-      assert.equal(await fs.readFile(path.join(dir, 'new'), 'utf8'), 'untracked');
-    }
-  }
-  assert.deepEqual(
-    lifecycle.filter(e => e.phase === 'waiting' || e.outerTerminal).map(e => [e.attempt, e.phase, e.exitCode]),
-    [
-      [1, 'waiting', null],
-      [1, 'superseded', 137],
-      [2, 'waiting', null],
-      [2, 'superseded', 137],
-      [3, 'waiting', null],
-      [3, 'failed', 1],
-    ]
+  const { bot, edits, comments, launches, options } = makeHarness(async id => (id === name ? { exists: true, status: 'executed', exitCode: 137, oomKilled: true, isolation: 'docker', logPath } : { exists: true, status: 'executing', isolation: 'docker' }));
+  let now = Date.now();
+  options.recoveryNow = () => now;
+  options.readRecoveryMemory = async () => ({ success: true, memory: { usedRatio: 0.1 } });
+  options.recoveryQueue = { reserveStartSlot: async () => ({ startReserved: true }) };
+  trackSession(name, makeSessionInfo(name, logPath));
+  await monitorSessions(bot, false, options);
+  assert.equal(launches.length, 0);
+  assert.equal(comments.length, 1);
+  assert.match(comments[0], /Solution Draft Log/);
+  assert.ok(
+    edits.some(edit => /Recovery scheduled.*attempt 1/.test(edit.message)),
+    JSON.stringify(edits)
   );
-  assert.match(restarts[2], /HIVE_MIND_KILL_RECOVERY/);
-  assert.equal(cards.size, 6);
-  assert.equal(attachments.length, 3);
-  for (const [index, attachment] of attachments.entries()) {
-    const n = index + 1;
-    assert.deepEqual(attachment.text.match(/execution-\d/g), ['execution-' + n]);
-    assert.doesNotMatch(attachment.text, /new process output\s*$/);
-    assert.equal(attachment.monitoringContinues, true);
-    assert.match(attachment.customTitle, /⚠️ Solution Draft Log.*OOM.*137/);
-    assert.match(cards.get(2 * n - 1), /⚠️ Solution Draft Log[\s\S]*cgroup OOM killer terminated the main process/);
-    assert.match(cards.get(2 * n), /AI Work Session Started/);
-    assert.ok(cards.get(2 * n).includes('#issuecomment-' + (2 * n - 1) + ')'));
-    assert.match(cards.get(2 * n), n === 3 ? /ended with exit code 1\./ : /ended with exit code 137/);
-  }
+  now += 30000;
+  await monitorSessions(bot, false, options);
+  assert.equal(launches.length, 1);
+  assert.equal(comments.filter(body => body.includes('AI Work Session Started')).length, 1);
+});
+
+test('a surviving kill first discovered after Ready to merge stays in Telegram with its count', async t => {
+  await initI18n('en');
+  resetSessionMonitorForTests();
+  const name = '2b185a46-0000-4000-8000-000000002809';
+  const logPath = await writeLog('late-kills', 'finished\n');
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ready-receipt-'));
+  const previous = process.env.HIVE_MIND_SOLVE_LOCKS;
+  process.env.HIVE_MIND_SOLVE_LOCKS = root;
+  t.after(async () => {
+    resetSessionMonitorForTests();
+    if (previous === undefined) delete process.env.HIVE_MIND_SOLVE_LOCKS;
+    else process.env.HIVE_MIND_SOLVE_LOCKS = previous;
+    await fs.rm(logPath, { force: true });
+    await fs.rm(root, { recursive: true, force: true });
+  });
+  const { beginDecision, persistDecision } = await import('../src/recovery/terminal.mjs');
+  const { bot, edits, comments, launches, options } = makeHarness(async () => ({ exists: true, status: 'executed', exitCode: 0, oomKilled: true, isolation: 'docker', cgroupMemory: { oomKills: 2 }, logPath }));
+  const info = makeSessionInfo(name, logPath);
+  beginDecision({ provider: 'github', session: name, owner: pullContext.owner, repo: pullContext.repo, prNumber: 196 });
+  await persistDecision({ success: true, reason: 'mergeable', checkedHeadSha: 'a'.repeat(40) });
+  trackSession(name, info);
+  await monitorSessions(bot, false, options);
+  assert.equal(launches.length, 0);
+  assert.deepEqual(comments, []);
+  assert.match(edits.at(-1).message, /Cgroup OOM kills: 2/);
 });

@@ -1,3 +1,6 @@
+import { confirmedExecOutput } from '../runtime/exec-receipt.mjs';
+import { DEFAULT_PROTECTED_NAMES, SYSTEM_PROTECTED_PATTERNS } from '../cli/cleanup/index.mjs';
+import { workspaceRemovalBlocker, sameEntry, verifyRemoval } from '../workspace/removal.mjs';
 /**
  * Disk-space guard for solver workspaces (issue #2160).
  *
@@ -58,12 +61,14 @@ const defaultRemove = async targetPath => fsPromises.rm(targetPath, { recursive:
  */
 export const getFreeDiskSpaceMB = async (targetPath = DEFAULT_TMP_ROOT, { exec = execFileAsync } = {}) => {
   try {
-    const { stdout } = await exec('df', ['-Pk', targetPath]);
-    const lines = String(stdout).trim().split('\n');
-    if (lines.length < 2) return null;
-    const columns = lines[lines.length - 1].trim().split(/\s+/);
-    const availableKB = Number.parseInt(columns[3], 10);
-    if (!Number.isFinite(availableKB)) return null;
+    const result = await exec('df', ['-Pk', targetPath]);
+    if (!confirmedExecOutput(result)) return null;
+    const lines = result.stdout.trim().split('\n');
+    if (lines.length !== 2) return null;
+    const match = lines[1].match(/\s(\d+)\s+(\d+)\s+(-?\d+)\s+\d+%\s+\S/);
+    if (!match) return null;
+    const [total, used, availableKB] = match.slice(1).map(Number);
+    if (![total, used, availableKB].every(Number.isSafeInteger) || total <= 0 || used > total || availableKB > total) return null;
     return Math.floor(availableKB / 1024);
   } catch {
     return null;
@@ -71,11 +76,12 @@ export const getFreeDiskSpaceMB = async (targetPath = DEFAULT_TMP_ROOT, { exec =
 };
 
 /** Every `/tmp/gh-issue-solver-*` directory, oldest modification first. */
-export const listSolverWorkspaces = async ({ tmpRoot = DEFAULT_TMP_ROOT, fileSystem = fsPromises } = {}) => {
+export const listSolverWorkspaces = async ({ tmpRoot = DEFAULT_TMP_ROOT, fileSystem = fsPromises, onIncomplete } = {}) => {
   let entries;
   try {
     entries = await fileSystem.readdir(tmpRoot);
-  } catch {
+  } catch (error) {
+    if (error.code !== 'ENOENT') onIncomplete?.();
     return [];
   }
   const workspaces = [];
@@ -85,41 +91,57 @@ export const listSolverWorkspaces = async ({ tmpRoot = DEFAULT_TMP_ROOT, fileSys
     const workspacePath = path.join(tmpRoot, name);
     let stats;
     try {
-      stats = await fileSystem.stat(workspacePath);
-    } catch {
+      stats = await fileSystem.lstat(workspacePath);
+    } catch (error) {
+      if (error.code !== 'ENOENT') onIncomplete?.();
       continue;
     }
     if (typeof stats.isDirectory === 'function' && !stats.isDirectory()) continue;
-    workspaces.push({ path: workspacePath, name, mtimeMs: Number(stats.mtimeMs) || 0 });
+    workspaces.push({ path: workspacePath, name, identity: stats, mtimeMs: Number(stats.mtimeMs) || 0 });
   }
   return workspaces.sort((a, b) => a.mtimeMs - b.mtimeMs);
 };
 
 /**
- * Workspaces that a live process is currently sitting in. The AI tool runs with its workspace as
+ * Workspaces that a live process has open or is currently sitting in. The AI tool runs with its workspace as
  * cwd, so /proc/<pid>/cwd is an authoritative "do not touch" signal on Linux. When /proc cannot be
  * read (macOS, restricted container) every workspace is reported as busy — refusing to guess is the
  * only safe answer, since deleting a live workspace would destroy real work.
  */
-export const findBusySolverWorkspaces = async ({ workspaces = [], procRoot = '/proc', fileSystem = fsPromises } = {}) => {
+export const findBusySolverWorkspaces = async ({ workspaces = [], procRoot = '/proc', fileSystem = fsPromises, onIncomplete } = {}) => {
   if (!workspaces.length) return new Set();
   let pids;
   try {
     pids = (await fileSystem.readdir(procRoot)).map(entry => (typeof entry === 'string' ? entry : entry.name)).filter(name => /^\d+$/.test(name));
-  } catch {
+  } catch (error) {
+    await onIncomplete?.(error);
     return new Set(workspaces.map(workspace => workspace.path));
   }
-  const cwds = [];
+  const candidates = new Set(workspaces.map(item => item.path));
+  const busy = new Set();
+  const record = async link => {
+    try {
+      let target = String(await fileSystem.readlink(link));
+      if (!path.isAbsolute(target)) return;
+      while (target !== path.dirname(target)) {
+        if (candidates.has(target)) busy.add(target);
+        target = path.dirname(target);
+      }
+    } catch (error) {
+      if (!['ENOENT', 'ESRCH'].includes(error.code)) throw error;
+    }
+  };
   for (const pid of pids) {
     try {
-      cwds.push(String(await fileSystem.readlink(path.join(procRoot, pid, 'cwd'))));
-    } catch {
-      // The process exited, or its cwd is not readable by this user — nothing to protect here.
+      await record(path.join(procRoot, pid, 'cwd'));
+      const fdRoot = path.join(procRoot, pid, 'fd');
+      for (const fd of await fileSystem.readdir(fdRoot)) await record(path.join(fdRoot, fd));
+    } catch (error) {
+      if (!['ENOENT', 'ESRCH'].includes(error.code)) {
+        await onIncomplete?.(error);
+        return candidates;
+      }
     }
-  }
-  const busy = new Set();
-  for (const workspace of workspaces) {
-    if (cwds.some(cwd => cwd === workspace.path || cwd.startsWith(`${workspace.path}/`))) busy.add(workspace.path);
   }
   return busy;
 };
@@ -136,18 +158,21 @@ export const findBusySolverWorkspaces = async ({ workspaces = [], procRoot = '/p
  * @param {Object} [options]
  * @param {Array<string>} [options.roots=['/tmp','/var/tmp']] - Directories to clean
  * @param {Iterable<string>} [options.protectedPaths] - Paths that must survive
- * @returns {Promise<{remove: Array<string>, keep: Array<{path: string, reason: string}>}>}
+ * @returns {Promise<{remove: Array<string>, keep: Array<{path: string, reason: string}>, identities: Map, incomplete: string[]}>}
  */
 export const listCleanableTempEntries = async ({ roots = ['/tmp', '/var/tmp'], protectedPaths = new Set(), fileSystem = fsPromises, procRoot = '/proc' } = {}) => {
   const protectedSet = new Set(Array.from(protectedPaths).filter(Boolean).map(String));
   const remove = [];
   const keep = [];
   const candidates = [];
+  const identities = new Map();
+  const incomplete = [];
   for (const root of roots) {
     let entries;
     try {
       entries = await fileSystem.readdir(root);
-    } catch {
+    } catch (error) {
+      if (error.code !== 'ENOENT') incomplete.push(root);
       continue;
     }
     for (const entry of entries) {
@@ -156,9 +181,9 @@ export const listCleanableTempEntries = async ({ roots = ['/tmp', '/var/tmp'], p
       candidates.push({ path: path.join(root, name), name, mtimeMs: 0 });
     }
   }
-  const busy = await findBusySolverWorkspaces({ workspaces: candidates, procRoot, fileSystem });
+  const busy = await findBusySolverWorkspaces({ workspaces: candidates, procRoot, fileSystem, onIncomplete: () => incomplete.push(procRoot) });
   for (const candidate of candidates) {
-    const isProtected = protectedSet.has(candidate.path) || Array.from(protectedSet).some(protectedPath => protectedPath.startsWith(`${candidate.path}/`));
+    const isProtected = DEFAULT_PROTECTED_NAMES.includes(candidate.name) || SYSTEM_PROTECTED_PATTERNS.some(pattern => pattern.test(candidate.name)) || protectedSet.has(candidate.path) || Array.from(protectedSet).some(protectedPath => protectedPath.startsWith(`${candidate.path}/`));
     if (isProtected) {
       keep.push({ path: candidate.path, reason: 'protected' });
       continue;
@@ -167,10 +192,53 @@ export const listCleanableTempEntries = async ({ roots = ['/tmp', '/var/tmp'], p
       keep.push({ path: candidate.path, reason: 'process_cwd' });
       continue;
     }
+    const stat = await fileSystem.lstat(candidate.path).catch(() => null);
+    if (!stat || (await workspaceRemovalBlocker(candidate.path, { fileSystem }))) {
+      keep.push({ path: candidate.path, reason: 'workspace_preservation' });
+      continue;
+    }
+    identities.set(candidate.path, stat);
     remove.push(candidate.path);
   }
-  return { remove, keep };
+  return { remove, keep, identities, incomplete };
 };
+
+// Recheck the preview before invoking rm. A nonzero exit can still have
+// removed some entries. Never replay that batch or assume success from the
+// command alone. Only an absence check can confirm each individual effect.
+export async function removeCleanableTempEntries({ remove, identities }, { fileSystem = fsPromises, procRoot = '/proc', run = execFileAsync } = {}) {
+  const selected = [];
+  const skipped = [];
+  const failed = [];
+  const removed = [];
+  const busy = await findBusySolverWorkspaces({ workspaces: remove.map(target => ({ path: target })), procRoot, fileSystem });
+  for (const target of remove) {
+    try {
+      if (busy.has(target) || !path.isAbsolute(target) || path.dirname(target) === target || (await workspaceRemovalBlocker(target, { fileSystem })) || !sameEntry(identities.get(target), await fileSystem.lstat(target))) skipped.push(target);
+      else selected.push(target);
+    } catch {
+      skipped.push(target);
+    }
+  }
+  let commandFailed = false;
+  if (selected.length) {
+    try {
+      const result = await run('sudo', ['rm', '-rf', '--', ...selected], { maxBuffer: 256 * 1024 });
+      commandFailed = !confirmedExecOutput(result);
+    } catch {
+      commandFailed = true;
+    }
+    for (const target of selected) {
+      try {
+        await verifyRemoval(target, fileSystem);
+        removed.push(target);
+      } catch {
+        failed.push(target);
+      }
+    }
+  }
+  return { removed, skipped, failed, commandFailed };
+}
 
 /** Workspace paths mentioned in a line of solver output, used to protect in-flight workspaces. */
 export const extractSolverWorkspacePaths = (text, { tmpRoot = DEFAULT_TMP_ROOT } = {}) => {
@@ -192,7 +260,7 @@ export const reclaimSolverWorkspaces = async ({ requiredMB = 0, tmpRoot = DEFAUL
   const busy = await findBusySolverWorkspaces({ workspaces, procRoot, fileSystem });
   const currentTime = now();
   for (const workspace of workspaces) {
-    if (freeMB !== null && freeMB >= requiredMB) break;
+    if (!Number.isFinite(freeMB) || freeMB >= requiredMB) break;
     if (protectedPaths.has(workspace.path)) {
       skipped.push({ path: workspace.path, reason: 'in_flight' });
       continue;
@@ -205,8 +273,16 @@ export const reclaimSolverWorkspaces = async ({ requiredMB = 0, tmpRoot = DEFAUL
       skipped.push({ path: workspace.path, reason: 'recently_modified' });
       continue;
     }
+    const reason = await workspaceRemovalBlocker(workspace.path, { fileSystem });
+    if (reason) {
+      skipped.push({ path: workspace.path, reason: 'workspace_preservation', detail: reason });
+      await log(`   📁 Keeping ${workspace.path} (${reason})`, { level: 'warning' });
+      continue;
+    }
     try {
+      if (!sameEntry(workspace.identity, await fileSystem.lstat(workspace.path))) throw new Error('Workspace changed since inventory');
       await remove(workspace.path);
+      await verifyRemoval(workspace.path, fileSystem);
       removed.push(workspace.path);
       await log(`   🧹 Reclaimed idle solver workspace: ${workspace.path}`);
     } catch (error) {
@@ -232,9 +308,11 @@ const reclaimSupersededImages = async ({ mode, exec, log }) => {
   if (normalizeDockerImageReclaimMode(mode, 'none') === 'none') return { removed: [], reclaimedBytes: 0 };
   try {
     const plan = await collectDockerImageReclaimPlan({ exec, mode });
+    if (!plan) await log('   ⚠️  Docker image or container inventory unavailable. Skipped image cleanup.', { level: 'warning' });
     if (!plan || plan.remove.length === 0) return { removed: [], reclaimedBytes: 0 };
     await log(`   🐳 Reclaiming ${plan.remove.length} superseded docker image(s) before deferring work`);
     const result = await reclaimDockerImages({ plan, exec, log });
+    for (const failure of result.failed) await log(`   ⚠️  ${failure.reference} — ${failure.error}`, { level: 'warning' });
     return { removed: result.removed.map(image => image.reference), reclaimedBytes: result.reclaimedBytes };
   } catch (error) {
     await log(`   ⚠️  Could not reclaim docker images: ${error.message}`, { level: 'warning' });

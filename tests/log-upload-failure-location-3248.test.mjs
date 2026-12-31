@@ -76,3 +76,17 @@ test('a failure path without a repository path still publishes to the branch the
   assert.equal(getActiveDevelopmentLogRepositoryPath(), '/tmp/gh-issue-solver-1');
   setActiveDevelopmentLogFinalizer(null);
 });
+
+test('published workflow URLs reject credentials, malformed authorities and Markdown escapes', () => {
+  const privateUrl = new URL(RUN_URL);
+  privateUrl.username = 'fixture';
+  for (const value of [privateUrl.href, 'https:///', 'https://example.test:badport', RUN_URL + ')[extra](https://example.test', RUN_URL + '\\', 'https://example.test/<tag>']) {
+    assert.equal(resolveCiRunUrl({ HIVE_MIND_CI_RUN_URL: value }), null);
+    assert.equal(resolveCiRunUrl({ ...ACTIONS_ENV, GITHUB_SERVER_URL: value }), null);
+  }
+  assert.equal(resolveCiRunUrl({ HIVE_MIND_CI_RUN_URL: RUN_URL + '?attempt=2#job' }), RUN_URL + '?attempt=2#job');
+});
+
+test('derived workflow URLs require a literal repository path and a positive run', () => {
+  for (const overrides of [{ GITHUB_RUN_ID: '0' }, { GITHUB_REPOSITORY: '../project' }, { GITHUB_REPOSITORY: 'org/.' }, { GITHUB_SERVER_URL: 'https://example.test?target=' }, { GITHUB_SERVER_URL: 'https://example.test/#path' }]) assert.equal(resolveCiRunUrl({ ...ACTIONS_ENV, ...overrides }), null);
+});

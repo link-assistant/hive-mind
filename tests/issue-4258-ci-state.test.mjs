@@ -296,7 +296,7 @@ test('pull-request-ci: mango PR #520 with Actions disabled stops with actions_di
 });
 
 test('pull-request-ci: no workflow would run → no blocker even though Actions is disabled', async () => {
-  const result = await assessActionsForPullRequest({ owner: 'o', repo: 'r', prNumber: 1, deps: { probe: async () => ({ state: ACTIONS_STATES.DISABLED, evidence: [] }), getPullRequestTriggerContext: async () => mangoPr, checkWorkflowsHavePRTriggers: async () => ({ hasPRTriggers: false, workflows: [], skippedWorkflows: [] }) } });
+  const result = await assessActionsForPullRequest({ owner: 'o', repo: 'r', prNumber: 1, deps: { probe: async () => ({ state: ACTIONS_STATES.DISABLED, evidence: [] }), getPullRequestTriggerContext: async () => ({ ...mangoPr, headSha: mangoRuns[0].head_sha }), checkWorkflowsHavePRTriggers: async () => ({ hasPRTriggers: false, workflows: [], skippedWorkflows: [] }) } });
   assert.equal(result.blocker, null);
 });
 

@@ -68,22 +68,27 @@ const looksLikeOption = token => typeof token === 'string' && token.length > 1 &
  *
  * @param {string[]} rawArgs
  * @param {Object} definitions - Option definitions (see buildOptionTokenIndex)
- * @returns {{ positionals: string[], options: Array<{ name: string|null, tokens: string[] }> }}
+ * @returns {{ positionals: string[], positionalIndexes: number[], options: Array<{ name: string|null, tokens: string[] }> }}
  */
 export const partitionRawCliArgs = (rawArgs, definitions) => {
   const index = buildOptionTokenIndex(definitions);
   const args = Array.isArray(rawArgs) ? rawArgs.map(String) : [];
   const positionals = [];
+  const positionalIndexes = [];
   const options = [];
 
   for (let i = 0; i < args.length; i++) {
     const token = args[i];
     if (token === '--') {
-      positionals.push(...args.slice(i + 1));
+      for (let j = i + 1; j < args.length; j++) {
+        positionals.push(args[j]);
+        positionalIndexes.push(j);
+      }
       break;
     }
     if (!looksLikeOption(token)) {
       positionals.push(token);
+      positionalIndexes.push(i);
       continue;
     }
 
@@ -107,7 +112,7 @@ export const partitionRawCliArgs = (rawArgs, definitions) => {
     options.push(group);
   }
 
-  return { positionals, options };
+  return { positionals, positionalIndexes, options };
 };
 
 /**

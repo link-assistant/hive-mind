@@ -7,16 +7,18 @@ export async function githubIssueJson(args) {
 
 async function searchIssues(query) {
   const pages = await githubIssueJson(['search/issues', '--raw-field', `q=${query}`, '--paginate', '--slurp']);
-  if (!Array.isArray(pages) || pages.length === 0 || pages.some(page => page.incomplete_results || !Array.isArray(page.items))) throw new Error('GitHub could not confirm whether the incident already exists.');
+  if (!Array.isArray(pages) || pages.length === 0 || pages.some(page => !Array.isArray(page?.items))) throw new Error('GitHub could not confirm whether the incident already exists.');
   const items = pages.flatMap(page => page.items);
-  if (pages.some(page => page.total_count > items.length)) throw new Error('GitHub returned incomplete incident search results.');
+  if (pages.some(page => page.incomplete_results !== false || page.total_count !== items.length) || items.some(issue => !Number.isSafeInteger(issue?.number) || issue.number <= 0 || issue.pull_request || (typeof issue.body !== 'string' && issue.body !== null)) || new Set(items.map(issue => issue.number)).size !== items.length) throw new Error('GitHub returned incomplete incident search results.');
   return items;
 }
 
 async function issueComments(destination, number) {
   const pages = await githubIssueJson([`repos/${destination}/issues/${number}/comments?per_page=100`, '--paginate', '--slurp']);
   if (!Array.isArray(pages) || pages.length === 0 || pages.some(page => !Array.isArray(page))) throw new Error('GitHub could not confirm whether the follow-up already exists.');
-  return pages.flat();
+  const comments = pages.flat();
+  if (comments.some(comment => typeof comment?.body !== 'string' || !reportUrl(destination, comment.html_url)?.toLowerCase().startsWith(`https://github.com/${destination}/issues/${number}#issuecomment-`)) || new Set(comments.map(comment => comment.html_url)).size !== comments.length) throw new Error('GitHub returned incomplete incident comments.');
+  return comments;
 }
 
 export async function readIssue(destination, number) {

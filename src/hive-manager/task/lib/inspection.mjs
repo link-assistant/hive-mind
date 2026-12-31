@@ -1,3 +1,5 @@
+import { reconnectCoverage } from '../../../recovery/event-index.mjs';
+import { readDecision } from '../../../recovery/terminal.mjs';
 import { correlatedEvents } from './correlated-events.mjs';
 import { discoverTaskLinks } from '../../../lib/sessions/task-links.mjs';
 import { taskLink } from '../../../lib/sessions/task-target.mjs';
@@ -75,7 +77,12 @@ export function latestAttempt(task) {
 export function taskAttempts(task) {
   const number = latestAttempt(task);
   const history = Array.isArray(task.attemptHistory) ? task.attemptHistory : [];
-  const attempts = new Map(history.filter(attempt => Number.isSafeInteger(attempt?.number) && attempt.number > 0).map(attempt => [attempt.number, { status: 'executed', ...attempt }]));
+  if (!Number.isSafeInteger(number) || number < 1) throw new HiveManagerError('INVALID_INPUT', 'Invalid current attempt number.');
+  const attempts = new Map();
+  for (const attempt of history) {
+    if (!Number.isSafeInteger(attempt?.number) || attempt.number < 1 || attempt.number >= number || attempts.has(attempt.number)) throw new HiveManagerError('INVALID_INPUT', 'Invalid or duplicate historical attempt number.');
+    attempts.set(attempt.number, { status: 'executed', ...attempt });
+  }
   attempts.set(number, { ...task, exitEvidence: task.exitEvidence ?? task.options?.exitEvidence, number, startedAt: task.attempt?.startedAt ?? task.startTime, logOffset: task.attempt?.logOffset });
   return attempts;
 }
@@ -92,7 +99,26 @@ export async function attemptEvidence(task, attempts, attempt, maxBytes) {
   const excerpt = await readSelectedAttempt(task, attempts, attempt, maxBytes);
   const context = taskLink(task.url || task.issueUrl || task.prUrl);
   const links = context && excerpt.available ? discoverTaskLinks(excerpt.text, context) : {};
-  return { ...summarizeTaskEvidence(excerpt, attempt), ...links };
+  const decision = await readDecision({ ...attempt, prUrl: attempt.prUrl || task.prUrl, issueUrl: attempt.issueUrl || task.issueUrl, url: attempt.url || task.url });
+  const result = { ...summarizeTaskEvidence(excerpt, { ...attempt, solveDecision: decision }), ...links };
+  Object.assign(result, await reconnectCoverage(task, attempt, excerpt, result.reconnects));
+  if (decision) {
+    result.solveDecision = decision;
+    const linked = result.prUrl || attempt.prUrl || task.prUrl || (context?.type === 'pull' && task.url);
+    // A PR merged during the run clears the solver's earlier no-change
+    // verdict. Preserve the warning and require a matching merge receipt.
+    const resolved = !result.noChanges || ['merged', 'auto-merged'].includes(decision.reason);
+    if (attempt.exitCode === 0 && resolved && !decision.developmentLogIncomplete && !decision.publicationIncomplete && decision.decision === 'success' && ['merged', 'auto-merged', 'mergeable'].includes(decision.reason) && decision.checkedHeadSha && linked === decision.prUrl) {
+      delete result.incompleteEvidence;
+      result.confirmedSuccess = true;
+      result.possibleFalseSuccess = false;
+      result.decisionSource = 'receipt';
+    } else if (result.solverSuccess && (decision.decision !== 'success' || (linked && linked !== decision.prUrl))) {
+      result.decisionConflict = true;
+    }
+  }
+  if (attempt.exitCode === 0 && !result.confirmedSuccess && (!result.available || decision)) result.incompleteEvidence = true;
+  return result;
 }
 
 // Read only the end of failed signal attempts, within their own log offsets.
@@ -196,7 +222,8 @@ export async function groupTaskFailuresBySignature(tasks, { limit = 25 } = {}) {
       continue;
     }
     const { text } = await readSelectedAttempt(task, attempts, attempt, 512 * 1024);
-    const signature = classifyTaskFailure(attempt, text);
+    const decision = await readDecision({ ...attempt, prUrl: attempt.prUrl || task.prUrl, issueUrl: attempt.issueUrl || task.issueUrl, url: attempt.url || task.url });
+    const signature = classifyTaskFailure({ ...attempt, solveDecision: decision }, text);
     if (signature !== 'operator-stop') addFailureGroup(groups, task, attempt, signature);
   }
   return sortedGroups(groups, limit);

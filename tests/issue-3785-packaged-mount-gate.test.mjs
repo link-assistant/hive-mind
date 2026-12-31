@@ -10,14 +10,14 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 const execute = promisify(execFile);
 
-for (const [selection, failed, custom] of [
+for (const [selection, failed, verbose] of [
   ['all', false],
   ['standard', false],
   ['standard', false, true],
   ['dind', false],
   ['dind', true],
 ]) {
-  test(`the ${selection} image gate ${failed ? 'preserves synthetic diagnostics before failed-container cleanup' : 'exercises the installed search executable'}${custom ? ' with the custom fallback' : ''}`, { timeout: 10000 }, async t => {
+  test(`the ${selection} image gate ${failed ? 'preserves synthetic diagnostics before failed-container cleanup' : 'exercises the installed search executable'}${verbose ? ' with verbose diagnostics' : ''}`, { timeout: 10000 }, async t => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-image-search-gate-'));
     t.after(() => fs.rm(root, { recursive: true, force: true }));
     const calls = path.join(root, 'calls.jsonl');
@@ -41,6 +41,10 @@ if(args[0]==='run'){
   fs.writeFileSync(${JSON.stringify(state)},mount.split(',')[1].slice(7));
 }else if(args[0]==='inspect' && args[2]==='{{.Id}}'){
   console.log('a'.repeat(64));
+}else if(args[0]==='exec'&&args[2]==='docker'&&args[3]==='--version'){
+  console.log('Docker version 29.10.2, build 57d3ebd');
+}else if(args[0]==='exec'&&args.at(-1)==='{{.ServerVersion}}'){
+  console.log('29.10.2');
 }else if(args[0]==='cp'){
   fs.writeFileSync(args[2],args[1].endsWith('/hive-tool-data-gate-private.log')?'synthetic failure diagnostic':'synthetic image search executable',{mode:0o755});
 }else if(args[0]==='exec'&&args.at(-1).includes('/verify-mounted-tool-data.mjs')&&${JSON.stringify(failed)}){
@@ -66,7 +70,7 @@ fs.stat=(file,...args)=>stat(file==='/var/run/docker.sock'?import.meta.filename:
     );
     const args = ['--import', stub, fileURLToPath(new URL('../scripts/docker-pr-verify-mount-backing.mjs', import.meta.url))];
     if (selection !== 'all') args.push(selection);
-    const pending = execute(process.execPath, args, { env: { PATH: root, TMPDIR: root, RUNNER_TEMP: root, HIVE_MIND_CI_VERBOSE: String(Boolean(custom)), HIVE_MIND_BUILD_CUSTOM_CODEX: String(Boolean(custom)) }, maxBuffer: 64 * 1024 });
+    const pending = execute(process.execPath, args, { env: { PATH: root, TMPDIR: root, RUNNER_TEMP: root, HIVE_MIND_CI_VERBOSE: String(Boolean(verbose)) }, maxBuffer: 64 * 1024 });
     if (failed) await assert.rejects(pending);
     else await pending;
     const commands = (await fs.readFile(calls, 'utf8'))
@@ -100,6 +104,9 @@ fs.stat=(file,...args)=>stat(file==='/var/run/docker.sock'?import.meta.filename:
       assert.ok(commands.findIndex(args => args[0] === 'rm' && args.at(-1) === name) > commands.indexOf(diagnostic), 'preserve the diagnostic before container removal');
       return;
     }
+    const lifecycle = commands.filter(args => args[0] === 'exec' && args.at(-1).includes('/verify-capability-lifecycle.mjs'));
+    assert.equal(lifecycle.length, expectedImages.length);
+    for (const args of lifecycle) assert.ok(args.includes('HIVE_MIND_DOCKER_ISOLATION_IMAGE=node:24-alpine'));
     assert.equal(copies.length, expectedImages.length, 'each selected image must supply its own installed search executable');
     const gates = commands.filter(args => args[0] === 'exec' && args.at(-1).includes('/verify-mounted-tool-data.mjs'));
     assert.equal(gates.length, expectedImages.length);
@@ -113,9 +120,7 @@ fs.stat=(file,...args)=>stat(file==='/var/run/docker.sock'?import.meta.filename:
       const daemonProbe = script => commands.find(command => command[0] === 'exec' && command.includes(name) && command.at(-1).includes(script));
       assert.ok(commands.indexOf(daemonProbe('/verify-stock-codex.mjs')) > commands.indexOf(args));
       assert.ok(commands.indexOf(daemonProbe('/verify-mounted-claude-auth.mjs')) > commands.indexOf(args));
-      const customProbe = daemonProbe('/verify-mounted-codex-auth.mjs');
-      if (custom) assert.ok(commands.indexOf(customProbe) > commands.indexOf(args));
-      else assert.equal(customProbe, undefined);
+      assert.equal(daemonProbe('/verify-mounted-codex-auth.mjs'), undefined);
       const launch = commands.find(command => command[0] === 'run' && command.includes(name));
       const nested = expectedImages[index] === 'konard/hive-mind-dind:test';
       assert.equal(launch.includes('--privileged'), nested, 'only DinD starts a nested daemon');
@@ -127,7 +132,7 @@ fs.stat=(file,...args)=>stat(file==='/var/run/docker.sock'?import.meta.filename:
       for (const control of history) assert.ok(control.includes(`HIVE_MOUNT_TEST_NETWORK=${historyNetwork}`), 'native peers must reach the synthetic provider in the root namespace');
       assert.ok(launch.some(arg => arg.endsWith('target=/verify-mounted-claude-history.mjs,readonly')));
       const refresh = commands.filter(command => command[0] === 'exec' && command.includes(name) && command.at(-1).includes('/verify-mounted-claude-refresh.mjs'));
-      assert.equal(refresh[0].includes('HIVE_MOUNT_TEST_DIAGNOSTICS=1'), Boolean(custom));
+      assert.equal(refresh[0].includes('HIVE_MOUNT_TEST_DIAGNOSTICS=1'), Boolean(verbose));
       assert.equal(refresh.length, 1, 'each daemon requires the default-authority concurrent native refresh control');
       assert.ok(refresh[0].includes(`HIVE_MOUNT_TEST_NETWORK=${historyNetwork}`), 'refresh peers must reach the synthetic provider in the root namespace');
       assert.ok(launch.some(arg => arg.endsWith('target=/verify-mounted-claude-refresh.mjs,readonly')));
@@ -173,7 +178,7 @@ if(args[0]==='run'){
       require('node:child_process').execFileSync(process.execPath,['-e',probe,index,args.at(-1)],{cwd});
     },100);
   }
-}else if(args[0]==='image')console.log('sha256:synthetic');
+}else if(args[0]==='image')console.log('sha256:'+'c'.repeat(64));
 `,
       { mode: 0o700 }
     );
@@ -191,7 +196,9 @@ if(args[0]==='run'){
       .map(args => args[args.indexOf('--name') + 1])
       .filter(name => name.startsWith('hive-mount-contract-'));
     assert.equal(children.length, 2);
-    for (const name of children) assert.ok(commands.some(args => args[0] === 'rm' && args.at(-1) === name));
+    for (const name of children) assert.ok(commands.some(args => args[0] === 'run' && args.includes(name) && args.includes('--label')));
+    assert.ok(commands.some(args => args[0] === 'ps' && args.includes('--no-trunc')));
+    assert.ok(!commands.some(args => args[0] === 'rm' && children.includes(args.at(-1))));
     await assert.rejects(fs.lstat(path.join(home, '.codex/auth.json')), { code: 'ENOENT' });
   });
 }
@@ -207,5 +214,38 @@ test('installed launchers under src and src/cli find the same package libraries'
     assert.equal(source, fileURLToPath(new URL('../src', import.meta.url)));
     await fs.access(path.join(source, 'lib/docker/isolation/index.mjs'));
     await fs.unlink(launcher);
+  }
+});
+
+test('handover requires a live, unchanged fixture and cleans up only an identified launch', { timeout: 10000 }, async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-handover-gate-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const id = 'a'.repeat(64);
+  const identity = id + ' 42 2026-12-30T12:34:56.123Z 0';
+  await fs.writeFile(
+    path.join(root, 'docker'),
+    `#!/bin/sh
+echo "$1" >> "$calls"
+case "$1" in
+run) echo "$launch" ;;
+inspect) if [ -e "$calls.ran" ]; then echo "$after"; else echo "$before"; fi ;;
+esac
+`,
+    { mode: 0o700 }
+  );
+  await fs.writeFile(path.join(root, 'node'), '#!/bin/sh\n: > "$calls.ran"\n', { mode: 0o700 });
+  for (const [label, launch, before, after, expected] of [
+    ['invalid-launch', 'other', identity, identity, 'run'],
+    ['empty', id, '', '', 'run inspect rm'],
+    ['different', id, identity.replace(id, 'b'.repeat(64)), identity, 'run inspect rm'],
+    ['stopped', id, identity.replace(' 42 ', ' 0 '), identity, 'run inspect rm'],
+    ['restarted', id, identity, identity.replace(' 42 ', ' 43 '), 'run inspect exec inspect rm'],
+    ['stable', id, identity, identity, 'run inspect exec inspect rm'],
+  ]) {
+    const calls = path.join(root, label);
+    const pending = execute('/bin/bash', ['scripts/verify-controller-handover.sh', 'image'], { env: { PATH: root, calls, launch, before, after } });
+    if (label === 'stable') assert.match((await pending).stdout, /Unchanged root/u);
+    else await assert.rejects(pending, undefined, label);
+    assert.equal((await fs.readFile(calls, 'utf8')).trim().replaceAll('\n', ' '), expected, label);
   }
 });

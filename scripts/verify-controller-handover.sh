@@ -11,12 +11,20 @@ else
   image=${1:?Expected an image built from the candidate}
   container=$(docker run -d --network none --user box --env HIVE_MIND_STATE_DIR=/tmp/hive-switch-client --entrypoint sleep \
     -v "$PWD/experiments/issue-4452-handover.mjs:/probe.mjs:ro" "$image" 300)
+  if [[ ! $container =~ ^[a-f0-9]{64}$ ]]; then
+    echo 'Cannot identify launched handover container. Check the Docker runner for an orphan.' >&2
+    exit 1
+  fi
   trap 'docker rm -f "$container" >/dev/null' EXIT
 fi
 root_identity() {
   docker inspect --format '{{.Id}} {{.State.Pid}} {{.State.StartedAt}} {{.RestartCount}}' "$container"
 }
 before=$(root_identity)
+if [[ ! $before =~ ^"$container"\ [1-9][0-9]*\ [1-9][0-9]{3}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?Z\ [0-9]+$ ]]; then
+  echo 'Could not verify a running handover root before replay.' >&2
+  exit 1
+fi
 printf 'Handover root, PID 1 host PID, start and restarts %s\n' "$before"
 docker exec "$container" bash -ec '
   work=/tmp/replay
@@ -38,5 +46,8 @@ if [[ ${1:-} == --daemon ]]; then
   ' <experiments/issue-4452-launch.mjs
 fi
 after=$(root_identity)
-test "$before" = "$after"
+if [[ $before != "$after" ]]; then
+  echo 'Handover root changed or could not be verified after replay.' >&2
+  exit 1
+fi
 printf 'Unchanged root after rollback %s\n' "$after"

@@ -27,6 +27,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { validateGitHubEntityExistence } from '../src/lib/github/entity-validation.mjs';
 import { parseGitHubUrl } from '../src/lib/github/urls/url-parser.mjs';
 import { buildTelegramInfoBlock } from '../src/lib/telegram/messages/telegram-ui-messages.mjs';
 
@@ -169,10 +170,18 @@ console.log('\n📋 info block label for a repository URL\n');
 
 console.log('\n📋 the entity pre-check tolerates a missing issue/PR number\n');
 {
-  // A repository URL has no number, so validateGitHubEntityExistence must stop
-  // after the user/repo/branch checks instead of looking up issue #undefined.
-  const source = fs.readFileSync(path.join(srcDir, 'lib/github/entity-validation.mjs'), 'utf8');
-  assertTrue('validateGitHubEntityExistence guards the issue/PR check with `if (number)`', /\/\/ Step 3[^\n]*\n\s*if \(number\) \{/.test(source), 'no `if (number)` guard found before the issue/PR existence check');
+  const probes = [];
+  const retry = async (_, { label }) => {
+    probes.push(label);
+    return { code: 0, stdout: label.split(' ').at(-1) };
+  };
+  const unexpected = async () => {
+    probes.push('unexpected entity lookup');
+    return { code: 1 };
+  };
+  const result = await validateGitHubEntityExistence({ ...parseGitHubUrl(REPO_URL), provider: 'github', baseBranch: 'main' }, { retry, issueView: unexpected, prView: unexpected });
+  assertEqual('repository and base branch verified', result.valid && !result.indeterminate, true);
+  assertEqual('repository preflight stops before any issue or PR probe', probes.join(', '), 'check user link-assistant, check repo link-assistant/hive-mind, check branch main');
 }
 
 console.log('\n================================================================================');

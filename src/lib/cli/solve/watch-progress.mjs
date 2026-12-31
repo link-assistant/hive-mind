@@ -29,6 +29,7 @@ const BLOCKER_LABELS = {
   ci_failure: 'failing CI',
   ci_cancelled: 'cancelled CI',
   ci_not_started: 'CI runs that have not started',
+  ci_runner_capacity: 'GitHub runner capacity',
   ci_approval_required: 'CI approval',
   actions_disabled: 'GitHub Actions disabled',
   merge_conflict: 'merge conflict',
@@ -149,7 +150,13 @@ export const runWatchWithProgress = async ({ params, run, lib, finish = finishWa
   } finally {
     markMonitoringEnded();
     lib.setConsoleTimestamps(timestamps);
-    await finish({ result: result || { success: false, reason: 'watch_error' }, watchStartedAt: watch.startedAt, checks: watch.checks });
+    const terminal = await import('../../../recovery/terminal.mjs');
+    await terminal.persistDecision(result || { success: false, reason: 'watch_error' });
+    try {
+      await finish({ result: result || { success: false, reason: 'watch_error' }, watchStartedAt: watch.startedAt, checks: watch.checks });
+    } finally {
+      await terminal.flushDecision();
+    }
   }
   return result;
 };

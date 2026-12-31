@@ -17,7 +17,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { classifyGitHubCommand, execSyncWithRetry, isFailedCommandResult, retryGitHubOperation, retryGitHubOperationSync, wrapRunnerWithTransientRetry } from '../../src/lib/github/operation-retry.mjs';
+import { execSyncWithRetry, retryGitHubOperationSync } from '../../src/lib/github/operation-retry-sync.mjs';
+import { classifyGitHubCommand, isFailedCommandResult, retryGitHubOperation, wrapRunnerWithTransientRetry } from '../../src/lib/github/operation-retry.mjs';
 import { ghWithRateLimitRetry, wrapDollarWithGhRetry, wrapRunnerWithGitHubRetry } from '../../src/lib/github/rate-limit.mjs';
 import { wrapDollarWithGitRetry } from '../../src/lib/git/retry.mjs';
 

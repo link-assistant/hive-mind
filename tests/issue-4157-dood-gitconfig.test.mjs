@@ -47,7 +47,7 @@ test('DooD attests the managed Git directory and copies standalone config files 
       const mounts = await getDockerIsolationAuthMounts({ tool, env, homeDir: home, existsSync: exists, gitConfig });
       const run = async (_binary, args) => {
         if (args[0] === 'inspect') return { stdout: JSON.stringify(parents) };
-        if (args[0] !== 'run') return { stdout: '' };
+        if (args[0] !== 'run') return { stdout: args[0] === 'image' ? 'sha256:' + 'c'.repeat(64) : '' };
         if (args.some(arg => arg.startsWith(`type=bind,source=${home}/`))) throw new Error('Docker stderr sentinel');
         const identities = mounts.map(({ source }) => {
           const { ino } = identityFor(source);

@@ -1,4 +1,5 @@
 /** Run bounded agent runtime probes in a disposable home and project. */
+import { TextDecoder } from 'node:util';
 import { spawn } from 'node:child_process';
 import { mkdtemp, mkdir, readdir, readFile, realpath, rm } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -65,12 +66,19 @@ export async function executeVersionProbe(command, { env, cwd, maxBuffer }) {
   const closed = new Promise(resolve => child.once('close', resolve));
   const chunks = [];
   let bytes = 0;
+  let readFailed = false;
   let timer;
   try {
     await new Promise((resolve, reject) => {
       const failed = () => reject(new Error('Installed runtime version probe failed.'));
       timer = setTimeout(failed, DEADLINE_MS);
       child.once('error', failed);
+      const onReadError = () => {
+        readFailed = true;
+        failed();
+      };
+      child.stdout.on('error', onReadError);
+      child.stderr.on('error', onReadError);
       // Resolve on leader exit so cleanup can terminate helpers that retain
       // stdout/stderr. Wait for drained pipes before returning collected bytes.
       child.once('exit', code => (code === 0 ? resolve() : failed()));
@@ -87,7 +95,8 @@ export async function executeVersionProbe(command, { env, cwd, maxBuffer }) {
     await stopRuntimeProbe(child, closed, grouped);
   }
   if (bytes > maxBuffer) throw new Error('Installed runtime version probe exceeded its fixed bound.');
-  return { stdout: Buffer.concat(chunks).toString('utf8') };
+  if (readFailed) throw new Error('Installed runtime version probe failed.');
+  return { stdout: new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)) };
 }
 
 // A stock probe must not inherit provider credentials, config overrides or

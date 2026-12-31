@@ -3,7 +3,8 @@
 // Extracted from lib/agents/tools/claude.mjs to maintain file line limits
 
 import { formatCost } from '../../../github/cost-info.mjs';
-import { formatNumber, calculateSessionTokens } from '../../tools/claude.mjs';
+import { formatNumber } from './model-utils.mjs';
+import { calculateSessionTokens } from './session-tokens.mjs';
 import { reportError } from '../../../telemetry/sentry.mjs';
 import Decimal from 'decimal.js-light';
 import { getCacheReadTokenCount, getCacheWriteTokenCount, getCumulativeContextInputTokens, getDisplayContextInputTokens, getExplicitContextFillInputTokens, getInputTokenCount, getOutputTokenCount, getRestoredContextInputTokens } from '../../../prompts/context-fill.mjs';
@@ -328,6 +329,7 @@ export const displaySessionTokenUsage = async ({ sessionId, tempDir, resultModel
   try {
     const tokenUsage = await calculateSessionTokens(sessionId, tempDir, resultModelUsage);
     if (!tokenUsage) return;
+    if (tokenUsage.invalidEntries) await log(`Session usage is incomplete. Skipped ${tokenUsage.invalidEntries} unreadable records. The total cost is unknown.`, { level: 'warn' });
     // Issue #1501: Log deduplication stats in verbose mode.
     // Issue #2160: informational, not a warning — the duplicates are a known upstream Claude Code
     // accounting quirk and skipping them is exactly what keeps the token totals correct here.
@@ -399,6 +401,7 @@ export const mergeResultModelUsage = (modelUsage, resultModelUsage) => {
   if (!resultModelUsage || typeof resultModelUsage !== 'object') return;
   for (const [modelId, resultUsage] of Object.entries(resultModelUsage)) {
     if (modelId.startsWith('<') && modelId.endsWith('>')) continue;
+    if (!resultUsage || typeof resultUsage !== 'object') continue;
     const inputTokens = getInputTokenCount(resultUsage);
     const cacheCreationTokens = getCacheWriteTokenCount(resultUsage);
     const cacheReadTokens = getCacheReadTokenCount(resultUsage);
@@ -418,7 +421,7 @@ export const mergeResultModelUsage = (modelUsage, resultModelUsage) => {
       if (explicitContextFill !== null) {
         modelUsage[modelId].contextFillInputTokens = explicitContextFill;
       }
-      if (resultUsage.costUSD != null) {
+      if (Number.isFinite(resultUsage.costUSD) && resultUsage.costUSD >= 0) {
         modelUsage[modelId]._resultCostUSD = resultUsage.costUSD;
       }
       // Issue #1539: Extract model limits from result JSON for sub-agent models
@@ -444,8 +447,10 @@ export const mergeResultModelUsage = (modelUsage, resultModelUsage) => {
           jsonlUsage.contextFillInputTokens = explicitContextFill;
         }
       }
-      if (resultUsage.costUSD != null) {
+      if (Number.isFinite(resultUsage.costUSD) && resultUsage.costUSD >= 0) {
         jsonlUsage._resultCostUSD = resultUsage.costUSD;
+        // A resumed turn can cover only part of the session transcript.
+        jsonlUsage._partialResultCost = inputTokens !== jsonlUsage.inputTokens || outputTokens !== jsonlUsage.outputTokens || cacheCreationTokens !== jsonlUsage.cacheCreationTokens || cacheReadTokens !== jsonlUsage.cacheReadTokens;
       }
       // Issue #1539: Also extract model limits from result JSON as fallback
       if (resultUsage.contextWindow) {

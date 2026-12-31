@@ -14,7 +14,16 @@
  * runs directly in GitHub Actions derives the URL from the standard variables.
  */
 
-const isHttpUrl = value => /^https?:\/\/[^\s]+$/i.test(value);
+// This value is also a Markdown destination on a public pull request.
+function isHttpUrl(value, server = false) {
+  if (!/^https?:\/\/[^/]/i.test(value) || /[\s\\()<>`]/.test(value) || (server && /[?#]/.test(value))) return false;
+  try {
+    const url = new URL(value);
+    return Boolean(url.hostname && !url.username && !url.password && !/[\p{Cc}]/u.test(value));
+  } catch {
+    return false;
+  }
+}
 
 /**
  * URL of the CI run this process belongs to, or null.
@@ -27,11 +36,11 @@ export const resolveCiRunUrl = (env = process.env) => {
   if (env?.GITHUB_ACTIONS !== 'true') return null;
   const repository = String(env.GITHUB_REPOSITORY || '').trim();
   const runId = String(env.GITHUB_RUN_ID || '').trim();
-  if (!/^[\w.-]+\/[\w.-]+$/.test(repository) || !/^\d+$/.test(runId)) return null;
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repository) || repository.split('/').some(part => part === '.' || part === '..') || !/^[1-9]\d*$/.test(runId)) return null;
   const server = String(env.GITHUB_SERVER_URL || 'https://github.com')
     .trim()
     .replace(/\/+$/, '');
-  if (!isHttpUrl(server)) return null;
+  if (!isHttpUrl(server, true)) return null;
   return `${server}/${repository}/actions/runs/${runId}`;
 };
 

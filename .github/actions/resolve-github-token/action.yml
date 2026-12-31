@@ -1,6 +1,6 @@
 # Compatibility implementation: https://github.com/link-foundation/.github/issues/1
-# The shared action does not exist yet. Keep its input/output contract so the
-# callers can switch their uses: line when it is published.
+# The published action lacks repository-operations and can-delete-repositories.
+# Keep the explicit administration grant and separate deletion check until parity.
 name: Resolve GitHub token
 description: GitHub App, one AUTOMATION_TOKEN, then the default workflow token
 inputs:

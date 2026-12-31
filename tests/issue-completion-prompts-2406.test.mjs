@@ -3,7 +3,13 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ISSUE_COMPLETION_GOAL } from '../src/lib/prompts/issue-completion.mjs';
+import { ISSUE_COMPLETION_GOAL, getRequirementsReportSubPrompt } from '../src/lib/prompts/issue-completion.mjs';
+import { buildDeepAnalysisPrompt } from '../src/lib/prompts/deep-analysis.mjs';
+import { getUpdateAllDependenciesSubPrompt } from '../src/lib/prompts/update-dependencies.mjs';
+import { getExperimentsExamplesSubPrompt } from '../src/lib/prompts/experiments-examples.mjs';
+import { getArchitectureCareSubPrompt } from '../src/lib/prompts/architecture-care.mjs';
+import { buildRequestedBaseBranchDirective } from '../src/lib/prompts/solve-option-contract.mjs';
+import { buildWorkLanguageDirective } from '../src/lib/prompts/work-language.mjs';
 import { buildCodexAuxiliaryDisableConfigArgs, buildCodexEssentialFeatureConfigArgs, describeAuxiliaryModelCallsPolicy } from '../src/lib/agents/auxiliary-model-calls-policy.mjs';
 import { buildAgentCommanderToolOptions } from '../src/lib/agents/tools/agent-commander.mjs';
 import { readFile } from 'node:fs/promises';
@@ -54,4 +60,44 @@ test('codex: the direct executor appends the goals flag outside the auxiliary po
   const goals = source.indexOf('buildCodexEssentialFeatureConfigArgs()');
   assert.ok(goals > 0, 'lib/agents/tools/codex.mjs appends the essential feature flags');
   assert.ok(source.lastIndexOf('if (', goals) < source.lastIndexOf('// Issue #2406', goals), 'the flags are not behind a policy condition');
+});
+
+test('optional prompts preserve explicit selections and omit absent inputs', () => {
+  assert.equal(getArchitectureCareSubPrompt(), '');
+  assert.equal(getArchitectureCareSubPrompt({ promptArchitectureCare: false }), '');
+  assert.match(getArchitectureCareSubPrompt({ promptArchitectureCare: true }), /ARCHITECTURE\.md/);
+  assert.equal(buildRequestedBaseBranchDirective({ baseBranch: '   ' }), '');
+  assert.equal(buildRequestedBaseBranchDirective({ baseBranch: '  release/v2  ' }), buildRequestedBaseBranchDirective({ baseBranch: 'release/v2' }));
+  assert.match(buildRequestedBaseBranchDirective({ baseBranch: 'release/v2' }), /release\/v2/);
+  assert.equal(buildWorkLanguageDirective('en'), '');
+  for (const [locale, language] of [
+    ['ru', 'Russian'],
+    ['zh', 'Chinese'],
+    ['hi', 'Hindi'],
+  ])
+    assert.ok(buildWorkLanguageDirective(locale).includes(language));
+});
+
+test('requirements recipe never interpolates invalid issue or PR numbers as commands', () => {
+  const text = getRequirementsReportSubPrompt({ ...params, issueNumber: '1 && unexpected', prNumber: '2 >file' });
+  assert.doesNotMatch(text, /unexpected|>file/);
+  assert.match(text, /<issue-number> <pull-request-number>/);
+});
+
+test('independent folder choices and research flags only add requested instructions', () => {
+  for (const promptExamplesFolder of ['', './examples']) {
+    for (const promptExperimentsFolder of ['', './experiments']) {
+      const text = getExperimentsExamplesSubPrompt({ promptExperimentsFolder, promptExamplesFolder });
+      assert.equal(text.includes('./examples'), Boolean(promptExamplesFolder));
+      assert.equal(text.includes('./experiments'), Boolean(promptExperimentsFolder));
+      assert.equal(text === '', !promptExamplesFolder && !promptExperimentsFolder);
+    }
+  }
+  assert.equal(buildDeepAnalysisPrompt(params), '');
+  assert.equal(getUpdateAllDependenciesSubPrompt({}), '');
+  assert.ok(getUpdateAllDependenciesSubPrompt({ updateAllDependencies: true }).length > 0);
+  for (const developmentLog of [false, true]) {
+    const text = buildDeepAnalysisPrompt({ ...params, issueType: 'Bug', argv: { deepAnalysis: true, developmentLog } });
+    assert.equal(text.includes('dev/log/issues/2406/pulls/2407'), developmentLog);
+  }
 });

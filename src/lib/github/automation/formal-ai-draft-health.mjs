@@ -8,7 +8,11 @@ export const DRAFT_STEP = 'Open the Formal AI draft';
 export const eligibleIssues = (issues, since) => issues.filter(issue => issue.created_at >= since && decideDraft({ action: 'opened', issue: { ...issue, labels: (issue.labels || []).filter(label => label.name !== 'formal-ai-draft') } }).run);
 
 /** Occupancy is decided inside the attempt step, before the model starts. */
-export const isExecutedAttempt = (run, jobs, decisionCode) => decisionCode !== DRAFT_DECISION_CODES.occupied && ['issues', 'workflow_dispatch'].includes(run.event) && jobs.some(job => job.steps?.some(step => step.name === DRAFT_STEP && step.started_at && step.conclusion !== 'skipped'));
+export const isExecutedAttempt = (run, jobs, decisionCode, report) => {
+  if (decisionCode === DRAFT_DECISION_CODES.occupied || report?.source === 'invalid-outcome') return false;
+  if (report?.source === 'structured' && report.outcome?.process?.started !== true) return false;
+  return ['issues', 'workflow_dispatch'].includes(run.event) && jobs.some(job => job.steps?.some(step => step.name === DRAFT_STEP && step.started_at && step.conclusion !== 'skipped'));
+};
 
 export function evaluateDraftHealth({ eligible, attempts, occupied = 0, deferred = 0 }) {
   return {
@@ -54,10 +58,12 @@ export const normalizeErrorKey = message =>
  * @param {object[]} annotations the draft job's check-run annotations
  */
 export function runOutcomeFromAnnotations(run, annotations, job) {
-  const titled = title => (annotations || []).find(annotation => annotation.title === title)?.message ?? null;
-  const outcome = parseDraftOutcome(titled(FINAL_OUTCOME_ANNOTATION)) ?? parseDraftOutcome(titled(OUTCOME_ANNOTATION));
+  const entries = title => (annotations || []).filter(annotation => annotation.title === title);
+  const titled = title => (entries(title).length === 1 ? entries(title)[0].message : null);
+  const outcome = parseDraftOutcome(titled(entries(FINAL_OUTCOME_ANNOTATION).length ? FINAL_OUTCOME_ANNOTATION : OUTCOME_ANNOTATION));
   const common = { url: run.html_url, createdAt: run.created_at, status: run.status, conclusion: run.conclusion, decisionCode: titled(DRAFT_DECISION_ANNOTATION_TITLE) };
-  if (outcome) return { ...common, source: 'structured', outcome, jobUrl: job?.html_url ?? outcome.links.job };
+  if (outcome && outcome.links.run === run.html_url && (!job?.html_url || !outcome.links.job || job.html_url === outcome.links.job)) return { ...common, source: 'structured', outcome, jobUrl: job?.html_url ?? outcome.links.job };
+  if (entries(FINAL_OUTCOME_ANNOTATION).length || entries(OUTCOME_ANNOTATION).length) return { ...common, source: 'invalid-outcome', jobUrl: job?.html_url };
   return { ...common, source: 'legacy-annotation', firstError: titled(DRAFT_FAILURE_ANNOTATION_TITLE), ...(job?.html_url ? { jobUrl: job.html_url } : {}) };
 }
 
@@ -65,6 +71,7 @@ export function runOutcomeFromAnnotations(run, annotations, job) {
 const faultKey = outcome => {
   if (outcome.status !== 'completed' || outcome.conclusion === 'cancelled') return undefined;
   if (POLICY_SKIPS.has(outcome.decisionCode)) return undefined;
+  if (outcome.source === 'invalid-outcome') return OUTCOME_PREFIX + 'unconfirmed_draft_outcome';
   if (outcome.outcome) {
     const { primary, solver, infrastructure } = outcome.outcome;
     if (primary.code === 'deferred_before_effects') return undefined;
@@ -116,13 +123,31 @@ export const trackingIssueSearchPhrase = key => {
   );
 };
 
+// Only a complete zero-result search can justify suggesting a new issue.
+export async function findTrackingIssue(repository, key, api) {
+  const phrase = trackingIssueSearchPhrase(key);
+  if (!phrase) return undefined;
+  const query = encodeURIComponent(`repo:${repository} is:issue is:open "${phrase.replace(/"/g, ' ')}"`);
+  let search;
+  try {
+    search = await api(`search/issues?q=${query}&per_page=1`);
+  } catch {
+    return undefined;
+  }
+  if (search?.incomplete_results !== false || search.message || search.error || !Array.isArray(search.items) || !Number.isSafeInteger(search.total_count)) return undefined;
+  if (search.total_count === 0 && search.items.length === 0) return null;
+  const issue = search.items[0];
+  if (search.total_count < 1 || !Number.isSafeInteger(issue?.number) || issue.number <= 0 || issue.pull_request || issue.state !== 'open' || typeof issue.title !== 'string' || issue.html_url !== 'https://github.com/' + repository + '/issues/' + issue.number) return undefined;
+  return issue;
+}
+
 /**
  * @param {{key: string, count: number, runs: string[]}} streak
- * @param {{number: number, title: string, html_url: string}|null} issue an open issue that mentions it
+ * @param {{number: number, title: string, html_url: string}|null|undefined} issue an open issue that mentions it
  */
 export function formatRepeatedFailureReport(streak, issue) {
   const typed = streak.key.startsWith(OUTCOME_PREFIX);
   const what = streak.key.startsWith(DECISION_PREFIX) ? `ended with the same ${streak.key}` : typed ? `failed with the same ${streak.key}` : `failed with the same first error (legacy annotation fallback): ${streak.key}`;
-  const tracking = issue ? `Tracking issue: #${issue.number} ${issue.title} (${issue.html_url})` : 'No open issue mentions it; open one so the failure is tracked.';
+  const tracking = issue ? `Tracking issue: #${issue.number} ${issue.title} (${issue.html_url})` : issue === null ? 'No open issue mentions it; open one so the failure is tracked.' : 'Tracking issue unknown. Check the open issues before filing a report.';
   return [`The last ${streak.count} draft runs ${what}`, tracking, 'Runs, newest first:', ...streak.runs.map((url, index) => `- ${url}${streak.jobs?.[index] ? ` (job ${streak.jobs[index]})` : ''}`)].join('\n');
 }

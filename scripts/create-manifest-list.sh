@@ -32,52 +32,8 @@
 
 set -euo pipefail
 
-: "${IMAGE_NAME:?IMAGE_NAME is required}"
-: "${DOCKER_METADATA_OUTPUT_JSON:?DOCKER_METADATA_OUTPUT_JSON is required (exported by docker/metadata-action)}"
-DIGESTS_DIR="${DIGESTS_DIR:-/tmp/digests}"
-DRY_RUN="${DRY_RUN:-false}"
-
-echo "Creating multi-platform manifest for ${IMAGE_NAME}..."
-
-args=()
-
-# -t per tag. The tags are read one per line, so a tag containing a space or a
-# shell metacharacter still arrives as a single argument. Node rather than jq
-# for the same reason as scripts/check-pipeline-status.sh: node is guaranteed
-# present wherever this repository's CI runs, jq is not.
-while IFS= read -r tag; do
-  [ -n "$tag" ] || continue
-  args+=(-t "$tag")
-done < <(node --input-type=module -e '
-  const metadata = JSON.parse(process.env.DOCKER_METADATA_OUTPUT_JSON);
-  for (const tag of metadata.tags ?? []) console.log(tag);
-')
-
-if [ "${#args[@]}" -eq 0 ]; then
-  echo "::error::No tags in DOCKER_METADATA_OUTPUT_JSON — refusing to create an untagged manifest list"
+if [[ -z "${IMAGE_NAME:-}" || -z "${DOCKER_METADATA_OUTPUT_JSON:-}" ]]; then
+  echo "::error::IMAGE_NAME and DOCKER_METADATA_OUTPUT_JSON are required" >&2
   exit 1
 fi
-
-# One source reference per uploaded digest file.
-sources=()
-for digest_file in "$DIGESTS_DIR"/*; do
-  [ -f "$digest_file" ] || continue
-  sources+=("${IMAGE_NAME}@sha256:$(basename "$digest_file")")
-done
-
-if [ "${#sources[@]}" -eq 0 ]; then
-  echo "::error::No digest files in ${DIGESTS_DIR} — the per-platform builds uploaded nothing to merge"
-  exit 1
-fi
-
-echo "Tags:    ${args[*]}"
-echo "Digests: ${sources[*]}"
-
-if [ "$DRY_RUN" = "true" ]; then
-  printf 'docker buildx imagetools create'
-  printf ' %s' "${args[@]}" "${sources[@]}"
-  printf '\n'
-  exit 0
-fi
-
-docker buildx imagetools create "${args[@]}" "${sources[@]}"
+exec node "$(dirname "$0")/lib/create-manifest-list.mjs"

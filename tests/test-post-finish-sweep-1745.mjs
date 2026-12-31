@@ -74,8 +74,8 @@ await run('sweepPrConversationComments edits bot-authored comments containing to
     { id: 3, user: { login: 'someone-else' }, body: leakedBody },
   ];
   const $ = makeFakeDollar([
-    { match: /repos\/o\/r\/issues\/1\/comments --paginate/, respond: { code: 0, stdout: JSON.stringify(comments), stderr: '' } },
-    { match: /repos\/o\/r\/issues\/comments\/1 -X PATCH --input -/, respond: { code: 0, stdout: '{}', stderr: '' } },
+    { match: /repos\/o\/r\/issues\/1\/comments --paginate/, respond: { code: 0, stdout: JSON.stringify([comments]), stderr: '' } },
+    { match: /repos\/o\/r\/issues\/comments\/1 -X PATCH --input -/, respond: ({ options }) => ({ code: 0, stdout: JSON.stringify({ id: 1, ...JSON.parse(options.stdin) }), stderr: '' }) },
   ]);
   const stats = await sweepPrConversationComments({
     $,
@@ -98,7 +98,7 @@ await run('sweepPrConversationComments edits bot-authored comments containing to
 await run('sweepPrConversationComments leaves clean comments alone', async () => {
   const cleanBody = 'No secrets here';
   const comments = [{ id: 99, user: { login: 'bot-user' }, body: cleanBody }];
-  const $ = makeFakeDollar([{ match: /repos\/o\/r\/issues\/1\/comments --paginate/, respond: { code: 0, stdout: JSON.stringify(comments), stderr: '' } }]);
+  const $ = makeFakeDollar([{ match: /repos\/o\/r\/issues\/1\/comments --paginate/, respond: { code: 0, stdout: JSON.stringify([comments]), stderr: '' } }]);
   const stats = await sweepPrConversationComments({ $, owner: 'o', repo: 'r', prNumber: 1, botLogin: 'bot-user' });
   assert(stats.scanned === 1);
   assert(stats.edited === 0, 'no edit expected');
@@ -110,8 +110,8 @@ await run('sweepPrConversationComments leaves clean comments alone', async () =>
 await run('sweepPrDescription edits leaked PR body', async () => {
   const prBody = `Summary: leaked ${githubToken} in description.`;
   const $ = makeFakeDollar([
-    { match: /repos\/o\/r\/pulls\/7$/, respond: { code: 0, stdout: JSON.stringify({ body: prBody }), stderr: '' } },
-    { match: /repos\/o\/r\/pulls\/7 -X PATCH --input -/, respond: { code: 0, stdout: '{}', stderr: '' } },
+    { match: /repos\/o\/r\/pulls\/7$/, respond: { code: 0, stdout: JSON.stringify({ number: 7, body: prBody }), stderr: '' } },
+    { match: /repos\/o\/r\/pulls\/7 -X PATCH --input -/, respond: ({ options }) => ({ code: 0, stdout: JSON.stringify({ number: 7, ...JSON.parse(options.stdin) }), stderr: '' }) },
   ]);
   const stats = await sweepPrDescription({ $, owner: 'o', repo: 'r', prNumber: 7 });
   assert(stats.scanned === 1);
@@ -122,7 +122,7 @@ await run('sweepPrDescription edits leaked PR body', async () => {
 
 await run('sweepPrDescription is a no-op when body is clean', async () => {
   const prBody = 'Just a clean description';
-  const $ = makeFakeDollar([{ match: /repos\/o\/r\/pulls\/9$/, respond: { code: 0, stdout: JSON.stringify({ body: prBody }), stderr: '' } }]);
+  const $ = makeFakeDollar([{ match: /repos\/o\/r\/pulls\/9$/, respond: { code: 0, stdout: JSON.stringify({ number: 9, body: prBody }), stderr: '' } }]);
   const stats = await sweepPrDescription({ $, owner: 'o', repo: 'r', prNumber: 9 });
   assert(stats.scanned === 1);
   assert(stats.edited === 0);

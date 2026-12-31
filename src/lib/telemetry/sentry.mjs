@@ -5,7 +5,7 @@ import { sanitizeCredentialText } from '../logging/sanitize/credential-sanitizat
 const sanitizeError = error => {
   const source = error instanceof Error ? error : new Error(String(error));
   const sanitized = new Error(sanitizeCredentialText(source.message));
-  sanitized.name = source.name;
+  sanitized.name = sanitizeCredentialText(source.name);
   if (source.stack) sanitized.stack = sanitizeCredentialText(source.stack);
   return sanitized;
 };
@@ -267,15 +267,28 @@ export const flushSentry = async (timeout = 2000) => {
     return;
   }
 
-  try {
-    await sentry.flush(timeout);
-  } catch (error) {
-    // Silently fail if flush fails
-    if (process.env.DEBUG === 'true') {
-      console.error('Failed to flush Sentry events:', error.message);
-    }
-  }
+  return drainSentry(sentry, 'flush', timeout);
 };
+
+async function drainSentry(sentry, method, timeout) {
+  // The SDK deadline alone cannot bound a stuck native profiling thread.
+  let timer;
+  try {
+    const completed = await Promise.race([
+      sentry[method](timeout),
+      new Promise(resolve => {
+        timer = setTimeout(() => resolve(false), timeout + 1000);
+      }),
+    ]);
+    if (completed !== true && process.env.DEBUG === 'true') console.error(`Sentry ${method} unconfirmed`);
+    return completed === true;
+  } catch {
+    if (process.env.DEBUG === 'true') console.error(`Sentry ${method} failed`);
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /**
  * Close Sentry client
@@ -292,22 +305,7 @@ export const closeSentry = async (timeout = 2000) => {
     return;
   }
 
-  // Issue #1346: Use Promise.race with a hard deadline so a hung sentry.close()
-  // (e.g. from @sentry/profiling-node native thread) cannot block the caller forever.
-  try {
-    let hardDeadlineId;
-    await Promise.race([
-      sentry.close(timeout),
-      new Promise(resolve => {
-        hardDeadlineId = setTimeout(resolve, timeout + 1000);
-      }),
-    ]).finally(() => clearTimeout(hardDeadlineId));
-  } catch (error) {
-    // Silently fail if close fails
-    if (process.env.DEBUG === 'true') {
-      console.error('Failed to close Sentry:', error.message);
-    }
-  }
+  return drainSentry(sentry, 'close', timeout);
 };
 
 // Export the Sentry check function

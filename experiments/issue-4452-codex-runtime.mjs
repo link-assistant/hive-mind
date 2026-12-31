@@ -1,19 +1,31 @@
+import { setTimeout, clearTimeout } from 'node:timers';
 import process from 'node:process';
 import console from 'node:console';
 // Read the runtime's resolved settings in an isolated home. No model or tool
 // turns, external credentials, or child-agent requests are used in this probe.
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import { once } from 'node:events';
+import { DEADLINE_MS, stopRuntimeProbe } from '../src/lib/agents/runtime-probe.mjs';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 
 const key = 'max_concurrent_threads_per_session';
-export async function inspectRuntime(home) {
-  const child = spawn('codex', ['app-server'], { cwd: home, env: { HOME: home, CODEX_HOME: home, PATH: process.env.PATH, TOKIO_WORKER_THREADS: '1', RAYON_NUM_THREADS: '1' }, stdio: ['pipe', 'pipe', 'ignore'] });
-  const done = once(child, 'close');
+export async function inspectRuntime(home, binary = 'codex') {
+  const grouped = process.platform !== 'win32';
+  const child = spawn(binary, ['-c', 'features.remote_plugin=false', '-c', 'features.plugins=false', '-c', 'features.apps=false', 'app-server'], {
+    cwd: home,
+    detached: grouped,
+    env: { HOME: home, CODEX_HOME: home, PATH: process.env.PATH, GIT_ALLOW_PROTOCOL: 'file', TOKIO_WORKER_THREADS: '1', RAYON_NUM_THREADS: '1' },
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  const done = new Promise(resolve => child.once('close', resolve));
+  child.stderr.resume();
+  const fail = error => child.stdout.destroy(error);
+  child.once('error', fail);
+  child.stdin.on('error', fail);
+  const deadline = setTimeout(() => fail(new Error('Codex configuration probe expired')), DEADLINE_MS);
   const lines = createInterface({ input: child.stdout });
   const send = (method, id, params) => child.stdin.write(JSON.stringify({ method, id, params }) + '\n');
   send('initialize', 1, { clientInfo: { name: 'hive_evidence', title: 'Hive Mind', version: '1.0.0' } });
@@ -29,9 +41,10 @@ export async function inspectRuntime(home) {
     }
     throw new Error('Missing app-server response');
   } finally {
+    clearTimeout(deadline);
+    lines.close();
     child.stdin.end();
-    child.kill();
-    await done;
+    await stopRuntimeProbe(child, done, grouped);
   }
 }
 

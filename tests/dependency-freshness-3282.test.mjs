@@ -18,24 +18,18 @@ import { checkDependencyRecords, collectDependencyRecords, imagePinRecord, lockf
 
 const repositoryRoot = path.resolve(import.meta.dirname, '..');
 
-test('upstream Codex and Claude must stay current independently of the Codex adapter', async () => {
+test('upstream Codex and Claude must stay current', async () => {
   const inventory = await collectDependencyRecords({ root: repositoryRoot });
-  const codex = inventory.find(record => record.location === 'src/native-codex/recipe.json#version');
   const claude = inventory.filter(record => record.name === '@anthropic-ai/claude-code' && record.location.includes('Dockerfile'));
   const stockCodex = inventory.filter(record => record.name === '@openai/codex' && record.location.includes('Dockerfile'));
-  assert.equal(codex.name, '@openai/codex');
   assert.equal(claude.length, 3);
   assert.equal(stockCodex.length, 3);
-  const result = await checkDependencyRecords([codex, ...stockCodex, ...claude], {
+  const result = await checkDependencyRecords([...stockCodex, ...claude], {
     resolveNpmLatest: async () => '99.0.0',
-    resolveOpenIssue: async url => url === 'https://github.com/link-assistant/hive-mind/issues/4027',
   });
   assert.deepEqual(result.errors, []);
   assert.equal(result.stale.length, 6);
-  assert.deepEqual(
-    result.exceptions.map(record => record.location),
-    [codex.location]
-  );
+  assert.deepEqual(result.exceptions, []);
 });
 
 const lockfile = packages => ({ lockfileVersion: 3, packages: { '': { name: 'fixture' }, ...packages } });

@@ -1,0 +1,154 @@
+--- a/src/lib/execution-store.js
++++ b/src/lib/execution-store.js
+@@ -25,4 +25,5 @@
+ const { execFileSync, spawnSync } = require('child_process');
+ const crypto = require('crypto');
++const { mirrorRecords } = require('./store-observations.mjs');
+ const { atomicWrite } = require('./atomic-write');
+ const { decodeStoreContent } = require('./store-decode-cache');
+@@ -488,5 +489,6 @@
+     const lock = new LockManager(this.lockFilePath);
+
+-    if (!lock.acquire()) {
++    const docker = record.options?.isolated === 'docker';
++    if (!lock.acquire() && !(docker && lock.acquire())) {
+       throw new Error('Failed to acquire lock for database write');
+     }
+@@ -520,13 +522,9 @@
+       this.writeLinoRecords(records);
+
+-      // Also write to links database if available
+-      if (this.useLinks) {
+-        this.writeLinksRecord(record, { isNew: existingIndex < 0 });
+-      }
+-
+-      return true;
+     } finally {
+       lock.release();
+     }
++    mirrorRecords(this, [record.uuid], LockManager);
++    return true;
+   }
+
+@@ -549,7 +547,6 @@
+       current.attempt = { ...current.attempt, ...fields };
+       this.writeLinoRecords(records);
+-      if (this.useLinks) {
+-        this.writeLinksRecord(current);
+-      }
++      lock.release();
++      mirrorRecords(this, [current.uuid], LockManager);
+       return current;
+     } finally {
+@@ -586,7 +583,6 @@
+       current.containerRemovedObservedAt = observedAt;
+       this.writeLinoRecords(records);
+-      if (this.useLinks) {
+-        this.writeLinksRecord(current);
+-      }
++      lock.release();
++      mirrorRecords(this, [current.uuid], LockManager);
+       return current;
+     } finally {
+@@ -796,4 +792,9 @@
+     }
+
++    const links = new LockManager(this.linksDbPath + '.lock');
++    if (this.useLinks && !links.acquire()) {
++      lock.release();
++      throw new Error('Failed to acquire lock for Links deletion');
++    }
+     try {
+       const records = this.readLinoRecords();
+@@ -813,4 +814,5 @@
+       return true;
+     } finally {
++      links.release();
+       lock.release();
+     }
+@@ -827,4 +829,9 @@
+     }
+
++    const links = new LockManager(this.linksDbPath + '.lock');
++    if (this.useLinks && !links.acquire()) {
++      lock.release();
++      throw new Error('Failed to acquire lock for Links deletion');
++    }
+     try {
+       this.writeLinoRecords([]);
+@@ -835,4 +842,5 @@
+       }
+     } finally {
++      links.release();
+       lock.release();
+     }
+@@ -921,5 +929,5 @@
+     }
+
+-    const lock = new LockManager(this.lockFilePath);
++    const lock = new LockManager(this.linksDbPath + '.lock');
+     if (!lock.acquire()) {
+       throw new Error('Failed to acquire lock for sync operation');
+--- a/src/lib/status-formatter.js
++++ b/src/lib/status-formatter.js
+@@ -31,7 +31,10 @@
+ const {
+   attachContainerRemoval,
+-  persistContainerRemoval,
+ } = require('./container-removal');
+ const { withDockerInspectBatch } = require('./docker-inspect-batch');
++const { reconcilePendingLaunch } = require('./pending-launch.mjs');
++const { persistObservations } = require('./store-observations.mjs');
++const { LockManager } = require('./store-lock');
++const { hasActiveLaunch } = require('./launch-owner');
+ const pause = require('./execution-pause');
+ const {
+@@ -842,5 +845,5 @@
+     return { success: false, error: 'Execution tracking is disabled.' };
+   }
+-  const record = store.get(identifier);
++  const record = reconcilePendingLaunch(store, store.get(identifier), { LockManager, hasActiveLaunch });
+   if (!record) {
+     return {
+@@ -857,6 +860,5 @@
+       () => {
+         const enrichedRecord = enrichDetachedStatus(record);
+-        persistContainerRemoval(store, record, enrichedRecord);
+-        pause.persistPauseReconciliation(store, enrichedRecord);
++        persistObservations(store, [record], [enrichedRecord], LockManager, pause);
+         return attachProcessIds(enrichedRecord);
+       }
+@@ -890,16 +892,12 @@
+
+   try {
+-    const all = store.getAll();
++    const all = store.getAll().map(record => reconcilePendingLaunch(store, record, { LockManager, hasActiveLaunch }));
+     // One docker inspect for every listed container (issue #243).
+     const enriched = sortRecordsByStartTimeDesc(
+       withDockerInspectBatch(all, dockerProbe(), () =>
+-        all.map((record) => {
+-          const prepared = prepareRecordForList(record);
+-          persistContainerRemoval(store, record, prepared);
+-          pause.persistPauseReconciliation(store, prepared);
+-          return prepared;
+-        })
++        all.map(prepareRecordForList)
+       )
+     );
++    persistObservations(store, all, enriched, LockManager, pause);
+     // --running reports the reconciled status, not the stored one: a record
+     // whose session already died is listed as executed even if the store still
+--- a/src/lib/launch-persistence.js
++++ b/src/lib/launch-persistence.js
+@@ -1,2 +1,4 @@
++const { recordStoppedLaunch } = require('./pending-launch.mjs');
++const { atomicWrite } = require('./atomic-write');
+ /** Reserve before launch, and identify/stop a launch whose final save failed. */
+ const { getDockerCommand } = require('./docker-cleanup');
+@@ -46,5 +48,5 @@
+       store.save(record);
+     } catch {
+-      /* Completion watcher remains attached. */
++      recordStoppedLaunch(store, record, atomicWrite);
+     }
+   }

@@ -26,6 +26,7 @@
  */
 
 import { fetchJsonWithRetry, retryNetwork } from '../../network/retry.mjs';
+import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -121,24 +122,31 @@ export const parseCliVersion = text => String(text ?? '').match(/\d+\.\d+\.\d+(?
  */
 export const parseBunGlobalPackageVersion = (text, packageName) => {
   const marker = `${packageName}@`;
-  for (const line of String(text ?? '').split('\n')) {
-    const markerIndex = line.lastIndexOf(marker);
-    if (markerIndex < 0) continue;
-    const version = parseCliVersion(line.slice(markerIndex + marker.length));
-    if (version) return version;
+  let installed = null;
+  for (const raw of String(text ?? '').split('\n')) {
+    const line = raw.replace(/^[\s├└─│]+/u, '');
+    if (!line.startsWith(marker)) continue;
+    const version = semver.valid(line.slice(marker.length).trim());
+    if (!version || (installed && version !== installed)) return null;
+    installed = version;
   }
-  return null;
+  return installed;
 };
 
 export const resolveAgenticCliStatePath = (env = process.env) => path.join(resolveBotStateDir(env), STATE_FILE_NAME);
 
-/** Read the refresh journal. A missing or corrupt file is an empty journal, never a throw. */
+const record = value => value && typeof value === 'object' && !Array.isArray(value);
+const validUpdate = tool => record(tool) && (!Object.hasOwn(tool, 'pending') || (record(tool.pending) && semver.valid(tool.pending.from) && semver.valid(tool.pending.to)));
+
+/** Only a missing journal establishes that there is no interrupted refresh. */
 export const readAgenticCliState = async ({ env = process.env, fsImpl = fs } = {}) => {
   try {
     const parsed = JSON.parse(await fsImpl.promises.readFile(resolveAgenticCliStatePath(env), 'utf8'));
-    return { version: 1, lastCheckedAt: null, tools: {}, ...parsed };
-  } catch {
-    return { version: 1, lastCheckedAt: null, tools: {} };
+    if (parsed?.version !== 1 || !record(parsed.tools) || !Object.values(parsed.tools).every(validUpdate)) throw new Error('Unknown update journal format.');
+    return { lastCheckedAt: null, ...parsed };
+  } catch (cause) {
+    if (cause.code === 'ENOENT') return { version: 1, lastCheckedAt: null, tools: {} };
+    throw new Error('Could not read the CLI update journal. Preserve the file and reconcile pending installs before retrying.', { cause });
   }
 };
 
@@ -146,9 +154,14 @@ export const readAgenticCliState = async ({ env = process.env, fsImpl = fs } = {
 export const writeAgenticCliState = async (state, { env = process.env, fsImpl = fs } = {}) => {
   const target = resolveAgenticCliStatePath(env);
   await fsImpl.promises.mkdir(path.dirname(target), { recursive: true });
-  const temporary = `${target}.tmp`;
-  await fsImpl.promises.writeFile(temporary, `${JSON.stringify(state, null, 2)}\n`, 'utf8');
-  await fsImpl.promises.rename(temporary, target);
+  const temporary = `${target}.${randomUUID()}.tmp`;
+  try {
+    await fsImpl.promises.writeFile(temporary, `${JSON.stringify(state, null, 2)}\n`, { flag: 'wx', mode: 0o600, flush: true });
+    await fsImpl.promises.rename(temporary, target);
+  } catch (error) {
+    if (error.code !== 'EEXIST') await fsImpl.promises.rm(temporary, { force: true });
+    throw error;
+  }
   return state;
 };
 
@@ -229,7 +242,7 @@ export const readBinaryPackageVersion = async (target, { env = process.env, fsIm
     for (let current = path.dirname(resolved); ; current = path.dirname(current)) {
       try {
         const manifest = JSON.parse(await fsImpl.promises.readFile(path.join(current, 'package.json'), 'utf8'));
-        if (manifest?.name === target.package) return { version: parseCliVersion(manifest.version), manifestPath: path.join(current, 'package.json') };
+        if (manifest?.name === target.package) return { version: semver.valid(manifest.version), manifestPath: path.join(current, 'package.json') };
       } catch {
         // No manifest at this level; keep walking up.
       }
@@ -255,17 +268,21 @@ export const readInstalledCliVersion = async (target, { run = execFileAsync, tim
     return owner.version;
   }
 
-  try {
-    const result = await run(imageStockCommand(target, env) ?? target.binary, ['--version'], { encoding: 'utf8', timeout: timeoutMs });
-    const version = parseCliVersion(`${result?.stdout ?? ''}${result?.stderr ?? ''}`);
-    if (version) return version;
-  } catch {
-    // A broken entry point is exactly why the package-manager fallback exists.
+  // A legacy mounted agent can execute arbitrary code even for --version.
+  // These two upstream packages expose their versions through package metadata.
+  if (!['codex', 'gemini'].includes(target.id)) {
+    try {
+      const result = await run(imageStockCommand(target, env) ?? target.binary, ['--version'], { encoding: 'utf8', timeout: timeoutMs, env });
+      const version = parseCliVersion(`${result?.stdout ?? ''}${result?.stderr ?? ''}`);
+      if (version) return version;
+    } catch {
+      // A broken entry point is exactly why the package-manager fallback exists.
+    }
   }
 
   try {
-    const result = await run('bun', ['pm', 'ls', '-g'], { encoding: 'utf8', timeout: timeoutMs });
-    return parseBunGlobalPackageVersion(`${result?.stdout ?? ''}${result?.stderr ?? ''}`, target.package);
+    const result = await run('bun', ['pm', 'ls', '-g'], { encoding: 'utf8', timeout: timeoutMs, env });
+    return parseBunGlobalPackageVersion(result?.stdout, target.package);
   } catch {
     // Missing Bun or an unreadable global inventory means the CLI is absent.
   }
@@ -286,10 +303,10 @@ async function readAntigravityPublishedVersion({ timeoutMs = DEFAULT_COMMAND_TIM
   }
 }
 
-async function readNpmPublishedVersion(target, { run = execFileAsync, timeoutMs = DEFAULT_COMMAND_TIMEOUT_MS } = {}) {
+async function readNpmPublishedVersion(target, { run = execFileAsync, env = process.env, timeoutMs = DEFAULT_COMMAND_TIMEOUT_MS } = {}) {
   try {
-    const result = await retryNetwork(remaining => run('npm', ['view', target.package, 'version'], { encoding: 'utf8', timeout: remaining }), { timeoutMs });
-    return parseCliVersion(result?.stdout);
+    const result = await retryNetwork(remaining => run('npm', ['view', target.package, 'version'], { encoding: 'utf8', timeout: remaining, env }), { timeoutMs });
+    return semver.valid(result?.stdout?.trim());
   } catch {
     return null;
   }
@@ -301,7 +318,7 @@ export const readLatestPublishedVersion = (target, options) => (target.installer
 // A failed installer can already have changed the active version. The idle
 // loop owns reconciliation under its lock, never retry a process as a read.
 export const installAgenticCli = async (target, { run = execFileAsync, timeoutMs = DEFAULT_INSTALL_TIMEOUT_MS, env = process.env, version = 'latest' } = {}) => {
-  const options = { encoding: 'utf8', timeout: timeoutMs };
+  const options = { encoding: 'utf8', timeout: timeoutMs, env };
   if (target.installer === 'antigravity') return run(env.ANTIGRAVITY_PATH || target.binary, ['update'], { ...options, env });
   if (target.installer === 'self') return run(target.binary, target.updateArgs ?? ['update'], options);
   return run('bun', ['install', '-g', `${target.package}@${version}`], options);
@@ -338,7 +355,7 @@ export const updateAgenticClisWhenIdle = async ({ env = process.env, fsImpl = fs
         return { status: 'throttled', updated: [], upToDate: [], failed: [] };
       }
 
-      const getActiveTasks = getActiveTasksImpl ?? (await import('../../cli/cleanup/os.mjs')).getActiveTasks;
+      const getActiveTasks = getActiveTasksImpl ?? (await import('../../cli/cleanup/active-tasks.mjs')).getActiveTasks;
       const activeTasks = (await getActiveTasks({ resolveBranches: false, excludeDocker: true })).filter(task => task.isolation !== 'docker');
       if (activeTasks.length > 0) {
         if (verbose && log) await log(`[VERBOSE] agentic-cli-updater: ${activeTasks.length} active task(s); deferring the CLI refresh`);
@@ -376,7 +393,7 @@ export const updateAgenticClisWhenIdle = async ({ env = process.env, fsImpl = fs
 
         const usesVendorUpdater = target.installer === 'antigravity';
         // The vendor version is only used to compare against the installed CLI.
-        const npmVersion = usesVendorUpdater ? null : await readNpmPublishedVersion(target, { run });
+        const npmVersion = usesVendorUpdater ? null : await readNpmPublishedVersion(target, { run, env });
         const latest = usesVendorUpdater ? await readAntigravityPublishedVersion() : npmVersion;
         if (!latest) {
           tools[target.id].failedCheck = true;

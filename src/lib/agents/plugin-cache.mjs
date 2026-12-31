@@ -53,14 +53,33 @@ export const pluginIdParts = pluginId => {
 
 export const buildPluginCachePath = ({ agentHome, pluginId }) => {
   const { name, marketplace } = pluginIdParts(pluginId);
+  const unsafe = part => !part || part === '.' || part === '..' || /[\\/]/u.test(part);
+  if (unsafe(name) || (marketplace && unsafe(marketplace))) throw new Error('Invalid plugin cache selector');
   return path.join(agentHome, 'plugins', 'cache', marketplace, name);
 };
+
+// Reject redirected cache parents before either repair strategy mutates a payload.
+async function verifyCachePath(agentHome, pluginId) {
+  const target = buildPluginCachePath({ agentHome, pluginId });
+  let current = agentHome;
+  for (const part of path.relative(agentHome, target).split(path.sep)) {
+    current = path.join(current, part);
+    try {
+      if (!(await fs.lstat(current)).isDirectory()) throw new Error('Unexpected plugin cache path');
+    } catch (error) {
+      if (error.code === 'ENOENT') break;
+      throw error;
+    }
+  }
+  return target;
+}
 
 const listDirectoryNames = async directory => {
   try {
     const entries = await fs.readdir(directory, { withFileTypes: true });
     return entries.filter(entry => entry.isDirectory() || entry.isSymbolicLink()).map(entry => entry.name);
-  } catch {
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
     return [];
   }
 };
@@ -76,7 +95,8 @@ export const readMaterializedPluginSkills = async ({ agentHome, pluginId }) => {
       try {
         await fs.access(path.join(root, version, 'skills', skill, 'SKILL.md'));
         skills.add(`${name}:${skill}`.toLowerCase());
-      } catch {
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
         // A directory without SKILL.md is not a skill the CLI would render.
       }
     }
@@ -104,7 +124,7 @@ export const inspectPluginPayloads = async ({ agentHome, plugins, expectedSkills
 export const buildPluginPayloadRepairs = ({ cli, onInstalled = async () => {}, onCopied = async () => {} }) => {
   const install = async ({ command, env, runCommand, pluginId }) => {
     const result = await runCommand({ command, args: cli.install(pluginId), env });
-    if (result?.code !== 0) throw new Error(`${command} ${cli.install(pluginId).join(' ')} exited with code ${result?.code}: ${commandOutput(result)}`);
+    if (result?.code !== 0 || result.signal || result.killed) throw new Error(`${command} ${cli.install(pluginId).join(' ')} exited with code ${result?.code}: ${commandOutput(result)}`);
     await onInstalled({ result, pluginId });
     return result;
   };
@@ -116,8 +136,10 @@ export const buildPluginPayloadRepairs = ({ cli, onInstalled = async () => {}, o
       apply: async ({ command, env, runCommand, pluginId, agentHome }) => {
         // Removal clears the enablement record together with the cache and is a
         // no-op when the plugin is not installed.
-        await runCommand({ command, args: cli.remove(pluginId), env });
-        await fs.rm(buildPluginCachePath({ agentHome, pluginId }), { recursive: true, force: true });
+        await verifyCachePath(agentHome, pluginId);
+        const removal = await runCommand({ command, args: cli.remove(pluginId), env });
+        if (removal?.code !== 0 || removal.signal || removal.killed) throw new Error('Plugin removal was not confirmed');
+        await fs.rm(await verifyCachePath(agentHome, pluginId), { recursive: true, force: true });
         await install({ command, env, runCommand, pluginId });
       },
     },
@@ -128,10 +150,35 @@ export const buildPluginPayloadRepairs = ({ cli, onInstalled = async () => {}, o
         const source = buildPluginCachePath({ agentHome: copyFrom, pluginId });
         const operator = await readMaterializedPluginSkills({ agentHome: copyFrom, pluginId });
         if (operator.versions.length === 0) throw new Error(`The operator ${cli.label} home has no materialized payload for ${pluginId} at ${source}.`);
-        const target = buildPluginCachePath({ agentHome, pluginId });
-        await fs.rm(target, { recursive: true, force: true });
+        const target = await verifyCachePath(agentHome, pluginId);
         await fs.mkdir(path.dirname(target), { recursive: true });
-        await fs.cp(source, target, { recursive: true, dereference: true, force: true });
+        const canonicalTarget = path.join(await fs.realpath(path.dirname(target)), path.basename(target));
+        const canonicalSource = await fs.realpath(source);
+        if (canonicalSource === canonicalTarget || canonicalSource.startsWith(canonicalTarget + path.sep) || canonicalTarget.startsWith(canonicalSource + path.sep)) throw new Error('Plugin payload locations overlap');
+        const staging = await fs.mkdtemp(path.join(path.dirname(target), '.payload-'));
+        const prior = path.join(staging, 'prior');
+        const next = path.join(staging, 'next');
+        let moved = false;
+        try {
+          await fs.cp(source, next, { recursive: true, dereference: true, force: false, errorOnExist: true });
+          try {
+            await fs.rename(target, prior);
+            moved = true;
+          } catch (error) {
+            if (error.code !== 'ENOENT') throw error;
+          }
+          try {
+            await fs.rename(next, target);
+          } catch (error) {
+            if (moved) await fs.rename(prior, target);
+            moved = false;
+            throw error;
+          }
+          moved = false;
+        } finally {
+          // A failed rollback leaves the original payload at prior.
+          if (!moved) await fs.rm(staging, { recursive: true, force: true });
+        }
         await onCopied({ pluginId, agentHome });
       },
     },

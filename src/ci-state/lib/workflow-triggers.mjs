@@ -62,13 +62,29 @@ export const parseWorkflowTriggers = text => {
   let doc;
   try {
     doc = parseYaml(String(text ?? ''));
-  } catch (error) {
-    return { ok: false, name: null, events: {}, error: String(error?.message || error).split('\n')[0] };
+  } catch {
+    return { ok: false, name: null, events: {}, error: 'invalid workflow YAML' };
   }
   if (!doc || typeof doc !== 'object') return { ok: false, name: null, events: {}, error: 'not a YAML mapping' };
   // YAML 1.2 keeps `on` a string key; a YAML 1.1 reader would turn it into `true`.
   const on = Object.prototype.hasOwnProperty.call(doc, 'on') ? doc.on : doc.true;
-  return { ok: true, name: typeof doc.name === 'string' ? doc.name : null, events: normalizeWorkflowEvents(on) };
+  const events = normalizeWorkflowEvents(on);
+  const invalid = { ok: false, name: null, events: {}, error: 'invalid workflow events or filters' };
+  const validName = name => typeof name === 'string' && name.trim();
+  if (!Object.keys(events).length || (Array.isArray(on) && !on.every(validName))) return invalid;
+  for (const event of Object.keys(events)) {
+    if (!validName(event)) return invalid;
+    if (![...PULL_REQUEST_EVENTS, 'push'].includes(event)) continue;
+    const config = typeof on === 'object' && !Array.isArray(on) ? on[event] : null;
+    if (config == null) continue;
+    if (typeof config !== 'object' || Array.isArray(config)) return invalid;
+    for (const key of ['branches', 'branches-ignore', 'paths', 'paths-ignore', 'tags', 'tags-ignore', 'types']) {
+      if (!Object.hasOwn(config, key)) continue;
+      const values = Array.isArray(config[key]) ? config[key] : [config[key]];
+      if (!values.length || !values.every(validName) || Object.hasOwn(config, key + '-ignore')) return invalid;
+    }
+  }
+  return { ok: true, name: typeof doc.name === 'string' ? doc.name : null, events };
 };
 
 /**

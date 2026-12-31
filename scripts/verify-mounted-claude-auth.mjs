@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { assertMountedClaudeVersion, peerMemoryArgs, prepareMountedNativeRuntime, installedHiveSource } from './lib/mounted-native-runtime.mjs';
+import { assertMountedClaudeVersion, peerMemoryArgs, prepareMountedNativeRuntime, installedHiveSource, mountedPeers } from './lib/mounted-native-runtime.mjs';
 
 const execute = promisify(execFile);
 const source = await installedHiveSource(process.argv[2]);
@@ -23,6 +23,7 @@ const runtime = path.join(fixture, 'runtime');
 const names = Array.from({ length: 3 }, () => `hive-claude-auth-${randomUUID()}`);
 const baseEnv = { PATH: process.env.PATH, DOCKER_HOST: 'unix:///var/run/docker.sock', HIVE_MIND_DOCKER_ISOLATION_IMAGE: image };
 const docker = args => execute('docker', args, { env: baseEnv, maxBuffer: 262144, signal: AbortSignal.timeout(30_000) });
+const fixtures = mountedPeers(docker);
 const credential = plan => JSON.stringify({ claudeAiOauth: { accessToken: 'SYNTHETIC_NOT_A_PROVIDER_TOKEN', refreshToken: 'SYNTHETIC_NOT_A_REFRESH_TOKEN', expiresAt: Date.now() + 3600000, scopes: ['user:inference', 'user:profile'], subscriptionType: plan, rateLimitTier: 'default_claude_max_5x' } });
 const auth = path.join(canonical, '.credentials.json');
 const publish = async (plan, atomic = true) => {
@@ -85,7 +86,7 @@ try {
     },
   });
   const flags = args.flatMap((arg, index) => (['--volume', '-e'].includes(arg) ? [arg, args[index + 1]] : []));
-  const common = ['run', '--detach', '--pull', 'never', '--network', 'none', '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--pids-limit', '64', '--ulimit', 'data=1610612736:1610612736', '--ulimit', 'stack=16777216:16777216', '--ulimit', 'core=0:0', '--user', `${process.getuid()}:${process.getgid()}`, '--tmpfs', '/tmp:rw,exec,size=33554432,mode=1777', '--entrypoint', 'sh'];
+  const common = ['run', '--label', fixtures.label, '--detach', '--pull', 'never', '--network', 'none', '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--pids-limit', '64', '--ulimit', 'data=1610612736:1610612736', '--ulimit', 'stack=16777216:16777216', '--ulimit', 'core=0:0', '--user', `${process.getuid()}:${process.getgid()}`, '--tmpfs', '/tmp:rw,exec,size=33554432,mode=1777', '--entrypoint', 'sh'];
   // A threaded delegated cgroup (local workspace or nested box-dind daemon)
   // cannot host a memory domain; peers then keep the finite data ulimit above.
   common.push(...(await peerMemoryArgs({ docker, image, bytes: 268435456, experimental })));
@@ -122,8 +123,6 @@ try {
   assert.equal(JSON.parse(await fs.readFile(auth, 'utf8')).claudeAiOauth.subscriptionType, 'max');
   console.log('PASS: pinned native Claude root and two Docker peers retain parent-backed replacement, task/root logout, synthetic reauthentication and private-config disposal; the file-bind control continues to read retired credentials.');
 } finally {
-  await Promise.allSettled(names.map(name => docker(['rm', '-f', name])));
-  const remaining = await docker(['ps', '--all', ...names.flatMap(name => ['--filter', `name=^/${name}$`]), '--format', '{{.Names}}']);
-  assert.equal(remaining.stdout.trim(), '', 'Native Claude peers remain; retain the private fixture until they stop.');
+  await fixtures.cleanup(names);
   await fs.rm(fixture, { recursive: true, force: true });
 }

@@ -111,7 +111,13 @@ export async function readiness(env, { run = exec, auth = authenticate, full = f
     const desired = report.desiredTools[binary];
     try {
       if (report.tools[binary] === 'unknown' || (desired !== 'unknown' && desired !== report.tools[binary])) throw new Error('Version unavailable or mismatched');
-      if (args) await run(binary, args, { env, timeout: 30000, maxBuffer: 65536 });
+      if (args) {
+        const { stdout, stderr } = await run(binary, args, { env, timeout: 30000, maxBuffer: 65536 });
+        // Codex prints login status to stderr on some releases. Never copy
+        // either stream to the report, even when the command exits zero.
+        const authenticated = id === 'claude' ? JSON.parse(stdout)?.loggedIn === true : /^Logged in (?:using|with) [^\r\n]+$/i.test([stdout, stderr].join('\n').trim());
+        if (!authenticated) throw new Error('Login unconfirmed');
+      }
       report.toolAuth[id] = args ? 'authenticated' : 'unknown until task launch';
     } catch {
       report.toolAuth[id] = 'version or authentication failed';

@@ -19,18 +19,12 @@ export function resolveDockerTaskContainerKeepPolicy({ env = process.env, verbos
 
 function isSuccessfulTaskCompletion({ exitCode = null, status = null, command = null } = {}) {
   const outcome = classifySessionOutcome({ exitCode, status, command });
-  if (outcome.noChanges) return true;
-  if (outcome.failed) return false;
-  if (exitCode === 0) return true;
-  const normalizedStatus = String(status || '')
-    .trim()
-    .toLowerCase();
-  return exitCode === null && (normalizedStatus === 'executed' || normalizedStatus === 'completed');
+  return outcome.noChanges || (exitCode === 0 && !outcome.failed && ['executed', 'completed'].includes(status));
 }
 function formatDockerTaskContainerKeptSection({ containerName, keepPolicy }) {
   return ['*Docker container kept*', `Container: \`${containerName}\``, `Policy: \`HIVE_MIND_KEEP_TASK_CONTAINER=${keepPolicy}\``, `Inspect: \`docker inspect --format '{{.State.Status}}' ${containerName}\``, `Preserve before cleanup: \`hive-manager tasks backup-container ${containerName} --output backup-${containerName}\``].join('\n');
 }
-export function buildDockerTaskContainerCompletionAction({ sessionName, sessionInfo, exitCode = null, status = null, env = process.env, verbose = false, containerRemoved = false, dockerState = null } = {}) {
+export function buildDockerTaskContainerCompletionAction({ sessionName, sessionInfo, exitCode = null, status = null, env = process.env, verbose = false, containerRemoved = false, dockerState = null, preservation } = {}) {
   if (sessionInfo?.isolationBackend !== 'docker' || isSessionPaused(sessionInfo)) {
     return { applies: false, containerName: null, keepPolicy: null, shouldRemove: false, extraSection: '' };
   }
@@ -42,17 +36,19 @@ export function buildDockerTaskContainerCompletionAction({ sessionName, sessionI
   const successful = isSuccessfulTaskCompletion({ exitCode, status, command: sessionInfo.command });
   // Policy alone cannot establish that interrupted edits and local commits
   // are safe to delete. The manager verifies the stopped task backup.
-  const shouldKeep = Boolean(sessionInfo.evidencePending || sessionInfo.retainedHead || sessionInfo.worker?.ahead > 0) || sessionInfo.stopRequestedByUser || keepPolicy === 'always' || !successful;
+  const preserved = dockerState === 'exited' && !containerRemoved && preservation?.name === containerName && preservation.uuid === sessionInfo.executionUuid && preservation.exitCode === exitCode && /^[a-f0-9]{64}$/u.test(preservation.id) && typeof preservation.current === 'function';
+  const shouldKeep = !preserved || Boolean(sessionInfo.evidencePending || sessionInfo.retainedHead || sessionInfo.worker?.ahead > 0 || sessionInfo.worker?.dirty || sessionInfo.worker?.untracked) || sessionInfo.stopRequestedByUser || keepPolicy === 'always' || !successful;
   const resumeAvailable = shouldKeep && !containerRemoved && isStoppedDockerState(dockerState) && (Boolean(sessionInfo.stopRequestedByUser) || !successful);
   // Issue #2889: the snapshot images of the container's resume chain go with it.
   const snapshotImages = [...new Set([...snapshotImagesForContainer(containerName), ...(Array.isArray(sessionInfo.killRecoverySnapshotImages) ? sessionInfo.killRecoverySnapshotImages : [])])];
-  // Issue #2303: start-command already removed it, so "Docker container kept" would point at nothing; its images still go (#2889).
-  if (containerRemoved && verbose) console.log(`[VERBOSE] Docker task container '${containerName}' was already removed by start-command; only its snapshot images are left to remove`);
+  // A missing container cannot establish preservation of its snapshot chain.
+  if (containerRemoved && verbose) console.log(`[VERBOSE] Docker task container '${containerName}' was already removed by start-command; retaining any snapshot images`);
   return {
     applies: true,
     containerName,
     keepPolicy,
     successful,
+    preservation,
     resumeAvailable,
     shouldRemove: !shouldKeep,
     containerRemoved,
@@ -85,14 +81,18 @@ export async function applyDockerTaskContainerCompletionAction(action, { verbose
         const runner = await import('../../docker/isolation/index.mjs');
         return runner.removeDockerContainer(containerName, removeVerbose, { force: false });
       });
-    const result = action.containerRemoved ? { success: true } : await removeFn(action.containerName, verbose);
+    if (!action.containerRemoved && (!action.successful || !action.preservation || !(await action.preservation.current()))) {
+      await action.deferCodexFork?.();
+      return;
+    }
+    const result = action.containerRemoved ? { success: true } : await removeFn(action.preservation.id, verbose);
     // Both docker start and a snapshot recovery reuse the original bind mount.
     if (!sessionInfo?.killRecoveryContainerName) {
       if (result?.success) await action.removeCodexFork?.();
       else await action.deferCodexFork?.();
     }
-    if (!action.shouldRemove) return;
-    if (result?.success && action.snapshotImages?.length) await removeImages(action.snapshotImages, { verbose });
+    if (!action.shouldRemove || action.containerRemoved) return;
+    if (result?.success && action.snapshotImages?.length) await removeImages(action.snapshotImages, { executionUuid: action.preservation.uuid, verbose });
     if (verbose) {
       if (result?.success) {
         console.log(`[VERBOSE] Removed docker task container '${action.containerName}' after terminal session completion`);

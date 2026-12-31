@@ -15,7 +15,7 @@ const script = fileURLToPath(new URL('../scripts/formal-ai-draft.mjs', import.me
 const repository = 'link-assistant/hive-mind';
 const pullRequest = (number, headRefName = 'issue-4072-example', fields = {}) => ({ number, headRefName, isDraft: false, state: 'OPEN', ...fields });
 
-function runDraft({ before = [], after = [], files = [], baseAfterFiles, created, status = 0, censusError = false, flags = [], verbose = false } = {}) {
+function runDraft({ pull = 'Digest: sha256:' + 'c'.repeat(64), deadline, before = [], after = [], files = [], baseAfterFiles, created, status = 0, censusError = false, flags = [], verbose = false } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'formal-ai-draft-4072-'));
   try {
     const bin = join(root, 'bin');
@@ -27,14 +27,15 @@ function runDraft({ before = [], after = [], files = [], baseAfterFiles, created
     writeFileSync(output, '');
     writeFileSync(calls, '');
     writeFileSync(event, JSON.stringify({ action: 'opened', issue: { number: 4072, html_url: `https://github.com/${repository}/issues/4072`, user: { type: 'User', login: 'test' } } }));
-    writeFileSync(config, JSON.stringify({ before, after, files, baseAfterFiles, created, status, censusError, calls, repository }));
+    writeFileSync(config, JSON.stringify({ pull, before, after, files, baseAfterFiles, created, status, censusError, calls, repository }));
     const mock = String.raw`#!/usr/bin/env node
 const { appendFileSync, readFileSync } = require('node:fs');
 const { basename } = require('node:path');
-const { before, after, files, baseAfterFiles, created, status, censusError, calls, repository } = JSON.parse(readFileSync(process.env.DRAFT_TEST_CONFIG));
+const { pull, before, after, files, baseAfterFiles, created, status, censusError, calls, repository } = JSON.parse(readFileSync(process.env.DRAFT_TEST_CONFIG));
 const tool = basename(process.argv[1]);
 const args = process.argv.slice(2);
 appendFileSync(calls, JSON.stringify([tool, ...args]) + '\n');
+if (tool === 'docker' && args[0] === 'pull') console.log(pull);
 if (tool === 'docker' && args[0] === 'run') {
   if (created) {
     console.log('✅ PR created:               #' + created);
@@ -48,6 +49,10 @@ if (tool === 'docker' && args[0] === 'run') {
 } else if (tool === 'gh' && args[0] === 'pr' && args[1] === 'view') {
   const pr = after.find(pr => pr.number === Number(args[2]));
   if (pr && baseAfterFiles && readFileSync(calls, 'utf8').includes('/files?')) pr.baseRefOid = baseAfterFiles;
+  if(pr && readFileSync(calls,'utf8').includes('"edit"') && !pr.ignoreEdits) {
+    pr.isDraft=true;
+    pr.labels=[{name:'formal-ai-draft'}];
+  }
   console.log(JSON.stringify(pr && { createdAt: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'), ...pr }));
 } else if (tool === 'gh' && args[0] === 'pr' && args[1] === 'list') {
   console.log(JSON.stringify([...before, ...after]));
@@ -66,6 +71,7 @@ if (tool === 'docker' && args[0] === 'run') {
         FORMAL_AI_DRAFT_LOG_DIR: join(root, 'logs'),
         HIVE_MIND_CI_VERBOSE: verbose ? '1' : '',
         DRAFT_TEST_CONFIG: config,
+        HIVE_MIND_DEADLINE_AT_MS: deadline,
       },
     });
     return { ...result, output: readFileSync(output, 'utf8'), calls: readFileSync(calls, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse) };
@@ -73,6 +79,25 @@ if (tool === 'docker' && args[0] === 'run') {
     rmSync(root, { recursive: true, force: true });
   }
 }
+
+test('only a unique pull receipt within the draft deadline permits launching the immutable image', { timeout: 30000 }, () => {
+  const digest = 'sha256:' + 'c'.repeat(64);
+  const completed = runDraft();
+  const launch = completed.calls.find(([tool, cmd]) => tool === 'docker' && cmd === 'run');
+  assert.ok(launch.includes('konard/hive-mind@' + digest));
+  assert.ok(!launch.includes('konard/hive-mind:test'));
+  for (const pull of ['', 'Digest: sha256:abc', 'Digest: ' + digest + '\nDigest: sha256:' + 'd'.repeat(64)]) {
+    const rejected = runDraft({ pull });
+    assert.deepEqual(
+      rejected.calls.map(args => args.slice(0, 2)),
+      [['docker', 'pull']]
+    );
+    assert.match(rejected.stdout, /DRAFT_IMAGE_RECEIPT_UNCONFIRMED/);
+  }
+  const expired = runDraft({ deadline: '1' });
+  assert.deepEqual(expired.calls, []);
+  assert.match(expired.stdout, /DRAFT_IMAGE_DEADLINE/);
+});
 
 test('an issue with an open PR at the end of the image pull skips Docker and GitHub mutations', { timeout: 30_000 }, () => {
   const result = runDraft({ before: [pullRequest(80)] });
@@ -128,6 +153,7 @@ test('only the PR created by solve is drafted and labelled, even on failure with
       ['gh', 'pr', 'view', '81'],
       ['gh', 'pr', 'ready', '81'],
       ['gh', 'pr', 'edit', '81'],
+      ['gh', 'pr', 'view', '81'],
     ]
   );
   assert.ok(result.calls[4].includes('--undo'));
@@ -192,6 +218,7 @@ test('the creation report must name a new open PR on the issue branch in the cur
   const url = `https://github.com/${repository}/pull/81`;
   const summary = `[2026-11-22T12:30:00.000Z] ✅ PR created:   #81\n[2026-11-22T12:30:00.001Z] 📍 PR URL:   ${url}\n`;
   assert.equal(createdDraftPullRequestNumber(summary, repository), 81);
+  assert.equal(createdDraftPullRequestNumber(summary + summary.replaceAll('81', '82'), repository), null);
   assert.equal(createdDraftPullRequestNumber(`📍 PR URL: ${url}\n`, repository), null);
   assert.equal(createdDraftPullRequestNumber(summary, 'another/repo'), null);
   assert.equal(createdDraftPullRequestNumber(summary.replace('#81', '#82'), repository), null);
@@ -222,4 +249,14 @@ test('the event decision and dry run do not check live occupancy', { timeout: 30
     assert.deepEqual(result.calls, []);
     assert.match(result.output, /^should_run=true$/m);
   }
+});
+
+test('zero exit cannot confirm a draft that remains mergeable after finalization', { timeout: 30000 }, () => {
+  const pr = pullRequest(81, 'issue-4072-draft', { baseRefOid: 'b'.repeat(40), headRefOid: 'a'.repeat(40), changedFiles: 1, ignoreEdits: true });
+  const result = runDraft({ after: [pr], files: ['src/index.mjs'], created: 81 });
+  assert.equal(result.status, 1);
+  const outcome = parseDraftOutcome(/^draft_outcome=(.*)$/m.exec(result.output)?.[1]);
+  assert.equal(outcome.infrastructure.code, 'draft_state_unverified');
+  assert.equal(outcome.task.usefulChange, false);
+  assert.doesNotMatch(result.output, /head_branch|pull_request_number/);
 });

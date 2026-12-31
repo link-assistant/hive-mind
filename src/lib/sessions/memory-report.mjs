@@ -1,3 +1,4 @@
+import { commentIdFor } from '../git-hosting/hosts.mjs';
 import { formatWorker, workerEvidence } from './worker-progress.mjs';
 import { diagnoseFailure } from '../runtime/errors/diagnosis.mjs';
 import { postKillRecoveryNotice } from './kill/recovery.mjs';
@@ -54,6 +55,7 @@ export function observeMemory(session, status, { running = false, exitCode = nul
     return observeMemory(session, status, { running, exitCode, observedAt: now, logEvent, attach, now });
   }
   if (!current && !main && !observedAt && Number.isSafeInteger(session.memoryKillBaseline) && kills <= session.memoryKillBaseline) return null;
+  const newKills = Number.isSafeInteger(kills) ? Math.max(0, kills - (current?.kills ?? session.memoryKillBaseline ?? 0)) : undefined;
   const newObservation = !current || (main && !current.main) || (Number.isSafeInteger(kills) && kills > (current.kills ?? 0));
   const item = current || { number, observedAt: observedAt || now };
   if (!current) (session.memoryReports ??= []).push(item);
@@ -70,13 +72,58 @@ export function observeMemory(session, status, { running = false, exitCode = nul
     item.exitCode = exitCode;
     item.interrupted = item.main;
   }
-  if (newObservation) logEvent?.('session_oom_observed', { sessionId: session.sessionId, executionUuid: session.executionUuid || status?.uuid, memoryAttempt: number, oomKills: item.kills, main: item.main, running: item.running, exitCode: item.exitCode });
+  if (item.suppressed === 'ready' && (main || (!running && exitCode !== 0))) delete item.suppressed;
+  if (newObservation) logEvent?.('session_oom_observed', { sessionId: session.sessionId, executionUuid: session.executionUuid || status?.uuid, memoryAttempt: number, oomKills: item.kills, newKills, main: item.main, running: item.running, exitCode: item.exitCode });
   return item;
 }
 
-export async function publishMemoryReports(session, { pullRequestUrl, runCommand, verbose, persist = () => {}, publish = postKillRecoveryNotice } = {}) {
+// Do not create a new warning for a survived event after this exact solve
+// announced readiness. An already visible warning can still be finalized.
+// Never discard the history for a real interruption and replacement launch.
+export function reconcileReadyWarning(session, item) {
+  const decision = session.solveDecision;
+  if (!item || item.warningUrl || item.startedAt || item.interrupted || item.stopped || decision?.decision !== 'success' || decision.reason !== 'mergeable') return;
+  if (item.target && item.target !== decision.prUrl) return;
+  item.suppressed = 'ready';
+  delete item.pending;
+}
+
+export function memoryCount(session) {
+  return (session.memoryReports || []).reduce((sum, item) => sum + (item.delta ?? item.kills ?? 0), 0);
+}
+
+// A simultaneous pass must observe its predecessor's committed handles before
+// deciding whether a create is necessary. Always re-evaluate the latest state.
+const publishing = new WeakMap();
+export async function publishMemoryReports(session, options) {
+  while (publishing.has(session)) await publishing.get(session);
+  const pass = publishInOrder(session, options);
+  publishing.set(session, pass);
+  try {
+    return await pass;
+  } finally {
+    publishing.delete(session);
+  }
+}
+
+async function publishInOrder(session, { pullRequestUrl, runCommand, verbose, persist = () => {}, publish = postKillRecoveryNotice } = {}) {
   const target = pullRequestUrl || session.resolvedPullRequestUrl || (session.urlContext?.type === 'pull' ? session.urlContext.normalized : null);
-  if (!target) return false;
+  if (!target) {
+    for (const item of session.memoryReports || []) if (!item.suppressed && (!item.warningUrl || (item.startedAt && !item.startUrl))) item.pending = true;
+    return false;
+  }
+  const handles = new Set();
+  for (const item of session.memoryReports || []) {
+    for (const url of [item.warningUrl, item.startUrl]) {
+      if (!url) continue;
+      if (handles.has(url) || !/^[1-9]\d*$/.test(commentIdFor(target, url))) {
+        item.pending = true;
+        await persist();
+        return false;
+      }
+      handles.add(url);
+    }
+  }
   // Each confirmed handle is durable before the dependent post is attempted.
   for (const item of session.memoryReports || []) {
     if (item.suppressed) continue;
@@ -88,11 +135,11 @@ export async function publishMemoryReports(session, { pullRequestUrl, runCommand
         item.runtimeLine = formatSessionRuntimeLine({ tool: session.tool });
       }
       const body = kind === 'warning' ? warningBody(item) : restartBody(item);
-      if (item[kind + 'Body'] === body) {
-        if (item.pending && (await persist()) === false) return false;
+      const commentUrl = item[kind + 'Url'];
+      if (commentUrl && item[kind + 'Body'] === body) {
+        if (kind === 'warning' && item.pending && item.startedAt && !item.startUrl && (await persist()) === false) return false;
         continue;
       }
-      const commentUrl = item[kind + 'Url'];
       const reconcile = Boolean(item[kind + 'Receipt']);
       const receipt = (item[kind + 'Receipt'] ??= globalThis.crypto.randomUUID());
       if (!commentUrl && !reconcile) {
@@ -104,21 +151,31 @@ export async function publishMemoryReports(session, { pullRequestUrl, runCommand
         }
       }
       const posted = await publish({ receipt, reconcile, pullRequestUrl: target, commentUrl, body, runCommand, verbose, fileSuffix: 'memory-' + globalThis.crypto.randomUUID() }).catch(error => ({ posted: false, error }));
-      const url = posted.url || commentUrl;
-      if (!posted.posted || !url?.startsWith(target + '#')) {
+      const url = posted?.url;
+      if (posted?.posted !== true || posted.error || !/^[1-9]\d*$/.test(commentIdFor(target, url)) || (commentUrl ? url !== commentUrl : handles.has(url))) {
         item.pending = true;
         item.target = target;
-        if (verbose) console.warn(diagnoseFailure('Memory ' + kind + ' publication', posted.error, { attempt: item.number }).message);
+        if (verbose) console.warn(diagnoseFailure('Memory ' + kind + ' publication', posted?.error, { attempt: item.number }).message);
         await persist();
         return false;
       }
       item.target = target;
+      handles.add(url);
       item[kind + 'Url'] = url;
       item[kind + 'Body'] = body;
+      item.pending = true;
+      if ((await persist()) === false) return false;
+    }
+    if (item.pending) {
       delete item.pending;
-      if ((await persist()) === false) {
+      try {
+        if ((await persist()) === false) {
+          item.pending = true;
+          return false;
+        }
+      } catch (error) {
         item.pending = true;
-        return false;
+        throw error;
       }
     }
   }
@@ -130,7 +187,11 @@ export async function publishMemoryReports(session, { pullRequestUrl, runCommand
 export function reconcileToolMemory(session, event) {
   const memory = event?.memory;
   const item = session.memoryReports?.at(-1);
-  if (!item || !Number.isSafeInteger(memory?.kills) || memory.kills <= 0 || memory.kills !== item.kills || !(memory.delta > 0) || (item.toolAttempt && event.attempt !== item.toolAttempt)) return false;
+  if (!item || !Number.isSafeInteger(memory?.kills) || memory.kills <= 0 || memory.kills !== item.kills || !Number.isSafeInteger(memory.delta) || memory.delta <= 0 || memory.delta > (item.delta ?? item.kills) || (item.toolAttempt && event.attempt !== item.toolAttempt)) return false;
+  if (memory.confirmedAt != null) {
+    const confirmed = Date.parse(memory.confirmedAt);
+    if (!(Date.parse(memory.observedAt) <= confirmed && confirmed <= Date.parse(event.at))) return false;
+  }
   item.toolAttempt = event.attempt;
   item.interrupted = true;
   if (!item.startedAt && Number.isFinite(Date.parse(memory.confirmedAt))) item.startedAt = new Date(memory.confirmedAt).toISOString();

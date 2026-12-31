@@ -190,3 +190,47 @@ export function validateTelegramText(text, parseMode) {
 export function isValidTelegramMarkdown(text, parseMode = 'Markdown') {
   return validateTelegramText(text, parseMode).valid;
 }
+
+// Receipt comparison for the MarkdownV2 subset produced by merge and
+// invitation progress messages. Unsupported markup stays unverified.
+export function renderProgressMarkdownV2(source) {
+  let text = '';
+  const entities = [];
+  const delimiters = new Map([
+    ['*', 'bold'],
+    ['_', 'italic'],
+    ['\x60', 'code'],
+    ['[', 'text_link'],
+  ]);
+  let i = 0;
+  function read(end) {
+    let value = '';
+    while (i < source.length) {
+      const c = source[i++];
+      if (c === end) return value;
+      if (c === '\\' && source.charCodeAt(i) >= 1 && source.charCodeAt(i) <= 126) value += source[i++];
+      else if (end !== '\x60' && end !== ')' && delimiters.has(c)) return;
+      else value += c;
+    }
+  }
+  while (i < source.length) {
+    const c = source[i++];
+    const type = delimiters.get(c);
+    if (!type) {
+      if (c === '\\' && source.charCodeAt(i) >= 1 && source.charCodeAt(i) <= 126) text += source[i++];
+      else text += c;
+      continue;
+    }
+    const value = read(c === '[' ? ']' : c);
+    if (!value) return { ok: false };
+    const entity = { type, offset: text.length, length: value.length };
+    if (type === 'text_link') {
+      if (source[i++] !== '(') return { ok: false };
+      entity.url = read(')');
+      if (!entity.url) return { ok: false };
+    }
+    entities.push(entity);
+    text += value;
+  }
+  return { ok: true, text, entities };
+}

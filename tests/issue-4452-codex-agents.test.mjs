@@ -1,7 +1,8 @@
 /** @hive-mind-test-suite default */
-import { verifyAdmission } from '../experiments/issue-4452-admission.mjs';
+import { runAdmissionProbe, verifyAdmission } from '../experiments/issue-4452-admission.mjs';
 import { inspectRuntime } from '../experiments/issue-4452-codex-runtime.mjs';
-import { describeAgentLimit } from '../src/lib/agents/codex/agent-limit-log.mjs';
+import { describeAgentLimit, readAgentLimit } from '../src/lib/agents/codex/agent-limit-log.mjs';
+import { agentLimit, routedAgentEnv, withAgentLimit } from '../src/lib/agents/codex/agent-limit.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
@@ -139,4 +140,45 @@ test('long task reports retain scoped startup evidence and prefer newer settings
   const latest = await readAttemptEvidence(file, old.length, Infinity, 96);
   assert.equal(summarizeTaskEvidence(latest, {}).codexAgentLimit.limit, 10);
   assert.equal(summarizeTaskEvidence(await readAttemptEvidence(file, old.length + start.length, old.length + start.length + tail.length, 96), {}).codexAgentLimit, undefined);
+});
+
+test('malformed Codex settings cannot silently restore the default ceiling or erase a feature switch', () => {
+  for (const text of ['agents=false', 'agents=[]', 'features="bad"', 'features.multi_agent_v2=12', 'agents=2026-01-01']) {
+    assert.throws(() => routedAgentEnv(text, {}), /table/);
+    assert.throws(() => withAgentLimit(text, { limit: 3 }), /table/);
+  }
+  assert.throws(() => routedAgentEnv('[agents', {}), /malformed TOML/);
+  assert.throws(() => routedAgentEnv('[agents]\nmax_threads=2\n' + key + '=3', {}), /Conflicting/);
+  for (const value of ['9007199254740992', '3.2', '-1', '0', 'true']) {
+    for (const name of ['HIVE_MIND_CODEX_SPAWN_LIMIT', 'HIVE_MIND_CODEX_V2_THREAD_LIMIT']) assert.throws(() => agentLimit({}, { [name]: value }), /integer|forwarded/);
+  }
+  const policy = agentLimit({ features: { multi_agent_v2: false } });
+  assert.equal(parse(withAgentLimit('features.multi_agent_v2=false', policy)).features.multi_agent_v2, false);
+  assert.throws(() => withAgentLimit('features.multi_agent_v2=false', { limit: 3, v2SpawnLimit: 1 }), /conflict/i);
+  for (const line of ['spawned_agents=2 source=unknown', 'spawned_agents=9007199254740992 source=operator', 'spawned_agents=2 source=default v2_spawned_agents=9007199254740992']) assert.equal(readAgentLimit('[HIVE-MIND CODEX] ' + line), undefined);
+});
+
+test('stock admission and runtime probes stop late plugin writers before cleanup', { skip: process.platform !== 'linux' }, async t => {
+  const { root } = await fixture(t);
+  const binary = join(root, 'probe');
+  await writeFile(
+    binary,
+    `#!/bin/sh
+(sleep 0.5 && echo late >> "$HOME/plugin-writes") </dev/null >/dev/null 2>&1 &
+if [ "$1" = exec ]; then
+  echo '{"type":"thread.started","thread_id":"mock"}'
+  echo '{"type":"turn.completed"}'
+else
+  read -r request
+  echo '{"id":1,"result":{}}'
+  read -r request
+  echo '{"id":2,"result":{"config":{"agents":{"max_concurrent_threads_per_session":5}}}}'
+fi
+`,
+    { mode: 0o755 }
+  );
+  assert.equal(await runAdmissionProbe(root, ['primary'], binary), 'mock');
+  assert.equal((await inspectRuntime(root, binary)).limit, 5);
+  await new Promise(resolve => setTimeout(resolve, 650));
+  await assert.rejects(readFile(join(root, 'plugin-writes')), { code: 'ENOENT' });
 });

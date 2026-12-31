@@ -6,6 +6,7 @@
 // `.codex/skills`. Repository skills must work out of the box, while skills
 // from the host (`$HOME/.agents/skills`, `/etc/codex/skills`, symlinks leaving
 // the checkout) must never reach the model and must not fail the run.
+import { cleanup } from './fixtures/dispose-before-removal.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
@@ -25,7 +26,7 @@ const write = async (file, content) => {
 };
 const tempRoot = async t => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'hive-4057-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  cleanup(t, () => rm(root, { recursive: true, force: true }));
   return root;
 };
 const promptFor = entries => JSON.stringify([{ type: 'message', content: [{ type: 'input_text', text: `<skills_instructions>\n### Available skills\n${entries.map(([name, file]) => `- ${name}: synthetic (file: ${file})`).join('\n')}\n</skills_instructions>` }] }]);
@@ -152,7 +153,7 @@ test('disableScopedCodexSkills writes per-task entries idempotently as the last 
 const fakeCodex = ({ candidates, honourConfig = true }) => {
   const probes = [];
   const runCommand = async ({ command, args, env }) => {
-    if (command === 'gh' && args[1]?.endsWith('/comments')) return { stdout: '[]', stderr: '', code: 0 };
+    if (command === 'gh' && args.some(arg => arg.endsWith('/comments'))) return { stdout: '[]', stderr: '', code: 0 };
     if (command === 'gh') return { stdout: JSON.stringify({ title: 'Task', body: 'Routine maintenance.' }), stderr: '', code: 0 };
     if (args[0] === 'debug' && args[1] === 'prompt-input') {
       let disabled = new Set();
@@ -189,14 +190,14 @@ test('an extra stock system skill requires the task system-skills opt-in', async
   });
   const env = { HIVE_MIND_ALLOW_STOCK_CODEX: '1' };
   const filtered = await runPreflight({ root, projectDir, codex, logs: [], env });
-  t.after(() => filtered.dispose?.());
+  cleanup(t, () => filtered.dispose?.());
   assert.equal(filtered.skillCatalog.length, skills.length);
   assert.equal(codex.probes.length, 2);
   assert.ok(!codex.probes[0].includes(bundledSkill), 'the bundled skill is disabled before probing');
   assert.ok(codex.probes[0].includes(extraSkill));
   assert.ok(!codex.probes[1].includes(extraSkill));
   const allowed = await runPreflight({ root, projectDir, codex, logs: [], env: { ...env, HIVE_MIND_CODEX_SYSTEM_SKILLS: '1' } });
-  t.after(() => allowed.dispose?.());
+  cleanup(t, () => allowed.dispose?.());
   for (const name of [bundledSkill, extraSkill]) assert.ok(allowed.skillCatalog.some(entry => entry.name === name && entry.providerId === 'codex-system'));
 });
 
@@ -207,7 +208,7 @@ test('preflight disables a host skill for the task only and keeps every reposito
   const codex = fakeCodex({ candidates: [...skills, ['host-only', hostSkill]] });
   const logs = [];
   const result = await runPreflight({ root, projectDir, codex, logs });
-  t.after(() => result.dispose?.());
+  cleanup(t, () => result.dispose?.());
   assert.equal(result.skillCatalog.length, 11);
   assert.ok(!result.skillCatalog.some(entry => entry.name === 'host-only'));
   assert.equal(codex.probes.length, 2, 'the catalog is probed again after disabling');

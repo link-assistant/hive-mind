@@ -34,7 +34,11 @@ export function registerPauseResumeCommands(bot, options = {}) {
       // Probe sequentially to avoid flooding Docker when many tasks are tracked.
       // eslint-disable-next-line no-await-in-loop
       const result = await monitor.getDockerTaskControlState(sessionName, { verbose: VERBOSE });
-      if (!result.success || result.state === 'removed') continue;
+      if (!result?.success) {
+        lines.push(tr('telegram.task_control_failed', { command, error: escapeMarkdown(sessionName) }));
+        continue;
+      }
+      if (result.state === 'removed') continue;
       if ((command === 'pause' && result.state !== 'running') || (command === 'unpause' && result.state !== 'paused') || (command === 'resume' && !['exited', 'created'].includes(result.state))) continue;
       lines.push(`${stateLabel(result.state, tr)} · ${escapeMarkdown(sessionName)}${taskUrls(sessionInfo, tr)}`);
     }
@@ -47,7 +51,7 @@ export function registerPauseResumeCommands(bot, options = {}) {
     const locale = resolveLocaleFromTelegramCtx(ctx);
     const tr = (key, params) => t(key, params, { locale });
     const reply = text => safeReply(ctx, text, { parse_mode: 'Markdown', reply_to_message_id: ctx.message?.message_id, fallbackLocale: locale });
-    if (ctx.chat?.type !== 'private' && (!isGroupChat?.(ctx) || (!isChatAuthorized?.(ctx.chat.id) && !isTopicAuthorized?.(ctx)))) {
+    if (ctx.chat?.type !== 'private' && (!(await isGroupChat?.(ctx)) || (!(await isChatAuthorized?.(ctx.chat.id)) && !(await isTopicAuthorized?.(ctx))))) {
       return reply(tr('telegram.task_control_unauthorized'));
     }
     const args = getTelegramCommandArgumentsText(ctx.message?.text);
@@ -69,7 +73,7 @@ export function registerPauseResumeCommands(bot, options = {}) {
     if (!visible(ctx, info)) return reply(tr('telegram.task_control_unauthorized'));
     if (!requester(ctx, info)) {
       const member = await ctx.telegram.getChatMember(info.chatId, ctx.from?.id).catch(() => null);
-      if (member?.status !== 'creator') return reply(tr('telegram.task_control_owner'));
+      if (member?.status !== 'creator' || !ctx.from?.id || String(member.user?.id) !== String(ctx.from.id)) return reply(tr('telegram.task_control_owner'));
     }
     const requestedBy = ctx.from?.username ? `@${ctx.from.username}` : String(ctx.from?.id || '');
     const reason =

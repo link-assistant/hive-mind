@@ -171,12 +171,20 @@ export const detectAndCountFeedback = async params => {
           return isAfterCommit && isNotLogPattern;
         };
 
+        const fresh = kind => comment => {
+          if (!filterComment(comment)) return false;
+          if (!params.seenFeedback || comment.id == null) return true;
+          const key = `${kind}:${comment.id}:${comment.updated_at || comment.created_at}`;
+          if (params.seenFeedback.has(key)) return false;
+          params.seenFeedback.add(key);
+          return true;
+        };
         // Filter and count PR review comments (inline code comments) separately
-        const filteredPrReviewComments = prReviewComments.filter(filterComment);
+        const filteredPrReviewComments = prReviewComments.filter(fresh('review'));
         newPrReviewComments = filteredPrReviewComments.length;
 
         // Filter and count PR conversation comments separately
-        const filteredPrConversationComments = prConversationComments.filter(filterComment);
+        const filteredPrConversationComments = prConversationComments.filter(fresh('conversation'));
         newPrComments = filteredPrConversationComments.length;
 
         // Combined count for logging purposes
@@ -187,26 +195,7 @@ export const detectAndCountFeedback = async params => {
         const issueCommentsResult = issueNumber ? await quietProbe($)`gh api repos/${owner}/${repo}/issues/${issueNumber}/comments --paginate` : { code: 0, stdout: '[]' };
         if (issueCommentsResult.code === 0) {
           const issueComments = JSON.parse(issueCommentsResult.stdout.toString());
-          const filteredIssueComments = issueComments.filter(comment => {
-            // Issue #1827: never count tool-generated comments as feedback.
-            if (isToolComment(comment)) {
-              return false;
-            }
-            const commentTime = new Date(comment.created_at);
-            const isAfterCommit = commentTime > lastCommitTime;
-            const isNotLogPattern = !logPatterns.some(pattern => pattern.test(comment.body || ''));
-
-            // If we have a work start time and current user, filter out comments made by claude tool after work started
-            if (workStartTime && currentUser && comment.user && comment.user.login === currentUser) {
-              const isAfterWorkStart = commentTime > new Date(workStartTime);
-              if (isAfterWorkStart && argv.verbose) {
-                // Note: Filtering out own issue comment from user after work started
-              }
-              return isAfterCommit && !isAfterWorkStart && isNotLogPattern;
-            }
-
-            return isAfterCommit && isNotLogPattern;
-          });
+          const filteredIssueComments = issueComments.filter(fresh('issue'));
           newIssueComments = filteredIssueComments.length;
         }
 

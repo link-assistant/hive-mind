@@ -17,5 +17,4 @@ import { setupStdioLogInterceptor } from '../lib.mjs';
 
 setupStdioLogInterceptor();
 
-const exitCode = await runHiveScreens(process.argv.slice(2));
-process.exit(exitCode);
+process.exitCode = await runHiveScreens(process.argv.slice(2));

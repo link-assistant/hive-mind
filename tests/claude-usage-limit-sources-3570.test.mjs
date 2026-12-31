@@ -212,3 +212,60 @@ test('transcript reader skips trailing non-conversation entries and reports a mi
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('malformed reset times and utilization cannot imply an exhausted window', () => {
+  for (const resetsAt of [[1792494000], true, 1e80, 0.5, '1e9']) {
+    assert.equal(formatEpochResetTimeUtc(resetsAt), null);
+    assert.equal(classifyClaudeRateLimitEvent({ status: 'rejected', resetsAt }).isUsageLimit, false);
+    assert.equal(classifyAnthropicDebugRateLimit({ status: 429, headers: { 'anthropic-ratelimit-unified-status': 'rejected', 'anthropic-ratelimit-unified-reset': resetsAt } }).isUsageLimit, false);
+  }
+  assert.equal(classifyClaudeRateLimitEvent({ ...allowedWarning.rate_limit_info, utilization: true }).isUsageLimit, false);
+});
+
+test('recovered assistant turns clear stale refusal and rate-limit evidence', () => {
+  const evidence = createClaudeUsageLimitEvidence();
+  evidence.observeEvent({ type: 'assistant', is_api_error_message: true, message: { content: [{ type: 'text', text: WEEKLY_LIMIT }] } });
+  evidence.observeEvent({ type: 'rate_limit_event', rate_limit_info: realRejection });
+  for (const line of DEBUG_429_BLOCK) evidence.observeRawLine(line);
+  evidence.observeEvent(working);
+  const facts = evidence.snapshot();
+  for (const key of ['apiErrorText', 'apiErrorMetadata', 'rateLimitInfo', 'debugRateLimit', 'debugApiError']) assert.equal(facts[key], null, key);
+});
+
+test('transcript access errors differ from absence and invalid session paths never reach storage', async () => {
+  const denied = async () => {
+    throw Object.assign(new Error('private-canary'), { code: 'EACCES' });
+  };
+  const options = { tempDir: '/work', homeDir: '/home', sessionId: SESSION_ID, env: {}, fsImpl: { stat: denied } };
+  await assert.rejects(readClaudeTranscriptApiError(options), { code: 'EACCES' });
+  const logs = [];
+  const verdict = await resolveClaudeUsageLimit({ ...options, log: async line => logs.push(line) });
+  assert.equal(verdict.isUsageLimit, false);
+  assert.match(logs.join(' '), /EACCES/u);
+  assert.doesNotMatch(logs.join(' '), /private-canary/u);
+  const invalid = await readClaudeTranscriptApiError({ ...options, sessionId: '../outside' });
+  assert.match(invalid.reason, /invalid/u);
+});
+
+test('transcript readers complete short ranges and refuse resume when reading stalls', async () => {
+  const { hasClaudeResumeState } = await import('../src/lib/agents/claude/runtime/usage-limit-sources.mjs');
+  const bytes = Buffer.from(transcriptLine(WEEKLY_LIMIT) + '\n');
+  let stall = false;
+  let closed = 0;
+  const fsImpl = {
+    stat: async () => ({ size: bytes.length }),
+    open: async () => ({
+      read: async (buffer, offset, length, position) => ({ bytesRead: stall ? 0 : bytes.copy(buffer, offset, position, position + Math.min(13, length)) }),
+      close: async () => {
+        closed++;
+      },
+    }),
+  };
+  const logs = [];
+  const options = { tempDir: '/work', homeDir: '/home', sessionId: SESSION_ID, env: {}, fsImpl, log: async line => logs.push(line) };
+  assert.equal((await readClaudeTranscriptApiError(options)).text, WEEKLY_LIMIT);
+  stall = true;
+  assert.equal(await hasClaudeResumeState(options), false);
+  assert.match(logs.join(' '), /EIO/u);
+  assert.equal(closed, 2);
+});

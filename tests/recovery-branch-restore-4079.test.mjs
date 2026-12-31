@@ -215,3 +215,22 @@ test('withRestoredRecoveryBranchWork appends to the existing feedback, and leave
   assert.match(lines[1], /has been restored to the working tree/);
   assert.equal(await withRestoredRecoveryBranchWork(null, { tempDir: null, branchName: BRANCH, $: quiet$, log: silentLog }), null);
 });
+
+test('an exact restoration beyond the 32-revision path search cannot retire the backup or overwrite newer work', async () => {
+  const run = await failedRun(editReadmeAndAddFile);
+  const dir = await nextRun(run);
+  await editReadmeAndAddFile(dir);
+  git(dir, 'add', '.');
+  git(dir, 'commit', '-qm', 'publish earlier edits');
+  for (let i = 1; i <= 33; i++) {
+    await writeFile(join(dir, 'README.md'), 'overlapping change ' + i + '\n');
+    git(dir, 'commit', '-qam', 'edit ' + i);
+  }
+  git(dir, 'push', '-q', 'origin', BRANCH);
+  const result = await restoreRecoveryBranchWork({ tempDir: dir, branchName: BRANCH, $: quiet$, log: silentLog });
+  assert.equal(result.status, 'not-applied');
+  assert.equal(git(run.remote, 'rev-parse', 'refs/heads/recovery/' + BRANCH), run.preserved.commit);
+  assert.equal(git(dir, 'status', '--porcelain'), '');
+  assert.equal(git(dir, 'show', 'HEAD:README.md'), 'overlapping change 33');
+  assert.match(result.feedbackLines.join(' '), /preserved/);
+});

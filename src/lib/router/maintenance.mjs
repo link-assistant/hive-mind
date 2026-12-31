@@ -19,7 +19,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2164
  */
 
-import { startSidecarMaintenance } from '../docker/sidecar.mjs';
+import { dockerErrorMessage, startSidecarMaintenance } from '../docker/sidecar.mjs';
 import { isRouterSidecarEnabled, reconcileRouterSidecar, stopRouterSidecar, withRouterSidecarLock } from './sidecar.mjs';
 
 /** Default gap between maintenance ticks. */
@@ -56,14 +56,21 @@ export const stopIdleRouterSidecar = async ({ env = process.env, run, log = null
  */
 export const runRouterMaintenanceTick = async ({ env = process.env, run, log = null, verbose = false, stopIdle = stopIdleRouterSidecar } = {}) => {
   const errors = [];
+  const report = async message => {
+    try {
+      await log?.(message);
+    } catch (error) {
+      errors.push({ stage: 'diagnostic', error: dockerErrorMessage(error) });
+    }
+  };
   let idle = { leaseCount: null, stopped: false };
   try {
     idle = await stopIdle({ env, run, log, verbose });
   } catch (error) {
-    errors.push({ stage: 'stop-idle', error: error?.message || String(error) });
-    if (log) await log(`⚠️ Router maintenance could not reconcile the sidecar: ${errors[0].error}`);
+    errors.push({ stage: 'stop-idle', error: dockerErrorMessage(error) });
+    if (log) await report(`⚠️ Router maintenance could not reconcile the sidecar: ${errors[0].error}`);
   }
-  if (verbose && log) await log(`[VERBOSE] router-maintenance: leases=${idle.leaseCount ?? 'unknown'} stopped=${idle.stopped}${idle.skipped ? ` skipped=${idle.skipped}` : ''}`);
+  if (verbose && log) await report(`[VERBOSE] router-maintenance: leases=${idle.leaseCount ?? 'unknown'} stopped=${idle.stopped}${idle.skipped ? ` skipped=${idle.skipped}` : ''}`);
   return { idle, errors };
 };
 

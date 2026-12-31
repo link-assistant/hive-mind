@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
-import { wrapDollarWithGhRetry } from '../rate-limit.mjs';
+import { readRelease, releaseDiagnostic } from '../automation/release/verification.mjs';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 /**
  * Format GitHub release notes using the format-release-notes.mjs script
@@ -11,17 +13,12 @@ import { wrapDollarWithGhRetry } from '../rate-limit.mjs';
  *
  * Uses link-foundation libraries:
  * - use-m: Dynamic package loading without package.json dependencies
- * - command-stream: Modern shell command execution with streaming support
  * - lino-arguments: Unified configuration from CLI args, env vars, and .lenv files
  */
 
 // Load use-m dynamically
 const use = await ensureUseM();
 
-// Import link-foundation libraries
-// Issue #3552: every gh call below is retried on transient GitHub faults.
-const { $: rawDollar$ } = await use('command-stream');
-const $ = wrapDollarWithGhRetry(rawDollar$);
 const { makeConfig } = await use('lino-arguments');
 
 // Parse CLI arguments using lino-arguments
@@ -57,24 +54,11 @@ if (!version || !repository || !commitSha) {
 const tag = `v${version}`;
 
 try {
-  // Get the release ID for this version
-  let releaseId = '';
-  try {
-    const result = await $({ capture: true, signal: AbortSignal.timeout(180_000) })`gh api "repos/${repository}/releases/tags/${tag}" --jq '.id'`;
-    releaseId = result.stdout.trim();
-  } catch {
-    console.log(`Could not find release for ${tag}`);
-    process.exit(0);
-  }
-
-  if (releaseId) {
-    console.log(`Formatting release notes for ${tag}...`);
-    // Pass the trigger commit SHA for PR detection
-    // This allows proper PR lookup even if the changelog doesn't have a commit hash
-    await $`node scripts/format-release-notes.mjs --release-id ${releaseId} --release-version ${tag} --repository ${repository} --commit-sha ${commitSha}`;
-    console.log(`Formatted release notes for ${tag}`);
-  }
+  if (!/^[a-f0-9]{7,40}$/i.test(commitSha)) throw new Error('Invalid release commit');
+  const { id } = await readRelease(repository, tag);
+  const script = fileURLToPath(new URL('./format-release-notes.mjs', import.meta.url));
+  execFileSync(process.execPath, [script, '--release-id', String(id), '--release-version', tag, '--repository', repository, '--commit-sha', commitSha], { stdio: 'inherit' });
 } catch (error) {
-  console.error('Error formatting release:', error.message);
-  process.exit(1);
+  console.error('Error formatting release:', releaseDiagnostic(error));
+  process.exitCode = 1;
 }

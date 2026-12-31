@@ -12,7 +12,7 @@ import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { assertMountedClaudeVersion, peerMemoryArgs, prepareMountedNativeRuntime, installedHiveSource } from './lib/mounted-native-runtime.mjs';
+import { assertMountedClaudeVersion, peerMemoryArgs, prepareMountedNativeRuntime, installedHiveSource, mountedPeers } from './lib/mounted-native-runtime.mjs';
 const OAUTH_ORIGINS = new Set(['platform.claude.com:443', 'api.anthropic.com:443']);
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -184,6 +184,7 @@ export async function verifyMountedClaudeRefresh({ launcher = fileURLToPath(new 
   const all = [...names.shared, ...names.file];
   const dockerEnv = { PATH: process.env.PATH, DOCKER_HOST: 'unix:///var/run/docker.sock' };
   const docker = args => execute('docker', args, { env: dockerEnv, maxBuffer: 262144, signal: AbortSignal.timeout(40_000), killSignal: 'SIGKILL' });
+  const fixtures = mountedPeers(docker);
   const settings = JSON.stringify({ hasCompletedOnboarding: true, numStartups: 3, oauthAccount: { accountUuid: 'synthetic-account', emailAddress: 'synthetic@example.invalid' } });
   const credential = (generation, expired) => JSON.stringify({ claudeAiOauth: { accessToken: `SYNTHETIC-ACCESS-G${generation}`, refreshToken: `SYNTHETIC-REFRESH-G${generation}`, expiresAt: Date.now() + (expired ? -60000 : 3600000), scopes: ['user:inference', 'user:profile'], subscriptionType: 'max', rateLimitTier: 'default_claude_max_5x' } });
   let provider;
@@ -240,7 +241,7 @@ export async function verifyMountedClaudeRefresh({ launcher = fileURLToPath(new 
     assert.ok(parentVolume, 'The production builder must share the lock-bearing credential parent.');
     assert.ok(!flags.some((arg, index) => flags[index - 1] === '--volume' && arg.includes('.credentials.json')), 'The default projection must not bind the credential file alone.');
     const daemonAuthority = `${parentVolume.slice(0, parentVolume.indexOf(':'))}/claude`;
-    const common = ['run', '--detach', '--pull', 'never', '--network', network, '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--pids-limit', '64', ...memoryArgs, '--ulimit', 'data=1610612736:1610612736', '--ulimit', 'stack=16777216:16777216', '--ulimit', 'core=0:0', '--user', `${process.getuid()}:${process.getgid()}`, '--tmpfs', '/tmp:rw,exec,size=33554432,mode=1777', '--tmpfs', `/home/box:rw,uid=${process.getuid()},gid=${process.getgid()},mode=700,size=16777216`, '--tmpfs', `/home/box/.claude:rw,uid=${process.getuid()},gid=${process.getgid()},mode=700,size=16777216`, '--entrypoint', 'sh'];
+    const common = ['run', '--label', fixtures.label, '--detach', '--pull', 'never', '--network', network, '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--pids-limit', '64', ...memoryArgs, '--ulimit', 'data=1610612736:1610612736', '--ulimit', 'stack=16777216:16777216', '--ulimit', 'core=0:0', '--user', `${process.getuid()}:${process.getgid()}`, '--tmpfs', '/tmp:rw,exec,size=33554432,mode=1777', '--tmpfs', `/home/box:rw,uid=${process.getuid()},gid=${process.getgid()},mode=700,size=16777216`, '--tmpfs', `/home/box/.claude:rw,uid=${process.getuid()},gid=${process.getgid()},mode=700,size=16777216`, '--entrypoint', 'sh'];
     for (const name of names.shared) await docker([...common, '--name', name, ...flags, image, '-c', 'exec sleep 600']);
     for (const name of names.shared) assert.equal((await docker(['exec', name, 'sh', '-c', 'stat -c %d:%i "$CLAUDE_SECURESTORAGE_CONFIG_DIR"'])).stdout.trim(), prepared.nativeAuthIdentity, 'Peers must see the admitted authority directory.');
     // Negative control: the legacy file-only bind shares bytes but not the refresh locks.
@@ -296,7 +297,7 @@ export async function verifyMountedClaudeRefresh({ launcher = fileURLToPath(new 
     diagnose('file-only', await Promise.all(pending));
     assert.ok(provider.duplicates.length >= 1, 'The file-only control must reproduce an uncoordinated duplicate exchange.');
     results.push(`file-only control: ${provider.exchanges.length} exchanges, ${provider.duplicates.length} rejected duplicates`);
-    for (const name of names.file) await docker(['rm', '-f', name]);
+    await fixtures.cleanup(all, names.file);
 
     // C. A newer login published during a pending refresh is preserved and used.
     await publish(20, true);
@@ -375,17 +376,14 @@ export async function verifyMountedClaudeRefresh({ launcher = fileURLToPath(new 
     await assert.rejects(fs.lstat(path.join(configHome, '.credentials.json')), { code: 'ENOENT' }, 'No private credential copy may reappear.');
     log(`PASS: default Claude authority (migrated, no new flags) with ${experimental ? version : 'pinned'} native root and two Docker peers; ${results.join('; ')}.`);
   } finally {
-    let remaining;
     try {
-      await Promise.allSettled(all.map(name => docker(['rm', '-f', name])));
-      remaining = await docker(['ps', '--all', ...all.flatMap(name => ['--filter', `name=^/${name}$`]), '--format', '{{.Names}}']);
+      await fixtures.cleanup(all);
     } finally {
       if (server) {
         server.closeAllConnections();
         await new Promise(resolve => server.close(resolve));
       }
     }
-    assert.equal(remaining.stdout.trim(), '', 'Native refresh peers remain; retain the fixture.');
     await fs.rm(root, { recursive: true, force: true });
   }
 }

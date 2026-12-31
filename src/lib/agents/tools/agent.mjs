@@ -1,6 +1,6 @@
 #!/usr/bin/env node
+import { resumeForTool } from '../../cli/solve/resume-command.mjs';
 import { withTaskMemory } from '../../prompts/task-memory.mjs';
-import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
 import { formatCost } from '../../github/cost-info.mjs';
 import { runAutonomousTask } from '../../cli/tasks/autonomous-task.mjs';
 import { buildGeolocationEnv, withGeolocationPolicy } from '../../prompts/geolocation-policy.mjs';
@@ -46,7 +46,7 @@ import { describeAgentToolError, detectAgentErrorsInOutput, detectFatalAgentLogR
 import { classifyRetryableError, createTransientRetryBudget, prepareRetryAfterError, retryTransientFailure, waitWithCountdown } from './runtime/retry.mjs';
 import { createRetryProgressObserver } from './runtime/retry-progress.mjs';
 import { attachStreamingInput, finalizeBidirectionalHandler, setupBidirectionalHandler } from '../../github/comments/bidirectional-interactive.mjs';
-import { ensureAiToolScratchIgnored, filterAiToolScratchFromStatus } from '../ai-tool-scratch.mjs';
+import { createUncommittedChangesCheck } from './runtime/uncommitted-changes.mjs';
 import { buildAgentArgs, detectFormalAiAgentRoutingMismatch, formatAgentArgsForDisplay, isAgentIdleEvent, isAgentStrongCompletionEvent, resolveStreamingErrorRecovery } from '../command.mjs';
 import { isAuxiliaryModelCallsDisabled } from '../auxiliary-model-calls-policy.mjs'; // Issue #2236 / #2247 (H5)
 import { assertSharedToolData } from './runtime/data-mounts.mjs';
@@ -661,6 +661,7 @@ const runTask = async (params, taskEnv) => {
           cwd: tempDir,
           stdin: 'pipe',
           mirror: false,
+          capture: false,
           env: agentEnv,
         });
         execCommand = commandRunner`${toolInvocation.command} ${agentArgs}`;
@@ -674,6 +675,7 @@ const runTask = async (params, taskEnv) => {
         const commandRunner = $({
           cwd: tempDir,
           mirror: false,
+          capture: false,
           env: agentEnv,
         });
         execCommand = commandRunner`cat ${promptFile} | ${toolInvocation.command} ${agentArgs}`;
@@ -1015,7 +1017,7 @@ const runTask = async (params, taskEnv) => {
               maxDelayMs: isRequestTimeoutRetry ? retryLimits.maxRequestTimeoutDelayMs : retryLimits.maxTransientErrorDelayMs,
               minDelayMs: retryLimits.minTransientErrorDelayMs,
             });
-            const delay = retryPlan.delay;
+            const delay = Math.min(retryPlan.delay, retryDecision.delayMs);
             const delayLabel = delay >= 60000 ? `${Math.round(delay / 60000)} min` : `${Math.round(delay / 1000)}s`;
             await log(`\n⚠️ ${retryableError.label} detected. Retry ${retryCount + 1} in ${delayLabel}${argv.resume ? ' (resume requested)' : ''} (${transientRetryBudget.describeProgress()})...`, { level: 'warning' });
             await finalizeAgentBidirectionalHandler();
@@ -1065,7 +1067,7 @@ const runTask = async (params, taskEnv) => {
             tool: 'Agent CLI',
             resetTime: limitInfo.resetTime,
             sessionId,
-            resumeCommand: sessionId ? `${process.argv[0]} ${process.argv[1]} ${argv.url} --resume ${sessionId}` : null,
+            resumeCommand: resumeForTool(argv, sessionId, tempDir, 'agent'),
           });
 
           for (const line of messageLines) {
@@ -1209,92 +1211,7 @@ const runTask = async (params, taskEnv) => {
   return await executeWithRetry();
 };
 
-export const checkForUncommittedChanges = async (tempDir, owner, repo, branchName, $, log, autoCommit = false, autoRestartEnabled = true) => {
-  // Similar to OpenCode version, check for uncommitted changes
-  await log('\n🔍 Checking for uncommitted changes...');
-  // Issue #2119: AI tools leave scratch state (.formal-ai/, .playwright-mcp/) in
-  // the workspace. Ignoring it here keeps it out of both this check and 'git add -A'.
-  await ensureAiToolScratchIgnored(tempDir, log);
-  try {
-    const gitStatusResult = await $({ cwd: tempDir })`git status --porcelain 2>&1`;
-
-    if (gitStatusResult.code === 0) {
-      const statusOutput = filterAiToolScratchFromStatus(gitStatusResult.stdout.toString().trim());
-
-      if (statusOutput) {
-        await log('📝 Found uncommitted changes');
-        await log('Changes:');
-        for (const line of statusOutput.split('\n')) {
-          await log(`   ${line}`);
-        }
-
-        if (autoCommit) {
-          await log('💾 Auto-committing changes (--auto-commit-uncommitted-changes is enabled)...');
-
-          const addResult = await $({ cwd: tempDir })`git add -A`;
-          if (addResult.code === 0) {
-            const commitMessage = 'Auto-commit: Changes made by Agent during problem-solving session';
-            const commitResult = await $({ cwd: tempDir })`git commit -m ${commitMessage}`;
-
-            if (commitResult.code === 0) {
-              await log('✅ Changes committed successfully');
-
-              const pushResult = await $({ cwd: tempDir })`git push origin ${branchName} 2>&1`;
-
-              if (pushResult.code === 0) {
-                await log('✅ Changes pushed successfully');
-              } else {
-                await log(`⚠️ Warning: Could not push changes: ${commandOutput(pushResult)}`, {
-                  level: 'warning',
-                });
-              }
-            } else {
-              await log(`⚠️ Warning: Could not commit changes: ${commitResult.stderr?.toString().trim()}`, {
-                level: 'warning',
-              });
-            }
-          } else {
-            await log(`⚠️ Warning: Could not stage changes: ${addResult.stderr?.toString().trim()}`, {
-              level: 'warning',
-            });
-          }
-          return false;
-        } else if (autoRestartEnabled) {
-          await log('');
-          await log('⚠️  IMPORTANT: Uncommitted changes detected!');
-          await log('   Agent made changes that were not committed.');
-          await log('');
-          await log('🔄 AUTO-RESTART: Restarting Agent to handle uncommitted changes...');
-          await log('   Agent will review the changes and decide what to commit.');
-          await log('');
-          return true;
-        } else {
-          await log('');
-          await log('⚠️  Uncommitted changes detected but auto-restart is disabled.');
-          await log('   Use --auto-restart-on-uncommitted-changes to enable or commit manually.');
-          await log('');
-          return false;
-        }
-      } else {
-        await log('✅ No uncommitted changes found');
-        return false;
-      }
-    } else {
-      await log(`⚠️ Warning: Could not check git status: ${gitStatusResult.stderr?.toString().trim()}`, {
-        level: 'warning',
-      });
-      return false;
-    }
-  } catch (gitError) {
-    reportError(gitError, {
-      context: 'check_uncommitted_changes_agent',
-      tempDir,
-      operation: 'git_status_check',
-    });
-    await log(`⚠️ Warning: Error checking for uncommitted changes: ${gitError.message}`, { level: 'warning' });
-    return false;
-  }
-};
+export const checkForUncommittedChanges = createUncommittedChangesCheck('Agent');
 
 // Export all functions as default object too
 export default {

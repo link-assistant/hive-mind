@@ -26,7 +26,7 @@ function fixture(t) {
     assert.equal(result.signal, null);
     return result;
   };
-  return { cwd, env, run, cli: args => run('bash', [cli, 'tasks', ...args]) };
+  return { cwd, env, run, cli: (args, overrides) => run('bash', [cli, 'tasks', ...args], overrides) };
 }
 
 function jsonOutput(result) {
@@ -36,7 +36,14 @@ function jsonOutput(result) {
 }
 
 test('task inspection shares report summaries, attempt windows and bounded evidence with the CLI', { timeout: 15000 }, async t => {
-  const { cwd, cli } = fixture(t);
+  const { cwd, env, cli } = fixture(t);
+  const previous = process.env.HIVE_MIND_LOG_DIR;
+  t.after(() => {
+    if (previous === undefined) delete process.env.HIVE_MIND_LOG_DIR;
+    else process.env.HIVE_MIND_LOG_DIR = previous;
+  });
+  env.HIVE_MIND_LOG_DIR = join(cwd, 'logs');
+  process.env.HIVE_MIND_LOG_DIR = env.HIVE_MIND_LOG_DIR;
   const logPath = join(cwd, 'attempt.log');
   writeFileSync(logPath, 'no rollout found for thread id (private detail)\n');
   const tasks = [{ uuid, status: 'executed', options: { isolated: 'docker' }, startTime: startedAt, endTime: finishedAt, exitCode: 137, logPath }];
@@ -112,14 +119,25 @@ exports.buildSnapshotImageName = (name, count) => 'fixture/' + name + ':' + coun
 exports.applyResumeToRecord = (record, plan, id, attempt) => ({ ...record, status: 'executing', attempt, options: { ...record.options, containerId: id } });
 `
   );
-  writeFileSync(join(lib, 'execution-attempt.js'), 'exports.createAttempt = () => ({ number: 2 }); exports.patchAttempt = () => {};');
-  writeFileSync(join(lib, 'docker-cleanup.js'), 'exports.startDetachedDockerCompletionWatcher = () => true; exports.getDockerContainerCleanupPolicy = () => "keep";');
+  writeFileSync(
+    join(lib, 'execution-attempt.js'),
+    `
+exports.createAttempt = () => ({ number: 2 });
+exports.patchAttempt = (store, record, fields) => {
+  if (process.env.SKIP_WATCHER_PATCH === '1') return null;
+  const current = store.get(record.uuid);
+  Object.assign(current.attempt, fields);
+  if (!process.env.SKIP_WATCHER_PATCH) store.reserveLaunch(current);
+  return current;
+};`
+  );
+  writeFileSync(join(lib, 'docker-cleanup.js'), 'exports.startDetachedDockerCompletionWatcher = (name, policy, path, uuid, options) => options.containerId === "a".repeat(64) && options.ownerAttempt === 2 ? "running" : false; exports.getDockerContainerCleanupPolicy = () => "keep";');
   writeFileSync(join(lib, 'docker-command-handoff.js'), 'exports.buildCommandHandoffArgs = (args, path) => [path, ...args]; exports.commandHandoffPath = name => "/" + name;');
   writeFileSync(join(lib, 'launch-owner.js'), 'exports.hasActiveLaunch = record => Boolean(record.options.launchPending);');
   return version => writeFileSync(packageJson, JSON.stringify({ name: 'start-command', version }));
 }
 
-test('repair uses the same eligible and ambiguous outcomes in JavaScript and Bash without writing the task store', { timeout: 15000 }, async t => {
+function repairFixture(t) {
   const { cwd, env, run, cli } = fixture(t);
   const setStartVersion = mockStartCommand(cwd, env.START_APP_FOLDER);
   setStartVersion('0.44.0');
@@ -173,6 +191,11 @@ else process.exitCode = 93;
     return expected;
   };
 
+  return { cli, store, stored, id, other, container, inventory, library, preview, setStartVersion };
+}
+
+test('repair uses the same eligible and ambiguous outcomes in JavaScript and Bash without writing the task store', { timeout: 15000 }, t => {
+  const { cli, id, other, container, inventory, preview, library, setStartVersion } = repairFixture(t);
   writeFileSync(inventory, JSON.stringify({ [id]: container, [other]: { ...container, Id: other } }));
   assert.deepEqual(preview(uuid), { mode: 'preview', outcomes: [{ uuid, state: 'ambiguous' }] });
   writeFileSync(inventory, JSON.stringify({ [id]: { ...container, State: { ...container.State, Paused: true } } }));
@@ -186,9 +209,22 @@ else process.exitCode = 93;
   const unsupportedCli = cli(['repair-records', uuid]);
   assert.equal(unsupportedCli.status, 1);
   assert.equal(unsupportedCli.stderr, `hive-manager: ${unsupported.message}\n`);
-  for (const version of ['0.45.0', '0.46.0', '0.47.0', '0.48.0', '1.0.0', '1.0.1', '1.0.2', '1.0.3', '1.0.4', '1.1.0', '1.1.1', '1.1.2']) {
+  for (const version of ['0.45.0', '0.46.0', '0.47.0', '0.48.0', '1.0.0', '1.0.1', '1.0.2', '1.0.3', '1.0.4', '1.1.0', '1.1.1', '1.1.2', '1.2.1', '1.2.2', '1.2.3', '1.2.4']) {
     setStartVersion(version);
     assert.deepEqual(preview(uuid), eligible);
+  }
+});
+
+test('repair requires a stored watcher receipt and rejects ambiguous inventories', { timeout: 15000 }, async t => {
+  const { cli, store, stored, id, container, inventory, library, setStartVersion } = repairFixture(t);
+  setStartVersion('1.2.2');
+  writeFileSync(inventory, JSON.stringify({ [id]: container }));
+  for (const SKIP_WATCHER_PATCH of ['1', 'lost-write']) {
+    const uncertain = cli(['repair-records', '--apply', uuid], { SKIP_WATCHER_PATCH });
+    assert.equal(uncertain.status, 1);
+    assert.match(uncertain.stderr, /no confirmed watcher/);
+    assert.equal(JSON.parse(uncertain.stdout).outcomes[0].state, 'watcher-unconfirmed');
+    writeFileSync(store, stored);
   }
   const applied = jsonOutput(cli(['repair-records', '--apply', uuid]));
   assert.deepEqual(applied, { mode: 'apply', outcomes: [{ uuid, container: 'task-resume-1', state: 'repaired' }] });
@@ -197,6 +233,8 @@ else process.exitCode = 93;
   for (const [record, containers, code] of [
     [stored, 'null', 'DOCKER_INSPECTION_FAILED'],
     [stored, JSON.stringify({ [id]: null }), 'DOCKER_INSPECTION_FAILED'],
+    [stored, JSON.stringify({ truncated: container, [id]: container }), 'DOCKER_INSPECTION_FAILED'],
+    [JSON.stringify([...JSON.parse(stored), ...JSON.parse(stored)]), '{}', 'TASK_RECORDS_UNAVAILABLE'],
     ['bad task data', '{}', 'TASK_RECORDS_UNAVAILABLE'],
   ]) {
     writeFileSync(store, record);

@@ -37,7 +37,7 @@ const SLOW_DEPENDENCY_S = 3;
 const OBSERVE_MS = 8000;
 const STARTUP_DEADLINE_MS = 45_000;
 
-const SLOW_BINARIES = ['docker', 'gh', 'git', '$', 'screen', 'tmux', 'pgrep', 'ps', 'claude', 'codex', 'opencode', 'agent', 'qwen', 'gemini', 'npm', 'npx', 'bun'];
+const SLOW_BINARIES = ['docker', 'gh', 'git', '$', 'screen', 'tmux', 'pgrep', 'ps', 'claude', 'codex', 'opencode', 'agent', 'qwen', 'gemini', 'agy', 'npm', 'npx', 'bun'];
 const SESSION = '3c6c0e57-3278-4c1a-9b0d-2f9a7c3b9b5e';
 const COMMANDS = ['/help', '/start', '/top', '/tokens', '/queue', '/language', '/subscribe', '/unsubscribe', '/limits', '/version', '/models', '/merge https://github.com/o/r', '/organize', '/accept_invites', `/log ${SESSION}`, `/watch ${SESSION}`, `/stop ${SESSION}`, `/terminal_watch ${SESSION}`, '/solve https://github.com/o/r/issues/1', '/task https://github.com/o/r/issues/1', '/split https://github.com/o/r/issues/1', '/fix https://github.com/o/r/pull/1', '/hive https://github.com/o/r'];
 
@@ -56,6 +56,10 @@ function prepareSandbox() {
 }
 
 const GROUP = { id: -1003278, type: 'supergroup', title: 'Issue 3278' };
+// A burst of group replies intentionally queues behind the per-chat rate
+// limit. Use another group for the independent event-loop responsiveness
+// probe so handler order cannot consume its entire observation window.
+const PROBE_GROUP = { ...GROUP, id: GROUP.id - 1 };
 const PRIVATE = { id: 3278, type: 'private', first_name: 'Tester' };
 
 function commandUpdate(id, text, chat = GROUP) {
@@ -113,7 +117,7 @@ function runBot(sandbox) {
         TELEGRAM_BOT_TOKEN: '3278:test-token',
         // The tester owns the chat, so owner-only commands do their real work.
         HIVE_HARNESS_MEMBER_STATUS: 'creator',
-        HIVE_HARNESS_BATCHES: JSON.stringify([{ atMs: 100, updates: [...COMMANDS.map((text, index) => commandUpdate(index + 1, text)), commandUpdate(COMMANDS.length + 1, '/auth --status claude', PRIVATE)] }]),
+        HIVE_HARNESS_BATCHES: JSON.stringify([{ atMs: 100, updates: [...COMMANDS.map((text, index) => commandUpdate(index + 1, text, text === '/help' ? PROBE_GROUP : GROUP)), commandUpdate(COMMANDS.length + 1, '/auth --status claude', PRIVATE)] }]),
         HIVE_MIND_CPU_THRESHOLD: '1000',
         HIVE_MIND_RAM_THRESHOLD: '1000',
         HIVE_MIND_DISK_THRESHOLD: '1000',
@@ -151,12 +155,17 @@ test('no bot command blocks the event loop on a slow dependency', async () => {
   try {
     const { events, output, reason } = await runBot(sandbox);
     const fetched = events.findIndex(event => event.type === 'batch' && event.index === 0);
+    if (process.env.WATCHDOG_TRACE === '1')
+      console.log(
+        'Bot reply timing',
+        events.filter(e => e.type === 'api' && e.method === 'sendMessage').map(e => ({ atMs: e.atMs, probe: String(e.payload?.chat_id) === String(PROBE_GROUP.id) }))
+      );
     const context = `reason=${reason}\n--- bot output (tail) ---\n${output.slice(-3000)}`;
     assert.ok(fetched >= 0, `the bot must fetch the command batch\n${context}`);
     assert.equal(reason, 'observed', `the bot must keep running while the commands are served\n${context}`);
     const replies = events.slice(fetched).filter(event => event.type === 'api' && event.method === 'sendMessage');
     assert.ok(
-      replies.some(event => /SwarmMindBot Help/.test(event.payload?.text || '')),
+      replies.some(event => String(event.payload?.chat_id) === String(PROBE_GROUP.id) && /SwarmMindBot Help/.test(event.payload?.text || '')),
       `/help must be answered while the other commands wait on slow dependencies\n${context}`
     );
     assert.ok(!output.includes('safeReply ✗ uncertain'), 'The fake Bot API must acknowledge routed replies');

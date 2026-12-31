@@ -62,6 +62,7 @@ let shutdownState = null;
 export const markShutdownInProgress = (reason = 'signal') => {
   if (!shutdownState) shutdownState = { reason, at: Date.now() };
   cancelDelays();
+  interruptSleeps();
   return shutdownState;
 };
 
@@ -91,6 +92,11 @@ export const parkIfShuttingDown = async (log, message = reason => `🛑 ${reason
   await park();
 };
 
+const sleeps = new Set();
+function interruptSleeps() {
+  for (const interrupt of sleeps) interrupt();
+}
+
 /**
  * Sleep for `ms` milliseconds, but resolve early if SIGINT or SIGTERM is received.
  *
@@ -113,8 +119,10 @@ export function interruptibleSleep(ms) {
     let timer;
 
     const cleanupListeners = () => {
-      process.removeListener('SIGINT', onInterrupt);
-      process.removeListener('SIGTERM', onInterrupt);
+      sleeps.delete(onInterrupt);
+      if (sleeps.size) return;
+      process.off('SIGINT', interruptSleeps);
+      process.off('SIGTERM', interruptSleeps);
     };
 
     const onInterrupt = () => {
@@ -128,8 +136,11 @@ export function interruptibleSleep(ms) {
       resolve({ interrupted: false });
     }, ms);
 
-    process.on('SIGINT', onInterrupt);
-    process.on('SIGTERM', onInterrupt);
+    if (!sleeps.size) {
+      process.on('SIGINT', interruptSleeps);
+      process.on('SIGTERM', interruptSleeps);
+    }
+    sleeps.add(onInterrupt);
   });
 }
 

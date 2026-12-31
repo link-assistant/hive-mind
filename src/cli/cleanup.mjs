@@ -40,7 +40,7 @@ import { isConfirmationYes, readConfirmationLine } from '../lib/cli/tasks/confir
 import { classifyEntries, summarize, formatBytes, describeReason, buildActiveMatchers, DEFAULT_PROTECTED_NAMES, formatEntryContext, formatTaskSummary, DEFAULT_DOCKER_ISOLATION_CLEANUP_MODE, describeDockerIsolationReason, formatDockerIsolationContainerSummary, normalizeDockerIsolationCleanupMode, planDockerIsolationCleanup, resolveCleanupLogPaths } from '../lib/cli/cleanup/index.mjs';
 import { getTempRoot, listTempEntries, getPathSize, readFolderGitInfo, listProcessHeldPaths, getActiveTasks, listSessionTasks, removePath, runSystemCleanup, collectProcessDebugReport, signalOrphanedAgentTrees, listDockerIsolationContainers, removeDockerContainer } from '../lib/cli/cleanup/os.mjs';
 import { formatProcessDebugReport } from '../lib/runtime/process-debug.mjs';
-import { classifyAgentSnapshotStores, describeAgentSnapshotReason, getAgentDataHome } from '../lib/agents/snapshot-store.mjs';
+import { removeAgentSnapshotStore, classifyAgentSnapshotStores, describeAgentSnapshotReason, getAgentDataHome } from '../lib/agents/snapshot-store.mjs';
 import { setupStdioLogInterceptor } from '../lib.mjs';
 import { sanitizeCredentialText } from '../lib/logging/sanitize/credential-sanitization-core.mjs';
 
@@ -275,12 +275,13 @@ async function main() {
         let ok = 0;
         let failed = 0;
         for (const tree of killed) {
-          const pids = tree.results.map(result => `${result.pid}${result.ok ? '' : ' (failed)'}`).join(', ') || '(none)';
+          const pids = tree.results.map(result => `${result.pid}${result.ok ? '' : ' (failed: ' + result.error + ')'}`).join(', ') || '(none)';
           await log(`   root ${tree.rootPid}: ${pids}`);
           ok += tree.results.filter(result => result.ok).length;
           failed += tree.results.filter(result => !result.ok).length;
         }
-        await log(`\n✅ Signalled ${ok} processes${failed ? `, ${failed} failed` : ''}.`);
+        if (failed) process.exitCode = 1;
+        await log(`\n${failed ? '⚠️' : '✅'} Signalled ${ok} processes${failed ? `, ${failed} failed` : ''}.`);
       }
     }
 
@@ -293,7 +294,8 @@ async function main() {
   await log(`🔍 Found ${entries.length} entries under ${tempRoot}`);
 
   // 2. Gather signals for active-task detection.
-  const heldPaths = listProcessHeldPaths(tempRoot);
+  const reportIncomplete = () => log('⚠️  Cannot verify running processes. Keeping temporary entries.', { level: 'warn' });
+  const heldPaths = await listProcessHeldPaths(tempRoot, entries, reportIncomplete);
   await vlog(`Process-held paths: ${[...heldPaths].join(', ') || '(none)'}`);
 
   // Enumerate every start-command session once (active AND finished) so we can
@@ -412,7 +414,8 @@ async function main() {
     for (const item of [...agentSnapshotPlan.keep, ...agentSnapshotPlan.orphaned]) item.size = await getPathSize(item.path);
     const orphanBytes = agentSnapshotPlan.orphaned.reduce((total, item) => total + (item.size || 0), 0);
     await log(`\n🗄️  Agent snapshot stores (${path.join(agentDataHome, 'snapshot')}):`);
-    if (agentSnapshotPlan.keep.length === 0 && agentSnapshotPlan.orphaned.length === 0) {
+    if (agentSnapshotPlan.incomplete) await log('   ⚠️  Agent snapshot inventory incomplete.', { level: 'warn' });
+    if (!agentSnapshotPlan.incomplete && agentSnapshotPlan.keep.length === 0 && agentSnapshotPlan.orphaned.length === 0) {
       await log('   (none)');
     } else {
       await log('   KEPT:');
@@ -459,8 +462,9 @@ async function main() {
       await log('\n🗑️  Deleting...');
       let deleted = 0;
       let failed = 0;
+      const nowHeld = await listProcessHeldPaths(tempRoot, classified.remove, reportIncomplete);
       for (const item of classified.remove) {
-        const ok = await removePath(item.path);
+        const ok = !nowHeld.has(item.path) && (await removePath(item.path, { expected: item.identity, keepDirty: options.keepDirty, requireCheckout: Boolean(item.gitInfo) }));
         if (ok) {
           deleted++;
           await vlog(`   removed ${item.path}`);
@@ -477,7 +481,10 @@ async function main() {
       let deleted = 0;
       let failed = 0;
       for (const item of agentSnapshotPlan.orphaned) {
-        const ok = await removePath(item.path);
+        const ok = await removeAgentSnapshotStore(item).catch(async error => {
+          await vlog('   Snapshot removal error: ' + (error.code || error.name));
+          return false;
+        });
         if (ok) {
           deleted++;
           await vlog(`   removed ${item.path}`);
@@ -494,13 +501,13 @@ async function main() {
       let removed = 0;
       let failed = 0;
       for (const item of dockerIsolationPlan.remove) {
-        const ok = await removeDockerContainer(item.name);
+        const ok = await removeDockerContainer(item);
         if (ok) {
           removed++;
           await log(`   ✓ ${item.command}`);
         } else {
           failed++;
-          await log(`   ⚠️  failed: ${item.command}`, { level: 'warn' });
+          await log(`   ⚠️  Removal unconfirmed for ${item.name}. Check retention, identity and changes before cleanup.`, { level: 'warn' });
         }
       }
       await log(`\n✅ Removed ${removed} Docker isolation containers${failed ? `, ${failed} failed` : ''}.`);

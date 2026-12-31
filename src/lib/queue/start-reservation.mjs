@@ -27,12 +27,12 @@ export async function reserveStartSlotForQueue(queue, options = {}) {
     })
   );
 
-  await previousReservation.catch(() => {});
+  await previousReservation;
 
   try {
     const check = await queue.canStartCommand(options);
-    if (!check.canStart) {
-      return { ...check, startReserved: false };
+    if (check?.canStart !== true) {
+      return { ...check, canStart: false, startReserved: false };
     }
 
     const reservedStartTime = queue.recordStart(options.tool || 'claude');

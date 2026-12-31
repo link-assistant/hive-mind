@@ -17,6 +17,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2236
  */
 
+import crypto from 'node:crypto';
 import fsPromises from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -114,12 +115,24 @@ export const ensureGeminiFamilySettings = async ({ tool, settings: desired = {},
   if (!resolvedPath) return { applied: false, path: null, changed: [], error: null };
 
   let settings = {};
+  let previous;
   try {
-    const parsed = JSON.parse(await fsImpl.readFile(resolvedPath, 'utf-8'));
-    if (isPlainObject(parsed)) settings = parsed;
+    previous = await fsImpl.readFile(resolvedPath, 'utf-8');
   } catch (error) {
-    if (error?.code !== 'ENOENT' && log) {
-      await log(`⚠️  Could not read ${resolvedPath}: ${error.message}`, { verbose: true });
+    if (error?.code !== 'ENOENT') {
+      const message = error?.code || 'read failed';
+      if (log) await log(`⚠️ Could not read ${resolvedPath}: ${message}. Preserving existing settings.`, { level: 'warning' });
+      return { applied: false, path: resolvedPath, changed: [], error: message };
+    }
+  }
+  let malformed = false;
+  if (previous !== undefined) {
+    try {
+      const parsed = JSON.parse(previous);
+      if (isPlainObject(parsed)) settings = parsed;
+      else malformed = true;
+    } catch {
+      malformed = true;
     }
   }
 
@@ -127,7 +140,27 @@ export const ensureGeminiFamilySettings = async ({ tool, settings: desired = {},
   try {
     if (changed.length > 0) {
       await fsImpl.mkdir(path.dirname(resolvedPath), { recursive: true });
-      await fsImpl.writeFile(resolvedPath, JSON.stringify(settings, null, 2));
+      if (malformed) {
+        const backup = resolvedPath + '.invalid';
+        await fsImpl.writeFile(backup, previous, { mode: 0o600, flag: 'wx' });
+        if ((await fsImpl.readFile(backup, 'utf8')) !== previous) throw new Error('Invalid settings backup could not be verified');
+        if (log) await log(`⚠️ Preserved invalid settings at ${backup}`, { level: 'warning' });
+      }
+      const serialized = JSON.stringify(settings, null, 2);
+      if (previous === undefined) await fsImpl.writeFile(resolvedPath, serialized, { mode: 0o600, flag: 'wx' });
+      else {
+        const info = await fsImpl.lstat(resolvedPath);
+        if (!info.isFile() || info.nlink !== 1) throw new Error('Unsafe settings file');
+        const temp = resolvedPath + '.' + crypto.randomUUID() + '.tmp';
+        await fsImpl.writeFile(temp, serialized, { mode: 0o600, flag: 'wx' });
+        try {
+          if ((await fsImpl.readFile(resolvedPath, 'utf8')) !== previous) throw new Error('Settings changed during update');
+          await fsImpl.rename(temp, resolvedPath);
+        } finally {
+          await fsImpl.rm(temp, { force: true });
+        }
+      }
+      if ((await fsImpl.readFile(resolvedPath, 'utf8')) !== serialized) throw new Error('Settings update could not be verified');
     }
     if (log) {
       await log(`⚙️  ${describe} ${changed.length > 0 ? 'applied' : 'already applied'} for ${tool} in ${resolvedPath}`, { verbose: true });

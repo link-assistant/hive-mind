@@ -249,3 +249,25 @@ test('malformed provider JSON and credential JSON cannot escape through errors o
   });
   assert.doesNotMatch(messages.join('\n'), /private-/);
 });
+
+test('provider rejection inside HTTP 200 cannot authenticate a cached subscription or publish quota', async t => {
+  let payload;
+  t.mock.method(globalThis, 'fetch', async () => globalThis.Response.json(payload));
+  await withCredentials(t, { claudeAiOauth: { accessToken: 'synthetic', subscriptionType: 'max' }, tokens: { access_token: 'synthetic' } }, async authPath => {
+    payload = {};
+    assert.equal((await getClaudeSubscriptionInfo({ credentialsPath: authPath })).failureKind, 'metadata');
+    payload = { error: { type: 'overloaded_error' } };
+    const busy = await getClaudeUsageLimits(false, authPath);
+    assert.equal(busy.failureKind, 'temporary');
+    assert.equal(busy.authenticated, true);
+    for (payload of [{ error: { type: 'authentication_error', message: 'private-rejection' }, account: { has_claude_max: true } }, { errors: ['private-error'] }, { success: false }, { type: 'error' }, [], null]) {
+      const results = [await getClaudeSubscriptionInfo({ credentialsPath: authPath }), await getClaudeUsageLimits(false, authPath), await getCodexUsageLimits(false, authPath, 'http://127.0.0.1')];
+      for (const result of results) {
+        assert.equal(result.success, false);
+        assert.equal(result.subscription, undefined);
+        assert.equal(result.usage, undefined);
+        assert.doesNotMatch(JSON.stringify(result), /private-/);
+      }
+    }
+  });
+});

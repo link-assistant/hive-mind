@@ -1,11 +1,14 @@
 import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
-import { currentHost, withTarget } from '../../git-hosting/context.mjs';
+import { currentHost } from '../../git-hosting/context.mjs';
 import os from 'os';
 import path from 'path';
-import { spawn } from 'child_process';
+import { routeRunner } from '../../git-hosting/routing.mjs';
+import { runCommand } from '../fix/github.mjs';
+import { parseCreatedTaskIssueOutput, withRepository, taskCommandFailure, readIssueJson, issueRows, listIssueRows } from './issue-receipts.mjs';
+export { parseCreatedTaskIssueOutput };
 import { promises as fs } from 'fs';
 import { parseGitHubUrl } from '../index.mjs';
-import { ghWithRateLimitRetry, wrapRunnerWithGitHubRetry } from '../rate-limit.mjs';
+import { ghWithRateLimitRetry } from '../rate-limit.mjs';
 import { sanitizeForPublication, writeSanitizedPublicationFile } from '../../logging/sanitize/token-sanitization.mjs';
 
 export const TASK_ISSUE_TITLE_MAX_LENGTH = 256;
@@ -157,53 +160,6 @@ export function parseTaskIssueCreationInput(input) {
   };
 }
 
-function spawnCommand(command, args, options = {}) {
-  return new Promise(resolve => {
-    const child = spawn(command, args, {
-      stdio: ['ignore', 'pipe', 'pipe'],
-      env: process.env,
-      ...options,
-    });
-
-    let stdout = '';
-    let stderr = '';
-    child.stdout.on('data', data => {
-      stdout += data.toString();
-    });
-    child.stderr.on('data', data => {
-      stderr += data.toString();
-    });
-    child.on('error', error => {
-      resolve({ code: 1, stdout, stderr: stderr || error.message });
-    });
-    child.on('close', code => {
-      resolve({ code, stdout, stderr });
-    });
-  });
-}
-
-// Issue #3552: every gh call of the default runner goes through the shared
-// GitHub retry loop; `gh issue create` uses its duplicate-aware variant below.
-const runCommand = wrapRunnerWithGitHubRetry(spawnCommand);
-
-export function parseCreatedTaskIssueOutput(output) {
-  const tokens = String(output || '')
-    .split(/\s+/)
-    .filter(Boolean);
-  for (const token of tokens) {
-    const parsed = parseGitHubUrl(cleanRepositoryCandidate(token));
-    if (parsed.valid && parsed.type === 'issue') {
-      return {
-        owner: parsed.owner,
-        repo: parsed.repo,
-        number: parsed.number,
-        url: parsed.normalized,
-      };
-    }
-  }
-  throw new Error(`Could not parse created issue URL from gh output: ${String(output || '').trim()}`);
-}
-
 export function buildCreateIssueArgs({ repository, title, bodyFile, issueType = null, labels = [] }) {
   const args = ['issue', 'create', '--repo', repository.fullName, '--title', title, '--body-file', bodyFile];
   if (issueType) args.push('--type', issueType);
@@ -212,7 +168,7 @@ export function buildCreateIssueArgs({ repository, title, bodyFile, issueType = 
 }
 
 function commandOutputText(result) {
-  return `${result?.stderr?.toString() || ''}${result?.stdout?.toString() || ''}`.trim();
+  return String(result?.stderr ?? '').trim();
 }
 
 function repositoryOwnerAndName(repository) {
@@ -235,14 +191,13 @@ export async function getRepositoryIssueTypes({ repository, run = runCommand }) 
   if (currentHost().name === 'bitbucket') return ['bug', 'enhancement', 'proposal', 'task'];
   if (currentHost().name === 'gitlab') return [];
   if (!owner || !repo) return null;
-  const result = await run('gh', ['api', 'graphql', '-f', `query=${REPOSITORY_ISSUE_TYPES_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${repo}`]);
-  if (result?.code !== 0) return null;
   try {
-    const payload = JSON.parse(result.stdout?.toString() || '');
+    const payload = await readIssueJson(run, ['api', 'graphql', '-f', `query=${REPOSITORY_ISSUE_TYPES_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${repo}`]);
     const repositoryData = payload?.data?.repository;
-    if (!repositoryData || typeof repositoryData !== 'object') return null;
+    if (payload?.error || (payload?.errors && (!Array.isArray(payload.errors) || payload.errors.length)) || !repositoryData || typeof repositoryData !== 'object') return null;
+    if (repositoryData.issueTypes === null) return [];
     const nodes = repositoryData.issueTypes?.nodes;
-    if (!Array.isArray(nodes)) return [];
+    if (!Array.isArray(nodes) || nodes.some(node => typeof node?.name !== 'string' || !node.name.trim())) return null;
     return nodes.map(node => node?.name).filter(name => typeof name === 'string' && name);
   } catch {
     return null;
@@ -285,39 +240,26 @@ function normalizeIssueText(value) {
  * `createdAfter` minus a small clock-skew allowance.
  */
 export async function findRecentlyCreatedIssue({ repository, title, body = null, createdAfter, run = runCommand, clockSkewMs = 2 * 60 * 1000, perPage = 30, strict = false }) {
-  const unavailable = () => {
-    if (strict) throw new Error('Duplicate lookup unavailable or incomplete. Check recently created issues before retrying.');
-    return null;
-  };
-  const result = await run('gh', ['api', `repos/${repository.fullName}/issues?state=all&sort=created&direction=desc&per_page=${perPage}`]);
-  if (result?.code !== 0) return unavailable();
-  let issues;
-  try {
-    issues = JSON.parse(result.stdout?.toString() || '');
-  } catch {
-    return unavailable();
-  }
-  if (!Array.isArray(issues)) return unavailable();
-  const threshold = createdAfter ? new Date(createdAfter).getTime() - clockSkewMs : null;
-  const expectedTitle = normalizeIssueText(title);
-  const expectedBody = body === null || body === undefined ? null : normalizeIssueText(body);
-  for (const issue of issues) {
-    if (!issue || issue.pull_request) continue;
-    if (normalizeIssueText(issue.title) !== expectedTitle) continue;
-    if (expectedBody !== null && normalizeIssueText(issue.body) !== expectedBody) continue;
-    if (threshold !== null) {
-      const createdAt = Date.parse(issue.created_at || '');
-      if (!Number.isFinite(createdAt) || createdAt < threshold) continue;
-    }
-    if (!issue.html_url) continue;
+  return withRepository(repository, async () => {
     try {
-      return parseCreatedTaskIssueOutput(issue.html_url);
-    } catch {
-      continue;
+      const threshold = createdAfter == null ? null : new Date(createdAfter).getTime() - clockSkewMs;
+      const rows = await listIssueRows({ repository, run, state: 'all', perPage, threshold });
+      const matches = [];
+      for (const { item, issue } of rows) {
+        if (normalizeIssueText(item.title) !== normalizeIssueText(title)) continue;
+        const created = Date.parse(item.created_at);
+        if (!Number.isFinite(created) || (body != null && item.body === undefined)) throw new Error('Incomplete issue creation evidence');
+        if (threshold !== null && created < threshold) continue;
+        if (body != null && normalizeIssueText(item.body) !== normalizeIssueText(body)) continue;
+        matches.push(issue);
+      }
+      if (matches.length > 1) throw new Error('Multiple possible issue receipts');
+      return matches[0] ?? null;
+    } catch (cause) {
+      if (strict) throw new Error('Duplicate lookup unavailable or incomplete. Check recently created issues before retrying. ' + cause.message, { cause });
+      return null;
     }
-  }
-  if (issues.length >= perPage || issues.some(issue => !issue || (!issue.pull_request && (typeof issue.title !== 'string' || !issue.html_url || !Number.isFinite(Date.parse(issue.created_at)))))) return unavailable();
-  return null;
+  });
 }
 
 /**
@@ -327,9 +269,9 @@ export async function findRecentlyCreatedIssue({ repository, title, body = null,
  * re-attempt, so a retry never produces a duplicate (issues #3326, #3552).
  */
 async function createIssueWithRetry({ repository, title, body, createdAfter, run, createArgs }) {
-  const create = run.raw ?? run;
+  const create = run.raw ? routeRunner(run.raw) : run;
   let attempt = 0;
-  return ghWithRateLimitRetry(
+  const result = await ghWithRateLimitRetry(
     async () => {
       if (attempt++ > 0) {
         const existing = await findRecentlyCreatedIssue({ repository, title, body, createdAfter, run, strict: true });
@@ -337,8 +279,19 @@ async function createIssueWithRetry({ repository, title, body, createdAfter, run
       }
       return create('gh', createArgs);
     },
-    { label: 'gh issue create' }
-  );
+    { label: 'gh issue create', retryTruncatedReply: false }
+  ).catch(taskCommandFailure);
+  if (result?.existing) return { ...result, existing: parseCreatedTaskIssueOutput(result.existing.url, repository, result.existing.number) };
+  if (result?.code === 0 && !result.signal) {
+    try {
+      return { ...result, existing: parseCreatedTaskIssueOutput(result.stdout, repository) };
+    } catch (cause) {
+      const existing = await findRecentlyCreatedIssue({ repository, title, body, createdAfter, run, strict: true });
+      if (!existing) throw cause;
+      return { ...result, existing };
+    }
+  }
+  return result ?? { code: 1, stderr: 'Missing issue creation reply' };
 }
 
 /**
@@ -356,12 +309,12 @@ async function createIssueWithRetry({ repository, title, body, createdAfter, run
  * 2. When `gh issue create` still fails, the most recent issues are checked for
  *    one this call just created; if it exists it is returned instead of being
  *    created a second time.
- * 3. Only when no such issue exists is the create retried once without the
+ * 3. Only a missing label before creation allows one retry without the
  *    optional metadata (labels are resolved by gh before creation, so a missing
  *    label never leaves an issue behind).
  */
 export async function createTaskIssue(options) {
-  return withTarget(options.repository.url, () => createTaskIssueForTarget(options));
+  return withRepository(options.repository, () => createTaskIssueForTarget(options));
 }
 async function createTaskIssueForTarget({ repository, title, body, issueType = null, labels = [], run = runCommand, log = null, verbose = false }) {
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-mind-task-issue-'));
@@ -385,16 +338,15 @@ async function createTaskIssueForTarget({ repository, title, body, issueType = n
     const createdAfter = new Date();
     const createOptions = { repository, title: sanitizedTitle, body: sanitizedBody, createdAfter, run };
     const result = await createIssueWithRetry({ ...createOptions, createArgs: buildCreateIssueArgs({ repository, title: sanitizedTitle, bodyFile, issueType: effectiveIssueType, labels }) });
-    await debug(`gh issue create exited with code ${result.code}; output: ${commandOutputText(result) || '(empty)'}`);
+    await debug(`gh issue create exited with code ${result.code}`);
     if (result.existing) return result.existing;
-    if (result.code === 0) return parseCreatedTaskIssueOutput(result.stdout);
 
     const output = commandOutputText(result);
-    const primary = diagnoseFailure('GitHub issue creation', { ...result, stderr: output }).message;
+    const primary = diagnoseFailure(currentHost().displayName + ' issue creation', { ...result, stderr: output }).message;
     // gh resolves a missing label before issuing the mutation. A type
     // failure, in contrast, can occur after GitHub has created the issue.
-    const missingLabel = /^could not add label: [^\n]+ not found$/i.test(output);
-    const rejectedMetadata = missingLabel || /\b(?:issue )?type\b[^\n]{0,150}\b(?:not found|unsupported|not available)\b/i.test(output);
+    const missingLabel = currentHost().name === 'github' && labels.length > 0 && /^could not add label: [^\n]+ not found$/i.test(output);
+
     const existing = await findRecentlyCreatedIssue({ ...createOptions, strict: !missingLabel }).catch(cause => {
       throw new Error(primary + ' ' + diagnoseFailure('Issue reconciliation', cause).message, { cause });
     });
@@ -403,64 +355,41 @@ async function createTaskIssueForTarget({ repository, title, body, issueType = n
       return existing;
     }
 
-    const usedOptionalMetadata = Boolean(effectiveIssueType) || labels.length > 0;
-    if (!usedOptionalMetadata || !rejectedMetadata) {
+    if (!missingLabel) {
       throw new Error(primary);
     }
 
     await log?.(`⚠️  Could not create issue with type/labels (${primary}); retrying without them`);
     const retry = await createIssueWithRetry({ ...createOptions, createArgs: buildCreateIssueArgs({ repository, title: sanitizedTitle, bodyFile }) });
-    await debug(`retry gh issue create exited with code ${retry.code}; output: ${commandOutputText(retry) || '(empty)'}`);
+    await debug(`retry gh issue create exited with code ${retry.code}`);
 
-    if (retry.code !== 0) {
+    if (!retry.existing) {
+      const existing = await findRecentlyCreatedIssue({ ...createOptions, strict: true });
+      if (existing) return { ...existing, omittedMetadata: [issueType && 'type', labels.length && 'labels'].filter(Boolean) };
       throw new Error(primary + ' ' + diagnoseFailure('Issue creation without metadata', { ...retry, stderr: commandOutputText(retry) }).message);
     }
-    return { ...(retry.existing || parseCreatedTaskIssueOutput(retry.stdout)), omittedMetadata: [issueType && 'type', labels.length && 'labels'].filter(Boolean) };
+    return { ...retry.existing, omittedMetadata: [issueType && 'type', labels.length && 'labels'].filter(Boolean) };
   } finally {
-    await fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
+    await removeDraft(tempDir, log);
   }
 }
 
-function firstOpenIssueWithTitle(items, title) {
-  if (!Array.isArray(items)) return null;
-  const expectedTitle = normalizeIssueText(title);
-  for (const issue of items) {
-    if (!issue || issue.pull_request || issue.state !== 'open' || normalizeIssueText(issue.title) !== expectedTitle) continue;
-    try {
-      return parseCreatedTaskIssueOutput(issue.html_url);
-    } catch {
-      continue;
-    }
-  }
-  return null;
-}
-
-async function readJson(request) {
-  try {
-    const result = await request();
-    return result?.code === 0 ? JSON.parse(result.stdout?.toString() || '') : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Issue #3684: an issue with a fixed title (`/fix --ci-cd`,
- * `/fix --update-all-dependencies`) is one standing task per repository. The
- * newest open issue with exactly that title, or null when there is none or
- * GitHub cannot be read.
- *
- * The newest open issues are listed first: the search index is updated
- * asynchronously and can miss an issue created seconds ago (a run repeated
- * right after a kill). The search then finds an older one.
- */
+// A standing task is reused only within the selected project. The full
+// listing covers newly created issues before GitHub search indexes them.
 export async function findOpenIssueWithTitle({ repository, title, run = runCommand, perPage = 100 }) {
-  const recent = await readJson(() => run('gh', ['api', `repos/${repository.fullName}/issues?state=open&sort=created&direction=desc&per_page=${perPage}`]));
-  const listed = firstOpenIssueWithTitle(recent, title);
-  if (listed) return listed;
-  const query = `repo:${repository.fullName} is:issue is:open in:title "${String(title).replace(/"/g, ' ')}"`;
-  const found = await readJson(() => run('gh', ['api', '-X', 'GET', 'search/issues', '-f', `q=${query}`, '-f', 'sort=created', '-f', 'order=desc', '-f', 'per_page=30']));
-  return firstOpenIssueWithTitle(found?.items, title);
+  return withRepository(repository, async () => {
+    const match = rows => rows.find(({ item }) => normalizeIssueText(item.title) === normalizeIssueText(title))?.issue ?? null;
+    try {
+      const listed = match(await listIssueRows({ repository, run, state: 'open', perPage }));
+      if (listed || currentHost().name !== 'github') return listed;
+      const query = `repo:${repository.fullName} is:issue is:open in:title "${String(title).replace(/"/g, ' ')}"`;
+      const found = await readIssueJson(run, ['api', '-X', 'GET', 'search/issues', '-f', `q=${query}`, '-f', 'sort=created', '-f', 'order=desc', '-f', 'per_page=30']);
+      if (found?.error || found?.errors || found?.incomplete_results) throw new Error('Incomplete issue search');
+      return match(issueRows(repository, [found?.items], 'open'));
+    } catch (cause) {
+      throw new Error('Standing issue lookup failed. ' + cause.message, { cause });
+    }
+  });
 }
 
 /**
@@ -470,7 +399,7 @@ export async function findOpenIssueWithTitle({ repository, title, run = runComma
  * `/solve` continues that issue's pull request.
  */
 export async function createOrReuseTaskIssue(options) {
-  return withTarget(options.repository.url, () => createOrReuseTaskIssueForTarget(options));
+  return withRepository(options.repository, () => createOrReuseTaskIssueForTarget(options));
 }
 async function createOrReuseTaskIssueForTarget({ repository, title, body, issueType = null, labels = [], run = runCommand, log = null, verbose = false }) {
   const existing = await findOpenIssueWithTitle({ repository, title: await sanitizeForPublication(title), run });
@@ -479,28 +408,55 @@ async function createOrReuseTaskIssueForTarget({ repository, title, body, issueT
   return refreshTaskIssue({ repository, existing, body, run, log });
 }
 
-export async function refreshTaskIssue({ repository, existing, body, previousBody, run = runCommand, log }) {
-  if (previousBody !== undefined) {
-    const current = await run('gh', ['issue', 'view', String(existing.number), '--repo', repository.fullName, '--json', 'state,body']);
-    let record;
+export async function refreshTaskIssue(options) {
+  return withRepository(options.repository, () => refreshForTarget(options));
+}
+
+async function refreshForTarget({ repository, existing, body, previousBody, run = runCommand, log }) {
+  if (!Number.isSafeInteger(existing?.number)) throw new Error('Invalid issue identity');
+  parseCreatedTaskIssueOutput(existing.url, repository, existing.number);
+  const args = [String(existing.number), '--repo', repository.fullName];
+  const matches = async expected => {
     try {
-      if (current.code === 0) record = JSON.parse(current.stdout);
-    } catch {
-      /* Never overwrite unverifiable edits. */
+      const current = await readIssueJson(run, ['issue', 'view', ...args, '--json', 'number,url,state,body']);
+      if (current?.number !== existing.number || current.state !== 'OPEN' || typeof current.body !== 'string') return false;
+      parseCreatedTaskIssueOutput(current.url, repository, existing.number);
+      return normalizeIssueText(current.body) === normalizeIssueText(expected);
+    } catch (error) {
+      await log?.(diagnoseFailure('Issue readback', error).publicMessage);
+      return false;
     }
-    if (record?.state !== 'OPEN' || record.body?.trim() !== (await sanitizeForPublication(previousBody)).trim()) {
-      await log?.('Issue changed or is unavailable. Keeping the existing body.');
-      return { ...existing, refreshed: false };
-    }
+  };
+  if (previousBody !== undefined && !(await matches(await sanitizeForPublication(previousBody)))) {
+    await log?.('Issue changed or is unavailable. Keeping the existing body.');
+    return { ...existing, refreshed: false };
   }
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-mind-task-issue-'));
   const bodyFile = path.join(tempDir, 'body.md');
   try {
     await writeSanitizedPublicationFile(bodyFile, body);
-    const result = await run('gh', ['issue', 'edit', String(existing.number), '--repo', repository.fullName, '--body-file', bodyFile]);
-    if (result?.code !== 0) await log?.(`⚠️  Could not refresh the body of ${existing.url} (${commandOutputText(result) || `exit code ${result?.code}`}); reusing it as is`);
-    return { ...existing, reused: true, refreshed: result?.code === 0 };
+    const expected = await fs.readFile(bodyFile, 'utf8');
+    const edit = run.raw ? routeRunner(run.raw) : run;
+    let result;
+    try {
+      // github-retry-ok: read back this edit once. Replaying it could overwrite intervening changes.
+      result = await edit('gh', ['issue', 'edit', ...args, '--body-file', bodyFile]);
+    } catch (error) {
+      result = taskCommandFailure(error);
+    }
+    const refreshed = await matches(expected);
+    if (!refreshed) await log?.('Could not verify the updated body of ' + existing.url + '. ' + (result?.code === 0 ? 'The readback did not match.' : diagnoseFailure('Issue refresh', result).message));
+    return { ...existing, reused: true, refreshed };
   } finally {
-    await fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
+    await removeDraft(tempDir, log);
+  }
+}
+
+async function removeDraft(tempDir, log) {
+  try {
+    await fs.rm(tempDir, { recursive: true, force: true });
+  } catch (error) {
+    // A cleanup failure does not invalidate the receipt for an existing issue.
+    await log?.(diagnoseFailure('Task draft cleanup', taskCommandFailure(error)).message);
   }
 }

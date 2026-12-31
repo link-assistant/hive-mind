@@ -35,6 +35,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
+import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
 import { startDetachedDockerPull } from '../../docker/pull-detached.mjs';
 
 const execFileAsync = promisify(execFile);
@@ -48,7 +49,7 @@ export const TASK_IMAGE_PULL_POLICY_ENV = 'HIVE_MIND_DOCKER_ISOLATION_PULL';
 /** Tags whose contents change under the same name. */
 export const MUTABLE_IMAGE_TAGS = Object.freeze(['latest', 'main', 'master', 'edge', 'nightly', 'dev']);
 
-/** A `docker pull` of a current image is a manifest check; give it a minute. */
+/** A `docker pull` of a current image is a manifest check; allow time for new layers. */
 export const TASK_IMAGE_PULL_TIMEOUT_MS = 15 * 60 * 1000;
 
 /**
@@ -113,50 +114,46 @@ export const describeTaskImage = ({ image, digest } = {}) => {
   return digest && !String(image).includes('@') ? `${image}@${digest}` : String(image);
 };
 
-/**
- * Default `run`: a bounded, non-throwing `docker …`.
- *
- * @param {string[]} args
- * @param {{timeoutMs?: number}} [options]
- * @returns {Promise<{code: number, stdout: string, stderr: string}>}
- */
 const runDocker = async (args, { timeoutMs = TASK_IMAGE_PULL_TIMEOUT_MS } = {}) => {
-  try {
-    // Issue #3207: a pull cut short by the timeout keeps running detached, so
-    // the daemon does not cancel it and leave its layers held by a lease.
-    const result = args[0] === 'pull' ? await startDetachedDockerPull(args, { timeoutMs }) : await execFileAsync('docker', args, { encoding: 'utf8', timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024 });
-    return { code: 0, stdout: result?.stdout ?? '', stderr: result?.stderr ?? '' };
-  } catch (error) {
-    return { code: typeof error?.code === 'number' ? error.code : 1, stdout: error?.stdout ?? '', stderr: error?.stderr ?? error?.message ?? String(error) };
-  }
+  // #3207. Keep a timed-out pull detached to avoid holding a layer lease.
+  const result = args[0] === 'pull' ? await startDetachedDockerPull(args, { timeoutMs }) : await execFileAsync('docker', args, { encoding: 'utf8', timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024 });
+  return { code: 0, stdout: result.stdout };
 };
 
-/**
- * Read the digest that identifies the local copy of an image.
- *
- * A published image has a repository digest, which is the reference an operator
- * can pull again. A locally built one has none; its image ID is the only stable
- * identity it has, and saying so is better than reporting nothing.
- *
- * @returns {Promise<{digest: string|null, source: 'repository'|'image-id'|null}>}
- */
-const inspectTaskImage = async ({ image, run = runDocker, timeoutMs = 60_000 } = {}) => {
-  const result = await run(['image', 'inspect', '--format', '{{.Id}}\t{{join .RepoDigests ","}}', image], { timeoutMs });
-  if (result?.code !== 0) return { imageId: null, digest: null, source: null };
-  const [id = '', repoDigests = ''] = String(result.stdout?.toString() || '')
-    .trim()
-    .split('\t');
-  const imageId = id.trim() || null;
-  const published = repoDigests
-    .split(',')
-    .map(entry => entry.trim())
-    .filter(Boolean);
-  if (published.length) {
-    const [first] = published;
-    const at = first.lastIndexOf('@');
-    return { imageId, digest: at === -1 ? first : first.slice(at + 1), source: 'repository' };
+async function checkedDocker(run, args, timeoutMs) {
+  try {
+    const result = await run(args, { timeoutMs });
+    if (result?.code === 0 && !result.signal && !result.killed && !result.timedOut) return result;
+    throw result;
+  } catch (error) {
+    return { error: diagnoseFailure('docker ' + args[0], error).message };
   }
-  return { imageId, digest: imageId, source: imageId ? 'image-id' : null };
+}
+
+function repository(name) {
+  const parts = name.split('/');
+  if (parts.length === 1 || (!/[.:]/.test(parts[0]) && parts[0] !== 'localhost')) parts.unshift('docker.io');
+  if (parts[0] === 'index.docker.io') parts[0] = 'docker.io';
+  if (parts[0] === 'docker.io' && parts.length === 2) parts.splice(1, 0, 'library');
+  return parts.join('/');
+}
+
+// RepoDigests may contain aliases from unrelated registries or several
+// manifests for a single local image. Only attribute a unique match.
+const inspectTaskImage = async ({ image, run = runDocker, timeoutMs = 60_000 } = {}) => {
+  const result = await checkedDocker(run, ['image', 'inspect', '--format', '{{.Id}}\t{{join .RepoDigests ","}}', image], timeoutMs);
+  const line = String(result.stdout ?? '').replace(/\r?\n$/, '');
+  const match = /^(sha256:[a-f0-9]{1,64})\t([^\t\r\n]*)$/.exec(line);
+  if (result.error || !match) return { imageId: null, digest: null, source: null, error: result.error || 'Invalid docker image inspect output' };
+  const [, imageId, entries] = match;
+  const { name, digest } = parseImageReference(image);
+  const matches = new Set();
+  for (const entry of entries.split(',')) {
+    const [repo, sha, extra] = entry.trim().split('@');
+    if (extra === undefined && repository(repo) === repository(name) && /^sha256:[a-f0-9]{64}$/.test(sha) && (!digest || sha === digest)) matches.add(sha);
+  }
+  if (matches.size === 1) return { imageId, digest: [...matches][0], source: 'repository' };
+  return { imageId, digest: imageId, source: 'image-id' };
 };
 
 export const readTaskImageDigest = async options => {
@@ -187,47 +184,47 @@ export const resetTaskImageRefreshCache = () => refreshed.clear();
  */
 export const refreshTaskImage = async ({ image, env = process.env, run = runDocker, log = null, timeoutMs = TASK_IMAGE_PULL_TIMEOUT_MS, force = false } = {}) => {
   if (!image) return { image: '', digest: null, digestSource: null, pulled: false, reason: 'no image to refresh', error: null };
-  if (!force && refreshed.has(image)) return refreshed.get(image);
-
   const say = async message => {
-    if (typeof log === 'function') await log(message);
+    try {
+      if (typeof log === 'function') await log(message);
+    } catch {
+      console.warn('Task image logging failed');
+    }
   };
-
+  const policy = resolveTaskImagePullPolicy(env);
+  const expectedImageId = image === env?.HIVE_MIND_DOCKER_ISOLATION_IMAGE ? env.HIVE_MIND_DOCKER_ISOLATION_IMAGE_ID : null;
+  const cached = refreshed.get(image);
   let decision = shouldPullTaskImage({ image, env });
   let inspected;
-  const expectedImageId = env?.HIVE_MIND_DOCKER_ISOLATION_IMAGE_ID;
-  if (!decision.pull && resolveTaskImagePullPolicy(env) === 'auto' && expectedImageId && image === env.HIVE_MIND_DOCKER_ISOLATION_IMAGE && !parseImageReference(image).digest) {
+  if (!force && cached && cached.policy === policy && cached.expectedImageId === expectedImageId && cached.run === run) {
     inspected = await inspectTaskImage({ image, run });
-    if (inspected.imageId !== expectedImageId) {
-      decision = { pull: true, reason: 'the local daemon does not have the task image prepared by deploy' };
+    if (inspected.imageId === cached.imageId && inspected.digest === cached.digest) {
+      decision = { pull: false, reason: 'this image was already refreshed during this run' };
     }
+  }
+  if (!decision.pull && policy === 'auto' && expectedImageId && !parseImageReference(image).digest) {
+    inspected ??= await inspectTaskImage({ image, run });
+    if (inspected.imageId !== expectedImageId) decision = { pull: true, reason: 'the local daemon does not have the task image prepared by deploy' };
   }
   let error = null;
   let pulled = false;
   if (decision.pull) {
-    inspected = undefined;
+    refreshed.delete(image);
     await say(`🐳 Refreshing task image ${image} (${decision.reason})`);
-    const result = await run(['pull', image], { timeoutMs });
-    if (result?.code === 0) pulled = true;
-    else {
-      error =
-        String(result?.stderr?.toString() || '')
-          .trim()
-          .split('\n')
-          .filter(Boolean)
-          .slice(-1)[0] || `docker pull exited with code ${result?.code}`;
-      // Not fatal: the task runs on the local copy, and the digest below says
-      // which one that is.
-      await say(`⚠️ Could not refresh task image ${image}: ${error}`);
-    }
+    const result = await checkedDocker(run, ['pull', image], timeoutMs);
+    error = result.error ?? null;
+    pulled = !error;
+    inspected = undefined;
   } else {
     await say(`🐳 Task image ${image} is not refreshed (${decision.reason})`);
   }
-
-  const { digest, source } = inspected ?? (await inspectTaskImage({ image, run }));
+  const { digest, source, imageId, error: inspectError } = inspected ?? (await inspectTaskImage({ image, run }));
+  const mismatch = expectedImageId && imageId && expectedImageId !== imageId;
+  error = [error, inspectError, mismatch && 'Local image differs from the image prepared by deploy'].filter(Boolean).join(' | ') || null;
+  if (error) await say(`⚠️ Could not refresh or verify task image ${image}: ${error}`);
   const outcome = { image, digest, digestSource: source, pulled, reason: decision.reason, error };
-  if (digest) await say(`🐳 Task image ${describeTaskImage({ image, digest })}${pulled ? ' (refreshed)' : ''}`);
-  refreshed.set(image, outcome);
+  if (digest) await say(`🐳 Task image ${describeTaskImage({ image, digest })}${pulled && !error ? ' (refreshed)' : ''}`);
+  if (pulled && !error && digest) refreshed.set(image, { policy, expectedImageId, run, imageId, digest });
   return outcome;
 };
 

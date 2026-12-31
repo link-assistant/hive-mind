@@ -11,6 +11,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2001
  */
 
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -114,9 +115,9 @@ await test('session monitor falls back to last Docker writable-layer sample', as
   let sizeCalls = 0;
   const bot = {
     telegram: {
-      editMessageText: async (chatId, messageId, _inlineMessageId, text, options) => {
+      editMessageText: withEditReceipt(async (chatId, messageId, _inlineMessageId, text, options) => {
         edits.push({ chatId, messageId, text, options });
-      },
+      }),
       sendMessage: async () => {
         throw new Error('Expected monitor to edit the original Telegram message');
       },

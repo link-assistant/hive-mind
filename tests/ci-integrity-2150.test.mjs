@@ -48,8 +48,17 @@ assert.match(gate, / {4}if: always\(\)/, 'terminal status gate must run after fa
 assert.match(gate, /NEEDS_JSON: \$\{\{ toJSON\(needs\) \}\}/, 'terminal gate receives every dependency result');
 assert.match(gate, /REQUIRED_SUCCESS_JOBS: >-\s+.*'detect-changes' .*'detect-changes release-preflight'/);
 assert.match(gate, /inputs.build_docker && 'docker-pr-check docker-coolify-check'/);
-assert.match(gate, /inputs.build_custom_codex && 'custom-codex-build'/);
+assert.doesNotMatch(gate, /custom-codex-build/);
 assert.deepEqual(listNeededJobs(gate).sort(), jobs.filter(job => job !== 'pipeline-status').sort(), 'terminal gate observes every other release job');
+
+assert.match(gate, /REQUIRED_SUCCESS_JOBS: >-[\s\S]*?\n +lint\n/);
+const lint = getJobBlock(workflow, 'lint');
+assert.doesNotMatch(lint, /^ {4}if:/m);
+assert.match(lint, /run: node scripts\/check-bot-blocking\.mjs/);
+for (const job of ['release', 'instant-release']) assert.match(getJobBlock(workflow, job), /needs\.lint\.result == 'success'/);
+const fixtureGuard = readFileSync('.github/workflows/bot-lint-fixtures.yml', 'utf8');
+assert.match(fixtureGuard, /branches: \['e2e\/\*\*'\]/);
+assert.match(fixtureGuard, /run: node scripts\/check-bot-blocking\.mjs/);
 
 // Issue #4025: Links, Security and Workflows had no status gate, so a job
 // killed by timeout-minutes left the run grey. Only a synchronize run can
@@ -150,7 +159,7 @@ assert.match(result.stdout, /lint \(no result\)/);
 
 // Only a synchronize run may be replaced. A later commit cannot explain a
 // cancellation on a ready or manual run in its own concurrency group.
-const replacedHead = { RUN_SHA: 'aaa', HEAD_REF: 'refs/pull/1/head', BRANCH_HEAD_SHA: 'bbb' };
+const replacedHead = { RUN_SHA: 'a'.repeat(40), HEAD_REF: 'refs/pull/1/head', BRANCH_HEAD_SHA: 'b'.repeat(40) };
 result = runGate({ test: { result: 'cancelled' } }, false, replacedHead);
 assert.equal(result.status, 1, 'a newer commit cannot excuse a cancelled ready or manual run');
 assert.match(result.stdout, /this run is in a separate concurrency group/);
@@ -165,7 +174,7 @@ result = runGate({ lint: { result: 'failure' }, test: { result: 'cancelled' } },
 assert.equal(result.status, 1, 'a real failure still fails a superseded run');
 assert.equal(result.stepOutput, '');
 
-result = runGate({ test: { result: 'cancelled' } }, false, { ...replacedHead, ALLOW_COMMIT_SUPERSESSION: 'true', BRANCH_HEAD_SHA: 'aaa' });
+result = runGate({ test: { result: 'cancelled' } }, false, { ...replacedHead, ALLOW_COMMIT_SUPERSESSION: 'true', BRANCH_HEAD_SHA: 'a'.repeat(40) });
 assert.equal(result.status, 1, 'a PR job cancelled by its timeout fails the gate');
 assert.match(result.stdout, /::error::Pipeline has cancelled jobs: test, but no newer commit superseded this run/);
 assert.equal(result.stepOutput, '');

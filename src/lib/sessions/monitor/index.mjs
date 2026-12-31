@@ -1,11 +1,17 @@
+import { createDockerInventory } from './docker-work.mjs';
+export function monitorDockerWork(runner, verbose) {
+  return createDockerInventory({ runner, activeSessions, trackSession, eventsPath: sessionStore?.eventsPath, verbose });
+}
+import { buildSessionNotificationOptions } from '../delivery.mjs';
 import { startMemoryTrace, finishMemoryTrace } from './memory-trace.mjs';
-import { remainingDelivery, reconcileDeliveries } from './delivery.mjs';
+import { retryRecoveryNotices } from '../recovery-notice.mjs';
+import { remainingDelivery, reconcileDeliveries, pendingMemoryDelivery, deliverTerminalMemory } from './delivery.mjs';
 import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
-import { observeMemory, publishMemoryReports } from '../memory-report.mjs';
-import { shouldRefreshDockerFilesystemSize } from './filesystem.mjs';
+import { observeMemory, publishMemoryReports, reconcileReadyWarning, memoryCount } from '../memory-report.mjs';
+import { shouldRefreshDockerFilesystemSize, refreshDockerContainerFilesystemSizeForSession, getLastKnownDockerContainerFilesystemSize } from './filesystem.mjs';
 export { DOCKER_FILESYSTEM_REFRESH_INTERVAL_MS, shouldRefreshDockerFilesystemSize } from './filesystem.mjs';
-import { hasMainOom } from '../../../recovery/oom.mjs';
-import { observeWork, boundedProbe } from '../../runtime/probe-deadline.mjs';
+import { hasKills, hasMainOom, infrastructureCause } from '../../../recovery/oom.mjs';
+import { observeWork } from '../../runtime/probe-deadline.mjs';
 import { cloudItems } from '../../git-hosting/hosts.mjs';
 /**
  * Session monitoring for Telegram bot
@@ -27,24 +33,24 @@ import { cloudItems } from '../../git-hosting/hosts.mjs';
  * @see https://github.com/link-assistant/hive-mind/issues/380
  * @see https://github.com/link-assistant/hive-mind/issues/1927
  */
-import { sessionLogStartBytes } from '../recovery-footer.mjs';
+import { attachmentStartBytes, sessionLogStartBytes } from '../recovery-footer.mjs';
 import { reportRecoveryLifecycle, recoveryLifecycleCallback } from '../recovery-lifecycle.mjs';
 import { afterOom } from '../../docker/task-memory.mjs';
 import { reportFixProgress } from '../../cli/fix/progress.mjs'; // Issue #3326: show /fix's "waiting for CI/CD" phase.
 import { reportSolveProgress } from '../../cli/solve/progress.mjs'; // Issue #4091: show /solve's watch phase.
-import { getSessionIssueContext, reportLivePullRequestLink } from '../live-pr-link.mjs'; // Issue #3469: PR link while running.
+import { resolvePullRequestUrlForSession } from './pull-request.mjs';
+import { reportLivePullRequestLink } from '../live-pr-link.mjs'; // Issue #3469: PR link while running.
 import { getIsolationSessionState as getIsolationSessionStateImpl } from './isolation-state.mjs';
 // Issue #2303: a docker exit docker never observed is a kill, and the host disk is sampled while the session runs.
 import { reclassifyUnobservedDockerExit } from './unobserved-exit.mjs';
 import { observeHostDiskForSession } from './host-disk.mjs';
 import { exec as execCallback } from 'child_process';
-import fs from 'fs/promises';
 import { promisify } from 'util';
+import { heartbeat, applyHostEvidence } from './host-boot.mjs';
 import { formatSessionCompletionMessage, getSessionCompletionExitCode, classifySessionOutcome } from '../../logging/work-session-formatting.mjs';
 import { notifySubscribers, getSubscriberCount } from '../../telegram/subscribers.mjs';
-import { safeSendMessage, safeEditMessageText } from '../../telegram/messages/telegram-safe-reply.mjs';
+import { editTaskStatus } from '../../telegram/messages/task-status.mjs';
 import { buildResumeCommand, formatResumeSection } from '../resume.mjs';
-import { scanLogTextChunks } from '../../logging/bounded-read.mjs';
 import { reconcileStop } from '../stop-outcome.mjs';
 import { resolvePullRequestState, resolveFailedSessionPullRequestState } from '../../github/pulls/pr-state.mjs';
 import { buildCiStopExtraSection } from '../../telegram/ci-stop-telegram.mjs'; // Issue #4258: replay CI stops (Actions disabled, approval).
@@ -53,11 +59,10 @@ import { buildDiskDiagnosticsExtraSection, buildSubscriptionBlockedExtraSection 
 export { buildDiskDiagnosticsExtraSection, buildSubscriptionBlockedExtraSection };
 // Issue #2134: kill-cause diagnostics + the matching pull-request notice.
 import { captureAttemptLog } from '../../../recovery/attempt-log.mjs';
-import { argsIncludeAttachLogs, buildKillCompletionSections, announceKillOnPullRequest, hasContainerOomEvidence, startedPullRequestUrl } from './kill-sections.mjs';
+import { argsIncludeAttachLogs, recordTerminalObservation, buildKillCompletionSections, announceKillOnPullRequest, hasContainerOomEvidence, startedPullRequestUrl } from './kill-sections.mjs';
 import { runKillRecoveryForCompletion } from '../kill/resume.mjs';
 import { isDiskRefusedRecovery } from '../kill/resume.disk-retry.mjs';
 import { detectFailedInPlaceStart } from '../kill/resume.start-failure.mjs';
-import { createSessionPullRequestUrlScanner, lookupSessionPullRequestUrl } from '../../github/pulls/session-own-pr.mjs';
 // Issue #2189: the handled latch + the memoized last-tool-session-id read that keep a completed session from replaying its whole completion pipeline on every poll.
 import { isCompletionHandled, markCompletionHandled, resolveCachedLastToolSessionId } from '../completion-state.mjs';
 import { scheduleMonitor } from './stop-watch.mjs';
@@ -65,13 +70,15 @@ import { createSessionPauseControls, isSessionPaused } from '../pause.mjs';
 import { reportDockerPause } from '../../telegram/task-pause-display.mjs';
 import { createSessionRegistryQueries } from './queries.mjs';
 // Issue #3209: a session is not finished before its execution was observed once.
-import { hasUnknownExitLatch, reconcileLaunchObservation, releaseCompletionLatch } from './launch-state.mjs';
+import { pendingCompletion, hasUnknownExitLatch, reconcileLaunchObservation, releaseCompletionLatch } from './launch-state.mjs';
 import { getNonIsolationSessionProgress, readScreenExitMarker, removeScreenExitMarker, NON_ISOLATION_SESSION_TIMEOUT_MS, NON_ISOLATION_MARKED_SESSION_TIMEOUT_MS } from '../../cli/start-screen-exit-marker.mjs';
 import { enforceContainerDiskLimitForSession as enforceContainerDiskLimit, formatContainerResourceLimitExceededSection } from '../../docker/container-resource-monitor.mjs';
 import { runDockerCpuPenaltyPass, formatDockerCpuPenaltySection } from '../../docker/cpu-penalty.mjs';
 import { applyDockerTaskContainerCompletionAction, buildDockerTaskContainerCompletionAction, retainStoppedDockerTask } from './docker-completion.mjs';
 import { finishCodexTask } from '../../../codex-state/forks.mjs';
+import { reconcileLaunchGate } from '../../docker/isolation/gate-control.mjs';
 import { settleRemovedForks, writerMayBeAlive } from '../../docker/isolation/failed-launch-cleanup.mjs';
+import { verifyDisposableLayer } from './docker-preservation.mjs';
 import { prepareCodexForkCompletionCleanup } from './codex-sqlite-cleanup.mjs';
 export { applyDockerTaskContainerCompletionAction, buildDockerTaskContainerCompletionAction, DEFAULT_DOCKER_TASK_CONTAINER_KEEP_POLICY, DOCKER_TASK_CONTAINER_KEEP_POLICIES, resolveDockerTaskContainerKeepPolicy } from './docker-completion.mjs';
 export { formatSessionCompletionMessage, getSessionCompletionExitCode } from '../../logging/work-session-formatting.mjs';
@@ -178,6 +185,7 @@ export function trackSession(sessionName, sessionInfo, verbose = false) {
   // Launch registration can mutate the same object in place. Persist the
   // handoff and deliver pending controls even when the tracking event repeats.
   const duplicate = activeSessions.get(sessionName) === sessionInfo && trackedExecutions.get(sessionInfo) === sessionInfo.executionUuid;
+  if (!duplicate) heartbeat(sessionInfo);
   activeSessions.set(sessionName, sessionInfo);
   if (sessionInfo.stopPending && !sessionInfo.launchPending) {
     setImmediate(() => {
@@ -293,7 +301,8 @@ export function untrackSession(sessionName, verbose = false, details = {}) {
   if (!sessionName) return;
   const sessionInfo = activeSessions.get(sessionName) || null;
   const existed = activeSessions.delete(sessionName);
-  const evidence = { ...(details.executionUuid && { executionUuid: details.executionUuid }), ...(details.startup && { startup: details.startup }), ...(Number.isInteger(details.exitCode) && { exitCode: details.exitCode }) };
+  const executionUuid = details.executionUuid || sessionInfo?.executionUuid;
+  const evidence = { ...(executionUuid && { executionUuid }), ...(sessionInfo?.queueItemId && { queueItemId: sessionInfo.queueItemId }), ...(Number.isSafeInteger(sessionInfo?.launchAttempt) && { launchAttempt: sessionInfo.launchAttempt }), ...(details.startup && { startup: details.startup }), ...(Number.isInteger(details.exitCode) && { exitCode: details.exitCode }) };
   const reason = typeof details?.reason === 'string' && details.reason.trim() ? details.reason.trim() : null;
   if (verbose && existed) {
     console.log(`[VERBOSE] Session ${sessionName} untracked (launch failed before it started)${reason ? `: ${reason}` : ''}`);
@@ -321,7 +330,7 @@ export function untrackSession(sessionName, verbose = false, details = {}) {
  * @returns {number} Number of active sessions
  */
 export function getActiveSessionCount(verbose = false) {
-  const count = [...activeSessions.values()].filter(info => info.explicitResumePending || (!isSessionPaused(info) && !info.retainedForResume && !info.completionDelivery)).length;
+  const count = [...activeSessions.values()].filter(info => info.explicitResumePending || (!isSessionPaused(info) && !info.retainedForResume && !pendingCompletion(info))).length;
   if (verbose) console.log(`[VERBOSE] Active sessions: ${count}`);
   return count;
 }
@@ -378,32 +387,45 @@ function notifySessionCompletionListeners(event) {
     }
   }
 }
-function completeSession(sessionName, exitCode = 0, verbose = false, status = null) {
+// A notification timestamp can change on a retry. A new launch of the same
+// named container must have its own delivery and completion identity.
+function attemptKey(sessionName, info) {
+  const started = info.startTime instanceof Date ? info.startTime.toISOString() : info.startTime;
+  return JSON.stringify([sessionName, info.executionUuid || started, info.launchAttempt]);
+}
+async function completeSession(sessionName, expected, exitCode = 0, verbose = false, status = null) {
   const sessionInfo = activeSessions.get(sessionName) || null;
-  const key = [sessionInfo?.executionUuid, sessionInfo?.launchAttempt, sessionInfo?.completionNotifiedAt].join('/');
-  const duplicate = sessionInfo?.completionRecordedFor === key;
+  if (!sessionInfo || sessionInfo !== expected) return;
+  if (!sessionInfo.retainedForResume && sessionStore?.deliveries && isPersistableSession(sessionInfo)) {
+    const delivery = remainingDelivery(sessionInfo);
+    if (delivery) {
+      // Persist the retry before dropping its only other durable copy.
+      const saved = await sessionStore.deliveries.persist(sessionName, delivery, { confirm: true });
+      if (saved === false || activeSessions.get(sessionName) !== sessionInfo) return;
+    }
+  }
+  if (sessionStore && isPersistableSession(sessionInfo) && !sessionInfo.retainedForResume) {
+    const removed = await sessionStore.remove(sessionName, { status, exitCode, executionUuid: sessionInfo.executionUuid, queueItemId: sessionInfo.queueItemId, launchAttempt: sessionInfo.launchAttempt }, { confirm: true });
+    if (activeSessions.get(sessionName) !== sessionInfo) return;
+    if (removed === false) {
+      logEvent('session_cleanup_pending', { sessionName, reason: 'snapshot removal failed' });
+      return;
+    }
+  }
+  const key = attemptKey(sessionName, sessionInfo);
+  const legacy = [sessionInfo.executionUuid, sessionInfo.launchAttempt, sessionInfo.completionNotifiedAt].join('/');
+  const duplicate = sessionInfo.completionRecordedFor === key || sessionInfo.completionRecordedFor === legacy;
   // A retained task already emitted its terminal event at the first
   // completion. Removing that container later is only a storage change.
-  if (sessionInfo?.retainedForResume) sessionInfo.completionRecordedFor = key;
+  sessionInfo.completionRecordedFor = key;
+  if (sessionInfo.retainedForResume) persistSessionSnapshot(sessionName, sessionInfo);
   if (!sessionInfo?.retainedForResume) activeSessions.delete(sessionName);
   if (verbose && !sessionInfo?.retainedForResume) {
     console.log(`[VERBOSE] Session ${sessionName} removed from tracking (exit: ${exitCode}${status ? `, status: ${status}` : ''})`);
   }
-  if (sessionStore && isPersistableSession(sessionInfo)) {
-    try {
-      if (sessionInfo.retainedForResume) persistSessionSnapshot(sessionName, sessionInfo);
-      else {
-        const delivery = remainingDelivery(sessionInfo);
-        if (delivery) sessionStore.deliveries?.persist(sessionName, delivery);
-        sessionStore.remove(sessionName, { status, exitCode });
-      }
-    } catch (error) {
-      console.error(`[session-monitor] Could not remove persisted session ${sessionName}: ${error.message}`);
-    }
-  }
   void removeScreenExitMarker(sessionInfo?.exitMarkerPath);
   if (duplicate) return;
-  logEvent('session_completed', { sessionName, ...(sessionInfo?.executionUuid && { executionUuid: sessionInfo.executionUuid }), exitCode: exitCode ?? null, status: status || null });
+  logEvent('session_completed', { sessionName, attemptKey: key, launchAttempt: sessionInfo.launchAttempt, ...(sessionInfo?.executionUuid && { executionUuid: sessionInfo.executionUuid }), exitCode: exitCode ?? null, status: status || null });
   notifySessionCompletionListeners({
     sessionName,
     exitCode: exitCode ?? null,
@@ -436,74 +458,13 @@ export function extractPullRequestUrlFromText(text, { owner = null, repo = null,
   }
   return links.find(link => (!provider || link.provider === provider) && (!owner || link.owner.toLowerCase() === owner.toLowerCase()) && (!repo || link.repo.toLowerCase() === repo.toLowerCase()))?.canonical ?? null;
 }
-async function resolvePullRequestUrlFromSessionLog(logPath, ctx, { verbose = false, readFile = fs.readFile, rejectedUrls = null } = {}) {
-  if (!logPath) return null;
-  try {
-    // Issue #2189: this used to be `readFile(logPath, 'utf8')`, run once per
-    // monitor tick for a session the bot never marked handled — a 134 MB
-    // transcript pulled into the bot's own heap over and over. The chunked scan
-    // still covers the whole log, one chunk at a time, and stops at the
-    // `PR URL:` line solve prints when it creates or reuses the PR. Issue #2891:
-    // that line wins over the first PR the agent merely mentioned.
-    const scanner = createSessionPullRequestUrlScanner(ctx, { rejectedUrls });
-    const pullRequestUrl = (await scanLogTextChunks(logPath, scanner.onText, { readFile, verbose })) || scanner.result();
-    if (pullRequestUrl && verbose) {
-      console.log(`[VERBOSE] Found PR ${pullRequestUrl} in completed session log ${logPath}`);
-    }
-    return pullRequestUrl;
-  } catch (error) {
-    if (verbose) {
-      console.log(`[VERBOSE] Could not inspect session log ${logPath} for PR URL: ${error?.message || error}`);
-    }
-    return null;
-  }
-}
-/** Preserve a forum topic when completion text overflows into follow-up messages. */
-export function buildSessionNotificationOptions(sessionInfo, verbose = false) {
-  const options = { verbose };
-  if (sessionInfo?.businessConnectionId) options.business_connection_id = sessionInfo.businessConnectionId;
-  if (!sessionInfo?.messageId && sessionInfo?.replyToMessageId) options.reply_to_message_id = sessionInfo.replyToMessageId;
-  if (sessionInfo?.messageThreadId !== null && sessionInfo?.messageThreadId !== undefined) options.message_thread_id = sessionInfo.messageThreadId;
-  return options;
-}
-async function getDockerContainerFilesystemSizeForSession(sessionName, sessionInfo, { verbose = false, sizeProvider = null } = {}) {
-  if (sessionInfo?.isolationBackend !== 'docker') return null;
-  const containerName = sessionInfo.containerName || sessionInfo.dockerContainerName || sessionInfo.sessionId || sessionName;
-  if (!containerName) return null;
-  try {
-    if (typeof sizeProvider === 'function') {
-      const bytes = await sizeProvider(containerName, { sessionName, sessionInfo, verbose });
-      return Number.isFinite(bytes) ? bytes : null;
-    }
-    const runner = await getIsolationRunner();
-    if (typeof runner.getDockerContainerWritableLayerSize !== 'function') return null;
-    return await runner.getDockerContainerWritableLayerSize(containerName, verbose);
-  } catch (error) {
-    if (verbose) {
-      console.log(`[VERBOSE] Could not inspect docker filesystem size for ${containerName}: ${error?.message || error}`);
-    }
-    return null;
-  }
-}
-
+export { buildSessionNotificationOptions };
 export { formatContainerResourceLimitExceededSection };
 export function enforceContainerDiskLimitForSession(sessionName, sessionInfo, observedBytes, options = {}) {
   return enforceContainerDiskLimit(sessionName, sessionInfo, observedBytes, {
     ...options,
     persistSnapshot: () => persistSessionSnapshot(sessionName, sessionInfo),
   });
-}
-async function refreshDockerContainerFilesystemSizeForSession(sessionName, sessionInfo, { verbose = false, sizeProvider = null } = {}) {
-  const bytes = await boundedProbe('layer size', () => getDockerContainerFilesystemSizeForSession(sessionName, sessionInfo, { verbose, sizeProvider }), AbortSignal.timeout(5500), sessionName).catch(() => null);
-  if (activeSessions.get(sessionName) !== sessionInfo) return null;
-  if (!Number.isFinite(bytes)) return null;
-  sessionInfo.containerFilesystemLastBytes = bytes;
-  sessionInfo.containerFilesystemLastObservedAt = new Date().toISOString();
-  persistSessionSnapshot(sessionName, sessionInfo);
-  return bytes;
-}
-function getLastKnownDockerContainerFilesystemSize(sessionInfo) {
-  return Number.isFinite(sessionInfo?.containerFilesystemLastBytes) ? sessionInfo.containerFilesystemLastBytes : null;
 }
 function isNonIsolationSessionActive(sessionName, sessionInfo, verbose = false) {
   const progress = getNonIsolationSessionProgress(sessionInfo);
@@ -536,7 +497,7 @@ function stopDeliveryOptions(bot, sessionName, sessionInfo, options, verbose) {
     record: stopOutcome => notifySessionCompletionListeners({ sessionName, rootSessionName: sessionInfo.rootSessionName, stopOutcome, reconciled: true }),
     edit: async text => {
       try {
-        await safeEditMessageText(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, text, { locale: sessionInfo.locale, verbose });
+        await editTaskStatus(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, text, { locale: sessionInfo.locale, ...buildSessionNotificationOptions(sessionInfo, verbose) });
       } catch (error) {
         if (!isMessageAlreadyUpdatedError(error)) throw error;
       }
@@ -566,7 +527,11 @@ async function deliverPending(bot, options, verbose) {
  * @param {boolean} verbose - Whether to log verbose output
  */
 export async function monitorSessions(bot, verbose = false, options = {}) {
-  if (!options.onlySession) await settleRemovedForks({ homeDir: options.homeDir, verbose, runnerProvider: () => options.isolationRunner || getIsolationRunner() });
+  if (!options.onlySession) {
+    await options.dockerInventory?.();
+    const settlement = settleRemovedForks({ tracked: activeSessions, homeDir: options.homeDir, verbose, runnerProvider: () => options.isolationRunner || getIsolationRunner() });
+    if (!options.backgroundSettlement) await settlement;
+  }
   const sessions = getActiveSessions(verbose).filter(entry => !options.onlySession || entry.sessionName === options.onlySession);
   if (sessions.length === 0) {
     return deliverPending(bot, options, verbose);
@@ -584,31 +549,43 @@ export async function monitorSessions(bot, verbose = false, options = {}) {
           options
         )
       : null;
-  for (const entry of sessions) {
-    // Issue #2408: the monitor ticks every 30 s whether or not the previous
-    // tick has finished, and a completion (pull request lookup, log upload,
-    // recovery launch, Telegram edit) takes minutes. Overlapping ticks used to
-    // run the same completion three and six times over: every copy uploaded the
-    // log and posted a notice, and the later copies — finding the recovery
-    // budget already spent — overwrote "recovering" with "❌ failed".
-    if (sessionsInFlight.has(entry.sessionName) || dockerControlsInFlight.has(entry.sessionName)) {
-      // Monitor age is reported by the heartbeat. Overlap alone is expected.
-      continue;
-    }
-    sessionsInFlight.add(entry.sessionName);
-    const finish = observeWork('monitor', entry.sessionName);
-    try {
-      await monitorTrackedSession(bot, entry, verbose, options);
-    } catch (error) {
-      finish('error');
-      throw error;
-    } finally {
-      finish();
-      sessionsInFlight.delete(entry.sessionName);
+  // A slow upload or notification must not serialize unrelated sessions.
+  // Keep a bounded number of workers per pass and wait for every worker,
+  // including after a failed probe. Overlapping ticks share the same latch.
+  const remaining = sessions.values();
+  let failure;
+  async function poll() {
+    for (const entry of remaining) {
+      // Issue #2408: the monitor ticks every 30 s whether or not the previous
+      // tick has finished, and a completion (pull request lookup, log upload,
+      // recovery launch, Telegram edit) takes minutes. Overlapping ticks used to
+      // run the same completion three and six times over: every copy uploaded the
+      // log and posted a notice, and the later copies — finding the recovery
+      // budget already spent — overwrote "recovering" with "❌ failed".
+      // This pass may have waited on another session while a newer poll
+      // finalized, replaced or resumed the current item.
+      if (activeSessions.get(entry.sessionName) !== entry.sessionInfo) continue;
+      if (sessionsInFlight.has(entry.sessionName) || dockerControlsInFlight.has(entry.sessionName)) {
+        // Monitor age is reported by the heartbeat. Overlap alone is expected.
+        continue;
+      }
+      sessionsInFlight.add(entry.sessionName);
+      const finish = observeWork('monitor', entry.sessionName);
+      try {
+        await monitorTrackedSession(bot, entry, verbose, options);
+      } catch (error) {
+        finish('error');
+        failure ??= error;
+      } finally {
+        finish();
+        sessionsInFlight.delete(entry.sessionName);
+      }
     }
   }
+  await Promise.all(Array.from({ length: Math.min(3, sessions.length) }, poll));
   await cpuPenaltyPass;
   await deliverPending(bot, options, verbose);
+  if (failure) throw failure;
 }
 function runCpuPenaltyPass(sessions, verbose, options) {
   // A session completed while the pass ran must not be written back to the durable snapshot.
@@ -648,6 +625,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
     }
   }
   if (sessionInfo.retainedForResume) {
+    if (sessionInfo.recoveryNotices?.length) await retryRecoveryNotices(sessionInfo, { ...options, persist: () => persistSessionSnapshot(sessionName, sessionInfo), verbose });
     if (sessionInfo.stopOutcome) {
       try {
         await reconcileStop(sessionInfo, stopDeliveryOptions(bot, sessionName, sessionInfo, options, verbose));
@@ -655,7 +633,10 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
         if (verbose) console.warn('[session-monitor] Merge reconciliation unconfirmed', error.code || error.name);
       }
     }
-    if (sessionInfo.memoryReports?.some(item => item.pending)) await publishMemoryReports(sessionInfo, { ...options, persist: () => persistSessionSnapshot(sessionName, sessionInfo), verbose });
+    if (pendingMemoryDelivery(sessionInfo)) {
+      sessionInfo.resolvedPullRequestUrl ||= await resolvePullRequestUrlForSession(sessionInfo, options);
+      await deliverTerminalMemory(sessionInfo, { ...options, persist: () => persistSessionSnapshot(sessionName, sessionInfo), verbose });
+    }
     const runner = options.isolationRunner || (await getIsolationRunner());
     const containerName = sessionInfo.containerName || sessionInfo.dockerContainerName || sessionInfo.sessionId || sessionName;
     if ((await runner.inspectDockerContainerState?.(containerName, verbose)) === 'removed') {
@@ -664,11 +645,11 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
         await finishCodexTask({ sessionId: containerName, homeDir: options.homeDir, verbose: verbose || process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' });
       }
       delete sessionInfo.retainedForResume;
-      completeSession(sessionName, completionExitForAudit(sessionInfo.completionExitCode), verbose, sessionInfo.completionStatus ?? null);
+      await completeSession(sessionName, sessionInfo, completionExitForAudit(sessionInfo.completionExitCode), verbose, sessionInfo.completionStatus ?? null);
     }
     return;
   }
-  const probeOptions = { verbose, probeTimeoutMs: options.probeTimeoutMs, runnerProvider: options.isolationRunner?.isExecutingSessionStatus ? () => options.isolationRunner : getIsolationRunner, reconcilePause: true, statusProvider: options.statusProvider, exitFromLog: options.exitFromLog, backendAlive: options.backendAlive, sessionRunning: options.sessionRunning };
+  const probeOptions = { verbose, homeDir: options.homeDir, renameAgent: options.renameAgent, probeTimeoutMs: options.probeTimeoutMs, runnerProvider: options.isolationRunner?.isExecutingSessionStatus ? () => options.isolationRunner : getIsolationRunner, reconcilePause: true, statusProvider: options.statusProvider, exitFromLog: options.exitFromLog, backendAlive: options.backendAlive, sessionRunning: options.sessionRunning };
   if (isCompletionHandled(sessionInfo)) {
     // Issue #3209: a latch without an exit code may predate the execution itself; a session found running is un-latched so its real end gets reported.
     if (hasUnknownExitLatch(sessionInfo) && (await getIsolationSessionState(sessionName, sessionInfo, probeOptions)).running) {
@@ -678,10 +659,11 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
     if (verbose) {
       console.log(`[VERBOSE] Session ${sessionName} was already reported at ${sessionInfo.completionNotifiedAt}; finalizing without repeating the completion work (issue #2189)`);
     }
-    completeSession(sessionName, completionExitForAudit(sessionInfo.completionExitCode), verbose, sessionInfo.completionStatus ?? null);
+    await completeSession(sessionName, sessionInfo, completionExitForAudit(sessionInfo.completionExitCode), verbose, sessionInfo.completionStatus ?? null);
     return;
   }
   let stillRunning;
+  let terminalProbeAt;
   let exitCode = null;
   let statusResult = null;
   let resolvedStatus = null;
@@ -693,11 +675,25 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
     // authoritative so completed screen sessions do not stay blocked.
     const state = await getIsolationSessionState(sessionName, sessionInfo, probeOptions);
     if (activeSessions.get(sessionName) !== sessionInfo || dockerControlsInFlight.has(sessionName)) return;
+    if (!state.running) terminalProbeAt = Date.now();
+    if (sessionInfo.launchGate && (await reconcileLaunchGate(sessionInfo, { observe: options.observeLaunchGate }))) {
+      logEvent('session_launch_observed', { sessionName, phase: sessionInfo.launchGate.phase, executionUuid: sessionInfo.executionUuid });
+      await persistSessionSnapshot(sessionName, sessionInfo);
+    }
+    if (activeSessions.get(sessionName) !== sessionInfo || dockerControlsInFlight.has(sessionName)) return;
     stillRunning = state.running;
     launchUnobserved = state.launchUnobserved === true;
     exitCode = state.exitCode;
     statusResult = state.statusResult;
-    resolvedStatus = state.status || statusResult?.status || null;
+    if (stillRunning && !state.deferred && !state.unverifiedRunning && !launchUnobserved && heartbeat(sessionInfo)) persistSessionSnapshot(sessionName, sessionInfo);
+    if (!stillRunning && !sessionInfo.stopRequestedByUser) {
+      const observed = applyHostEvidence(sessionInfo, statusResult, exitCode);
+      if (infrastructureCause(observed)) {
+        statusResult = observed;
+        logEvent('session_infrastructure_exit', { sessionName, cause: infrastructureCause(observed), heartbeat: sessionInfo.hostHeartbeat?.at, count: observed.hostInterruption?.count });
+      }
+    }
+    resolvedStatus = infrastructureCause(statusResult) ? 'killed' : state.status || statusResult?.status || null;
     if (state.stale && verbose) {
       console.log(`[VERBOSE] Session ${sessionName} detected as killed/terminated despite an 'executing' status report (issue #1927 cross-check)`);
     }
@@ -708,6 +704,10 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
     if (statusResult?.logPath && sessionInfo.logPath !== statusResult.logPath) {
       sessionInfo.logPath = statusResult.logPath;
       persistSessionSnapshot(sessionName, sessionInfo);
+    }
+    if (statusResult?.uuid && statusResult.logPath) {
+      const { indexSessionEvents } = await import('../../../recovery/event-index.mjs');
+      void indexSessionEvents(statusResult, { home: options.homeDir, verbose });
     }
     // Issue #2154: the same status record carries start-command's *execution*
     // UUID — the only identifier `$ --list` prints. A session launched before
@@ -751,6 +751,16 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       }
     }
   }
+  if (stillRunning) delete sessionInfo.terminalObservation;
+  else {
+    const previous = sessionInfo.terminalObservation;
+    const observation = recordTerminalObservation(sessionInfo, statusResult, terminalProbeAt ?? Date.now());
+    if (previous?.identity !== observation.identity || previous.endedAt !== observation.endedAt) {
+      const { endedAt, detectedAt, detectionDelayMs } = observation;
+      logEvent('session_terminal_observed', { sessionName, executionUuid: sessionInfo.executionUuid, launchAttempt: sessionInfo.launchAttempt, endedAt, detectedAt, detectionDelayMs });
+      persistSessionSnapshot(sessionName, sessionInfo);
+    }
+  }
   if (sessionInfo.isolationBackend === 'docker' && (isSessionPaused(sessionInfo) || sessionInfo.pauseCardState === 'paused')) {
     await reportDockerPause({ bot, sessionName, sessionInfo, running: stillRunning, verbose, now: options.now, alertAfterMs: options.pauseAlertAfterMs, persist: () => persistSessionSnapshot(sessionName, sessionInfo) });
     if (isSessionPaused(sessionInfo)) return;
@@ -759,6 +769,13 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
   const previousSample = sessionInfo.memoryReports?.at(-1);
   const sampleKey = JSON.stringify(previousSample);
   const observation = stillRunning && sessionInfo.isolationBackend && observeMemory(sessionInfo, statusResult, { logEvent, running: !launchUnobserved, attach: argsIncludeAttachLogs(sessionInfo.args) });
+  if (observation && !observation.warningUrl && !observation.suppressed) {
+    const decision = await (await import('../../../recovery/terminal.mjs')).readDecision({ ...sessionInfo, sessionName }, { home: options.homeDir });
+    if (decision) {
+      sessionInfo.solveDecision = decision;
+      reconcileReadyWarning(sessionInfo, observation);
+    }
+  }
   if (observation && sampleKey !== JSON.stringify(observation)) persistSessionSnapshot(sessionName, sessionInfo);
   if (stillRunning) await reportRecoveryLifecycle({ bot, sessionName, sessionInfo, statusResult, options, verbose, lookupPullRequest: () => resolvePullRequestUrlForSession(sessionInfo, { verbose, lookupLinkedPullRequest: options.lookupLinkedPullRequest, statusResult, readFile: options.readFile }), persist: () => persistSessionSnapshot(sessionName, sessionInfo), logEvent });
   if (stillRunning && sessionInfo?.command === 'fix' && !sessionInfo.recoveryLifecycle) await (options.reportFixProgress || reportFixProgress)({ bot, sessionName, sessionInfo, statusResult, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo) });
@@ -778,6 +795,9 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
     observedContainerFilesystemBytes = await refreshDockerContainerFilesystemSizeForSession(sessionName, sessionInfo, {
       verbose,
       sizeProvider: options.dockerContainerSizeProvider,
+      activeSessions,
+      getIsolationRunner,
+      persistSessionSnapshot,
     });
   } else if (sessionInfo?.isolationBackend === 'docker' && verbose) {
     console.log(`[VERBOSE] Session ${sessionName}: reusing the writable-layer size observed at ${sessionInfo.containerFilesystemLastObservedAt} (issue #2189: not re-walking the layer every poll)`);
@@ -793,14 +813,22 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
   }
   if (activeSessions.get(sessionName) !== sessionInfo) return;
   if (!stillRunning) {
+    const { detectedAtMs: observedAt, endedAt, detectedAt, detectionDelayMs } = sessionInfo.terminalObservation;
     console.log(`Session ${sessionName} has finished. Sending notification to chat ${sessionInfo.chatId}`);
     try {
+      const decision = await (await import('../../../recovery/terminal.mjs')).readDecision({ ...sessionInfo, sessionName, finishedAt: endedAt || detectedAt }, { home: options.homeDir });
+      if (decision) {
+        sessionInfo.solveDecision = decision;
+        sessionInfo.resolvedPullRequestUrl = decision.prUrl;
+        persistSessionSnapshot(sessionName, sessionInfo);
+      }
       const finalExitCode = getSessionCompletionExitCode({ exitCode, statusResult });
       const dockerTaskContainerAction = buildDockerTaskContainerCompletionAction({
         sessionName,
         sessionInfo,
         exitCode: finalExitCode,
         status: resolvedStatus,
+        preservation: sessionInfo.isolationBackend === 'docker' && (finalExitCode === 0 || finalExitCode === 5) ? await verifyDisposableLayer({ sessionInfo, statusResult, exitCode: finalExitCode, verbose, run: options.dockerPreservationRun }) : undefined,
         env: options.env || process.env,
         verbose,
         containerRemoved: Boolean(statusResult?.unobservedExit || statusResult?.containerRemoved),
@@ -808,7 +836,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       });
       // Merge before any recovery can start another writer. Retained
       // containers keep their mount and an advanced merge baseline.
-      if (dockerTaskContainerAction.applies) await prepareCodexForkCompletionCleanup({ action: dockerTaskContainerAction, sessionInfo, launchUnobserved, homeDir: options.homeDir, verbose, runner: options.isolationRunner || (await getIsolationRunner()) });
+      if (dockerTaskContainerAction.applies) await prepareCodexForkCompletionCleanup({ action: dockerTaskContainerAction, sessionInfo, logEvent, launchUnobserved, homeDir: options.homeDir, verbose, runner: options.isolationRunner || (await getIsolationRunner()) });
       // Issue #1688/#1905: Resolve the created PR from GitHub or, when its
       // linked-issue API lags, from the completed solve log.
       let pullRequestUrl = null;
@@ -926,6 +954,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
         const containerFilesystemAfterBytes = Number.isFinite(observedContainerFilesystemBytes) ? observedContainerFilesystemBytes : getLastKnownDockerContainerFilesystemSize(sessionInfo);
         const diskBlock = await buildDiskDiagnosticsExtraSection(diskLogPath, {
           verbose,
+          minByteOffset: sessionLogStartBytes(sessionInfo),
           readFile: options.readFile,
           isolationBackend: sessionInfo?.isolationBackend || statusResult?.isolation || null,
           containerFilesystemStartBytes: Number.isFinite(sessionInfo?.containerFilesystemStartBytes) ? sessionInfo.containerFilesystemStartBytes : null,
@@ -945,6 +974,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       try {
         const blockedSection = await buildSubscriptionBlockedExtraSection(statusResult?.logPath || sessionInfo?.logPath || null, {
           verbose,
+          minByteOffset: sessionLogStartBytes(sessionInfo),
           readFile: options.readFile,
           locale: sessionInfo?.locale || null,
           outcome: completionOutcome,
@@ -960,6 +990,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       // awaiting approval, runs that never started) is shown in Telegram too.
       const ciStopSection = await buildCiStopExtraSection(statusResult?.logPath || sessionInfo?.logPath || null, {
         verbose,
+        minByteOffset: sessionLogStartBytes(sessionInfo),
         readFile: options.readFile,
         pullRequestState,
         onStop: outcome => {
@@ -969,6 +1000,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       if (ciStopSection) subscriptionBlockedExtraSections.push(ciStopSection);
       // Share the diagnosis and final outcome across Telegram and GitHub (#2134, #4347).
       const killReport = await buildKillCompletionSections({
+        detectedAtMs: observedAt,
         sessionName,
         sessionInfo,
         statusResult,
@@ -985,17 +1017,29 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       // Launch before formatting so Telegram and GitHub name the same replacement (#2134).
       let killRecovery = { resumed: false, sessionId: null, attempt: 0, maxAttempts: 0 };
       const canRecover = !sessionInfo.stopRequestedByUser && !killReport.stopped;
-      const shouldAttemptKillRecovery = canRecover && (killReport.killed || killReport.oomEventOnly) && !killReport.deliberateStop && !sessionInfo?.containerResourceLimitExceeded;
+      const shouldAttemptKillRecovery = canRecover && (killReport.killed || (killReport.oomEventOnly && killReport.childInterrupted)) && !killReport.deliberateStop && !sessionInfo?.containerResourceLimitExceeded;
       const previousRecovery = (sessionInfo.memoryToolAttempts || 0) + (sessionInfo.killRecoveryAttempts || 0) - (sessionInfo.killRecoverySessionId ? 1 : 0);
-      const memory = observeMemory(sessionInfo, statusResult, { logEvent, exitCode: finalExitCode, attach: argsIncludeAttachLogs(sessionInfo.args) && finalExitCode !== 0 });
+      const memory = killReport.infrastructure ? null : observeMemory(sessionInfo, statusResult, { logEvent, exitCode: finalExitCode, attach: argsIncludeAttachLogs(sessionInfo.args) && finalExitCode !== 0 });
       const publicMemory = { ...options, pullRequestUrl: pullRequestUrl || startedPullRequestUrl(sessionInfo), persist: () => persistSessionSnapshot(sessionName, sessionInfo), verbose };
       if (memory) {
-        if (killReport.skippedReason && !memory.warningUrl) memory.suppressed = true;
+        if (killReport.skippedReason && !memory.warningUrl) {
+          memory.suppressed = true;
+          delete memory.pending;
+        }
+        if (finalExitCode === 0) reconcileReadyWarning(sessionInfo, memory);
+        const count = memoryCount(sessionInfo);
+        if (!killReport.skippedReason && count > 1) killReport.sections.push('Cgroup OOM kills: ' + count + ' across all attempts.');
         if (killReport.stopped) {
           memory.stopReason = finalExitCode === 137 ? 'Work stopped by operator. Docker stop normally sends SIGTERM before SIGKILL.' : 'Work stopped by operator.';
           if (killReport.diagnosis?.evidence?.some(line => line.includes('Edits may exist only'))) memory.stopReason += ' Edits may exist only in the stopped container. Verify preservation before cleanup.';
         } else if (killReport.deliberateStop) {
           memory.stopReason = killReport.deliberateStop.line.includes('Authentication expired — re-login required') ? 'Authentication expired — re-login required' : 'The solver stopped independently (' + killReport.deliberateStop.reason + ').';
+        }
+        // The solver owns the prerequisite notice. Finalize an existing
+        // warning, but never open a second incident for the same blocker.
+        if (killReport.deliberateStop?.reason.startsWith('merge-prerequisite') && !memory.warningUrl) {
+          memory.suppressed = 'merge-prerequisite';
+          delete memory.pending;
         }
         if (memory.attachment === 'pending' && !memory.range && finalExitCode === 0) memory.attachment = 'unconfirmed';
         memory.stopped = !shouldAttemptKillRecovery && finalExitCode !== 0;
@@ -1003,7 +1047,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
         if (!killReport.skippedReason || memory.warningUrl) await publishMemoryReports(sessionInfo, publicMemory);
       }
       const limits = sessionInfo.containerResourceLimits;
-      if (shouldAttemptKillRecovery && !sessionInfo.killRecoverySessionId && limits?.requested?.memoryPolicy && (killReport.oomEventOnly || hasMainOom(statusResult) || statusResult?.cgroupMemory?.oomKills > 0)) {
+      if (!killReport.infrastructure && shouldAttemptKillRecovery && !sessionInfo.killRecoverySessionId && limits?.requested?.memoryPolicy && (killReport.oomEventOnly || hasMainOom(statusResult) || hasKills(statusResult?.cgroupMemory))) {
         const next = afterOom(limits.requested, {
           execution: statusResult?.uuid || sessionInfo.executionUuid,
           run: statusResult?.attemptNumber ?? (statusResult?.resumeCount || 0) + 1,
@@ -1021,14 +1065,14 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       if (killReport.killed || killReport.oomEventOnly) {
         // Issue #2408: one durable line per kill/OOM decision, so "why was this
         // (not) restarted?" can be answered from the session log afterwards.
-        const decision = { executionUuid: sessionInfo.executionUuid, recoveryAttempt: sessionInfo.killRecoveryAttempts || 0, cause: killReport.diagnosis?.cause, mainOom: statusResult?.exitEvidence?.mainOom, cgroupMemory: statusResult?.cgroupMemory, exitCode: finalExitCode, status: resolvedStatus, killed: killReport.killed, oomEventOnly: killReport.oomEventOnly, deliberateStop: killReport.deliberateStop?.reason || null };
+        const decision = { executionUuid: sessionInfo.executionUuid, recoveryAttempt: sessionInfo.killRecoveryAttempts || 0, cause: killReport.diagnosis?.cause, mainOom: statusResult?.exitEvidence?.mainOom, cgroupMemory: statusResult?.cgroupMemory, exitCode: finalExitCode, status: resolvedStatus, killed: killReport.killed, childInterrupted: killReport.childInterrupted, oomEventOnly: killReport.oomEventOnly, deliberateStop: killReport.deliberateStop?.reason || null };
         logEvent('session_kill_recovery_decision', { sessionName, ...decision, diskLimitExceeded: Boolean(sessionInfo?.containerResourceLimitExceeded), attemptRecovery: shouldAttemptKillRecovery });
       }
       // If Telegram delivery failed after launch, the shared file already
       // contains successor output. Reuse the range frozen before the launch.
       let attemptLog = null;
       if ((killReport.stopped || killReport.killed || killReport.oomEventOnly) && argsIncludeAttachLogs(sessionInfo.args)) {
-        attemptLog = sessionInfo.killRecoverySessionId ? (sessionInfo.recoveryContext?.interruptedLog ?? null) : await captureAttemptLog(statusResult?.logPath || sessionInfo.logPath, sessionLogStartBytes(sessionInfo));
+        attemptLog = sessionInfo.killRecoverySessionId ? (sessionInfo.recoveryContext?.interruptedLog ?? null) : await captureAttemptLog(statusResult?.logPath || sessionInfo.logPath, attachmentStartBytes(sessionInfo));
       }
       const rememberRecoveryComment = url => {
         if (!killRecovery.resumed || !url) return;
@@ -1042,6 +1086,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       if (shouldAttemptKillRecovery || (canRecover && !killReport.skippedReason && (isDiskRefusedRecovery({ sessionInfo, exitCode: finalExitCode }) || detectFailedInPlaceStart({ sessionInfo, exitCode: finalExitCode })))) {
         const diagnostics = killReport.sections.length ? `Original solve / container exit: ${finalExitCode}\n${killReport.sections.join('\n')}` : null;
         const recovered = await runKillRecoveryForCompletion({
+          recoveryAdmission: memory && shouldAttemptKillRecovery && options.recoveryQueue ? { queue: options.recoveryQueue, signal: options.signal, now: options.recoveryNow, read: options.readRecoveryMemory } : null,
           exitCode: finalExitCode,
           sessionName,
           sessionInfo,
@@ -1052,7 +1097,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
           others: () => activeSessions.values(),
           trackSession: options.trackSession || trackSession,
           persistSnapshot: () => persistSessionSnapshot(sessionName, sessionInfo),
-          onLifecycle: recoveryLifecycleCallback({ interruptedLog: attemptLog, previousExitCode: finalExitCode, previousCause: killReport.diagnosis?.summary || statusResult?.exitReason, diagnostics, bot, sessionName, sessionInfo, pullRequestUrl, options, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo), logEvent }),
+          onLifecycle: recoveryLifecycleCallback({ infrastructure: killReport.infrastructure, interruptedLog: attemptLog, previousExitCode: finalExitCode, previousCause: killReport.diagnosis?.summary || statusResult?.exitReason, diagnostics, bot, sessionName, sessionInfo, pullRequestUrl, options, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo), logEvent }),
           // Issue #2189: reuse the id already read above instead of scanning
           // the same (possibly multi-gigabyte) log a second time.
           readLastSessionId: logPath => resolveLastToolSessionId(logPath),
@@ -1062,6 +1107,11 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
           verbose,
         });
         killRecovery = recovered.recovery;
+        if (killRecovery.reason === 'recovery-pending') {
+          if (memory?.attachment === 'pending') await startMemoryTrace(sessionInfo, memory, { ...publicMemory, logPath: statusResult?.logPath || sessionInfo.logPath });
+          return;
+        }
+        delete sessionInfo.recoveryWait;
         if (!killRecovery.resumed) logEvent('session_kill_not_recovered', { sessionName, reason: killRecovery.reason || null, policy: killRecovery.policy || null, attempt: killRecovery.attempt, maxAttempts: killRecovery.maxAttempts });
         if (killRecovery.resumed && killRecovery.sessionId) {
           // Issue #2189: remember which session took over, so the durable
@@ -1098,11 +1148,12 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
         const lifecycle = await reportRecoveryLifecycle({ bot, sessionName, sessionInfo, statusResult, running: false, exitCode: finalExitCode, nextSession: killRecovery.sessionId, reason: killRecovery.reason, pullRequestUrl, options, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo), logEvent });
         if (lifecycle) killReport.sections.push(lifecycle);
       }
+      if (!killReport.skippedReason && memory?.warningUrl && memory.target && memory.warningUrl.startsWith(memory.target + '#')) killReport.sections.push('Attempt ' + memory.number + ' memory report · ' + memory.warningUrl);
       const message = formatSessionCompletionMessage({
         sessionName,
         sessionInfo,
         statusResult,
-        observedEndTime: new Date(),
+        observedEndTime: new Date(observedAt),
         exitCode: finalExitCode,
         infoBlock: sessionInfo?.infoBlock || '',
         pullRequestUrl,
@@ -1114,7 +1165,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
         stoppedByOperator: killReport.stopped,
         killCause: killReport.survived ? null : killReport.diagnosis?.cause || null,
       });
-      // Update the original reply message if messageId is available, otherwise send new message
+      // Only the original task card can receive a completion edit.
       let notifyFromChatId = null;
       let notifyMessageId = null;
       const notificationOptions = buildSessionNotificationOptions(sessionInfo, verbose);
@@ -1123,7 +1174,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
         // A resumed worker takes ownership of the old card. Never leave a
         // stale completion edit queued against its replacement.
         if (bot.telegram.deliverCompletion && !killRecovery.resumed) {
-          const result = await bot.telegram.deliverCompletion(sessionName, sessionInfo, message);
+          const result = await bot.telegram.deliverCompletion(sessionName, { ...sessionInfo, observedAt, endedAt }, message);
           if (!result?.message_id) {
             const state = result?.pending || 'verify';
             if (sessionInfo.completionDelivery !== state) logEvent('session_completion_pending', { sessionName, state });
@@ -1137,13 +1188,12 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
           notifyFromChatId = sessionInfo.chatId;
           notifyMessageId = result.message_id;
         } else if (sessionInfo.messageId) {
-          await safeEditMessageText(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, message, notificationOptions);
+          await editTaskStatus(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, message, notificationOptions);
           notifyFromChatId = sessionInfo.chatId;
           notifyMessageId = sessionInfo.messageId;
         } else {
-          const sent = await safeSendMessage(bot.telegram, sessionInfo.chatId, message, notificationOptions);
-          notifyFromChatId = sent?.chat?.id || sessionInfo.chatId;
-          notifyMessageId = sent?.message_id || null;
+          delivered = false;
+          logEvent('session_completion_pending', { sessionName, state: 'missing task card' });
         }
       } catch (error) {
         if (!isMessageAlreadyUpdatedError(error)) {
@@ -1158,7 +1208,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       retainStoppedDockerTask(sessionInfo, statusResult, dockerTaskContainerAction);
       if (delivered && markCompletionHandled(sessionInfo, { exitCode: finalExitCode, status: resolvedStatus })) {
         persistSessionSnapshot(sessionName, sessionInfo);
-        logEvent('session_completion_notified', { sessionName, ...(sessionInfo.executionUuid && { executionUuid: sessionInfo.executionUuid }), exitCode: finalExitCode ?? null, status: resolvedStatus || null, notifiedAt: sessionInfo.completionNotifiedAt });
+        logEvent('session_completion_notified', { sessionName, ...(sessionInfo.executionUuid && { executionUuid: sessionInfo.executionUuid }), exitCode: finalExitCode ?? null, status: resolvedStatus || null, endedAt, detectedAt, detectionDelayMs, notifiedAt: sessionInfo.completionNotifiedAt });
       }
       if (killReport.stopped || killReport.killed || killReport.survived || killReport.oomEventOnly) {
         if (memory?.range && memory.warningUrl) await finishMemoryTrace(sessionInfo, publicMemory);
@@ -1171,6 +1221,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
                 sessionInfo,
                 ...killReport,
                 attemptLog,
+                persist: publicMemory.persist,
                 exitCode: finalExitCode,
                 recovered: killReport.survived,
                 resumed: killRecovery.resumed,
@@ -1220,7 +1271,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
         removeDockerContainer: options.removeDockerContainer,
         sessionInfo,
       });
-      completeSession(sessionName, completionExitForAudit(finalExitCode), verbose, resolvedStatus);
+      await completeSession(sessionName, sessionInfo, completionExitForAudit(finalExitCode), verbose, resolvedStatus);
     } catch (error) {
       const diagnosis = diagnoseFailure('Completion notification', error);
       console.error('[session-monitor]', diagnosis.message);
@@ -1232,62 +1283,6 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       }
     }
   }
-}
-/**
- * Look up the URL of a pull request linked to the issue this session worked on.
- * Returns null when the session was already operating on a PR, the URL context
- * is missing, or no linked PR exists.
- *
- * Lazy-loads the GitHub batch helper so unrelated tests/imports don't pull
- * GitHub deps. Tests can override the lookup via `options.lookupLinkedPullRequest`.
- *
- * @param {Object} sessionInfo
- * @param {Object} [options]
- * @param {boolean} [options.verbose]
- * @param {Function} [options.lookupLinkedPullRequest] - Optional override `(ctx) => Promise<string|null>`
- * @param {Object} [options.statusResult] - Completed start-command status payload, including logPath
- * @param {Function} [options.readFile] - Optional test override for reading session logs
- * @returns {Promise<string|null>} PR URL or null
- *
- * @see https://github.com/link-assistant/hive-mind/issues/1688
- * @see https://github.com/link-assistant/hive-mind/issues/1905
- */
-async function resolvePullRequestUrlForSession(sessionInfo, { verbose = false, lookupLinkedPullRequest = null, statusResult = null, readFile = fs.readFile } = {}) {
-  if (sessionInfo.urlContext?.type === 'pull') return sessionInfo.urlContext.normalized || sessionInfo.url || null;
-  const ctx = getSessionIssueContext(sessionInfo);
-  if (!ctx) return null;
-  // Issue #2189: a completion that has to be retried must not re-run the linked-PR
-  // lookup (an API round trip, then a scan of the session log). The answer cannot
-  // change for a session that has already finished, so remember it.
-  if (typeof sessionInfo.resolvedPullRequestUrl === 'string' && sessionInfo.resolvedPullRequestUrl) {
-    if (verbose) console.log(`[VERBOSE] Reusing resolved pull request ${sessionInfo.resolvedPullRequestUrl} for this session (not looked up again)`);
-    return sessionInfo.resolvedPullRequestUrl;
-  }
-  // Issue #2891: the session's own PR (branch `issue-<n>-*`), never the first
-  // linked one, which can be a parent plan PR on another issue's branch.
-  const rejectedUrls = new Set();
-  if (typeof lookupLinkedPullRequest === 'function') {
-    const linkedPullRequestUrl = await lookupLinkedPullRequest(ctx);
-    if (linkedPullRequestUrl) return linkedPullRequestUrl;
-  } else {
-    try {
-      const linkedPullRequestUrl = await lookupSessionPullRequestUrl(ctx, { rejectedUrls, verbose });
-      if (linkedPullRequestUrl) return linkedPullRequestUrl;
-    } catch (error) {
-      if (verbose) {
-        console.log(`[VERBOSE] batchCheckPullRequestsForIssues failed for ${ctx.owner}/${ctx.repo}#${ctx.number}: ${error?.message || error}`);
-      }
-    }
-  }
-  const logPath = statusResult?.logPath || sessionInfo?.logPath || null;
-  const pullRequestUrlFromLog = await resolvePullRequestUrlFromSessionLog(logPath, ctx, { verbose, readFile, rejectedUrls });
-  if (pullRequestUrlFromLog) return pullRequestUrlFromLog;
-  if (verbose && logPath) {
-    console.log(`[VERBOSE] No PR URL found for issue ${ctx.owner}/${ctx.repo}#${ctx.number} in session log ${logPath}`);
-  } else if (verbose) {
-    console.log(`[VERBOSE] No session log path available for PR URL fallback for issue ${ctx.owner}/${ctx.repo}#${ctx.number}`);
-  }
-  return null;
 }
 /**
  * Start the session monitoring interval
@@ -1303,7 +1298,7 @@ export function startSessionMonitoring(bot, verbose = false, intervalMs = 30000,
   checkStoppedSession = name => monitorSessions(bot, verbose, { ...options, onlySession: name, cpuPenalty: null });
   const runMonitor = () => {
     runningTicks++;
-    monitorSessions(bot, verbose, options)
+    monitorSessions(bot, verbose, { ...options, backgroundSettlement: true })
       .finally(() => {
         runningTicks--;
       })

@@ -116,7 +116,7 @@ function probeResults(probe) {
   const result = {};
   for (const entry of routes) {
     const name = entry?.name ?? 'probe';
-    if (typeof name !== 'string' || !/^[a-z\d][a-z\d-]{0,47}$/.test(name) || Object.hasOwn(result, name) || !['direct', 'proxy'].includes(entry?.route) || (entry.ok !== false && (typeof entry.text !== 'boolean' || typeof entry.cleaned !== 'boolean' || ![entry.document, entry.photo].every(bytes => bytes === null || (Number.isSafeInteger(bytes) && bytes > 0))))) {
+    if (typeof name !== 'string' || !/^[a-z\d][a-z\d-]{0,47}$/.test(name) || Object.hasOwn(result, name) || !['direct', 'proxy'].includes(entry?.route) || (entry.ok !== false && ((entry.ok !== undefined && entry.ok !== true) || entry.text !== true || entry.cleaned !== true || ![null, 32768].includes(entry.document) || !(entry.photo === null || (Number.isSafeInteger(entry.photo) && entry.photo > 0 && entry.photo <= 2 * 1024 * 1024))))) {
       throw new Error('Expected a proxy-test JSON result.');
     }
     Object.defineProperty(result, name, { enumerable: true, value: entry.ok === false ? { route: entry.route, ok: false } : { route: entry.route, ok: true, text: entry.text, document: entry.document, photo: entry.photo, cleaned: entry.cleaned } });
@@ -145,7 +145,7 @@ function reportFields(report) {
     for (const [direction, bytes] of Object.entries(report.observedPayloadDifference ?? {})) {
       if (typeof bytes === 'number') fields[`observedPayloadDifference.${direction}`] = bytes;
     }
-    for (const [name, probe] of Object.entries(report.probe ?? {})) addProbeFields(fields, name, probe);
+    for (const [name, probe] of Object.entries(report.probe ?? {})) addProbeFields(fields, name, probeResults({ ...probe, name })[name]);
     return fields;
   }
   const fields = {};
@@ -214,7 +214,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   try {
     await inspect();
   } catch (error) {
-    process.stderr.write(`hive-manager: ${error.message}\n`);
+    const detail = error instanceof SyntaxError ? 'Malformed proxy report.' : error.message;
+    process.stderr.write(`hive-manager: ${detail}\n`);
     process.exitCode = 1;
   }
 }

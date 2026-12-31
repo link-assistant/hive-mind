@@ -88,14 +88,6 @@ export function isForwarded(ctx, options = {}) {
 
   if (options.verbose) {
     console.log('[VERBOSE] isForwarded: Checking forwarding fields...');
-    console.log('[VERBOSE]   message.forward_origin:', JSON.stringify(message.forward_origin));
-    console.log('[VERBOSE]   message.forward_origin?.type:', message.forward_origin?.type);
-    console.log('[VERBOSE]   message.forward_from:', JSON.stringify(message.forward_from));
-    console.log('[VERBOSE]   message.forward_from_chat:', JSON.stringify(message.forward_from_chat));
-    console.log('[VERBOSE]   message.forward_from_message_id:', message.forward_from_message_id);
-    console.log('[VERBOSE]   message.forward_signature:', message.forward_signature);
-    console.log('[VERBOSE]   message.forward_sender_name:', message.forward_sender_name);
-    console.log('[VERBOSE]   message.forward_date:', message.forward_date);
   }
 
   // Check if message is forwarded (has forward_origin field with actual content)
@@ -103,7 +95,7 @@ export function isForwarded(ctx, options = {}) {
   // which are truthy in JavaScript but don't indicate a forwarded message
   if (message.forward_origin && message.forward_origin.type) {
     if (options.verbose) {
-      console.log('[VERBOSE] isForwarded: TRUE - forward_origin.type exists:', message.forward_origin.type);
+      console.log('[VERBOSE] isForwarded: TRUE - forward_origin.type exists');
     }
     return true;
   }
@@ -147,8 +139,6 @@ export function isForwardedOrReply(ctx, options = {}) {
 
   if (options.verbose) {
     console.log('[VERBOSE] isForwardedOrReply: Checking message fields...');
-    console.log('[VERBOSE]   message.reply_to_message:', JSON.stringify(message.reply_to_message));
-    console.log('[VERBOSE]   message.reply_to_message?.message_id:', message.reply_to_message?.message_id);
   }
 
   // Forwarded messages are handled by the shared isForwarded() filter so the
@@ -166,7 +156,6 @@ export function isForwardedOrReply(ctx, options = {}) {
     if (message.reply_to_message.forum_topic_created) {
       if (options.verbose) {
         console.log('[VERBOSE] isForwardedOrReply: FALSE - reply is to forum topic creation, not user reply');
-        console.log('[VERBOSE]   Forum topic:', message.reply_to_message.forum_topic_created);
       }
       // This is just a message in a forum topic, not a reply to another user
       // Allow the message to proceed

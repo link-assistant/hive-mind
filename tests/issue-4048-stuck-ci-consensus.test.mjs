@@ -208,7 +208,7 @@ const caseBDeps = {
   sha: HEAD_B,
   waitForAllRepoActionsFlag: false,
   ...quiet,
-  getDetailedCIStatus: async () => ({ status: 'success', checks: [], hasPending: false, hasQueued: false }),
+  getDetailedCIStatus: async () => ({ status: 'success', sha: HEAD_B, checks: [], hasPending: false, hasQueued: false }),
   getWorkflowRunsForSha: async (_o, _r, sha) => (sha === HEAD_B ? headRunsB : ghostRuns.filter((_, index) => ghostEvidence.runs[index].head_sha === sha)),
   getCommitShas: async () => [...ghostShas, HEAD_B],
   now: STALL_TIME,

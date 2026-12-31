@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { interruptibleDelay } from '../runtime/interruptible-sleep.mjs';
-import { currentHost } from '../git-hosting/context.mjs';
+import { issueUrlFor, currentHost } from '../git-hosting/context.mjs';
 import { getProvider } from '../git-hosting/index.mjs';
 import { ensureUseM } from '../runtime/modules/use-m-bootstrap.mjs';
 // GitHub batch operations using GraphQL
@@ -13,12 +13,64 @@ if (typeof globalThis.use === 'undefined') {
 
 // Import dependencies
 import { log, cleanErrorMessage } from '../../lib.mjs';
-import { githubLimits, timeouts } from '../config/config.mjs';
+import { timeouts } from '../config/config.mjs';
 import { prClosesIssue, pullRequestClosesIssue, isAncestorPullRequest } from './linking.mjs';
 import { ISSUE_ANCESTOR_FIELDS, getIssueAncestorUrls, createRestIssueOwnershipFetcher } from './issues/issue-pr-ownership.mjs';
 
-import { wrapDollarWithGhRetry as _wrapDollarWithGhRetry, execGhWithRetry } from './rate-limit.mjs'; // rate-limit marker (#1726): gh API calls flow through $ wrapped by caller. execGhWithRetry adds transient-network retry (#1756).
+import { validPath, validItemNumber } from '../git-hosting/hosts.mjs';
+import { parseSessionPull } from './pulls/session-own-pr.mjs';
+import { ghJson, runLinkGh } from './issues/issue-link-verification.mjs';
+import { listRecords } from './automation/actions.mjs';
+import { sanitizeCredentialText } from '../logging/sanitize/credential-sanitization-core.mjs';
 export { prClosesIssue };
+
+const diagnostic = error => sanitizeCredentialText(error instanceof SyntaxError ? 'Invalid API JSON' : cleanErrorMessage(error)).slice(0, 500);
+const validRepo = (owner, repo) => validPath(owner) && validPath(repo) && !repo.includes('/') && (currentHost().name === 'gitlab' || !owner.includes('/'));
+function uniquePulls(rows) {
+  const byUrl = new Map();
+  for (const pr of rows) {
+    const target = parseSessionPull(pr?.url);
+    if (pr?.error || pr?.errors || target?.provider !== currentHost().name || pr.number !== target.number || !['OPEN', 'MERGED', 'CLOSED'].includes(pr.state) || (pr.body !== null && typeof pr.body !== 'string')) throw new Error('Invalid linked PR record');
+    const key = pr.url.toLowerCase();
+    const previous = byUrl.get(key);
+    if (previous && (previous.body !== pr.body || previous.state !== pr.state || previous.headRefName !== pr.headRefName || previous.isDraft !== pr.isDraft)) throw new Error('Inconsistent duplicate PR');
+    byUrl.set(key, pr);
+  }
+  return [...byUrl.values()];
+}
+function timelinePulls(pages) {
+  const pulls = [];
+  for (const event of listRecords(pages)) {
+    if (typeof event.event !== 'string' || !event.event || event.error || event.errors) throw new Error('Malformed issue timeline');
+    if (event.event !== 'cross-referenced' || event.source?.type === 'commit') continue;
+    const row = event.source?.issue;
+    if (!row || typeof row.html_url !== 'string') throw new Error('Missing timeline source');
+    if (!row.pull_request) {
+      if (!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/[1-9]\d*$/i.test(row.html_url)) throw new Error('Unknown timeline source');
+      continue;
+    }
+    if (!['open', 'closed'].includes(row.state) || (row.pull_request.merged_at && (row.state !== 'closed' || !Number.isFinite(Date.parse(row.pull_request.merged_at))))) throw new Error('Invalid timeline pull state');
+    pulls.push({ number: row.number, title: row.title, body: row.body, state: row.pull_request.merged_at ? 'MERGED' : row.state.toUpperCase(), isDraft: Boolean(row.draft), url: row.html_url });
+  }
+  return uniquePulls(pulls);
+}
+
+function completeIssue(issue, owner, repo, number) {
+  const items = issue?.timelineItems;
+  if (issue?.number !== Number(number) || issue.url?.toLowerCase() !== issueUrlFor(owner, repo, number).toLowerCase() || !['OPEN', 'CLOSED'].includes(issue.state) || !Array.isArray(items?.nodes) || items.totalCount !== items.nodes.length || items.pageInfo?.hasNextPage !== false) throw new Error('Incomplete timeline for issue #' + number);
+  const sources = [];
+  for (const item of items.nodes) {
+    const source = item?.source;
+    if (source?.__typename === 'Issue') continue;
+    if (source?.__typename !== 'PullRequest' || !source.headRefName || typeof source.isDraft !== 'boolean') throw new Error('Incomplete cross-reference');
+    sources.push(source);
+  }
+  return { ...issue, timelineItems: { nodes: uniquePulls(sources).map(source => ({ source })) } };
+}
+
+export function verifiedPullCount(info) {
+  return !info?.error && Array.isArray(info?.linkedPRs) && info.openPRCount === info.linkedPRs.filter(pr => pr?.state === 'OPEN').length && info.linkedPRs.every(pr => ['OPEN', 'CLOSED', 'MERGED'].includes(pr?.state));
+}
 
 /**
  * Extract pull requests that are linked to an issue with closing keywords.
@@ -82,14 +134,15 @@ export async function extractLinkedPullRequestsForIssue(issueData, issueNum, log
  * @param {boolean} [options.excludeAncestorPullRequests=false] - Use issue-specific ownership for hive discovery and rechecks
  * @returns {Promise<Object>} Object mapping issue numbers to their linked PRs
  */
-export async function batchCheckPullRequestsForIssues(owner, repo, issueNumbers, { includeStates = ['OPEN'], excludeAncestorPullRequests = false } = {}) {
+export async function batchCheckPullRequestsForIssues(owner, repo, issueNumbers, { includeStates = ['OPEN'], excludeAncestorPullRequests = false, run = runLinkGh } = {}) {
   try {
     if (!issueNumbers || issueNumbers.length === 0) {
       return {};
     }
 
+    if (!validRepo(owner, repo) || !issueNumbers.every(validItemNumber)) throw new Error('Invalid issue batch target');
     if (currentHost().name !== 'github') {
-      const pulls = await getProvider().listPullRequests({ owner, repo, state: includeStates.length === 1 && includeStates[0] === 'OPEN' ? 'open' : 'all' });
+      const pulls = uniquePulls(await getProvider().listPullRequests({ owner, repo, requirePullLinks: true, requirePullIdentity: true, state: includeStates.length === 1 && includeStates[0] === 'OPEN' ? 'open' : 'all' }));
       return Object.fromEntries(
         issueNumbers.map(number => {
           const linkedPRs = pulls.filter(pr => includeStates.includes(pr.state) && pullRequestClosesIssue(pr, number, owner, repo));
@@ -102,7 +155,7 @@ export async function batchCheckPullRequestsForIssues(owner, repo, issueNumbers,
     // GraphQL has complexity limits, so batch in groups of 50
     const BATCH_SIZE = 50;
     const results = {};
-    const ownership = createRestIssueOwnershipFetcher({ execGhWithRetry, log });
+    const ownership = createRestIssueOwnershipFetcher({ run, log, strict: true });
 
     for (let i = 0; i < issueNumbers.length; i += BATCH_SIZE) {
       const batch = issueNumbers.slice(i, i + BATCH_SIZE);
@@ -118,13 +171,17 @@ export async function batchCheckPullRequestsForIssues(owner, repo, issueNumbers,
                 num => `
             issue${num}: issue(number: ${num}) {
               number
+              url
               title
               state
               ${excludeAncestorPullRequests ? ISSUE_ANCESTOR_FIELDS : ''}
               timelineItems(first: 100, itemTypes: [CROSS_REFERENCED_EVENT]) {
+                totalCount
+                pageInfo { hasNextPage }
                 nodes {
                   ... on CrossReferencedEvent {
                     source {
+                      __typename
                       ... on PullRequest {
                         number
                         title
@@ -152,49 +209,30 @@ export async function batchCheckPullRequestsForIssues(owner, repo, issueNumbers,
           await interruptibleDelay(timeouts.githubRepoDelay);
         }
 
-        // Execute GraphQL query (#1756: route through execGhWithRetry for transient 5xx + rate-limit)
-        const { stdout } = await execGhWithRetry(`gh api graphql -f query='${query}'`, {
-          execOptions: {
-            encoding: 'utf8',
-            maxBuffer: githubLimits.bufferMaxSize,
-            env: process.env,
-          },
-          label: 'gh api graphql (batch PR check)',
-        });
-
-        const data = JSON.parse(stdout);
-
+        const data = await ghJson(run, ['api', 'graphql', '-f', 'query=' + query]);
+        if (data?.error || !data?.data) throw new Error('Missing batch response');
         // Process results for this batch
         for (const issueNum of batch) {
-          const issueData = data.data?.repository?.[`issue${issueNum}`];
-          if (issueData) {
-            // Extract linked PRs from timeline items, including draft PRs.
-            // Issue #1094: Only count PRs that explicitly fix/close/resolve this issue
-            // This prevents false positives from PRs that only mention issues without solving them
-            // Issue #1760: Draft PRs are still active solution drafts and must block duplicate work
-            const linkedPRs = await extractLinkedPullRequestsForIssue(issueData, issueNum, log, { includeStates, owner, repo, excludeAncestorPullRequests });
+          const issueData = completeIssue(data.data?.repository?.['issue' + issueNum], owner, repo, issueNum);
+          // Extract linked PRs from timeline items, including draft PRs.
+          // Issue #1094: Only count PRs that explicitly fix/close/resolve this issue
+          // This prevents false positives from PRs that only mention issues without solving them
+          // Issue #1760: Draft PRs are still active solution drafts and must block duplicate work
+          const linkedPRs = await extractLinkedPullRequestsForIssue(issueData, issueNum, log, { includeStates, owner, repo, excludeAncestorPullRequests });
 
-            results[issueNum] = {
-              title: issueData.title,
-              state: issueData.state,
-              // Issue #2160: linkedPRs may now include merged/closed PRs for reporting, so the
-              // gate count has to be derived from the open ones only.
-              openPRCount: linkedPRs.filter(pr => pr.state === 'OPEN').length,
-              linkedPRs: linkedPRs,
-            };
-          } else {
-            // Issue not found or error
-            results[issueNum] = {
-              openPRCount: 0,
-              linkedPRs: [],
-              error: 'Issue not found',
-            };
-          }
+          results[issueNum] = {
+            title: issueData.title,
+            state: issueData.state,
+            // Issue #2160: linkedPRs may now include merged/closed PRs for reporting, so the
+            // gate count has to be derived from the open ones only.
+            openPRCount: linkedPRs.filter(pr => pr.state === 'OPEN').length,
+            linkedPRs: linkedPRs,
+          };
         }
 
         await log(`   ✅ Batch ${Math.floor(i / BATCH_SIZE) + 1}/${Math.ceil(issueNumbers.length / BATCH_SIZE)} processed (${batch.length} issues)`, { verbose: true });
       } catch (batchError) {
-        await log(`   ⚠️  GraphQL batch query failed: ${cleanErrorMessage(batchError)}`, { level: 'warning' });
+        await log(`   ⚠️  GraphQL batch query failed: ${diagnostic(batchError)}`, { level: 'warning' });
 
         // Fall back to individual REST API calls for this batch
         await log('   🔄 Falling back to REST API for batch...', { verbose: true });
@@ -203,25 +241,8 @@ export async function batchCheckPullRequestsForIssues(owner, repo, issueNumbers,
           try {
             // Issue #2160: return the PRs themselves, not just a count, so the end-of-run summary
             // can name a merged solution draft even when GraphQL was unavailable.
-            const cmd = `gh api repos/${owner}/${repo}/issues/${issueNum}/timeline --paginate --slurp`;
-
-            // #1756: route REST fallback through execGhWithRetry for transient 5xx + rate-limit
-            const { stdout } = await execGhWithRetry(cmd, {
-              execOptions: { encoding: 'utf8', env: process.env },
-              label: `gh api timeline (issue #${issueNum})`,
-            });
             const wantedStates = new Set(includeStates);
-            const crossReferenced = JSON.parse(stdout.trim() || '[]')
-              .flat()
-              .filter(event => event.event === 'cross-referenced' && event.source?.issue?.pull_request)
-              .map(({ source: { issue } }) => ({
-                number: issue.number,
-                title: issue.title,
-                body: issue.body,
-                state: issue.pull_request.merged_at ? 'MERGED' : issue.state.toUpperCase(),
-                isDraft: Boolean(issue.draft),
-                url: issue.html_url,
-              }));
+            const crossReferenced = timelinePulls(await ghJson(run, ['api', 'repos/' + owner + '/' + repo + '/issues/' + issueNum + '/timeline', '--paginate', '--slurp']));
             const candidates = crossReferenced.filter(pr => wantedStates.has(pr.state)).filter(pr => pullRequestClosesIssue(pr, issueNum, owner, repo));
             const ancestorUrls = excludeAncestorPullRequests && candidates.length ? await ownership.getAncestors(owner, repo, issueNum) : [];
             const linkedPRs = [];
@@ -232,7 +253,7 @@ export async function batchCheckPullRequestsForIssues(owner, repo, issueNumbers,
                 continue;
               }
               const { number, title, state, isDraft, url } = pr;
-              linkedPRs.push({ number, title, state, isDraft: Boolean(isDraft), url });
+              linkedPRs.push({ number, title, state, isDraft: Boolean(isDraft), url, ...(pr.headRefName && { headRefName: pr.headRefName }) });
             }
 
             results[issueNum] = {
@@ -241,9 +262,9 @@ export async function batchCheckPullRequestsForIssues(owner, repo, issueNumbers,
             };
           } catch (restError) {
             results[issueNum] = {
-              openPRCount: 0,
+              openPRCount: null,
               linkedPRs: [],
-              error: cleanErrorMessage(restError),
+              error: diagnostic(restError),
             };
           }
         }
@@ -251,13 +272,15 @@ export async function batchCheckPullRequestsForIssues(owner, repo, issueNumbers,
     }
 
     // Log summary
+    const unavailable = Object.values(results).filter(row => row.error).length;
+    if (unavailable) await log('   ⚠️ PR inventory unavailable for ' + unavailable + ' issue(s)', { level: 'warning' });
     const totalIssues = issueNumbers.length;
     const issuesWithPRs = Object.values(results).filter(r => r.openPRCount > 0).length;
     await log(`   📊 Batch PR check complete: ${issuesWithPRs}/${totalIssues} issues have open PRs`, { verbose: true });
 
     return results;
   } catch (error) {
-    await log(`   ❌ Batch PR check failed: ${cleanErrorMessage(error)}`, { level: 'error' });
+    await log(`   ❌ Batch PR check failed: ${diagnostic(error)}`, { level: 'error' });
     return {};
   }
 }
@@ -268,12 +291,13 @@ export async function batchCheckPullRequestsForIssues(owner, repo, issueNumbers,
  * @param {Array<{owner: string, name: string}>} repositories - Array of repository objects with owner and name
  * @returns {Promise<Object>} Object mapping "owner/repo" to isArchived boolean
  */
-export async function batchCheckArchivedRepositories(repositories) {
+export async function batchCheckArchivedRepositories(repositories, { run = runLinkGh } = {}) {
   try {
     if (!repositories || repositories.length === 0) {
       return {};
     }
 
+    if (!repositories.every(({ owner, name }) => validRepo(owner, name))) throw new Error('Invalid repository batch target');
     if (currentHost().name !== 'github') {
       const archived = {};
       const provider = getProvider();
@@ -313,52 +337,33 @@ export async function batchCheckArchivedRepositories(repositories) {
           await interruptibleDelay(timeouts.githubRepoDelay);
         }
 
-        // Execute GraphQL query (#1756: route through execGhWithRetry for transient 5xx + rate-limit)
-        const { stdout } = await execGhWithRetry(`gh api graphql -f query='${query}'`, {
-          execOptions: {
-            encoding: 'utf8',
-            maxBuffer: githubLimits.bufferMaxSize,
-            env: process.env,
-          },
-          label: 'gh api graphql (batch archived check)',
-        });
-
-        const data = JSON.parse(stdout);
-
+        const data = await ghJson(run, ['api', 'graphql', '-f', 'query=' + query]);
+        if (data?.error || !data?.data) throw new Error('Missing batch response');
         // Process results for this batch
         batch.forEach((repo, index) => {
           const repoData = data.data?.[`repo${index}`];
-          if (repoData) {
-            const repoKey = `${repo.owner}/${repo.name}`;
-            results[repoKey] = repoData.isArchived;
-          }
+          const repoKey = repo.owner + '/' + repo.name;
+          if (repoData?.nameWithOwner?.toLowerCase() !== repoKey.toLowerCase() || typeof repoData.isArchived !== 'boolean') throw new Error('Missing repository archive evidence');
+          results[repoKey] = repoData.isArchived;
         });
 
         await log(`   ✅ Batch ${Math.floor(i / BATCH_SIZE) + 1}/${Math.ceil(repositories.length / BATCH_SIZE)} processed (${batch.length} repositories)`, { verbose: true });
       } catch (batchError) {
-        await log(`   ⚠️  GraphQL batch query failed: ${cleanErrorMessage(batchError)}`, { level: 'warning' });
+        await log(`   ⚠️  GraphQL batch query failed: ${diagnostic(batchError)}`, { level: 'warning' });
 
         // Fall back to individual REST API calls for this batch
         await log('   🔄 Falling back to REST API for batch...', { verbose: true });
 
         for (const repo of batch) {
           try {
-            const cmd = `gh api repos/${repo.owner}/${repo.name} --jq .archived`;
-
-            // #1756: route REST fallback through execGhWithRetry for transient 5xx + rate-limit
-            const { stdout } = await execGhWithRetry(cmd, {
-              execOptions: { encoding: 'utf8', env: process.env },
-              label: `gh api repos (${repo.owner}/${repo.name})`,
-            });
-            const isArchived = stdout.trim() === 'true';
-
-            const repoKey = `${repo.owner}/${repo.name}`;
-            results[repoKey] = isArchived;
-          } catch {
-            // If we can't check, assume it's not archived (safer to include than exclude)
-            const repoKey = `${repo.owner}/${repo.name}`;
-            results[repoKey] = false;
-            await log(`   ⚠️  Could not check ${repoKey}, assuming not archived`, { verbose: true });
+            const repoKey = repo.owner + '/' + repo.name;
+            const record = await ghJson(run, ['api', 'repos/' + repoKey]);
+            if (record?.error || record?.full_name?.toLowerCase() !== repoKey.toLowerCase() || typeof record.archived !== 'boolean') throw new Error('Invalid archive evidence', { cause: batchError });
+            results[repoKey] = record.archived;
+          } catch (error) {
+            const repoKey = repo.owner + '/' + repo.name;
+            results[repoKey] = null;
+            await log('   ⚠️ Archive state unavailable for ' + repoKey + ': ' + diagnostic(error), { level: 'warning' });
           }
         }
       }
@@ -370,7 +375,7 @@ export async function batchCheckArchivedRepositories(repositories) {
 
     return results;
   } catch (error) {
-    await log(`   ❌ Batch archived check failed: ${cleanErrorMessage(error)}`, { level: 'error' });
+    await log(`   ❌ Batch archived check failed: ${diagnostic(error)}`, { level: 'error' });
     return {};
   }
 }

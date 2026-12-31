@@ -49,6 +49,10 @@ export const validateToolConnection = async ({ tool = 'claude', model, verbose =
   if (tool === 'gemini') {
     return (await import('../gemini.mjs')).validateGeminiConnection(model, { useRouter });
   }
+  if (tool !== 'claude') {
+    await log?.('Unsupported agent connection probe', { level: 'error' });
+    return false;
+  }
   const validateClaude = validateClaudeConnection || (await import('../claude.mjs')).validateClaudeConnection;
   return validateClaude(model, { useRouter });
 };

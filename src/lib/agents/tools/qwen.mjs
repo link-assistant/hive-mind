@@ -1,6 +1,6 @@
 #!/usr/bin/env node
+import { resumeForTool } from '../../cli/solve/resume-command.mjs';
 import { withTaskMemory } from '../../prompts/task-memory.mjs';
-import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
 import { runAutonomousTask } from '../../cli/tasks/autonomous-task.mjs';
 import { buildGeolocationEnv, withGeolocationPolicy } from '../../prompts/geolocation-policy.mjs';
 import { promptText } from '../../prompts/prompt-text.mjs';
@@ -37,7 +37,7 @@ import { classifyRetryableError, createTransientRetryBudget, prepareRetryAfterEr
 import { isEdgeBlockedResponse } from '../../limits/subscription-error.mjs'; // Issue #4053
 import { createRetryProgressObserver } from './runtime/retry-progress.mjs';
 import { getCumulativeContextInputTokens, getRestoredContextInputTokens, toTokenCount } from '../../prompts/context-fill.mjs';
-import { ensureAiToolScratchIgnored, filterAiToolScratchFromStatus } from '../ai-tool-scratch.mjs';
+import { createUncommittedChangesCheck } from './runtime/uncommitted-changes.mjs';
 import { getTerminalEventCompletionHealth } from './runtime/run-health.mjs'; // Issue #1990
 import { takeJsonRecords } from '../../runtime/json-stream.mjs'; // Issue #2119
 import { createToolCallLoopGuard, resolveRepeatedToolCallLimit } from './runtime/call-loop-guard.mjs'; // Issue #2316, #2395
@@ -596,6 +596,7 @@ const runTask = async (params, taskEnv) => {
       const launch = dollar({
         cwd: tempDir,
         mirror: false,
+        capture: false,
         env: qwenEnv,
       });
       const execCommand = isRouterAuthGuardRequired(qwenEnv) ? launch`sh -c ${commandScript}` : launch`sh -lc ${commandScript}`;
@@ -668,7 +669,7 @@ const runTask = async (params, taskEnv) => {
           tool: 'Qwen Code',
           resetTime: limitInfo.resetTime,
           sessionId,
-          resumeCommand: sessionId ? `${process.argv[0]} ${process.argv[1]} ${argv.url} --tool qwen --resume ${sessionId}` : null,
+          resumeCommand: resumeForTool(argv, sessionId, tempDir, 'qwen'),
         });
         for (const line of messageLines) {
           await log(line, { level: 'warning' });
@@ -719,7 +720,7 @@ const runTask = async (params, taskEnv) => {
                 maxDelayMs: isRequestTimeoutRetry ? retryLimits.maxRequestTimeoutDelayMs : retryLimits.maxTransientErrorDelayMs,
                 minDelayMs: retryLimits.minTransientErrorDelayMs,
               });
-              const delay = retryPlan.delay;
+              const delay = Math.min(retryPlan.delay, retryDecision.delayMs);
               const delayLabel = delay >= 60000 ? `${Math.round(delay / 60000)} min` : `${Math.round(delay / 1000)}s`;
               await log(`\n⚠️ ${retryableError.label} detected. Retry ${retryCount + 1} in ${delayLabel}${argv.resume ? ' (resume requested)' : ''} (${transientRetryBudget.describeProgress()})...`, { level: 'warning' });
               await waitForRetryDelay(delay, log);
@@ -845,91 +846,7 @@ const runTask = async (params, taskEnv) => {
   }
 };
 
-export const checkForUncommittedChanges = async (tempDir, owner, repo, branchName, $, log, autoCommit = false, autoRestartEnabled = true) => {
-  await log('\n🔍 Checking for uncommitted changes...');
-  // Issue #2119: AI tools leave scratch state (.formal-ai/, .playwright-mcp/) in
-  // the workspace. Ignoring it here keeps it out of both this check and 'git add -A'.
-  await ensureAiToolScratchIgnored(tempDir, log);
-  try {
-    const gitStatusResult = await $({ cwd: tempDir })`git status --porcelain 2>&1`;
-
-    if (gitStatusResult.code === 0) {
-      const statusOutput = filterAiToolScratchFromStatus(gitStatusResult.stdout.toString().trim());
-
-      if (statusOutput) {
-        await log('📝 Found uncommitted changes');
-        await log('Changes:');
-        for (const line of statusOutput.split('\n')) {
-          await log(`   ${line}`);
-        }
-
-        if (autoCommit) {
-          await log('💾 Auto-committing changes (--auto-commit-uncommitted-changes is enabled)...');
-
-          const addResult = await $({ cwd: tempDir })`git add -A`;
-          if (addResult.code === 0) {
-            const commitMessage = 'Auto-commit: Changes made by Qwen Code during problem-solving session';
-            const commitResult = await $({ cwd: tempDir })`git commit -m ${commitMessage}`;
-
-            if (commitResult.code === 0) {
-              await log('✅ Changes committed successfully');
-
-              const pushResult = await $({ cwd: tempDir })`git push origin ${branchName} 2>&1`;
-
-              if (pushResult.code === 0) {
-                await log('✅ Changes pushed successfully');
-              } else {
-                await log(`⚠️ Warning: Could not push changes: ${commandOutput(pushResult)}`, {
-                  level: 'warning',
-                });
-              }
-            } else {
-              await log(`⚠️ Warning: Could not commit changes: ${commitResult.stderr?.toString().trim()}`, {
-                level: 'warning',
-              });
-            }
-          } else {
-            await log(`⚠️ Warning: Could not stage changes: ${addResult.stderr?.toString().trim()}`, {
-              level: 'warning',
-            });
-          }
-          return false;
-        } else if (autoRestartEnabled) {
-          await log('');
-          await log('⚠️  IMPORTANT: Uncommitted changes detected!');
-          await log('   Qwen Code made changes that were not committed.');
-          await log('');
-          await log('🔄 AUTO-RESTART: Restarting Qwen Code to handle uncommitted changes...');
-          await log('   Qwen Code will review the changes and decide what to commit.');
-          await log('');
-          return true;
-        } else {
-          await log('');
-          await log('⚠️  Uncommitted changes detected but auto-restart is disabled.');
-          await log('   Use --auto-restart-on-uncommitted-changes to enable or commit manually.');
-          await log('');
-          return false;
-        }
-      } else {
-        await log('✅ No uncommitted changes found');
-        return false;
-      }
-    } else {
-      await log(`⚠️ Warning: Could not check git status: ${gitStatusResult.stderr?.toString().trim()}`, {
-        level: 'warning',
-      });
-      return false;
-    }
-  } catch (gitError) {
-    reportError(gitError, {
-      context: 'check_uncommitted_changes_qwen',
-      tempDir,
-      operation: 'git_status_check',
-    });
-    await log(`⚠️ Warning: Error checking for uncommitted changes: ${gitError.message}`, { level: 'warning' });
-    return false;
-  }
-};
+export const checkForUncommittedChanges = createUncommittedChangesCheck('Qwen Code');
 
 export default {
   validateQwenConnection,

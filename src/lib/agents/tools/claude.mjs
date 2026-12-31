@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { checkAgentCommanderGuidance } from '../native/native-agent-command.mjs';
+import { claimClaudeId, recordAgentId } from '../../../recovery/identity.mjs';
 import { withTaskMemory } from '../../prompts/task-memory.mjs';
 import { claudeThinkingLabel, recordThinking } from '../effective-thinking.mjs';
 import { runAutonomousTask } from '../../cli/tasks/autonomous-task.mjs';
@@ -23,10 +25,9 @@ import { sanitizeObjectStrings } from '../../logging/sanitize/unicode-sanitizati
 import { createSubAgentCallEntry, accumulateSubAgentUsage, displaySessionTokenUsage } from '../claude/runtime/budget-stats.mjs';
 import { buildClaudeResumeCommand, buildClaudeAutonomousResumeCommand, startClaudeNativeCommand } from '../claude/runtime/command-builder.mjs';
 import { beginAnthropicCostScope, seedCumulativeAnthropicCost, addAnthropicRunCost, captureAnthropicResultCost } from '../claude/pricing/cost-accumulator.mjs'; // Issues #1886, #2056, #2119
-import { buildSolveResumeCommand } from '../../cli/solve/resume-command.mjs'; // Issue #942
+import { buildSolveResumeCommand, resumeTarget } from '../../cli/solve/resume-command.mjs'; // Issue #942
 import { postTrackedComment } from '../../github/comments/tool-comments.mjs'; // Issue #1625
 import { buildSessionForceKilledComment } from '../../sessions/force-killed-comment.mjs'; // Issue #1510/#2492
-import { handleClaudeRuntimeSwitch } from '../claude/runtime/runtime-switch.mjs'; // see issue #1141
 import { CLAUDE_MODELS as availableModels, mapClaudeSubAgentModelToEnvValue } from '../../../models/index.mjs'; // Issue #1221, #1978
 import { applyServedModelPricing } from '../../formal-ai/pricing.mjs'; // Issue #2119, #3279
 import { createToolAttribution } from '../../formal-ai/attribution.mjs'; // Issue #3279
@@ -36,7 +37,7 @@ import { ensureClaudeAuthAuthority } from '../claude/auth/authority.mjs'; // Iss
 import { shellQuote } from '../../runtime/shell-command.mjs';
 import { buildMcpConfigWithoutPlaywright, ensureClaudePlaywrightMcpServer } from '../../playwright/mcp.mjs';
 import { resolveClaudeSessionToolFlags } from '../../prompts/useless-tools.mjs';
-import { resolveRepositoryClaudePluginArgs } from '../claude/repository-config.mjs';
+import { createClaudeSessionFiles } from '../claude/repository-config.mjs';
 import { ensureClaudeQuietConfig } from '../claude/quiet-config.mjs';
 import { fetchModelInfo } from '../../models/info.mjs';
 import { classifyRetryableError, createTransientRetryBudget, describeClassificationEvidence, logExecutionContext, prepareRetryAfterError, waitWithCountdown } from './runtime/retry.mjs';
@@ -51,12 +52,12 @@ import { resolveRouterAuthenticationError, streamWithRouterAuthenticationGuard }
 import { createThinkingBlockRecovery } from '../claude/runtime/thinking-block-recovery.mjs'; // Issue #1834 (PR #1835 feedback)
 import { buildMissingClaudeResultMessage, collectClaudeStreamEventFacts, describeBenignFinalToolResult, describeFinalToolResultFailure, formatFinalToolResultOutput, getClaudeApiErrorMetadata, getClaudeMessageContent, shouldFailClaudeStreamWithoutResult, updateTerminalToolResult } from '../claude/runtime/stream-events.mjs';
 import { assessClaudeTurnCompletion, buildIncompleteTurnContinuationPrompt, createClaudePrintTurnTracker } from '../claude/runtime/print-turn.mjs'; // Issue #2301
-import { interpretClaudeExitCode, isProcessGroupAlive, describeExitCode } from '../claude/runtime/process-exit.mjs'; // Issue #3015; #4077 names the signal in the fallback
+import { reconcileClaudeExit, interpretClaudeExitCode, isProcessGroupAlive, describeExitCode } from '../claude/runtime/process-exit.mjs'; // Issue #3015; #4077 names the signal in the fallback
 import { createClaudeResultCloseController } from '../claude/runtime/result-close.mjs'; // Issue #3015
 import { createRepeatedToolCallBreaker, explainFailureWithToolHistory, publishRepeatedToolCallVerdict, resolveRepeatedToolCallLimit } from '../repeated-tool-call-breaker.mjs'; // Issue #2247 (H4/H10), #2316, #2395
 import { formatNumber, mapModelToId, checkModelVisionCapability, resolveClaudeModelForExecution } from '../claude/runtime/model-utils.mjs';
 import { renameLogToSessionId } from '../../sessions/log-rename.mjs'; // Issue #2160
-import { showResumeCommand } from '../claude/runtime/resume-output.mjs';
+import { showAdapterResume } from '../claude/runtime/resume-output.mjs';
 import { stringifyErrorValue, isSourceFragmentErrorText } from '../../runtime/errors/error-text.mjs'; // Issue #2141; #4077
 import { createPullRequestBaseBranchCommandIntervention } from '../../github/pulls/pr-base-command-intervention.mjs';
 import { getClaudeVersion, resolveThinkingSettings, setClaudeVersion, validateClaudeConnection } from '../claude/runtime/connection.mjs';
@@ -64,21 +65,12 @@ import { extractClaudeEventModelIds, getLatestObservedModelFor, recordObservedMo
 export { availableModels, fetchModelInfo }; // Re-export for backward compatibility
 export { formatNumber, mapModelToId, checkModelVisionCapability };
 export { getClaudeVersion, resolveThinkingSettings, setClaudeVersion, validateClaudeConnection };
-export { handleClaudeRuntimeSwitch };
 export const checkPlaywrightMcpAvailability = ensureClaudePlaywrightMcpServer;
 export const executeClaude = async params => {
   const { issueUrl, issueNumber, prNumber, prUrl, branchName, tempDir, workspaceTmpDir, isContinueMode, mergeStateStatus, forkedRepo, feedbackLines, cloneStatusLines, forkActionsUrl, owner, repo, argv, log, setLogFile, getLogFile, formatAligned, getResourceSnapshot, claudePath, $ } = params;
   // Issue #2056: reset fresh sessions while retaining issue #1886's true-resume accumulation.
   beginAnthropicCostScope({ resume: argv.resume, previousAnthropicCost: argv.previousAnthropicCost });
-  if (argv.promptSubagentsViaAgentCommander) {
-    try {
-      await $`which start-agent`;
-      argv.agentCommanderInstalled = true;
-    } catch {
-      argv.agentCommanderInstalled = false;
-      await log('⚠️  agent-commander not installed; prompt guidance will be skipped (npm i -g @link-assistant/agent-commander)');
-    }
-  }
+  await checkAgentCommanderGuidance({ argv, log });
   const { buildUserPrompt, buildSystemPrompt } = await import('../../prompts/claude.mjs');
   const mappedModel = mapModelToId(argv.model);
   const modelSupportsVision = await checkModelVisionCapability(mappedModel);
@@ -147,7 +139,6 @@ export const executeClaude = async params => {
       feedbackLines,
       claudePath,
       $,
-      // For interactive mode
       owner,
       repo,
       prNumber,
@@ -158,12 +149,10 @@ export const executeClaude = async params => {
     })
   );
 };
-// Separate cost/session accounting keeps this runner within the file-size cap (issues #1710, #2175).
 import { calculateModelCost } from '../claude/runtime/cost.mjs';
 export { calculateModelCost };
 import { calculateSessionTokens } from '../claude/runtime/session-tokens.mjs';
 export { calculateSessionTokens };
-// Extracted to lib/agents/claude/runtime/stderr.mjs (Issue #477, #1337)
 import { isStderrError, createClaudeStderrObserver } from '../claude/runtime/stderr.mjs';
 import { checkForUncommittedChanges } from '../claude/runtime/uncommitted-changes.mjs';
 import { logFinalPrompts } from '../../logging/prompt-log.mjs'; // PR #4083 feedback: full final prompts in every log
@@ -188,7 +177,6 @@ const runTask = async (params, taskEnv) => {
     claudePath,
     waitForRetryDelay = waitWithCountdown,
     $, // Add command-stream $ to params
-    // For interactive mode
     owner,
     repo,
     prNumber,
@@ -222,6 +210,7 @@ const runTask = async (params, taskEnv) => {
   let incompleteTurnPrompt = null;
   // Issue #1834: resume before a fresh restart; preserve recovery caps across retries.
   const tryThinkingBlockRecovery = createThinkingBlockRecovery({ argv, tempDir, branchName, $, log });
+  const sessionFiles = createClaudeSessionFiles({ projectDir: tempDir, log });
   const executeWithRetry = async () => {
     const promptForAttempt = [prompt, baseBranchInterventionPrompt, incompleteTurnPrompt].filter(Boolean).join('\n\n');
     if (retryCount === 0) {
@@ -345,6 +334,7 @@ const runTask = async (params, taskEnv) => {
     // the primary each turn. Only for plain `--model` runs with a distinct fallback.
     const mappedFallbackModel = argv.fallbackModel ? await resolveClaudeModelForExecution(argv.fallbackModel, { useRouter, log }) : undefined;
     const useClaudeFallbackModel = !resolvedPlanModel && mappedFallbackModel && mappedFallbackModel !== effectiveModel;
+    const initialSessionId = isPrepareOnly(argv) ? null : await claimClaudeId({ resume: argv.resume, log });
     let claudeArgs = `--output-format stream-json --verbose --dangerously-skip-permissions --model ${effectiveModel}`;
     if (useClaudeFallbackModel) claudeArgs += ` --fallback-model ${mappedFallbackModel}`;
     let queuedFeedback = [];
@@ -367,8 +357,10 @@ const runTask = async (params, taskEnv) => {
     const claudeWorkLanguage = await import('../../i18n/i18n.mjs').then(i18n => i18n.getWorkLocale?.() ?? null).catch(() => null);
     await ensureClaudeQuietConfig({ log, workLanguage: claudeWorkLanguage });
     const { mcpConfigPath, disallowedToolsList } = await resolveClaudeSessionToolFlags({ argv, log, fallbackBuildMcpConfigWithoutPlaywright: buildMcpConfigWithoutPlaywright, projectDir: tempDir });
+    sessionFiles.track(mcpConfigPath);
+    if (initialSessionId) claudeArgs += ' --session-id ' + initialSessionId;
     if (mcpConfigPath) claudeArgs += ` --strict-mcp-config --mcp-config "${mcpConfigPath}"`;
-    const { args: repositoryPluginArgs } = await resolveRepositoryClaudePluginArgs({ projectDir: tempDir, log }); // Issue #3785: repository plugins, this session only
+    const { args: repositoryPluginArgs } = await sessionFiles.plugins(); // Issue #3785: repository plugins, this session only
     for (let i = 1; i < repositoryPluginArgs.length; i += 2) claudeArgs += ` --plugin-dir "${repositoryPluginArgs[i]}"`;
     if (disallowedToolsList.length) claudeArgs += ` --disallowedTools ${disallowedToolsList.join(' ')}`;
     if (streamingInput) {
@@ -388,7 +380,10 @@ const runTask = async (params, taskEnv) => {
       ],
     });
     const preparedResult = await logPreparedToolCommand({ argv, fullCommand, log, formatAligned });
-    if (preparedResult) return preparedResult;
+    if (preparedResult) {
+      await sessionFiles.retain();
+      return preparedResult;
+    }
     try {
       const { thinkingBudget: resolvedThinkingBudget, thinkLevel, isNewVersion, maxBudget } = await resolveThinkingSettings({ ...argv, model: effectiveModel }, log);
       const { parsed: requestedSubSessionSize, contextWindowTokens: fetchedContextWindowTokens } = await resolveSubSessionSize({ rawValue: argv.subSessionSize, tool: 'claude', modelId: effectiveModel, fetchModelInfo, log });
@@ -427,7 +422,7 @@ const runTask = async (params, taskEnv) => {
       await assertAdmittedClaudeAuth({ env: { ...process.env, ...claudeEnv } });
       routerGuardEnv = { ...process.env, ...claudeEnv };
       assertRouterTaskAuthentication({ tool: argv.tool || 'claude', cwd: tempDir, env: routerGuardEnv });
-      execCommand = startClaudeNativeCommand({ $, tempDir, claudeEnv, command: toolInvocation.command, resume: argv.resume, streamingInput, effectiveModel, fallbackModelArgs, mcpDisableArgs, disallowedToolsArgs, promptForAttempt, systemPrompt });
+      execCommand = startClaudeNativeCommand({ $, tempDir, claudeEnv, command: toolInvocation.command, resume: argv.resume, initialSessionId, streamingInput, effectiveModel, fallbackModelArgs, mcpDisableArgs, disallowedToolsArgs, promptForAttempt, systemPrompt });
       routerStream = streamWithRouterAuthenticationGuard({ command: execCommand, tool: argv.tool || 'claude', env: routerGuardEnv, cwd: tempDir, log });
       if (streamingInput) {
         await attachStreamingInput(bidirectionalHandler, execCommand, promptForAttempt, log, !!argv.verbose);
@@ -440,7 +435,7 @@ const runTask = async (params, taskEnv) => {
         await log(formatAligned('🍴', 'Fork:', forkedRepo, 2));
       }
       await log(`\n${formatAligned('▶️', 'Streaming output:', '')}\n`);
-      let exitCode = 0;
+      let exitCode = null;
       let stdoutLineBuffer = '';
       const stderrObserver = createClaudeStderrObserver({ evidence: usageLimitEvidence, errors: stderrErrors });
       let resultEventReceived = false;
@@ -448,28 +443,29 @@ const runTask = async (params, taskEnv) => {
       let postResultCancelledToolResultCount = 0;
       let subagentToolResultErrorCount = 0;
       let forceExitTriggered = false;
+      let sentSignal = null;
       let firstChunkReceived = false;
       let isStartupTimeout = false;
       let lastEventTime = null;
       let isActivityTimeout = false;
       // Issue #1516: Kill process group (-pid) so leaked /bin/sh children don't survive
       // prettier-ignore
-      const killProcessTree = signal => { try { const pid = execCommand.pid || execCommand._pid; if (pid) { process.kill(-pid, signal); return; } } catch { /* not group leader */ } execCommand.kill(signal); };
+      const killProcessTree = signal => { try { const pid = execCommand.pid || execCommand._pid; if (pid) { process.kill(-pid, signal); return; } } catch { /* not group leader */ } return execCommand.kill(signal); };
       const forceExitOnTimeout = async () => {
         if (forceExitTriggered) return;
         forceExitTriggered = true;
         await log(`⚠️ Stream timeout — sending SIGTERM for graceful shutdown (Issue #1280, #1510, #1516)`, { verbose: true });
         try {
           if (execCommand.kill) {
-            killProcessTree('SIGTERM');
+            if (killProcessTree('SIGTERM') !== false) sentSignal = 'SIGTERM';
             // Issue #1346/#1510: Follow up with SIGKILL after 5s if still alive
             const t = setTimeout(() => {
               try {
                 // Issue #3015: result.code is set once the shell exits, while the CLI in its group can still run.
                 const pid = execCommand.pid || execCommand._pid;
-                if (pid ? isProcessGroupAlive(pid) : !execCommand.result?.code) {
+                if (pid ? isProcessGroupAlive(pid) : execCommand.result?.code == null) {
                   log(`⚠️ Process tree did not exit after SIGTERM, sending SIGKILL (Issue #1516)`, { verbose: true });
-                  killProcessTree('SIGKILL');
+                  if (killProcessTree('SIGKILL') !== false) sentSignal = 'SIGKILL';
                 }
               } catch {
                 /* exited */
@@ -663,6 +659,7 @@ const runTask = async (params, taskEnv) => {
               if (!sessionId && data.session_id) {
                 sessionId = data.session_id;
                 await log(`📌 Session ID: ${sessionId}`);
+                await recordAgentId(sessionId, { log });
                 // Issue #2160: shared implementation, so restart/watch iterations rename their
                 // logs too and a caller that forgets the accessors gets a named reason.
                 const renameResult = await renameLogToSessionId({ sessionId, getLogFile, setLogFile, log });
@@ -847,7 +844,7 @@ const runTask = async (params, taskEnv) => {
         } else if (chunk.type === 'exit') {
           // command-stream v0.9.4 stream() did not yield exit chunks (Issue #1280); newer releases do.
           // Issue #3015: our own SIGTERM after a successful result (exit 143) is not a failure.
-          const exitVerdict = interpretClaudeExitCode({ code: chunk.code, forceExitTriggered, resultCloseTimeoutFired: resultClose.state().timeoutFired, resultSuccessReceived });
+          const exitVerdict = interpretClaudeExitCode({ code: chunk.code, sentSignal, forceExitTriggered, resultCloseTimeoutFired: resultClose.state().timeoutFired, resultSuccessReceived });
           exitCode = exitVerdict.exitCode;
           if (exitVerdict.failed) commandFailed = true;
           if (exitVerdict.ignored) await log(`ℹ️ ${exitVerdict.reason} (Issue #3015)`, { verbose: true });
@@ -911,24 +908,9 @@ const runTask = async (params, taskEnv) => {
       }
       resultClose.stop(); // Issue #1280
       if (resultEventReceived) {
-        await log(forceExitTriggered ? '⚠️ Stream exited via force-kill timeout' : '✅ Stream closed normally after result event', { verbose: true });
+        await log(forceExitTriggered ? '⚠️ Stream exited via force-kill timeout' : 'Stream closed after result event', { verbose: true });
       }
-      if (execCommand.result && typeof execCommand.result.code === 'number') {
-        const resultExitCode = execCommand.result.code;
-        // Specifically detect "command not found" via exit code 127
-        if (resultExitCode === 127 && !commandFailed) {
-          commandFailed = true;
-          await log(`\n❌ Command not found (exit code 127) - "${claudePath}" is not installed or not in PATH\n   Please ensure Claude CLI is installed: npm install -g @anthropic-ai/claude-code`, { level: 'error' });
-        }
-        if (exitCode === 0 && resultExitCode !== 0) {
-          // A real CLI failure takes precedence over an earlier in-session tool failure.
-          // A forced close is judged by the timeout/recovery logic (Issue #3015: same helper as the exit chunk).
-          const exitVerdict = interpretClaudeExitCode({ code: resultExitCode, forceExitTriggered, resultCloseTimeoutFired: resultClose.state().timeoutFired, resultSuccessReceived });
-          exitCode = exitVerdict.exitCode;
-          if (exitVerdict.failed) commandFailed = true;
-          await log(exitVerdict.ignored ? `ℹ️ ${exitVerdict.reason} (Issue #3015)` : `⚠️ Updated exit code from command result: ${resultExitCode}`, { verbose: true });
-        }
-      }
+      ({ exitCode, commandFailed, lastMessage } = await reconcileClaudeExit({ execCommand, exitCode, commandFailed, lastMessage, claudePath, sentSignal, forceExitTriggered, resultCloseTimeoutFired: resultClose.state().timeoutFired, resultSuccessReceived, log }));
       // Issue #1472: Flush remaining queued comments, log diagnostic summary, warn on zero events
       if (interactiveHandler) {
         if (!interactiveHandler._firstEventLogged) {
@@ -1100,7 +1082,7 @@ const runTask = async (params, taskEnv) => {
           if (!isStartupTimeout && sessionId && !argv.resume) argv.resume = sessionId;
           // Issue #2037: retry same model on capacity errors before falling back; a switch retries fast.
           const retryPlan = await prepareRetryAfterError({ tool: 'claude', argv, log, actualModel: getLatestObservedModelFor(argv.model), errorMessage: retryableLastError.message || lastMessage, retryCount, initialDelayMs: initialDelay, maxDelayMs: maxDelay, minDelayMs: minDelay });
-          const delay = retryPlan.delay;
+          const delay = Math.min(retryPlan.delay, retryDecision.delayMs);
           const errorLabel = isStartupTimeout ? 'Stream startup timeout (Issue #1472/#1475)' : isActivityTimeout ? 'Stream activity timeout (Issue #1472)' : isRequestTimeout ? 'Request timeout' : retryableLastError.label || (isOverloadError || (lastMessage.includes('API Error: 500') && lastMessage.includes('Overloaded')) || (lastMessage.includes('API Error: 529') && lastMessage.includes('Overloaded')) ? `API overload (${lastMessage.includes('529') ? '529' : '500'})` : isInternalServerError || lastMessage.includes('Internal server error') ? 'Internal server error (500)' : isRateLimitError ? 'Server rate limited (429)' : '503 network error');
           const notRetryableHint = apiMarkedNotRetryable ? ' (API says not retryable — will stop early if no progress)' : '';
           const delayLabel = delay >= 60000 ? `${Math.round(delay / 60000)} min` : `${Math.round(delay / 1000)}s`;
@@ -1167,7 +1149,7 @@ const runTask = async (params, taskEnv) => {
             sessionId,
             interactiveResumeCommand: hasSession ? buildClaudeResumeCommand({ tempDir, sessionId, model: argv.model }) : null,
             autonomousResumeCommand: hasSession ? buildClaudeAutonomousResumeCommand({ tempDir, sessionId, model: argv.model }) : null,
-            solveResumeCommand: hasSession && argv?.url ? buildSolveResumeCommand({ issueUrl: argv.url, sessionId, tool: argv.tool || 'claude', model: argv.model, fallbackModel: argv.fallbackModel, tempDir }) : null,
+            solveResumeCommand: hasSession && resumeTarget(argv) ? buildSolveResumeCommand({ issueUrl: resumeTarget(argv), sessionId, tool: argv.tool || 'claude', model: argv.model, fallbackModel: argv.fallbackModel, tempDir, extraArgs: argv._solveResumeExtraArgs }) : null,
           });
           for (const line of messageLines) await log(line, { level: 'warning' });
         } else if (lastMessage.includes('context_length_exceeded')) {
@@ -1176,7 +1158,6 @@ const runTask = async (params, taskEnv) => {
           await log(exitCode === 0 ? `\n\n❌ Claude session failed (the CLI itself exited with code 0): ${String(lastMessage).slice(0, 300)}` : `\n\n❌ Claude command failed with exit code ${describeExitCode(exitCode)}`, { level: 'error' });
           if (!subscriptionError && sessionId && !argv.resume && tempDir) {
             await log(`📌 Session ID: ${sessionId}`);
-            await showResumeCommand(sessionId, tempDir, claudePath, argv.model, log, argv);
           }
         }
       }
@@ -1195,8 +1176,8 @@ const runTask = async (params, taskEnv) => {
         await log('\n📈 System resources after execution:', { verbose: true });
         await log(`   Memory: ${resourcesAfter.memory.split('\n')[1]}`, { verbose: true });
         await log(`   Load: ${resourcesAfter.load}`, { verbose: true });
-        if (!subscriptionError) await showResumeCommand(sessionId, tempDir, claudePath, argv.model, log, argv);
-        const resumableSessionId = subscriptionError && (await hasClaudeResumeState({ tempDir, sessionId, env: routerGuardEnv })) ? sessionId : null;
+        if (!subscriptionError) await showAdapterResume(sessionId, tempDir, claudePath, argv.model, log, argv);
+        const resumableSessionId = subscriptionError && (await hasClaudeResumeState({ tempDir, sessionId, env: routerGuardEnv, log })) ? sessionId : null;
         // Issue #1886: on failure (usually a usage-limit hit → auto-resume) fold
         // the captured cost into the cumulative total so autoContinueWhenLimitResets
         // carries it forward. A limit hit ends as is_error → fall back to the
@@ -1246,7 +1227,7 @@ const runTask = async (params, taskEnv) => {
       const cumulativeAnthropicCostUSD = addAnthropicRunCost(anthropicTotalCostUSD);
       const previousAnthropicCostUSD = cumulativeAnthropicCostUSD - (anthropicTotalCostUSD || 0);
       await displaySessionTokenUsage({ sessionId, tempDir, resultModelUsage, anthropicTotalCostUSD: cumulativeAnthropicCostUSD, previousAnthropicCostUSD, argv, log });
-      await showResumeCommand(sessionId, tempDir, claudePath, argv.model, log, argv);
+      await showAdapterResume(sessionId, tempDir, claudePath, argv.model, log, argv);
       return {
         success: true,
         sessionId,
@@ -1303,7 +1284,7 @@ const runTask = async (params, taskEnv) => {
           if (sessionId && !argv.resume) argv.resume = sessionId;
           // Issue #2037: retry same model on capacity errors before falling back; a switch retries fast.
           const retryPlan = await prepareRetryAfterError({ tool: 'claude', argv, log, actualModel: getLatestObservedModelFor(argv.model), errorMessage: errorStr, retryCount, initialDelayMs: initialDelay, maxDelayMs: maxDelay, minDelayMs: minDelay });
-          const delay = retryPlan.delay;
+          const delay = Math.min(retryPlan.delay, retryDecision.delayMs);
           const errorLabel = isTimeoutException ? 'Request timeout' : retryableException.label || (errorStr.includes('Overloaded') ? `API overload (${errorStr.includes('529') ? '529' : '500'})` : errorStr.includes('Internal server error') ? 'Internal server error (500)' : '503 network error');
           const delayLabel = delay >= 60000 ? `${Math.round(delay / 60000)} min` : `${Math.round(delay / 1000)}s`;
           await log(`\n⚠️ ${errorLabel} in exception. Retry ${retryCount + 1} in ${delayLabel}${argv.resume ? ' (resume requested)' : ''} (${transientRetryBudget.describeProgress()})...`, { level: 'warning' });
@@ -1331,7 +1312,7 @@ const runTask = async (params, taskEnv) => {
         // Issue #1845: surface the actual exception message so callers can show it to users
         errorInfo: { message: organizationHold?.message || errorStr },
         subscriptionError: organizationHold,
-        resumableSessionId: organizationHold && (await hasClaudeResumeState({ tempDir, sessionId, env: routerGuardEnv })) ? sessionId : null,
+        resumableSessionId: organizationHold && (await hasClaudeResumeState({ tempDir, sessionId, env: routerGuardEnv, log })) ? sessionId : null,
         queuedFeedback, // Issue #817: Bidirectional mode feedback
       };
     } finally {
@@ -1339,11 +1320,14 @@ const runTask = async (params, taskEnv) => {
       await finalizeAttemptInput().catch(() => {});
     }
   }; // End of executeWithRetry function
-  const claudeResult = (await executeWithRetry().finally(() => claudeAttribution.finalize({ branchName }))) || {}; // Start with retry logic; attribution is finalized on every path (issue #3279)
+  const claudeResult =
+    (await executeWithRetry()
+      .finally(sessionFiles.cleanup)
+      .finally(() => claudeAttribution.finalize({ branchName }))) || {}; // Start with retry logic; attribution is finalized on every path (issue #3279)
   // Issue #2119, #3279: price by the model that answered (Formal AI: $0); a non-Anthropic model behind a non-Anthropic ANTHROPIC_BASE_URL loses Claude's Anthropic list price.
   const servedPricing = applyServedModelPricing({ tool: 'claude', model: argv.model, servedModels: Object.keys(claudeResult.resultModelUsage || {}), baseUrl: claudeBaseUrl, pricingInfo: claudeResult.pricingInfo ?? null, publicPricingEstimate: claudeResult.publicPricingEstimate ?? null, anthropicTotalCostUSD: claudeResult.anthropicTotalCostUSD ?? null, tokenUsage: claudeResult.streamTokenUsage ?? null, resultModelUsage: claudeResult.resultModelUsage ?? null });
   return { ...claudeResult, ...servedPricing };
 };
 // Export all functions as default object too
 // prettier-ignore
-export default { validateClaudeConnection, handleClaudeRuntimeSwitch, executeClaude, executeClaudeCommand, checkForUncommittedChanges, calculateSessionTokens, getClaudeVersion, setClaudeVersion, resolveThinkingSettings, checkModelVisionCapability };
+export default { validateClaudeConnection, executeClaude, executeClaudeCommand, checkForUncommittedChanges, calculateSessionTokens, getClaudeVersion, setClaudeVersion, resolveThinkingSettings, checkModelVisionCapability };

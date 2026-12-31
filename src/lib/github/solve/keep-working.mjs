@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { confirmedCommand } from '../../runtime/exec-receipt.mjs';
 import { QUIET_PROBE } from '../../runtime/quiet-probe.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
 
@@ -72,14 +73,14 @@ export const collectDeferredWorkSources = async ({ owner, repo, prNumber, result
   try {
     // Issue #2135: `mirror: false` - the description is scanned here, not shown.
     const prResult = await $(QUIET_PROBE)`gh api repos/${owner}/${repo}/pulls/${prNumber} --jq '.body // ""'`;
-    if (prResult.code === 0) {
-      const body = prResult.stdout.toString();
-      if (body && body.trim()) {
-        sources.push({ source: 'pull request description', text: body });
-      }
+    if (!confirmedCommand(prResult)) throw new Error('Incomplete pull request description');
+    const body = prResult.stdout.toString();
+    if (body && body.trim()) {
+      sources.push({ source: 'pull request description', text: body });
     }
   } catch (error) {
     reportError(error, { context: 'keep_working_collect_pr_body', owner, repo, prNumber, operation: 'fetch_pr_body' });
+    throw new Error('Incomplete deferred-work scan of pull request description', { cause: error });
   }
 
   // 2. AI working-session / solution summary (in-memory, no token cost)
@@ -92,21 +93,26 @@ export const collectDeferredWorkSources = async ({ owner, repo, prNumber, result
     // Issue #2135: `mirror: false`. Every entry carries the file's patch, so
     // this answer is as large as the pull request's diff - and it was being
     // echoed into the log that gets attached to that same pull request.
-    const filesResult = await $(QUIET_PROBE)`gh api repos/${owner}/${repo}/pulls/${prNumber}/files --paginate`;
-    if (filesResult.code === 0) {
-      const files = JSON.parse(filesResult.stdout.toString() || '[]');
-      for (const file of files) {
-        const filename = file.filename || '';
-        if (!/\.(md|markdown|mdx)$/i.test(filename)) continue;
-        if (file.status === 'removed') continue;
-        const addedText = extractAddedLinesFromPatch(file.patch);
-        if (addedText && addedText.trim()) {
-          sources.push({ source: `changed markdown document ${filename}`, text: addedText });
-        }
+    const filesResult = await $(QUIET_PROBE)`gh api repos/${owner}/${repo}/pulls/${prNumber}/files --paginate --slurp`;
+    if (!confirmedCommand(filesResult)) throw new Error('Incomplete file list');
+    const pages = JSON.parse(filesResult.stdout.toString());
+    if (!Array.isArray(pages) || !pages.length || !pages.every(Array.isArray)) throw new Error('Incomplete file pages');
+    const files = pages.flat();
+    if (files.length >= 3000 || new Set(files.map(file => file.filename)).size !== files.length) throw new Error('Potentially truncated or repeated changed files');
+    for (const file of files) {
+      const filename = file.filename;
+      if (typeof filename !== 'string' || !filename) throw new Error('Missing changed file name');
+      if (!/\.(md|markdown|mdx)$/i.test(filename)) continue;
+      if (file.status === 'removed' || file.additions === 0) continue;
+      if (typeof file.patch !== 'string' || !file.patch.trim()) throw new Error('Missing Markdown patch');
+      const addedText = extractAddedLinesFromPatch(file.patch);
+      if (addedText && addedText.trim()) {
+        sources.push({ source: `changed markdown document ${filename}`, text: addedText });
       }
     }
   } catch (error) {
     reportError(error, { context: 'keep_working_collect_md_files', owner, repo, prNumber, operation: 'fetch_pr_files' });
+    throw new Error('Incomplete deferred-work scan of changed documents', { cause: error });
   }
 
   return sources;
@@ -143,9 +149,9 @@ export const runKeepWorkingUntilDone = async ({ issueUrl, owner, repo, issueNumb
   // Get PR merge state status for the iterations
   let currentMergeStateStatus = null;
   try {
-    const prStateResult = await quietProbe($)`gh api repos/${owner}/${repo}/pulls/${prNumber} --jq '.mergeStateStatus'`;
-    if (prStateResult.code === 0) {
-      currentMergeStateStatus = prStateResult.stdout.toString().trim();
+    const prStateResult = await quietProbe($)`gh pr view ${prNumber} --repo ${owner}/${repo} --json mergeStateStatus --jq .mergeStateStatus`;
+    if (confirmedCommand(prStateResult)) {
+      currentMergeStateStatus = prStateResult.stdout.toString().trim() || null;
     }
   } catch {
     // Ignore errors getting merge state
@@ -204,14 +210,14 @@ export const runKeepWorkingUntilDone = async ({ issueUrl, owner, repo, issueNumb
     // Issue #1572 pattern: sync local branch with remote before each iteration
     try {
       const pullResult = await $({ cwd: tempDir })`git pull origin ${branchName} 2>&1`;
-      if (pullResult.code === 0) {
+      if (confirmedCommand(pullResult)) {
         await log(`   Synced local branch ${branchName} from remote`, { verbose: true });
       } else {
-        await log(`   Warning: git pull failed (code ${pullResult.code}); continuing with local state`, { level: 'warning' });
+        throw new Error('Branch sync failed before restart');
       }
     } catch (error) {
       reportError(error, { context: 'keep_working_git_pull', branchName, operation: 'git_pull' });
-      await log(`   Warning: git pull error: ${cleanErrorMessage(error)}`, { level: 'warning' });
+      throw new Error('Could not synchronize the branch before restart', { cause: error });
     }
 
     const feedbackLines = buildKeepWorkingFeedback(detections, iteration, limit);
@@ -258,7 +264,9 @@ export const runKeepWorkingUntilDone = async ({ issueUrl, owner, repo, issueNumb
         await log('🛑 KEEP-WORKING: Too many consecutive errors. Stopping keep-working loop.');
         break;
       }
+      continue;
     } else {
+      if (iterationResult?.success !== true || iterationResult.errorDuringExecution) throw new Error('Keep-working restart did not complete successfully');
       consecutiveErrors = 0;
     }
 

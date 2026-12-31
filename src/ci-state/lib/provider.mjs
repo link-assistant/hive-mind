@@ -1,6 +1,11 @@
 // A check run belongs to a GitHub App. Only Actions owns Actions approvals.
+// GitHub may display this banner only in the UI. Never infer an outage
+// from a label, the age of a job or text quoted in a build log.
+export const runnerCapacityDiagnostic = message => typeof message === 'string' && /^Due to capacity constraints, jobs targeting [^\r\n]{1,180} runners? may experience longer queue times?\.?$/i.test(message.trim());
+
 export function checkIdentity(check, sha) {
-  return { provider: check.app?.slug ?? null, title: check.output?.title ?? null, sha: check.head_sha ?? sha, detailsUrl: check.details_url ?? null };
+  const capacity = sha && check.head_sha === sha && check.app?.slug === 'github-actions' && !['success', 'neutral', 'skipped'].includes(check.conclusion) && [check.output?.title, check.output?.summary, check.output?.text].some(runnerCapacityDiagnostic);
+  return { ...(capacity ? { runnerCapacity: true } : {}), provider: check.app?.slug ?? null, title: check.output?.title ?? null, sha: check.head_sha ?? sha, detailsUrl: check.details_url ?? null };
 }
 
 export const providerOf = check => check?.provider || check?.app?.slug;
@@ -13,11 +18,23 @@ export function codacyFeedback({ owner, repo, prNumber }) {
 }
 
 function inventory(pages, key, sha) {
-  if (!sha || !Array.isArray(pages) || !pages.length || pages.some(page => !Array.isArray(page?.[key]) || page.truncated)) throw new Error('Missing CI inventory: ' + key);
+  if (!sha || !Array.isArray(pages) || !pages.length || pages.some(page => !Array.isArray(page?.[key]) || page.truncated || page.message || page.error || (page.errors != null && (!Array.isArray(page.errors) || page.errors.length)))) throw new Error('Missing CI inventory: ' + key);
   const rows = pages.flatMap(page => page[key]);
   const ids = new Set(rows.map(row => String(row?.id)));
   if (ids.size !== rows.length || rows.some(row => !(Number.isSafeInteger(row?.id) && row.id > 0) && !(typeof row?.id === 'string' && row.id.trim())) || pages.some(page => page.total_count !== rows.length)) throw new Error('Incomplete CI inventory: ' + key);
   return rows;
+}
+
+export function workflowInventory(pages, repository) {
+  const workflows = inventory(pages, 'workflows', repository);
+  if (workflows.some(item => !item.name?.trim() || !item.path?.trim() || !['active', 'deleted', 'disabled_fork', 'disabled_inactivity', 'disabled_manually'].includes(item.state))) throw new Error('Unknown workflow identity or state');
+  return workflows;
+}
+
+export function workflowRunsForRef(pages, { sha, branch, repository }) {
+  const runs = inventory(pages, 'workflow_runs', sha || branch || repository);
+  if (runs.some(run => !run.name?.trim() || !run.status || run.error || run.errors?.length || (sha && run.head_sha !== sha) || (branch && run.head_branch !== branch))) throw new Error('Missing workflow identity or mismatched revision');
+  return runs;
 }
 
 export function checksForHead(pages, sha) {

@@ -28,6 +28,8 @@
  * @see https://bford.info/cachedir/
  */
 
+import { beginPrune, legacyGate } from '../docker/isolation/prune-proof.mjs';
+import { removeStoppedContainer, removeOwnedSnapshot, verifySnapshotCleanup, snapshotImageName } from '../docker/isolation/snapshot-proof.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { shellQuote } from '../runtime/shell-command.mjs';
@@ -53,16 +55,16 @@ const SNAPSHOT_IMAGE_PATTERN = /^start-command-resume\/[a-z0-9._-]+:\d+$/;
  */
 export function describeDockerTaskLaunch(argv) {
   if (!Array.isArray(argv) || argv.length === 0) return null;
-  const index = argv.indexOf(HANDOFF_ARGV0);
-  const commandHandoff = index > 0 && String(argv[index - 1]).includes('exec sh "$p"');
-  const gate = argv.find(part => typeof part === 'string' && part.startsWith('gate=') && part.includes(GATE_MARKER));
-  return { commandHandoff, startGate: gate ? (gate.includes('"$i" -lt') && !gate.includes('|| exit 124') ? 'timed' : 'fail-closed') : null };
+  const commandHandoff = ['sh', '/bin/sh'].includes(argv[0]) && argv[1] === '-c' && argv[3] === HANDOFF_ARGV0 && typeof argv[2] === 'string' && argv[2].includes('exec sh "$p"') && argv[2].includes('exec "$@"');
+  const command = commandHandoff ? argv.slice(5) : argv;
+  const timed = typeof command[2] === 'string' && command[2].startsWith('gate=') && command[2].includes(GATE_MARKER) && command[2].includes('"$i" -lt');
+  return { commandHandoff, startGate: legacyGate(command) ? 'fail-closed' : timed ? 'timed' : null };
 }
 
 /** `docker inspect` the container's launch command; null when unavailable. */
 export async function inspectDockerTaskLaunch(containerName, { run = execFileAsync, verbose = false } = {}) {
   try {
-    const { stdout } = await run('docker', ['inspect', '--format', '{{json .Config}}', containerName]);
+    const { stdout } = await run('docker', ['container', 'inspect', '--format', '{{json .Config}}', '--', containerName], { timeout: 5000, maxBuffer: 65536 });
     const config = JSON.parse(stdout);
     const launch = describeDockerTaskLaunch([...(config?.Entrypoint || []), ...(config?.Cmd || [])]);
     if (verbose) console.log(`[VERBOSE] Launch of ${containerName}: ${JSON.stringify(launch)}`);
@@ -86,23 +88,39 @@ export function canPruneStoppedContainer(launch) {
 export function buildSnapshotCachePruneScript({ roots = SNAPSHOT_PRUNE_ROOTS, requireGate = true } = {}) {
   const quoted = roots.map(shellQuote).join(' ');
   const protectedDirs = ['/', ...roots].map(shellQuote).join('|');
+  // Never parse find output as lines. A cache name may contain a newline
+  // and its prefix can be an unrelated directory with work in progress.
+  const prune = [
+    `sig=${shellQuote(CACHEDIR_TAG_SIGNATURE)}`,
+    'for hit do',
+    '  case "$hit" in *\'\n\'*) continue ;; esac',
+    '  case "$hit" in */CACHEDIR.TAG) dir=${hit%/CACHEDIR.TAG}; [ "$(head -c 43 "$hit" 2>/dev/null)" = "$sig" ] || continue ;; */node_modules/.cache) dir=$hit ;; *) continue ;; esac',
+    `  case "$dir" in ''|${protectedDirs}) continue ;; esac`,
+    '  [ "${dir%/*}" = /home ] && continue',
+    '  [ -d "$dir" ] && [ ! -L "$dir" ] || continue',
+    '  [ -e "$dir/Cargo.toml" ] || [ -e "$dir/package.json" ] && continue',
+    // Include worktree pointer files and repositories nested below a cache.
+    '  nested=$(find "$dir" -name .git -print -quit) || continue',
+    '  [ -z "$nested" ] || continue',
+    '  case "$dir" in /*) parent=$dir ;; *) continue ;; esac',
+    '  while [ -n "$parent" ] && [ ! -e "$parent/.git" ] && [ ! -L "$parent/.git" ]; do parent=${parent%/*}; done',
+    '  if [ -n "$parent" ]; then',
+    '    files=$(git -c core.fsmonitor=false -C "$dir" ls-files --cached --others --directory --exclude-standard -- .) || continue',
+    '    [ -z "$files" ] || continue',
+    '  fi',
+    '  kib=$(du -sk "$dir") || continue',
+    '  kib=${kib%%[!0-9]*}',
+    '  [ -n "$kib" ] || continue',
+    '  rm -rf -- "$dir" && printf "pruned %s %s\\n" "$kib" "$dir"',
+    'done',
+  ].join('\n');
   return [
     // The marker is assembled at run time, so this script's own command line
     // (PID 1 when it is not run through `docker exec`) never matches it.
     requireGate ? `marker="hive-mind-disk"-"baseline-"; case "$(tr '\\000' ' ' < /proc/1/cmdline 2>/dev/null)" in *"$marker"*) ;; *) echo gate-open; exit ${GATE_OPEN_EXIT} ;; esac` : null,
-    `sig=${shellQuote(CACHEDIR_TAG_SIGNATURE)}`,
     `for root in ${quoted}; do`,
     '  [ -d "$root" ] || continue',
-    '  find "$root" -xdev -name .git -prune -o -type f -name CACHEDIR.TAG -print 2>/dev/null',
-    '  find "$root" -xdev -name .git -prune -o -type d -path \'*/node_modules/.cache\' -print -prune 2>/dev/null',
-    'done | while IFS= read -r hit; do',
-    '  case "$hit" in */CACHEDIR.TAG) dir=${hit%/CACHEDIR.TAG}; [ "$(head -c 43 "$hit" 2>/dev/null)" = "$sig" ] || continue ;; *) dir=$hit ;; esac',
-    `  case "$dir" in ''|${protectedDirs}) continue ;; esac`,
-    '  [ "${dir%/*}" = /home ] && continue',
-    '  [ -d "$dir" ] || continue',
-    '  [ -e "$dir/.git" ] || [ -e "$dir/Cargo.toml" ] || [ -e "$dir/package.json" ] && continue',
-    '  kib=$(du -sk "$dir" 2>/dev/null | cut -f1)',
-    '  rm -rf -- "$dir" && echo "pruned ${kib:-0} $dir"',
+    `  find "$root" -xdev -name .git -prune -o \\( -type f -name CACHEDIR.TAG -o -type d -path '*/node_modules/.cache' -prune \\) -exec sh -c ${shellQuote(prune)} prune {} + || exit 1`,
     'done',
     'exit 0',
   ]
@@ -130,29 +148,35 @@ export function parseSnapshotCachePruneOutput(output) {
  * while the gate holds it idle, and kill it again. Never throws.
  * @returns {Promise<{pruned: boolean, freedBytes: number, paths: string[], reason: string|null}>}
  */
-export async function pruneStoppedContainerCaches(containerName, { launch = null, run = execFileAsync, roots = SNAPSHOT_PRUNE_ROOTS, timeoutMs = SNAPSHOT_PRUNE_TIMEOUT_MS, verbose = false } = {}) {
+export async function pruneStoppedContainerCaches(containerName, { launch = null, originalId, executionUuid, cancelled = () => false, run = execFileAsync, roots = SNAPSHOT_PRUNE_ROOTS, timeoutMs = SNAPSHOT_PRUNE_TIMEOUT_MS, verbose = false } = {}) {
   const skip = reason => ({ pruned: false, freedBytes: 0, paths: [], reason });
   if (!canPruneStoppedContainer(launch)) {
     if (launch?.commandHandoff) return skip('the container has a start-command handoff and resumes without a snapshot');
     return skip(launch?.startGate === 'timed' ? 'starting the container would run its original task once the start gate times out' : 'the container was not started behind a fail-closed Hive Mind start gate');
   }
+  const unknown = { ...skip('Docker did not confirm the end of cache cleanup'), uncertain: true };
+  let active;
   try {
-    await run('docker', ['start', containerName]);
+    active = await beginPrune(containerName, { originalId, executionUuid, run, cancelled });
   } catch (error) {
-    return skip(`docker start failed: ${error?.message || error}`);
+    return skip('Could not verify the stopped container: ' + (error?.code || error?.name));
   }
+  if (!active) return skip('The stopped container, launch gate or execution could not be verified.');
+  if (active.uncertain) return unknown;
   let parsed;
   let failure = null;
   try {
-    const { stdout } = await run('docker', ['exec', containerName, 'sh', '-c', buildSnapshotCachePruneScript({ roots })], { timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 });
+    if (cancelled()) throw new Error('Stop requested before pruning');
+    const { stdout } = await run('docker', ['exec', active.id, 'sh', '-c', buildSnapshotCachePruneScript({ roots })], { timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 });
     parsed = parseSnapshotCachePruneOutput(stdout);
   } catch (error) {
     parsed = parseSnapshotCachePruneOutput(error?.stdout);
-    failure = error?.message || String(error);
-  } finally {
-    await run('docker', ['kill', containerName]).catch(error => {
-      console.warn(`[session-kill-resume] Could not stop ${containerName} after pruning its caches: ${error?.message || error}`);
-    });
+    failure = error?.code || error?.name || 'Docker execution failed';
+  }
+  try {
+    if (!(await active.stop())) return unknown;
+  } catch {
+    return unknown;
   }
   if (parsed.gateOpen) return skip('the start gate was already open, so the container was stopped without pruning');
   if (verbose) console.log(`[VERBOSE] Pruned ${parsed.paths.length} cache director${parsed.paths.length === 1 ? 'y' : 'ies'} (${parsed.freedBytes} bytes) from ${containerName}${failure ? ` before an error: ${failure}` : ''}`);
@@ -164,28 +188,16 @@ export async function pruneStoppedContainerCaches(containerName, { launch = null
  * Only a confirmed `docker-snapshot` pair qualifies; `docker rm` is not forced.
  * @returns {Promise<{removed: boolean, error: string|null}>}
  */
-export async function removeReplacedResumeOriginal(result, { originalName, run = execFileAsync, verbose = false } = {}) {
-  const { mode, sessionName, previousSessionName } = result || {};
-  const suffix = typeof sessionName === 'string' && originalName ? sessionName.slice(originalName.length) : '';
-  if (mode !== 'docker-snapshot' || !originalName || previousSessionName !== originalName || !sessionName?.startsWith(originalName) || !/^-resume-\d+$/.test(suffix)) {
-    return { removed: false, error: `Kept ${originalName || '(unknown)'}: no confirmed snapshot replacement.` };
-  }
+export async function removeReplacedResumeOriginal(result, { originalName, originalId, executionUuid, run = execFileAsync, verbose = false } = {}) {
   try {
-    await run('docker', ['rm', originalName]);
-    if (verbose) console.log(`[VERBOSE] Removed ${originalName}; its files continue in ${sessionName}`);
+    const proof = await verifySnapshotCleanup(result, { originalName, originalId, executionUuid, run });
+    if (!proof) return { removed: false, error: `Kept ${originalName || '(unknown)'}: snapshot identity or preservation unverified.` };
+    if (!(await removeStoppedContainer(proof.id, run))) return { removed: false, error: `Removal of ${originalName} unconfirmed.` };
+    if (verbose) console.log(`[VERBOSE] Removed ${originalName}; its files continue in ${result.sessionName}`);
     return { removed: true, error: null };
   } catch (error) {
-    return { removed: false, error: `Could not remove ${originalName}: ${error?.stderr || error?.message || error}` };
+    return { removed: false, error: `Could not remove ${originalName}: ${error?.code || error?.name}` };
   }
-}
-
-/** start-command's image name for a snapshot (`buildSnapshotImageName`). */
-function snapshotImageName(sessionName, attempt) {
-  const sanitized = String(sessionName)
-    .toLowerCase()
-    .replace(/[^a-z0-9._-]+/g, '-')
-    .replace(/^[-.]+/, '');
-  return `start-command-resume/${sanitized || 'session'}:${attempt}`;
 }
 
 /** Snapshot images behind a container, newest first, from its `-resume-N` chain. */
@@ -203,15 +215,15 @@ export function snapshotImagesForContainer(containerName) {
  * Remove snapshot images without force; images still in use are retained.
  * @returns {Promise<{removed: string[], retained: Array<{image: string, error: string}>}>}
  */
-export async function removeSnapshotImages(images, { run = execFileAsync, verbose = false } = {}) {
+export async function removeSnapshotImages(images, { executionUuid, run = execFileAsync, verbose = false } = {}) {
   const removed = [];
   const retained = [];
   for (const image of [...new Set(images || [])].filter(ref => SNAPSHOT_IMAGE_PATTERN.test(ref))) {
     try {
-      await run('docker', ['image', 'rm', image]);
-      removed.push(image);
+      if (await removeOwnedSnapshot(image, executionUuid, run)) removed.push(image);
+      else retained.push({ image, error: 'Image ownership or removal unconfirmed.' });
     } catch (error) {
-      retained.push({ image, error: String(error?.stderr || error?.message || error).trim() });
+      retained.push({ image, error: error?.code || error?.name || 'Docker image cleanup failed' });
     }
   }
   if (verbose && (removed.length || retained.length)) console.log(`[VERBOSE] Snapshot images removed: ${removed.join(', ') || 'none'}; retained: ${retained.map(item => `${item.image} (${item.error})`).join(', ') || 'none'}`);

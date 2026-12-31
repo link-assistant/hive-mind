@@ -120,7 +120,8 @@ test('every closing path goes through closeIntendedIssuesAfterMerge; the old imp
   }
   assert.match(await source('lib/github/merge/merge.mjs'), /closeIssuesAfterMerge\(links\.snapshot/);
   assert.match(await source('lib/github/pulls/merged-pr-sweeper.mjs'), /closeIntendedIssuesAfterMerge\(/);
-  // The remaining extractLinkedIssueNumber callers pick a primary issue or sync labels; none closes issues.
+  // Ready-label sync now scopes declared references to the repository. Only the legacy helper definition remains.
+  assert.match(await source('lib/github/merge/ready-sync.mjs'), /extractDeclaredClosingReferences\(pr\.body\)/);
   const callers = execFileSync('git', ['grep', '-l', 'extractLinkedIssueNumber(', '--', 'src'], { cwd: root, encoding: 'utf8' }).trim().split('\n').sort();
-  assert.deepEqual(callers, ['src/lib/github/linking.mjs', 'src/lib/github/merge/ready-sync.mjs']);
+  assert.deepEqual(callers, ['src/lib/github/linking.mjs']);
 });

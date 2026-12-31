@@ -150,3 +150,33 @@ test('startMergedPullRequestSweeper runs now and on each tick, persists the stat
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test('a deleted link stays retired across restart while an inaccessible sibling recovers', async () => {
+  const fake = createFakeGitHub({
+    repos: { 'o/r': { default_branch: 'main' } },
+    prs: { 'o/r#3': { body: 'Fixes #1. Also fixes #2.', base: 'other', merged: true, merged_at: minutesAgo(30), linked: ['o/r#1', 'o/r#2'] } },
+    issues: { 'o/r#1': { state: 'open' }, 'o/r#2': { state: 'open' } },
+    search: [{ repo: 'o/r', number: 3, merged_at: minutesAgo(30) }],
+  });
+  let deletedReads = 0;
+  let inaccessible = true;
+  const run = async args => {
+    if (args[1] === 'repos/o/r/issues/1') {
+      deletedReads++;
+      return { code: 1, stderr: 'gh: This issue was deleted (HTTP 410)' };
+    }
+    if (args[1] === 'repos/o/r/issues/2' && inaccessible) return { code: 1, stderr: 'gh: Not Found (HTTP 404)' };
+    return fake.run(args);
+  };
+  const state = freshState();
+  const sweep = state => sweepMergedPullRequests({ scopes: ['repo:o/r'], state, now: NOW, run });
+  await sweep(state);
+  assert.deepEqual(state.errors, []);
+  assert.deepEqual(state.results[0].result.deleted, ['o/r#1']);
+  assert.equal(state.results[0].result.failed[0]?.cause, 'not-found-or-inaccessible', JSON.stringify(state.results));
+  inaccessible = false;
+  const restarted = await sweep(JSON.parse(JSON.stringify(state)));
+  assert.equal(deletedReads, 1);
+  assert.deepEqual(fake.closeCalls(), ['o/r#2']);
+  assert.ok(restarted.checked['o/r#3']);
+});

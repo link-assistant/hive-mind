@@ -2,8 +2,10 @@
 import { sanitizeCredentialText } from '../logging/sanitize/credential-sanitization-core.mjs';
 import { stat } from 'node:fs/promises';
 import { stripVTControlCharacters } from 'node:util';
-import { readLastSessionIdFromLog, stripResumeFlag } from './resume.mjs';
-import { readLogMarkerLines } from '../logging/bounded-read.mjs';
+import { fixSolveHandoff, readLastSessionIdFromLog, stripResumeFlag } from './resume.mjs';
+import { selectLastSessionId } from './resume.mjs';
+import { partitionFixArgs } from '../cli/fix/args.mjs';
+import { readLogMarkerLines, scanLogChunks } from '../logging/bounded-read.mjs';
 import { getCarriedContainerDiskUsage, IN_PLACE_SKIP_REASONS, resumeKilledSessionInPlace } from './kill/resume.in-place.mjs';
 import { isFormalAiTask } from '../formal-ai/sidecar.mjs';
 import { hasUseRouterFlag } from '../router/isolation.mjs';
@@ -20,8 +22,46 @@ export function extractPauseWorkingDirectory(text) {
   return markers.at(-1)?.[1]?.trim() || null;
 }
 
+// A tool id from a previous --all pass can point to another checkout.
+// Reset all child evidence at each handoff, even if delivery was delayed.
+export async function retainedFixCommand(info, path, { automatic = false } = {}) {
+  if (info.command !== 'fix' || !path || !Array.isArray(info.args)) return null;
+  const parsed = partitionFixArgs(info.args);
+  if (!parsed.repository || !parsed.mode || parsed.errors.length || parsed.dryRun || !parsed.runSolve || parsed.help || parsed.version) return null;
+  let restore = null;
+  let carry = '';
+  await scanLogChunks(
+    path,
+    (chunk, { isLast }) => {
+      const lines = (carry + chunk).split('\n');
+      if (!isLast) carry = lines.pop().slice(-8192);
+      for (const line of lines) {
+        const marker = /^(?:\[[^\]]*\] )*\s*\[HIVE-MIND FIX CHECKPOINT\] ([a-f0-9-]{36}) ([a-f0-9-]{36}|-) (\S+)\s*$/.exec(line);
+        if (marker) {
+          const [, id, handoff, issue] = marker;
+          restore = { id, handoff };
+          if (issue !== '-' && info.resolvedIssueUrl === issue) restore.pull = info.resolvedPullRequestUrl || info.livePullRequest?.shownUrl;
+        } else if (restore && restore.handoff !== '-') {
+          restore.workspace = extractPauseWorkingDirectory(line) || restore.workspace;
+          restore.session = selectLastSessionId(line) || restore.session;
+        }
+      }
+    },
+    { overlapBytes: 0 }
+  );
+  if (!restore) return null;
+  const script = '[ -z "$1" ] || rm -f -- "$1" || exit 126; [ -n "$1" ] || export HIVE_MIND_KILL_RECOVERY=1; export HIVE_MIND_FIX_RESTORE="$2"; shift 2; exec fix "$@"';
+  const launch = { binary: 'sh', args: ['-c', script, 'resume-fix', automatic ? '' : TASK_PAUSE_MARKER, JSON.stringify(restore), ...info.args], retainedFix: true, display: 'Resume retained /fix --' + parsed.mode };
+  return { args: [...info.args], launch, lastSessionId: restore.session || null };
+}
+
 export function buildPausedTaskCommand(info, lastSessionId, { automatic = false } = {}) {
   const command = info.command || 'solve';
+  if (command === 'fix') {
+    const solve = fixSolveHandoff(info);
+    if (!solve || !lastSessionId || !info.pauseWorkingDirectory) return null;
+    return { ...buildPausedTaskCommand(solve, lastSessionId, { automatic }), args: [...info.args] };
+  }
   let args = Array.isArray(info.args) ? [...info.args] : [info.url].filter(Boolean);
   if (command === 'solve') {
     args = stripResumeFlag(args);
@@ -144,7 +184,38 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
             warnings.add(error.message);
           }
         };
-        const intent = { requestedBy: options.requestedBy || null, force: Boolean(options.force), timeoutSeconds: options.timeoutSeconds };
+        const deferred = () => ({
+          success: true,
+          pending: true,
+          ...(warnings.size && { warning: sanitizeCredentialText([...warnings, 'The pending stop may be lost on restart. Check status and retry if needed.'].join(' ')) }),
+        });
+        const docker = info.isolationBackend === 'docker';
+        const container = info.dockerContainerName || info.sessionId || sessionName;
+        const intent = { requestedBy: options.requestedBy || null, force: Boolean(options.force), timeoutSeconds: options.timeoutSeconds, executionUuid: options.executionUuid || info.executionUuid, container: options.container || container, containerId: options.containerId || info.observedContainerId, stopAttempts: options.stopAttempts || 0 };
+        const current = () => activeSessions.get(sessionName) === info && info.executionUuid === intent.executionUuid && !info.completionNotifiedAt && !info.retainedForResume;
+        const observe = async () => {
+          if (!intent.executionUuid || !current()) return;
+          const status = await runner.querySessionStatus(intent.executionUuid, options.verbose);
+          if (!status?.exists || status.uuid !== intent.executionUuid || status.sessionName !== intent.container || intent.container !== container) return;
+          const id = status.processIds?.containerId;
+          if (intent.containerId && id !== intent.containerId) return;
+          const state = await runner.inspectDockerContainerState(id || container, options.verbose);
+          if (current()) return state;
+        };
+        const interrupted = warning => ({ success: true, pending: true, interrupted: true, warning: sanitizeCredentialText([deferred().warning, warning].filter(Boolean).join(' ')) });
+        const observedExit = async () => {
+          delete info.stopPending;
+          await save();
+          return { success: true, exited: true, warning: 'Stop helper interrupted. The task has exited. The cause is unconfirmed.' };
+        };
+        if (intent.stopAttempts) {
+          // The monitor (including after a restart) must never resend a stop
+          // by a reused session name or against an unconfirmed execution.
+          if (intent.stopAttempts >= 2 || !docker) return interrupted('Stop helper interrupted. Automatic retry unavailable. Verify /status before another request.');
+          const state = await observe().catch(() => null);
+          if (['exited', 'dead'].includes(state)) return observedExit();
+          if (!isLive(state) || options.signal?.aborted) return interrupted('Stop deferred until the original running execution can be verified.');
+        }
         info.stopPending = intent;
         delete info.stopRequestedByUser;
         delete info.stopRequestedBy;
@@ -152,10 +223,25 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
         await save();
         const identity = { sessionName, executionUuid: info.executionUuid || null, url: sanitizeCredentialText(info.url || ''), launchPending: Boolean(info.launchPending) };
         logEvent('session_stop_requested', { ...identity, requestedBy: intent.requestedBy });
-        if (info.launchPending && !info.executionUuid && !options.deliver) return { success: true, pending: true };
-        const container = info.dockerContainerName || info.sessionId || sessionName;
+        if (info.recoveryWait) {
+          info.stopRequestedByUser = true;
+          info.stopRequestedBy = intent.requestedBy;
+          info.stopDeliveredAt = new Date().toISOString();
+          delete info.stopPending;
+          delete info.recoveryWait;
+          await save();
+          logEvent('session_recovery_cancelled', identity);
+          return { success: true };
+        }
+        if (info.launchPending && !info.executionUuid && !options.deliver) return deferred();
+        // Persist the attempt before invoking the helper. A lost response or
+        // a bot restart must not reset the automatic retry budget.
+        if (intent.executionUuid && !info.launchPending) {
+          intent.stopAttempts++;
+          await save();
+          if (!current()) return fail('The tracked execution changed before stop.');
+        }
         let marked = false;
-        const docker = info.isolationBackend === 'docker';
         if (docker && info.command === 'solve' && !intent.force) {
           try {
             await runner.markDockerTaskForStop(container);
@@ -166,11 +252,21 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
         }
         let result;
         try {
-          result = await runner.stopIsolatedSession(info.executionUuid || container, options.verbose, { force: intent.force, timeoutSeconds: intent.timeoutSeconds, signal: options.signal, backend: info.isolationBackend });
+          if (intent.executionUuid && !current()) return fail('The tracked execution changed before stop.');
+          result = await runner.stopIsolatedSession(intent.executionUuid || container, options.verbose, { force: intent.force, timeoutSeconds: intent.timeoutSeconds, signal: options.signal, backend: info.isolationBackend });
         } catch (error) {
-          result = fail(error.message);
+          result = { ...fail(error.message), interrupted: Boolean(error.signal || options.signal?.aborted) };
         }
-        if (!result.success && info.launchPending && /No execution found|no such container|not running/i.test(result.error)) return { success: true, pending: true };
+        if (!result.success && (result.interrupted || /SIG(?:TERM|KILL|INT)\b|timed? out/i.test(result.error))) {
+          intent.stopAttempts ||= 1;
+          const state = docker ? await observe().catch(() => null) : null;
+          if (!current()) return fail('Stop helper interrupted and the tracked execution changed. Verify /status.');
+          logEvent('session_stop_interrupted', { ...identity, state, attempt: intent.stopAttempts });
+          if (['exited', 'dead'].includes(state)) return observedExit();
+          await save();
+          return interrupted(intent.stopAttempts === 1 && docker ? 'Stop helper interrupted. Retry requires the same live execution.' : 'Stop helper interrupted. Check /status before another request.');
+        }
+        if (!result.success && info.launchPending && /No execution found|no such container|not running/i.test(result.error)) return deferred();
         delete info.stopPending;
         if (result.success) {
           info.stopDeliveredAt = new Date().toISOString();
@@ -192,7 +288,8 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
         if (docker)
           try {
             const after = await inspect(entry, runner, options.verbose, { readOnly: true });
-            if (result.success && ['exited', 'dead', 'removed'].includes(after.state)) result = { ...result, exited: true };
+            if (intent.executionUuid && after.status.uuid && after.status.uuid !== intent.executionUuid) throw new Error('Execution changed during stop');
+            if (result.success && ['exited', 'dead'].includes(after.state)) result = { ...result, exited: true };
             if (result.success || isLive(after.state)) await reconcileObservedState(entry, after, save);
           } catch (error) {
             warnings.add(`Could not verify Docker state after stop: ${error.message}`);
@@ -220,7 +317,7 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
     const { sessionName, sessionInfo: info } = entry;
     const next = result.containerName || result.sessionId || sessionName;
     const updated = { ...info, args, sessionId: next, executionUuid: result.executionUuid || info.executionUuid, startTime: new Date(), rootSessionName: info.rootSessionName || sessionName, rootStartTime: info.rootStartTime || info.startTime };
-    for (const key of [...COMPLETION_STATE_FIELDS, 'retainedForResume', 'stopOutcome', 'explicitResumePending', 'stopPending', 'stopDeliveredAt', 'pausedTaskExited', 'stopRequestedByUser', 'stopRequestedBy', 'lastKnownStatus', 'lastKnownExitCode', 'oomEventObservedAt', 'containerResourceLimitExceeded', 'dockerBackendGoneFirstSeenAt', 'containerFilesystemLastBytes', 'containerFilesystemLastObservedAt', 'pauseCardState', 'pauseState', 'pauseRequestedBy', 'killRecoverySessionId', 'killRecoveryContainerName', 'recoveryLifecycle', 'worker', 'launchPending', 'launchedAt', 'containerSeenAt', 'statusQueryErrorCount']) delete updated[key];
+    for (const key of [...COMPLETION_STATE_FIELDS, 'observedContainerId', 'adoptedDocker', 'retainedForResume', 'stopOutcome', 'explicitResumePending', 'stopPending', 'stopDeliveredAt', 'pausedTaskExited', 'stopRequestedByUser', 'stopRequestedBy', 'lastKnownStatus', 'lastKnownExitCode', 'oomEventObservedAt', 'containerResourceLimitExceeded', 'dockerBackendGoneFirstSeenAt', 'containerFilesystemLastBytes', 'containerFilesystemLastObservedAt', 'pauseCardState', 'pauseState', 'pauseRequestedBy', 'killRecoverySessionId', 'killRecoveryContainerName', 'recoveryWait', 'recoveryLifecycle', 'worker', 'launchGate', 'launchPending', 'launchedAt', 'containerSeenAt', 'statusQueryErrorCount']) delete updated[key];
     updated.dockerContainerName = next;
     updated.containerName = next;
     updated.containerFilesystemInheritedBytes = result.containerFilesystemInheritedBytes ?? info.containerFilesystemInheritedBytes;
@@ -282,7 +379,8 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
       info.pauseWorkingDirectory ||= extractPauseWorkingDirectory(markers);
       const lastSessionId = await readLastSessionIdFromLog(info.logPath, { verbose: options.verbose });
       if (info.command === 'solve' && (lastSessionId || info.args?.includes('--auto-cleanup')) && !info.pauseWorkingDirectory) return fail('The original working directory could not be found. The container is retained.');
-      const command = buildPausedTaskCommand(info, lastSessionId);
+      const command = (await retainedFixCommand(info, info.logPath)) ?? buildPausedTaskCommand(info, lastSessionId);
+      if (!command) return fail('Cannot verify the solve handoff, tool session and original working directory. The container is retained.');
       const size = await runner.getDockerContainerWritableLayerSize?.(current.container, options.verbose);
       if (Number.isFinite(size)) info.containerFilesystemLastBytes = size;
       const previousArgs = info.args;

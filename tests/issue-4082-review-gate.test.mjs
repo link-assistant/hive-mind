@@ -194,7 +194,11 @@ test('case 6: the ready comment is posted once per head SHA, and the blocked one
     log: async () => {},
     formatAligned: (...parts) => parts.join(' '),
     checkForExistingComment: async (owner, repo, number, signature) => [...existing].some(body => body.startsWith(signature)),
-    postTrackedComment: async ({ body }) => posted.push(body),
+    postTrackedComment: async ({ body, verifyReceipt }) => {
+      assert.equal(verifyReceipt, true);
+      posted.push(body);
+      return { ok: true };
+    },
   };
   const state = createReadyCommentState();
   const hold = items => [{ reason: 'merge_prerequisite', title: 'Merge prerequisites', message: 'm', resolution: 'r', items }];

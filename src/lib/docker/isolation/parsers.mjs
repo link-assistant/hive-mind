@@ -143,6 +143,7 @@ export function parseSessionStatusOutput(output) {
     const history = data?.sessionNameHistory ?? data?.options?.sessionNameHistory;
     const topPid = Number(data?.pid);
     const processIds = normalizeProcessIds(data?.processIds);
+    if (!processIds.containerId && /^[a-f0-9]{64}$/u.test(data?.options?.containerId)) processIds.containerId = data.options.containerId;
     if (Number.isInteger(topPid) && topPid > 0 && processIds.pid == null) processIds.pid = topPid;
     return {
       exists: true,
@@ -160,6 +161,7 @@ export function parseSessionStatusOutput(output) {
       ...(Array.isArray(history) ? { sessionNameHistory: history.filter(name => typeof name === 'string') } : {}),
       processIds,
       ...(Number.isSafeInteger(data?.attempt?.number) && data.attempt.number > 0 ? { attemptNumber: data.attempt.number } : {}),
+      ...(Number.isSafeInteger(data?.attempt?.logOffset) && data.attempt.logOffset >= 0 ? { attemptLogOffset: data.attempt.logOffset } : {}),
       ...(Number.isInteger(data?.options?.resumeCount) ? { resumeCount: data.options.resumeCount } : {}),
       ...(data?.dockerState ? { dockerState: data.dockerState } : {}),
       ...(typeof data?.paused === 'boolean' ? { paused: data.paused } : {}),
@@ -387,6 +389,7 @@ export function parseSessionListOutput(output) {
         isolation: isolationCandidate ? isolationCandidate.toLowerCase() : null,
         workingDirectory: data.workingDirectory || null,
         sessionName: data.sessionName || data.options?.sessionName || null,
+        ...(Array.isArray(data.options?.sessionNameHistory) ? { sessionNameHistory: data.options.sessionNameHistory.filter(name => typeof name === 'string') } : {}),
         ...(data.dockerState ? { dockerState: data.dockerState } : {}),
         ...(typeof data.paused === 'boolean' ? { paused: data.paused } : {}),
         ...(data.pausedAt ? { pausedAt: data.pausedAt } : {}),

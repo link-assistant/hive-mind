@@ -38,7 +38,7 @@ export function queueView(local, remote, remoteOnly = false) {
   };
   if (remote.operational.length) {
     const lines = remote.operational.map(item => `/${item.command} (${item.mode}) ${escapeMarkdown(item.url)}`).join('\n');
-    for (const method of ['formatStatus', 'formatDetailedStatus']) view[method] = async options => `${await local[method].call(view, options)}\n${lines}\n`;
+    for (const method of ['formatStatus', 'formatDetailedStatus']) view[method] = async options => (options?.strictTools ? local[method].call(view, options) : `${await local[method].call(view, options)}\n${lines}\n`);
   }
   return view;
 }
@@ -57,10 +57,10 @@ export function telegramRouting(config, send = submit, open = connect) {
   return {
     enqueue,
     remoteOnly: Boolean(configured),
-    async limits(locale) {
+    async limits(locale, filters) {
       try {
         const client = await open(configured, false);
-        return client ? await client.limits(locale) : 'Orchestrator offline';
+        return client ? await client.limits(locale, filters) : 'Orchestrator offline';
       } catch (error) {
         console.error(`[orchestrator] Limits unavailable: ${error.message}`);
         return '⚠️ Orchestrator unavailable';

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { supersededFailures } from '../../../ci-state/lib/provider.mjs';
+import { supersededFailures, workflowRunsForRef } from '../../../ci-state/lib/provider.mjs';
 /**
  * GitHub Repository-Wide Actions Monitoring
  *
@@ -10,26 +10,12 @@ import { supersededFailures } from '../../../ci-state/lib/provider.mjs';
  * @see https://github.com/link-assistant/hive-mind/issues/1503
  */
 
-import { promisify } from 'util';
-import { exec as execCallback } from 'child_process';
-import { runShell } from '../../git-hosting/routing.mjs';
-import { githubLimits } from '../../config/config.mjs';
-import { ghWithRateLimitRetry, isReadOnlyGhCommand } from '../rate-limit.mjs';
+import { currentHost } from '../../git-hosting/context.mjs';
+import { networkFailure } from '../../network/policy.mjs';
+import { ghJson, ghPaginated, runLinkGh } from '../issues/issue-link-verification.mjs';
 import { cancellableSleep } from '../../runtime/interruptible-sleep.mjs';
 import { describeConsensusDisagreement, findGhostQueuedRuns, formatDuration, isAuthoritativeCleanMergeState, partitionOutOfBandChecks, queuedForMs } from '../ci/ci-stuck-runs.mjs'; // Issue #4048
 import { isOutOfBandRun, splitRunsByRelevance } from '../../../ci-state/lib/states.mjs'; // Issue #4258
-const execRaw = promisify(execCallback);
-// Issue #1722: raise exec maxBuffer above Node's 1 MB default for paginated gh
-// API responses (workflow runs can easily exceed that on busy repos).
-// Issue #1726: wrap with rate-limit retry so a 5,000/hr quota hit waits for
-// reset instead of bubbling up as a generic fetch failure.
-// hive-exec-timeout-ok: every call gets githubLimits.execTimeoutMs unless it passes its own timeout
-const exec = (cmd, opts = {}) =>
-  ghWithRateLimitRetry(() => runShell(execRaw, cmd, { maxBuffer: githubLimits.bufferMaxSize, timeout: githubLimits.execTimeoutMs, ...opts }), {
-    label: `gh exec (${cmd.split(/\s+/).slice(0, 3).join(' ')})`,
-    retryTruncatedReply: isReadOnlyGhCommand(cmd),
-  });
-
 // Statuses we treat as "not yet finished".
 const ACTIVE_RUN_STATUSES = ['in_progress', 'queued', 'waiting', 'requested', 'pending'];
 const SUPERSEDED_QUEUE_GRACE_MS = 30 * 60_000;
@@ -41,7 +27,7 @@ const SUPERSEDED_QUEUE_GRACE_MS = 30 * 60_000;
  * @param {boolean} verbose - Whether to log verbose output
  * @returns {Promise<{runs: Array, hasActiveRuns: boolean, count: number}>}
  */
-export async function getAllActiveRepoRuns(owner, repo, verbose = false) {
+export async function getAllActiveRepoRuns(owner, repo, verbose = false, runGh = runLinkGh) {
   // Issue #1722: filter on the server side per status to avoid pulling the full
   // history of workflow runs (which can exceed exec maxBuffer). Also: do not
   // swallow errors as "no active runs" — bubble them up so callers can retry
@@ -49,20 +35,18 @@ export async function getAllActiveRepoRuns(owner, repo, verbose = false) {
   const seen = new Set();
   const runs = [];
   for (const status of ACTIVE_RUN_STATUSES) {
-    const { stdout } = await exec(`gh api "repos/${owner}/${repo}/actions/runs?status=${status}&per_page=100" --paginate --slurp`);
-    const pages = JSON.parse(stdout.trim() || '[]');
-    for (const page of pages) {
-      for (const run of page.workflow_runs || []) {
-        if (seen.has(run.id)) continue;
-        seen.add(run.id);
-        runs.push({
-          id: run.id,
-          name: run.name,
-          status: run.status,
-          head_branch: run.head_branch,
-          head_sha: run.head_sha?.slice(0, 7),
-        });
-      }
+    const repository = owner + '/' + repo;
+    const pages = await ghJson(runGh, ['api', `repos/${repository}/actions/runs?status=${status}&per_page=100`, '--paginate', '--slurp']);
+    for (const run of workflowRunsForRef(pages, { repository })) {
+      if (seen.has(run.id)) continue;
+      seen.add(run.id);
+      runs.push({
+        id: run.id,
+        name: run.name,
+        status: run.status,
+        head_branch: run.head_branch,
+        head_sha: run.head_sha?.slice(0, 7),
+      });
     }
   }
   if (verbose && runs.length > 0) {
@@ -84,8 +68,13 @@ export async function getAllActiveRepoRuns(owner, repo, verbose = false) {
  * @returns {Promise<{success: boolean, waitedForRuns: boolean, timedOut: boolean, remainingRuns: Array}>}
  */
 export async function waitForAllRepoActions(owner, repo, options = {}, verbose = false) {
-  const { timeout = 45 * 60 * 1000, pollInterval = 5 * 60 * 1000, onStatusUpdate = null, isCancelled = null } = options;
+  const { timeout = 45 * 60 * 1000, pollInterval = 5 * 60 * 1000, onStatusUpdate = null, isCancelled = null, run = runLinkGh } = options;
   const startTime = Date.now();
+  const pause = () => cancellableSleep(Math.min(pollInterval, Math.max(0, timeout - (Date.now() - startTime))), isCancelled);
+  const probe = async args => {
+    if (isCancelled?.()) throw new globalThis.DOMException('Repository check cancelled', 'AbortError');
+    return run(args);
+  };
   let peakRunCount = 0;
 
   while (Date.now() - startTime < timeout) {
@@ -95,26 +84,29 @@ export async function waitForAllRepoActions(owner, repo, options = {}, verbose =
     }
     let active;
     try {
-      active = await getAllActiveRepoRuns(owner, repo, verbose);
+      active = await getAllActiveRepoRuns(owner, repo, verbose, probe);
     } catch (error) {
-      // Issue #1722: do not silently treat fetch errors as "no active runs".
-      // Log and retry on the next poll instead.
-      console.error(`[ERROR] repo-actions: Error checking repo CI: ${error.message}`);
-      await cancellableSleep(pollInterval, isCancelled);
+      if (isCancelled?.()) return { success: false, waitedForRuns: peakRunCount > 0, timedOut: false, cancelled: true, remainingRuns: [] };
+      const failure = networkFailure(error, { cli: true, stage: 'repository-actions' });
+      console.error(`[ERROR] repo-actions: Error checking repo CI: ${failure.code}`);
+      if (!failure.retry) return { success: false, waitedForRuns: peakRunCount > 0, timedOut: false, remainingRuns: [], failure };
+      await pause();
       continue;
     }
     if (onStatusUpdate) {
       try {
         await onStatusUpdate({ ...active, elapsedMs: Date.now() - startTime });
-      } catch {
-        // Ignore callback errors — continue monitoring
+      } catch (error) {
+        console.warn('[WARN] repo-actions: Status update failed (' + networkFailure(error, { write: true }).code + '). Continuing CI monitoring.');
       }
     }
+    if (isCancelled?.()) return { success: false, waitedForRuns: peakRunCount > 0, timedOut: false, cancelled: true, remainingRuns: active.runs };
+    if (Date.now() - startTime >= timeout) return { success: false, waitedForRuns: peakRunCount > 0, timedOut: true, remainingRuns: active.runs };
     if (!active.hasActiveRuns) {
       return { success: true, waitedForRuns: peakRunCount > 0, timedOut: false, remainingRuns: [] };
     }
     peakRunCount = Math.max(peakRunCount, active.count);
-    await cancellableSleep(pollInterval, isCancelled);
+    await pause();
   }
   // Issue #2072: a cancel landing as the timeout expires must not trigger another API round-trip.
   if (isCancelled?.()) {
@@ -124,10 +116,11 @@ export async function waitForAllRepoActions(owner, repo, options = {}, verbose =
   // rather than reporting "no remaining runs".
   let finalRuns;
   try {
-    finalRuns = await getAllActiveRepoRuns(owner, repo, verbose);
+    finalRuns = await getAllActiveRepoRuns(owner, repo, verbose, probe);
   } catch (error) {
-    console.error(`[ERROR] repo-actions: Final CI check failed after timeout: ${error.message}`);
-    return { success: false, waitedForRuns: true, timedOut: true, remainingRuns: [] };
+    const failure = networkFailure(error, { cli: true, stage: 'repository-actions' });
+    console.error(`[ERROR] repo-actions: Final CI check failed after timeout: ${failure.code}`);
+    return { success: false, waitedForRuns: true, timedOut: true, remainingRuns: [], failure };
   }
   return { success: false, waitedForRuns: true, timedOut: true, remainingRuns: finalRuns.runs };
 }
@@ -140,17 +133,28 @@ export async function waitForAllRepoActions(owner, repo, options = {}, verbose =
  * @param {boolean} verbose - Whether to log verbose output
  * @returns {Promise<string[]>} Array of commit SHAs
  */
-export async function getPRCommitShas(owner, repo, prNumber, verbose = false) {
-  try {
-    const { stdout } = await exec(`gh api "repos/${owner}/${repo}/pulls/${prNumber}/commits" --paginate --jq '[.[].sha]'`);
-    const shas = JSON.parse(stdout.trim() || '[]');
-    if (verbose && shas.length > 1) {
-      console.log(`[VERBOSE] pr-commits: ${shas.length} commits on PR #${prNumber}`);
-    }
-    return shas;
-  } catch {
-    return [];
+export async function getPRCommitShas(owner, repo, prNumber, verbose = false, run = runLinkGh) {
+  const repository = owner + '/' + repo;
+  const endpoint = `repos/${repository}/pulls/${prNumber}`;
+  const valid = sha => typeof sha === 'string' && /^[0-9a-f]{40}$/u.test(sha);
+  let shas;
+  if (currentHost().name === 'github') {
+    // Both the PR commits endpoint and the GraphQL connection can stop
+    // after 250 commits. Compare immutable endpoints and check every page.
+    const pr = await ghJson(run, ['api', endpoint]);
+    const base = pr?.base?.sha;
+    const head = pr?.head?.sha;
+    if (!valid(base) || !valid(head) || !Number.isSafeInteger(pr.commits) || pr.commits < 1) throw new Error('Missing pull request range');
+    const pages = await ghJson(run, ['api', `repos/${repository}/compare/${base}...${head}?per_page=100`, '--paginate', '--slurp']);
+    if (!Array.isArray(pages) || pages.some(page => page?.base_commit?.sha !== base || page.total_commits !== pr.commits || !Array.isArray(page.commits) || page.errors || page.error || page.message || page.truncated)) throw new Error('Invalid comparison page');
+    shas = pages.flatMap(page => page.commits.map(commit => commit?.sha));
+    if (shas.length !== pr.commits || shas.at(-1) !== head) throw new Error('Incomplete comparison for pull request head');
+  } else {
+    shas = (await ghPaginated(run, endpoint + '/commits')).map(commit => commit?.sha);
   }
+  if (!shas.length || shas.some(sha => !valid(sha)) || new Set(shas).size !== shas.length) throw new Error('Invalid pull request commit history');
+  if (verbose && shas.length > 1) console.log(`[VERBOSE] pr-commits: ${shas.length} commits on PR #${prNumber}`);
+  return shas;
 }
 
 /**
@@ -176,9 +180,7 @@ export async function getPRCommitShas(owner, repo, prNumber, verbose = false) {
  */
 export async function getActivePRWorkflowRuns(owner, repo, prNumber, headSha, verbose, getWorkflowRunsForSha) {
   const shas = await getPRCommitShas(owner, repo, prNumber, false);
-  if (shas.length === 0) {
-    return { groups: [], totalActive: 0, headActive: 0, otherActive: 0 };
-  }
+  if (headSha && shas.at(-1) !== headSha) throw new Error('Pull request head changed during workflow lookup');
 
   const ACTIVE_STATUSES = new Set(['in_progress', 'pending', 'queued', 'waiting', 'requested']);
   const groups = [];
@@ -188,7 +190,7 @@ export async function getActivePRWorkflowRuns(owner, repo, prNumber, headSha, ve
   let otherActive = 0;
 
   for (const sha of shas) {
-    const runs = await getWorkflowRunsForSha(owner, repo, sha, false);
+    const runs = await getWorkflowRunsForSha(owner, repo, sha, false, { throwOnError: true });
     const activeRuns = runs.filter(r => ACTIVE_STATUSES.has(r.status) && !seenRunIds.has(r.id));
     for (const r of activeRuns) seenRunIds.add(r.id);
     if (activeRuns.length === 0) continue;
@@ -234,7 +236,8 @@ export async function checkAllPRCommitsCI(owner, repo, prNumber, verbose, getWor
   const { headSha = null, ghostMinAgeMs = null, getJobsCount = null, inspectStaleQueuedRuns = false, getCommitShas = getPRCommitShas, now = Date.now() } = options;
   const shas = await getCommitShas(owner, repo, prNumber, verbose);
   // Confirm the commit list still ends at the HEAD whose checks were verified.
-  const canInspectStaleQueue = inspectStaleQueuedRuns && Boolean(headSha) && shas.at(-1) === headSha;
+  if (!Array.isArray(shas) || !shas.length || new Set(shas).size !== shas.length || (headSha && shas.at(-1) !== headSha)) return { allComplete: false, totalCommits: shas?.length ?? 0, pendingCommits: [], details: [], ignoredGhostRuns: [], staleQueuedRuns: [], incompleteHistory: true };
+  const canInspectStaleQueue = inspectStaleQueuedRuns && Boolean(headSha);
 
   const details = [];
   const pendingCommits = [];
@@ -243,7 +246,7 @@ export async function checkAllPRCommitsCI(owner, repo, prNumber, verbose, getWor
   let pendingRunCount = 0;
   for (const sha of shas) {
     // A failed lookup cannot establish that stale queues are the only blocker.
-    const runs = await getWorkflowRunsForSha(owner, repo, sha, false, { throwOnError: canInspectStaleQueue });
+    const runs = await getWorkflowRunsForSha(owner, repo, sha, false, { throwOnError: true });
     // Issue #4258: an out-of-band run (workflow_dispatch, schedule, …) never decides the PR merge state.
     let inProgress = runs.filter(r => r.status !== 'completed' && !isOutOfBandRun(r));
     if (inProgress.length > 0 && sha !== headSha && Number.isFinite(ghostMinAgeMs) && typeof getJobsCount === 'function') {
@@ -302,15 +305,16 @@ export async function checkAllPRCommitsCI(owner, repo, prNumber, verbose, getWor
  */
 export async function checkCIConsensus({ owner, repo, prNumber, sha, waitForAllRepoActionsFlag, verbose, getDetailedCIStatus, getWorkflowRunsForSha, checkOlderCommits = true, mergeStatus = null, getWorkflowRunJobsCount = null, ghostMinAgeMs = null, getCommitShas = getPRCommitShas, now = Date.now() }) {
   const ciStatus = await getDetailedCIStatus(owner, repo, prNumber, verbose);
-  const headChanged = Boolean(sha && ciStatus.sha && sha !== ciStatus.sha);
+  const headChanged = Boolean(sha && sha !== ciStatus.sha);
+  const unverified = !sha || !ciStatus.sha || ciStatus.error || (ciStatus.errors != null && (!Array.isArray(ciStatus.errors) || ciStatus.errors.length)) || ciStatus.hasPending || ciStatus.hasQueued;
   const workflowRuns = headChanged || !sha ? [] : await getWorkflowRunsForSha(owner, repo, sha, verbose, { throwOnError: true });
 
-  let checkRunsOK = !headChanged && Boolean(sha) && (ciStatus.status === 'success' || ciStatus.status === 'no_checks');
+  let checkRunsOK = !headChanged && !unverified && !ciStatus.hasApproval && (ciStatus.status === 'success' || ciStatus.status === 'no_checks');
   let checkRunsNote = headChanged ? `PR HEAD changed from ${sha} to ${ciStatus.sha}` : null;
   let relevantChecks = [];
   let outOfBandChecks = [];
   // Issue #4258: an action_required check is judged like a failed one: only an out-of-band one is ignored.
-  if (!headChanged && sha && !checkRunsOK && (ciStatus.status === 'failure' || ciStatus.status === 'cancelled' || ciStatus.status === 'approval_required')) {
+  if (!headChanged && !unverified && !checkRunsOK && (ciStatus.status === 'failure' || ciStatus.status === 'cancelled' || ciStatus.status === 'approval_required')) {
     const partition = partitionOutOfBandChecks(ciStatus.checks, workflowRuns);
     relevantChecks = partition.relevant;
     outOfBandChecks = partition.outOfBand;
@@ -361,6 +365,8 @@ export async function checkCIConsensus({ owner, repo, prNumber, sha, waitForAllR
   };
   const reasons = allAgree ? [] : describeConsensusDisagreement(mechanisms);
 
+  if (allCommitsInfo?.incompleteHistory) reasons.push('Incomplete or changed pull request commit history');
+  if (unverified) reasons.push('Missing head or incomplete check evidence');
   if (verbose) {
     const repoLabel = waitForAllRepoActionsFlag ? `${repoOK}(${repoInfo?.count ?? 0} active)` : 'skip';
     const commitsLabel = allCommitsInfo ? `${allCommitsOK}(${allCommitsInfo.totalCommits} commits${pendingCommits.length > 0 ? `, ${pendingCommits.length} pending` : ''}${allCommitsInfo.ignoredGhostRuns.length ? `, ${allCommitsInfo.ignoredGhostRuns.length} ghost run(s) ignored` : ''}${ignoredStaleQueuedRuns.length ? `, ${ignoredStaleQueuedRuns.length} stale queued run(s) ignored` : ''})` : 'skip';

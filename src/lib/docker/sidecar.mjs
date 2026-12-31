@@ -1,3 +1,5 @@
+import { dockerContainerAbsent, dockerObjectAbsent } from './receipt.mjs';
+import { randomUUID } from 'node:crypto';
 import { retryNetwork } from '../network/retry.mjs';
 /**
  * Mechanics shared by every on-demand Docker sidecar Hive Mind runs.
@@ -41,6 +43,7 @@ export const sleep = interruptibleDelay;
 export const dockerText = async (run, args, { timeoutMs = DEFAULT_DOCKER_TIMEOUT_MS } = {}) => {
   const execute = timeout => run('docker', args, { encoding: 'utf8', timeout });
   const result = args[0] === 'pull' ? await retryNetwork(execute, { timeoutMs }) : await execute(timeoutMs);
+  if (result?.killed || result?.signal || (result?.code !== undefined && result.code !== 0)) throw Object.assign(new Error('Docker command failed'), { code: result.code, signal: result.signal, killed: result.killed, stdout: result.stdout, stderr: result.stderr });
   return String(result?.stdout ?? '').trim();
 };
 
@@ -85,10 +88,12 @@ export const dockerErrorMessage = error => maskDockerArgvSecrets(error?.stderr?.
  */
 export const inspectDockerContainer = async (name, { run = execFileAsync, timeoutMs } = {}) => {
   try {
-    const raw = await dockerText(run, ['inspect', name, '--format', '{{.State.Running}}|{{.Config.Image}}|{{.Image}}|{{.State.Status}}'], { timeoutMs });
-    const [running, image, imageDigest, status] = raw.split('|');
+    const raw = await dockerText(run, ['inspect', name, '--type=container', '--format', '{{.State.Running}}|{{.Config.Image}}|{{.Image}}|{{.State.Status}}'], { timeoutMs });
+    const [running, image, imageDigest, status, extra] = raw.split('|');
+    if (!['true', 'false'].includes(running) || !image || !imageDigest || extra !== undefined || (status !== undefined && !LIVE_CONTAINER_STATUSES.has(status) && !['exited', 'dead', 'removing'].includes(status))) throw new Error('Invalid Docker inspect response');
     return { exists: true, running: running === 'true', status: status || null, image: image || null, imageDigest: imageDigest || null };
-  } catch {
+  } catch (error) {
+    if (!dockerContainerAbsent(name, error)) throw Object.assign(new Error('Docker inspect could not verify container state'), { code: error?.code });
     return { exists: false, running: false, status: null, image: null, imageDigest: null };
   }
 };
@@ -96,16 +101,19 @@ export const inspectDockerContainer = async (name, { run = execFileAsync, timeou
 /** Resolve the local content digest of an image reference, or null when it is absent. */
 export const readDockerImageDigest = async (image, { run = execFileAsync, timeoutMs } = {}) => {
   try {
-    return (await dockerText(run, ['image', 'inspect', image, '--format', '{{.Id}}'], { timeoutMs })) || null;
-  } catch {
-    return null;
+    const digest = await dockerText(run, ['image', 'inspect', image, '--format', '{{.Id}}'], { timeoutMs });
+    if (!/^sha256:[a-zA-Z0-9._-]+$/.test(digest)) throw new Error('Docker did not confirm the local image ID');
+    return digest;
+  } catch (error) {
+    if (dockerObjectAbsent('image', image, error)) return null;
+    throw error;
   }
 };
 
 /** A container's IPv4 address on one named network, or null when it has none. */
 export const readDockerContainerAddress = async (containerName, network, { run = execFileAsync, timeoutMs } = {}) => {
   try {
-    return (await dockerText(run, ['inspect', containerName, '--format', `{{with index .NetworkSettings.Networks "${network}"}}{{.IPAddress}}{{end}}`], { timeoutMs })) || null;
+    return (await dockerText(run, ['inspect', containerName, '--type=container', '--format', `{{with index .NetworkSettings.Networks "${network}"}}{{.IPAddress}}{{end}}`], { timeoutMs })) || null;
   } catch {
     return null;
   }
@@ -121,30 +129,26 @@ export const readDockerContainerAddress = async (containerName, network, { run =
  * removing a network out from under a running container would break it.
  */
 export const ensureInternalDockerNetwork = async ({ name, label, run = execFileAsync, timeoutMs, log = null, verbose = false, logPrefix = 'docker-sidecar' } = {}) => {
-  // `null` means "absent", which is different from "present but not internal".
-  let internal = null;
-  let containers = 0;
-  try {
+  const inspect = async () => {
     const raw = await dockerText(run, ['network', 'inspect', name, '--format', '{{.Internal}}|{{len .Containers}}'], { timeoutMs });
-    const [internalFlag, containerCount] = raw.split('|');
-    internal = internalFlag === 'true';
-    containers = Number(containerCount) || 0;
-  } catch {
-    // Absent; fall through to creation.
+    const match = /^(true|false)\|(\d+)$/.exec(raw);
+    if (!match) throw new Error('Docker did not confirm network isolation');
+    return { internal: match[1] === 'true', containers: Number(match[2]) };
+  };
+  let network;
+  try {
+    network = await inspect();
+  } catch (error) {
+    if (!dockerObjectAbsent('network', name, error)) throw error;
   }
-
-  if (internal === true) return { created: false, internal: true };
-
-  if (internal === false) {
-    if (containers > 0) {
-      if (log) await log(`⚠️ Network '${name}' is not internal but still has ${containers} attached container(s); leaving it in place`);
-      return { created: false, internal: false };
-    }
+  if (network?.internal) return { created: false, internal: true };
+  if (network) {
+    if (network.containers > 0) throw new Error(`Network '${name}' is not internal and has ${network.containers} attached container(s). Detach them before retrying.`);
     if (verbose && log) await log(`[VERBOSE] ${logPrefix}: replacing non-internal network '${name}'`);
-    await dockerOk(run, ['network', 'rm', name], { timeoutMs });
+    await dockerText(run, ['network', 'rm', name], { timeoutMs });
   }
-
   await dockerText(run, ['network', 'create', '--internal', '--label', `${label}=network`, name], { timeoutMs });
+  if (!(await inspect()).internal) throw new Error('Created network is not internal');
   if (verbose && log) await log(`[VERBOSE] ${logPrefix}: created internal network '${name}'`);
   return { created: true, internal: true };
 };
@@ -170,7 +174,7 @@ export const attachDockerNetwork = async ({ network, container, alias = null, ru
   } catch (error) {
     const message = dockerErrorMessage(error);
     // Docker reports an already-attached container as an error; that is success.
-    if (/already exists in network/i.test(message)) return { attached: true, error: null };
+    if (message.replace(/^Error response from daemon: /, '') === `endpoint with name ${container} already exists in network ${network}`) return { attached: true, error: null };
     if (log) await log(`⚠️ Could not attach '${container}' to network '${network}': ${message}`);
     return { attached: false, error: message };
   }
@@ -178,8 +182,15 @@ export const attachDockerNetwork = async ({ network, container, alias = null, ru
 
 /** Create a named volume if it is missing. Never removed by any caller: it holds the data the sidecar exists to keep. */
 export const ensureDockerVolume = async ({ name, label, role = 'data', run = execFileAsync, timeoutMs, log = null, verbose = false, logPrefix = 'docker-sidecar' } = {}) => {
-  if (await dockerOk(run, ['volume', 'inspect', name], { timeoutMs })) return { created: false };
-  await dockerText(run, ['volume', 'create', '--label', `${label}=${role}`, name], { timeoutMs });
+  try {
+    const existing = await dockerText(run, ['volume', 'inspect', '--format', '{{.Name}}', name], { timeoutMs });
+    if (existing !== name) throw new Error('Docker did not confirm the sidecar volume');
+    return { created: false };
+  } catch (error) {
+    if (!dockerObjectAbsent('volume', name, error)) throw error;
+  }
+  const created = await dockerText(run, ['volume', 'create', '--label', `${label}=${role}`, name], { timeoutMs });
+  if (created !== name) throw new Error('Sidecar volume creation unconfirmed');
   if (verbose && log) await log(`[VERBOSE] ${logPrefix}: created volume '${name}'`);
   return { created: true };
 };
@@ -188,16 +199,27 @@ export const ensureDockerVolume = async ({ name, label, role = 'data', run = exe
 export const resolveSidecarStatePath = (fileName, env = process.env) => path.join(resolveBotStateDir(env), fileName);
 
 /**
- * Read a durable sidecar record. A missing or corrupt file is an empty record, never a throw.
+ * Read a durable sidecar record. Only absence permits initialization. A failed read must never authorize dropping leases.
  * Async because the bot reads it while it serves Telegram updates (issue #3278).
  */
 export const readSidecarState = async ({ fileName, emptyState, env = process.env, fsImpl = fs } = {}) => {
+  let raw;
   try {
-    const parsed = JSON.parse(await fsImpl.promises.readFile(resolveSidecarStatePath(fileName, env), 'utf8'));
-    return { ...emptyState, ...parsed, leases: Array.isArray(parsed?.leases) ? parsed.leases : [] };
-  } catch {
-    return { ...emptyState, leases: [] };
+    raw = await fsImpl.promises.readFile(resolveSidecarStatePath(fileName, env), 'utf8');
+  } catch (error) {
+    if (error?.code === 'ENOENT') return { ...emptyState, leases: [] };
+    throw Object.assign(new Error('Sidecar lease state unavailable'), { code: error?.code });
   }
+  // JSON parser errors may include a fragment of the signing secret.
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error('Invalid sidecar lease state');
+  }
+  const leases = parsed?.leases;
+  if (!Array.isArray(leases) || (parsed.version !== undefined && parsed.version !== emptyState.version) || leases.some(lease => typeof lease?.sessionId !== 'string' || !lease.sessionId.trim()) || new Set(leases.map(lease => lease.sessionId)).size !== leases.length) throw new Error('Invalid sidecar lease inventory');
+  return { ...emptyState, ...parsed };
 };
 
 /**
@@ -207,11 +229,18 @@ export const readSidecarState = async ({ fileName, emptyState, env = process.env
  * mints subscription access: that file must not be world-readable (issue #2164).
  */
 export const writeSidecarState = async (state, { fileName, env = process.env, fsImpl = fs, mode = 0o600 } = {}) => {
+  // Metadata-only updates must not displace live leases.
+  if (!Object.hasOwn(state, 'leases')) state = { ...(await readSidecarState({ fileName, env, fsImpl, emptyState: { version: 1, leases: [] } })), ...state };
   const target = resolveSidecarStatePath(fileName, env);
   await fsImpl.promises.mkdir(path.dirname(target), { recursive: true });
-  const temporary = `${target}.tmp`;
-  await fsImpl.promises.writeFile(temporary, `${JSON.stringify(state, null, 2)}\n`, { encoding: 'utf8', mode });
-  await fsImpl.promises.rename(temporary, target);
+  const temporary = `${target}.${randomUUID()}.tmp`;
+  try {
+    await fsImpl.promises.writeFile(temporary, `${JSON.stringify(state, null, 2)}\n`, { encoding: 'utf8', mode, flag: 'wx' });
+    await fsImpl.promises.rename(temporary, target);
+  } catch (error) {
+    if (error?.code !== 'EEXIST') await fsImpl.promises.rm(temporary, { force: true }).catch(() => console.warn('[docker-sidecar] Could not remove temporary lease state'));
+    throw error;
+  }
   return state;
 };
 
@@ -241,8 +270,8 @@ const isProcessAlive = pid => {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    // EPERM: the process exists but belongs to someone else.
-    return error?.code === 'EPERM';
+    // Only ESRCH establishes that the launcher disappeared.
+    return error?.code !== 'ESRCH';
   }
 };
 
@@ -325,17 +354,28 @@ export const reconcileSidecarLeases = async (leases, { run = execFileAsync, time
  * @returns {{stop: () => void}}
  */
 export const startSidecarMaintenance = ({ runTick, logPrefix = 'sidecar-maintenance', env = process.env, log = null, verbose = false, intervalMs, setIntervalImpl = setInterval, clearIntervalImpl = clearInterval } = {}) => {
-  const tick = () => {
-    runTick({ env, log, verbose }).catch(error => {
-      console.error(`[${logPrefix}] tick failed: ${error?.message || error}`);
-    });
+  let pending = false;
+  let stopped = false;
+  const tick = async () => {
+    if (pending || stopped) return;
+    pending = true;
+    try {
+      await runTick({ env, log, verbose });
+    } catch (error) {
+      console.error(`[${logPrefix}] tick failed: ${dockerErrorMessage(error)}`);
+    } finally {
+      pending = false;
+    }
   };
 
   const timer = setIntervalImpl(tick, intervalMs);
   timer?.unref?.();
   tick();
   return {
-    stop: () => clearIntervalImpl(timer),
+    stop: () => {
+      stopped = true;
+      clearIntervalImpl(timer);
+    },
   };
 };
 

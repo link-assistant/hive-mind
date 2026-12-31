@@ -128,7 +128,7 @@ test('worker and planning estimates flow into logs and the comment budget', { ti
   const comments = [];
   const gh = first => async () => {
     if (first?.stdin) comments.push(JSON.parse(first.stdin).body);
-    return { code: 0, stdout: first?.stdin ? '{"id":42}' : 'public', stderr: '' };
+    return { code: 0, stdout: first?.stdin ? JSON.stringify({ id: 42, body: JSON.parse(first.stdin).body }) : 'public', stderr: '' };
   };
   for (const outcome of [{}, { errorMessage: 'Fixture failure' }, { isUsageLimit: true }]) {
     const attached = await attachLogToGitHub({
@@ -195,7 +195,7 @@ test('interactive completion shows official metadata and preserves sub-cent esti
     log: async () => {},
     execFile: async (_command, _args, options) => {
       comments.push(JSON.parse(options.input).body);
-      return { stdout: '{"id":42}' };
+      return { stdout: JSON.stringify({ id: 42, body: comments.at(-1) }) };
     },
   });
   await handler.processEvent({

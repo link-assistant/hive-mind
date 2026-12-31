@@ -16,7 +16,6 @@ test('image and bot-state builds repair the published yanked Serde locks', () =>
     assert.ok(builder.includes('RUN sh /tmp/install-image-crate.sh link-cli "${LINK_CLI_VERSION}"'));
   }
   assert.ok(read('scripts/check-bot-state-with-link-cli.sh').includes('sh scripts/install-image-crate.sh link-cli "$version"'));
-  assert.doesNotMatch(read('experiments/issue-3785/native-codex/transaction-dependencies/Cargo.lock'), /name = "serde(?:_core|_derive)?"\nversion = "1\.0\.229"/);
   execFileSync('sh', [new URL('../experiments/issue-4238/probe-formal-ai-image-lock.sh', import.meta.url).pathname]);
 });
 

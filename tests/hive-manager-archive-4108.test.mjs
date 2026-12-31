@@ -406,3 +406,91 @@ test('archive overview folds new manifests into an immutable legacy README basel
   write(`archive/${source}/${'c'.repeat(64)}/manifest.json`, JSON.stringify({ repository: 'different/project', sessions: [entry] }));
   assert.match(run(args).stderr, /does not match its source directory/);
 });
+
+test('archive publication checks the exact remote head after a false success, lost response and replay', { timeout: 30000 }, t => {
+  const { write, cwd, commitSeed, head, codex, stage, ok, run } = fixture(t);
+  const base = commitSeed();
+  codex('one', 'publish this');
+  ok([...stage, '--output', 'batch']);
+  const args = ['archive-publish', 'batch', '--destination', destination];
+  const apply = [...args, '--apply', JSON.parse(ok(args).stdout).digest];
+  write(
+    'git',
+    `#!/usr/bin/env bash
+set -eu
+export PATH="${'\x24'}{PATH#*:}"
+if [[ "$1" == check-ref-format ]]; then exec git "$@"; fi
+if [[ "$3" == remote && "$MODE" == redirect && "$*" == *--push* ]]; then echo 'https://github.com/other/archive.git'; exit 0; fi
+if [[ "$3" == push ]]; then
+  printf x >> "$ATTEMPTS"
+  if [[ "$MODE" == silent ]]; then exit 0; fi
+  git "$@"
+  echo 'fatal: unexpected EOF' >&2
+  exit 128
+fi
+if [[ "$3" == ls-remote && "$MODE" == stale ]]; then exit 0; fi
+exec git "$@"
+`,
+    0o700
+  );
+  const ATTEMPTS = join(cwd, 'attempts');
+  assert.match(run(apply, { ATTEMPTS, MODE: 'redirect' }).stderr, /archive remote/);
+  const silent = run(apply, { ATTEMPTS, MODE: 'silent' });
+  assert.notEqual(silent.status, 0);
+  assert.match(silent.stderr, /could not be confirmed/);
+  assert.equal(head(), base);
+  const reply = ok(apply, { ATTEMPTS, MODE: 'lost' });
+  assert.notEqual(head(), base);
+  assert.ok(reply.stdout.includes(head()));
+  assert.match(run(apply, { ATTEMPTS, MODE: 'stale' }).stderr, /could not be confirmed/);
+  assert.match(ok(apply, { ATTEMPTS, MODE: 'normal' }).stdout, /already published/);
+  assert.equal(readFileSync(ATTEMPTS, 'utf8'), 'xx');
+});
+
+test('archive staging rejects public metadata for other repositories and partial responses', { timeout: 15000 }, t => {
+  const { write, codex, stage, run } = fixture(t);
+  codex('one', 'keep private');
+  // github-retry-ok: Local test executable, without GitHub requests.
+  write(
+    'gh',
+    `#!/usr/bin/env bash
+if [[ "$6" == .visibility ]]; then echo public; else echo "$METADATA"; fi
+`,
+    0o700
+  );
+  for (const fields of [{ full_name: 'other/project' }, { errors: [{}] }, { default_branch: '../main' }, { default_branch: ['main'] }]) {
+    const METADATA = JSON.stringify({ full_name: source, visibility: 'public', default_branch: 'main', ...fields });
+    const result = run([...stage, '--output', 'private'], { METADATA });
+    assert.match(result.stderr, /Could not confirm/);
+    assert.notEqual(result.status, 0);
+  }
+});
+
+test('archive overview refuses truncated inventory and inconsistent repeated revisions', async () => {
+  const { renderArchiveOverview } = await import('../src/hive-manager/archive/overview.mjs');
+  const header = '| Repository | Claude Code sessions | Codex sessions | Source size |\n';
+  const table = header + '| --- | ---: | ---: | ---: |\n';
+  const row = '| [Example/Project](https://github.com/Example/Project) | [2](./Example/Project/claude) | [3](./Example/Project/codex) | 2.0 MiB |\n';
+  await assert.rejects(renderArchiveOverview(header + row, []), /inventory/);
+  const session = { tool: 'codex', archive: `codex-${'a'.repeat(64)}.jsonl`, revision: `sha256:${'b'.repeat(64)}`, sourceBytes: 100 };
+  const batch = { repository: source, sessions: [session] };
+  await assert.rejects(renderArchiveOverview(table, [batch, { ...batch, sessions: [{ ...session, sourceBytes: 99 }] }]), /conflicting/i);
+  await assert.rejects(renderArchiveOverview(table + row.replace('[3]', '[9007199254740991]'), [batch]), /count/);
+});
+
+test('archive index rejects a nonempty marker that would silently hide a session', { timeout: 15000 }, t => {
+  const { write, commitSeed, codex, stage, ok, run, manifest } = fixture(t);
+  codex('test', 'visible');
+  ok([...stage, '--output', 'one']);
+  const [session] = manifest('one').sessions;
+  write(`seed/${source}/.published/${session.archive}.${session.revision.slice(7)}`, 'damaged');
+  commitSeed();
+  for (const flags of [
+    ['--output', 'two', '--published-in', destination],
+    ['--import-legacy', destination],
+  ]) {
+    const result = run([...stage, ...flags]);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /published session index/);
+  }
+});

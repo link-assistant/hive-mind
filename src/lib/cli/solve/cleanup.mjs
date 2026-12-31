@@ -1,3 +1,4 @@
+import { workspaceRemovalBlocker, verifyRemoval } from '../../workspace/removal.mjs';
 /**
  * Success-path cleanup for the solve command: the workspace, orphaned agent
  * snapshot stores (#2186) and superseded docker images (#2187).
@@ -66,15 +67,15 @@ export const cleanupSupersededDockerImages = async argv => {
 
   try {
     const plan = await collectDockerImageReclaimPlan({ mode });
-    // No docker, or nothing superseded — stay silent.
+    if (!plan) await log('⚠️  Docker image or container inventory unavailable. Skipped image cleanup.', { level: 'warning' });
     if (!plan || plan.remove.length === 0) return;
 
     await log(`\n🧹 Reclaiming ${plan.remove.length} superseded docker image(s) (${formatBytes(plan.reclaimableBytes)})`);
     const result = await reclaimDockerImages({ plan, log: async message => await log(message) });
     for (const failure of result.failed) {
-      await log(`   ⚠️  Kept ${formatDockerImageReclaimSummary(failure)}: ${failure.error}`, { level: 'warning' });
+      await log(`   ⚠️  ${formatDockerImageReclaimSummary(failure)} — ${failure.error}`, { level: 'warning' });
     }
-    if (result.removed.length > 0) await log(`   ✅ Reclaimed ${formatBytes(result.reclaimedBytes)} of image storage`);
+    if (result.removed.length > 0) await log(`   ✅ Removed images with a combined listed size of ${formatBytes(result.reclaimedBytes)}`);
   } catch (cleanupError) {
     reportError(cleanupError, {
       context: 'cleanup_superseded_docker_images',
@@ -113,9 +114,9 @@ export const cleanupTempDirectory = async (tempDir, argv, limitReached, { pauseM
   // docker stop sends SIGTERM, which runs this cleanup even on private tasks
   // with --auto-cleanup. The bot marks the container before sending the stop.
   if (
-    await fs.stat(pauseMarkerPath).then(
-      marker => marker.isFile() && marker.size === 0,
-      () => false
+    await fs.lstat(pauseMarkerPath).then(
+      () => true,
+      error => error.code !== 'ENOENT'
     )
   ) {
     await log(`\n📁 Keeping stopped task directory: ${tempDir}`);
@@ -124,9 +125,15 @@ export const cleanupTempDirectory = async (tempDir, argv, limitReached, { pauseM
   // Determine if we should skip cleanup
   const shouldKeepDirectory = !argv.autoCleanup || argv.resume || limitReached || (argv.autoResumeOnLimitReset && global.limitResetTime);
   if (!shouldKeepDirectory) {
+    const blocker = await workspaceRemovalBlocker(tempDir, { requireCheckout: true });
+    if (blocker) {
+      await log(`📁 Keeping directory (${blocker}): ${tempDir}`, { level: 'warning' });
+      return;
+    }
     try {
       process.stdout.write('\n🧹 Cleaning up...');
       await fs.rm(tempDir, { recursive: true, force: true });
+      await verifyRemoval(tempDir);
       await log(' ✅');
     } catch (cleanupError) {
       reportError(cleanupError, {

@@ -105,7 +105,7 @@ export function resolveSessionKillResumeAttempts({ argv = null, env = process.en
   // would silently disable resuming instead of using the default.
   if (text === '') return DEFAULT_SESSION_KILL_RESUME_ATTEMPTS;
   const parsed = Number(text);
-  if (!Number.isFinite(parsed) || parsed < 0) return DEFAULT_SESSION_KILL_RESUME_ATTEMPTS;
+  if (!Number.isSafeInteger(Math.floor(parsed)) || parsed < 0) return DEFAULT_SESSION_KILL_RESUME_ATTEMPTS;
   return Math.floor(parsed);
 }
 

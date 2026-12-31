@@ -10,7 +10,7 @@ import { cancellationJournal } from './dependabot-journal.mjs';
 import { networkFailure } from '../../network/policy.mjs';
 import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
 import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
-import { commandOutput, getRunsForCommit } from './github.mjs';
+import { commandOutput, getRunsForCommit, runCommand } from './github.mjs';
 
 const ACTIVE = new Set(['requested', 'queued', 'waiting', 'pending', 'in_progress']);
 const SETTLE_POLLS = 16;
@@ -43,7 +43,7 @@ export async function* withDependabotCi(entries, { repository, run, result, say,
         pull = JSON.parse(await api(path));
       }
       if (pull.merged === false) {
-        entry.outcome = 'failed';
+        entry.outcome = 'merge-queued';
         entry.error = 'GitHub has not completed the merge. Check the merge queue.';
       }
       if (pull.merged === true && pull.base?.ref === entry.baseRefName && pull.head?.sha === entry.headRefOid && /^[0-9a-f]{40}$/i.test(pull.merge_commit_sha)) {
@@ -57,7 +57,27 @@ export async function* withDependabotCi(entries, { repository, run, result, say,
     return null;
   }
 
+  // A workflow name cannot establish which checks its jobs will publish.
+  // On protected bases even a queued job may be required. Keep it running
+  // unless the branch read positively establishes absence of protection.
+  const optional = new Map();
+  async function canCancel(entry) {
+    const branch = entry.baseRefName;
+    if (!optional.has(branch)) {
+      let allowed = false;
+      try {
+        const metadata = JSON.parse(await api('branches/' + encodeURIComponent(branch)));
+        allowed = metadata.name === branch && metadata.protected === false;
+        if (!allowed) warning(entry, 'Branch protected or protection unknown. Keeping push workflows enabled.');
+      } catch (error) {
+        warning(entry, diagnoseFailure('Read branch protection', error).message);
+      }
+      optional.set(branch, allowed);
+    }
+    return optional.get(branch);
+  }
   async function cancel(entry) {
+    if (!(await canCancel(entry))) return null;
     const ci = entry.mergeCi;
     let failed = false;
     const { runs, state } = await getRunsForCommit(repository, ci.sha, run, message => {
@@ -78,17 +98,17 @@ export async function* withDependabotCi(entries, { repository, run, result, say,
       const sameAttempt = previous => previous.id === item.id && previous.attempt === item.run_attempt;
       if (!Number.isSafeInteger(item.id) || !Number.isSafeInteger(item.run_attempt) || item.run_attempt < 1 || !ACTIVE.has(item.status) || ci.cancelled.some(sameAttempt) || ci.unconfirmed?.some(sameAttempt)) continue;
       const attempt = { id: item.id, attempt: item.run_attempt };
-      if (!journal.reserve(entry, attempt)) continue;
+      if (!(await journal.reserve(entry, attempt))) continue;
       try {
         await api('actions/runs/' + item.id + '/cancel', '-X', 'POST');
-        journal.move(attempt, 'cancelling', ci.latest ? 'owned' : 'superseded');
+        await journal.move(attempt, 'cancelling', ci.latest ? 'owned' : 'superseded');
         ci.cancelled.push(attempt);
         say('   Requested cancellation of intermediate push run ' + item.id + ' for #' + entry.number);
       } catch (error) {
         // A later sweep can still see a stale active run. Without a receipt
         // neither repeat this POST nor claim ownership of a manual cancellation.
         const uncertain = networkFailure(error, { write: true, cli: true }).certainty === 'unknown';
-        if (!uncertain) journal.move(attempt, 'cancelling', 'refused');
+        if (!uncertain) await journal.move(attempt, 'cancelling', 'refused');
         if (uncertain) (ci.unconfirmed ??= []).push({ id: item.id, attempt: item.run_attempt });
         const detail = diagnoseFailure('Cancel run ' + item.id, error).message;
         warning(entry, uncertain ? 'Cancellation unconfirmed. ' + detail : detail);
@@ -101,7 +121,7 @@ export async function* withDependabotCi(entries, { repository, run, result, say,
   // the fallback commit, never wait for a build to pass or rerun a newer attempt.
   async function restore(entry) {
     const ci = entry.mergeCi;
-    const pending = new Set(ci.cancelled);
+    const pending = new Set([...ci.cancelled, ...(ci.unconfirmed || []).map(item => ({ ...item, state: 'cancelling' }))]);
     for (let poll = 0; pending.size && poll < SETTLE_POLLS; poll++) {
       if (poll) await sleep(1000);
       for (const item of pending) {
@@ -120,7 +140,7 @@ export async function* withDependabotCi(entries, { repository, run, result, say,
             continue;
           }
           if (state.run_attempt > item.attempt || (state.status === 'completed' && state.conclusion && state.conclusion !== 'cancelled')) {
-            journal.move(item, prior, 'finished');
+            await journal.move(item, prior, 'finished');
             pending.delete(item);
             continue;
           }
@@ -131,17 +151,17 @@ export async function* withDependabotCi(entries, { repository, run, result, say,
           }
           if (state.status !== 'completed' || state.conclusion !== 'cancelled') continue;
           // Compare-and-set reserves the write even across competing processes.
-          if (!journal.move(item, 'owned', 'rerunning')) {
+          if (!(await journal.move(item, 'owned', 'rerunning'))) {
             pending.delete(item);
             continue;
           }
           try {
             await api(path + '/rerun', '-X', 'POST');
           } catch (error) {
-            if (/HTTP (?:409|429)\b/.test(error.message) || networkFailure(error, { write: true, cli: true }).certainty !== 'unknown') journal.move(item, 'rerunning', 'owned');
+            if (/HTTP (?:409|429)\b/.test(error.message) || networkFailure(error, { write: true, cli: true }).certainty !== 'unknown') await journal.move(item, 'rerunning', 'owned');
             throw error;
           }
-          journal.move(item, 'rerunning', 'restored');
+          await journal.move(item, 'rerunning', 'restored');
           pending.delete(item);
           ci.restarted.push(item);
           say('   Restarted push run ' + item.id + ' for the last successful merge #' + entry.number);
@@ -154,7 +174,7 @@ export async function* withDependabotCi(entries, { repository, run, result, say,
         }
       }
     }
-    for (const item of pending) warning(entry, 'Run ' + item.id + ' still awaiting cancellation. Restoration saved for the next dependency pass.');
+    for (const item of pending) warning(entry, 'Run ' + item.id + ' still awaiting cancellation. Restoration remains pending in the cancellation journal.');
   }
 
   // One pass is the immediate batch, one polling sweep, or a reconciliation
@@ -164,7 +184,7 @@ export async function* withDependabotCi(entries, { repository, run, result, say,
   const unlisted = [];
   try {
     if (recover) {
-      for (const item of journal.pending()) {
+      for (const item of await journal.pending()) {
         const prior = { number: item.pr, baseRefName: item.branch, mergeCi: { sha: item.sha, cancelled: [item], restarted: [] } };
         await restore(prior);
       }
@@ -188,7 +208,7 @@ export async function* withDependabotCi(entries, { repository, run, result, say,
       touched.add(branch);
       if (previous) {
         previous.mergeCi.latest = false;
-        journal.supersede(previous);
+        await journal.supersede(previous);
       }
       if (more) await cancel(entry);
       // GitHub indexes Actions asynchronously. Sweep again after the next
@@ -205,9 +225,29 @@ export async function* withDependabotCi(entries, { repository, run, result, say,
     try {
       for (const branch of touched) await restore(latest.get(branch));
     } finally {
-      journal.close();
+      await journal.close();
     }
   }
+}
+
+// The issue and solve boundaries may be the last chance to reconcile a
+// cancellation. A rerun acceptance alone does not establish green CI.
+export async function settleDependabotCi({ repository, result, run = runCommand, log = console.log, sleep = interruptibleDelay, verbose = false }) {
+  if (!result?.enabled || result.dryRun) return [];
+  const latest = result.pullRequests.filter(entry => entry.mergeCi?.latest);
+  if (!latest.length) return [];
+  await recoverDependabotCi({ repository, result, run, say: log, warn: log, verbose, sleep }, journals.get(result));
+  const evidence = [];
+  for (const entry of latest) {
+    const { sha } = entry.mergeCi;
+    const branch = entry.baseRefName;
+    const { runs, state } = await getRunsForCommit(repository, sha, run, log);
+    const pushes = runs.filter(item => item.head_sha === sha && item.head_branch === branch && item.event === 'push');
+    const status = state !== 'complete' || !pushes.length ? 'unverified' : pushes.some(item => item.status !== 'completed') ? 'pending' : pushes.every(item => item.conclusion === 'success') ? 'success' : 'not green';
+    evidence.push({ branch, sha, status });
+    log('Dependabot push CI/CD for ' + branch + ' at ' + sha + ': ' + status + ' (' + pushes.length + ' runs).');
+  }
+  return evidence;
 }
 
 export function describeMergeCi(entry) {

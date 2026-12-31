@@ -34,6 +34,8 @@
  *   - fs.WriteStream (fd, path)  — created by fs.createWriteStream()
  */
 
+import { importedName, staticMemberName } from './hive-rule-support.mjs';
+
 const STREAM_FUNCTIONS = new Set(['createReadStream', 'createWriteStream']);
 
 /**
@@ -75,25 +77,6 @@ function isUsed(callNode) {
   return false;
 }
 
-/**
- * Returns true if the CallExpression is a member call on an object
- * that matches one of the stream function names (e.g. fs.createReadStream).
- */
-function isStreamCall(node) {
-  const callee = node.callee;
-  if (!callee) return false;
-
-  // Direct call: createReadStream(...)
-  if (callee.type === 'Identifier' && STREAM_FUNCTIONS.has(callee.name)) return true;
-
-  // Member call: fs.createReadStream(...), promises.createReadStream(...)
-  if (callee.type === 'MemberExpression' && callee.property.type === 'Identifier' && STREAM_FUNCTIONS.has(callee.property.name)) {
-    return true;
-  }
-
-  return false;
-}
-
 export default {
   meta: {
     type: 'problem',
@@ -111,12 +94,14 @@ export default {
   create(context) {
     return {
       CallExpression(node) {
-        if (!isStreamCall(node)) return;
+        const callee = node.callee;
+        const method = callee.type === 'Identifier' ? (importedName(context.sourceCode, callee, 'fs') ?? callee.name) : staticMemberName(callee);
+        if (!STREAM_FUNCTIONS.has(method)) return;
         if (isUsed(node)) return;
 
         // Only flag bare ExpressionStatement (result completely discarded)
         if (node.parent && node.parent.type === 'ExpressionStatement') {
-          const name = node.callee.type === 'MemberExpression' ? `${node.callee.object.name ?? ''}.${node.callee.property.name}` : node.callee.name;
+          const name = node.callee.type === 'MemberExpression' ? `${node.callee.object.name ?? ''}.${method}` : node.callee.name;
 
           context.report({
             node,

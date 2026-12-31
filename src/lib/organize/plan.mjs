@@ -1,3 +1,4 @@
+import { sanitizeTerminalText } from '../logging/sanitize/credential-sanitization-core.mjs';
 const ROOT_FIELDS = new Set(['issues']);
 const ITEM_FIELDS = new Set(['issue', 'expectedUpdatedAt', 'type', 'addLabels', 'removeLabels', 'documentationImpact', 'confidence', 'reason']);
 const CONFIDENCE = new Set(['high', 'medium', 'low']);
@@ -37,6 +38,8 @@ export function validateOrganizationPlan(rawPlan, { issues, issueTypes = [], lab
   const issueByNumber = new Map(issues.map(issue => [issue.number, issue]));
   const typeByName = new Map(issueTypes.map(type => [type.name, type]));
   const labelByName = new Map(labels.map(label => [label.name, label]));
+  if (issues.some(issue => !Array.isArray(issue.labels) || issue.labels.some(label => !label?.name?.trim()) || labelNames(issue).size !== issue.labels.length)) throw new Error('Invalid issue label snapshot');
+  if (issueByNumber.size !== issues.length || typeByName.size !== issueTypes.length || labelByName.size !== labels.length) throw new Error('Duplicate issue or taxonomy entry');
   const seen = new Set();
   const validated = [];
 
@@ -44,7 +47,7 @@ export function validateOrganizationPlan(rawPlan, { issues, issueTypes = [], lab
     assertPlainObject(item, 'Organization plan item');
     rejectUnexpectedFields(item, ITEM_FIELDS, `Organization plan item #${item.issue ?? '?'}`);
     requireFields(item, ITEM_FIELDS, `Organization plan item #${item.issue ?? '?'}`);
-    if (!Number.isInteger(item.issue) || item.issue < 1) throw new TypeError('Organization plan issue must be a positive integer');
+    if (!Number.isSafeInteger(item.issue) || item.issue < 1) throw new TypeError('Organization plan issue must be a positive integer');
     if (seen.has(item.issue)) throw new Error(`Duplicate issue #${item.issue} in organization plan`);
     seen.add(item.issue);
 
@@ -125,10 +128,14 @@ const countEntries = entries => ({
   errors: entries.filter(entry => entry.status === 'error').length,
 });
 
+function sameIssue(source, current) {
+  return current?.number === source.number && current.id === source.id && current.url === source.url && Array.isArray(current.labels);
+}
+
 async function applyOne({ client, item, initial, maxAttempts }) {
   let current = await client.fetchIssue(item.issue);
   if (!current) return { issue: item.issue, url: initial.url, status: 'error', message: 'Issue is no longer open' };
-  if (current.updatedAt !== item.expectedUpdatedAt) {
+  if (!sameIssue(item.source, current) || current.updatedAt !== item.expectedUpdatedAt) {
     return { issue: item.issue, url: initial.url, status: 'stale', message: `Issue #${item.issue} changed after classification; skipped` };
   }
 
@@ -136,30 +143,38 @@ async function applyOne({ client, item, initial, maxAttempts }) {
   if (!originalDiff.changed) return { issue: item.issue, url: initial.url, status: 'unchanged', summary: formatOrganizationDiff(originalDiff), diff: originalDiff };
 
   let lastError;
+  const warnings = [];
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     const remaining = computeOrganizationDiff(item, current);
     if (!remaining.changed) return { issue: item.issue, url: initial.url, status: 'changed', summary: formatOrganizationDiff(originalDiff), diff: originalDiff, attempts: attempt - 1 };
+    let failure;
     try {
       await client.updateIssue(item.issue, remaining, current);
-      return { issue: item.issue, url: initial.url, status: 'changed', summary: formatOrganizationDiff(originalDiff), diff: originalDiff, attempts: attempt };
     } catch (error) {
-      lastError = error;
-      if (attempt < maxAttempts) {
-        const refreshed = await client.fetchIssue(item.issue);
-        if (!refreshed) break;
-        if (refreshed.updatedAt !== current.updatedAt && !isSafePartialProgress(item, current, refreshed)) {
-          return { issue: item.issue, url: initial.url, status: 'stale', message: `Issue #${item.issue} changed during an update retry; remaining changes were skipped`, diff: originalDiff };
-        }
-        current = refreshed;
-      }
+      failure = sanitizeTerminalText(String(error?.message || error));
+      warnings.push(failure);
     }
+    // A lost reply can hide a complete write, even on the final attempt.
+    // Only an observed partial change authorizes sending the remaining diff.
+    const refreshed = await client.fetchIssue(item.issue);
+    lastError = failure || 'Metadata update could not be verified';
+    if (!sameIssue(item.source, refreshed)) break;
+    if (verifyOrganizationPlan({ plan: [item], issues: [refreshed] }).ok) {
+      return { issue: item.issue, url: initial.url, status: 'changed', summary: formatOrganizationDiff(originalDiff), diff: originalDiff, attempts: attempt, ...(warnings.length ? { warning: warnings.join('. ') } : {}) };
+    }
+    if (!isSafePartialProgress(item, current, refreshed)) {
+      if (refreshed.updatedAt !== current.updatedAt) return { issue: item.issue, url: initial.url, status: 'stale', message: `Issue #${item.issue} changed during an update retry; remaining changes were skipped`, diff: originalDiff };
+      break;
+    }
+    current = refreshed;
   }
-  return { issue: item.issue, url: initial.url, status: 'error', message: `Issue #${item.issue} update failed: ${lastError?.message || 'unknown error'}`, diff: originalDiff };
+  return { issue: item.issue, url: initial.url, status: 'error', message: `Issue #${item.issue} update failed: ${lastError || 'unknown error'}`, diff: originalDiff };
 }
 
 /** Apply validated metadata updates in bounded concurrent batches. */
 export async function applyOrganizationPlan({ client, plan, issues, dryRun = false, batchSize = 10, maxAttempts = 3 }) {
   const issueByNumber = new Map(issues.map(issue => [issue.number, issue]));
+  if (!Number.isSafeInteger(maxAttempts) || maxAttempts < 1) throw new Error('Invalid organizer attempt budget');
   if (dryRun) {
     const entries = plan.map(item => {
       const issue = issueByNumber.get(item.issue);
@@ -179,7 +194,7 @@ export async function applyOrganizationPlan({ client, plan, issues, dryRun = fal
         try {
           return await applyOne({ client, item, initial, maxAttempts });
         } catch (error) {
-          return { issue: item.issue, url: initial?.url, status: 'error', message: `Issue #${item.issue} update failed: ${error.message}` };
+          return { issue: item.issue, url: initial?.url, status: 'error', message: `Issue #${item.issue} update failed: ${sanitizeTerminalText(String(error?.message || error))}` };
         }
       })
     );
@@ -192,6 +207,7 @@ export async function applyOrganizationPlan({ client, plan, issues, dryRun = fal
 export function verifyOrganizationPlan({ plan, issues }) {
   const currentByNumber = new Map(issues.map(issue => [issue.number, issue]));
   const errors = [];
+  if (currentByNumber.size !== issues.length) errors.push('Repeated issue in organizer verification');
   for (const item of plan) {
     const current = currentByNumber.get(item.issue);
     if (!current) {
@@ -199,6 +215,7 @@ export function verifyOrganizationPlan({ plan, issues }) {
       continue;
     }
     const mismatches = [];
+    if (!sameIssue(item.source, current) || labelNames(current).size !== current.labels?.length) mismatches.push('invalid issue or label identity');
     if (item.type !== null && describeType(current.issueType) !== item.type) mismatches.push(`type is ${describeType(current.issueType) || 'none'}, expected ${item.type}`);
     const expectedLabels = labelNames(item.source);
     for (const name of item.removeLabels) expectedLabels.delete(name);

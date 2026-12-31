@@ -444,3 +444,67 @@ test('corrupt codec references and unsupported state versions fail closed', asyn
   );
   assert.match(await fs.readFile(store.paths.lino, 'utf8'), /version 99/);
 });
+
+test('supervised shutdown reports failed final writes after stopping polling', { timeout: 10000 }, async t => {
+  const { store } = await setup(t);
+  let fail = false;
+  const instance = createBotInstanceState({
+    store: {
+      ...store,
+      async update(...args) {
+        if (fail) throw new Error('checkpoint store unavailable');
+        return store.update(...args);
+      },
+    },
+    intervalMs: 60000,
+    log: quiet,
+  });
+  await instance.start({});
+  fail = true;
+  let stopped;
+  const handle = createShutdownHandler({ logger: { event: quiet }, strictCleanup: true, cleanup: () => instance.stop({ strict: true }), bot: { stop: signal => (stopped = signal) } });
+  await assert.rejects(handle('SIGTERM'), /checkpoint store unavailable/);
+  assert.equal(stopped, 'SIGTERM');
+});
+
+test('conflicting text and binary fields cannot erase a running task or a drain', async () => {
+  const { parseLinoTree, decodeB64 } = await import('../src/lib/telegram/state/state-lino.mjs');
+  await assert.rejects(parseLinoTree('hive_mind_state:\n  intake:\n    state draining\n    state accepting\n'), /Duplicate/);
+  await assert.rejects(parseLinoTree('hive_mind_state:\n  tasks:\n    a:\n      status running\n  tasks:\n    b:\n      status queued\n'), /Duplicate/);
+  assert.throws(() => decodeB64('~b64_!!!!'), /encoding/);
+  assert.throws(() => decodeB64('~b64__w'), /encoding/);
+  const exportText = ['(hive_mind_state: hive_mind_state root)', '(root: ~obj a)', '(a: first b)', '(b: second ~end)', '(first: state draining)', '(second: state accepting)', '(state: state state)', '(draining: draining draining)', '(accepting: accepting accepting)'].join('\n');
+  assert.throws(() => decodeDoublets(exportText), /Duplicate/);
+  assert.throws(() => decodeDoublets(exportText + '\n(root: ~obj b)'), /Duplicate/);
+});
+
+test('malformed snapshot fields and an impossible heartbeat cannot confirm a drained instance', async () => {
+  const { normalizeBotState } = await import('../src/lib/telegram/state/state-store.mjs');
+  const at = '2026-12-30T00:00:00.000Z';
+  const intake = { state: 'draining', requestedAt: at, acknowledgedAt: at, acknowledgedBy: 'owner' };
+  const instance = { id: 'owner', startedAt: at, updatedAt: at, heartbeatAt: at };
+  const describe = fields => describeInstanceState({ instance: { ...instance, ...fields }, intake }, { now: Date.parse(at) });
+  assert.equal(describe({}).drained, true);
+  for (const fields of [{ launching: null }, { launching: 'unknown' }, { launching: -1 }, { launching: 1.5 }, { heartbeatAt: '2026-12-31T00:00:00Z' }, { heartbeatMs: 'Infinity' }]) {
+    assert.equal(describe(fields).drained, false);
+    let clock = Date.parse(at);
+    const state = { instance: { ...instance, ...fields }, intake };
+    const store = { read: async () => ({ state, exists: true, consistent: true }), update: change => change(state, { state }) };
+    const options = {
+      store,
+      now: () => clock,
+      sleepImpl: async () => {
+        clock += 1000;
+      },
+    };
+    const result = await command({ waitForIdle: true, waitTimeout: 1 }, options);
+    assert.equal(result.code, 1);
+    assert.equal(result.output.waited, fields.heartbeatAt || fields.heartbeatMs ? 'unverified' : 'timeout');
+    await assert.rejects(command({ stateMigrate: '1' }, options), /Stop the bot/);
+  }
+  for (const bad of [{ tasks: 'lost' }, { instance: [] }, { intake: { state: 'unknown' } }, { tasks: { a: 'lost' } }]) assert.throws(() => normalizeBotState(bad), /Invalid/);
+  assert.throws(
+    () => migrateBotState({ version: 'sensitive-canary' }, 1),
+    error => !error.message.includes('sensitive-canary')
+  );
+});

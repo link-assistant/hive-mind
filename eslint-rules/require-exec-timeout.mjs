@@ -29,7 +29,7 @@
  * bound to `$`, `$({ … })` or `quietProbe($)` (`const probe = quietProbe($)`,
  * `const $silent = $({ mirror: false })`), `$` destructured under another
  * name (`const { $: rawDollar$ } = await use('command-stream')`, #3552), and
- * `quietProbe($)` itself, whose options carry no signal. `$(QUIET_PROBE)` is
+ * `quietProbe($)` without a per-request signal. `$(QUIET_PROBE)` is
  * read the same way: the constant holds no signal (issue #4221).
  *
  * @see https://github.com/link-assistant/hive-mind/issues/3206
@@ -124,7 +124,7 @@ function dollarTag(tag, sourceCode, depth = 0) {
     return bound && { dollar: tag, options: bound.options };
   }
   if (tag.type !== 'CallExpression' || tag.callee.type !== 'Identifier') return null;
-  if (DOLLAR_BINDERS.has(tag.callee.name)) return tag.arguments[0] && dollarTag(tag.arguments[0], sourceCode, depth + 1) ? { dollar: tag.callee, options: undefined } : null;
+  if (DOLLAR_BINDERS.has(tag.callee.name)) return tag.arguments[0] && dollarTag(tag.arguments[0], sourceCode, depth + 1) ? { dollar: tag.callee, options: dollarBound(tag.arguments[1]) === 'signal' ? tag.arguments[1] : undefined } : null;
   const callee = dollarTag(tag.callee, sourceCode, depth + 1);
   if (!callee) return null;
   // `$silent({ … })`: a signal on either call bounds the process.

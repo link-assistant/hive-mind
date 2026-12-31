@@ -1,13 +1,5 @@
 // Runs the gate's delegated-cgroup memory probe against the selected daemon.
-import { spawn } from 'node:child_process';
-import { peerMemoryArgs } from '../../scripts/lib/mounted-native-runtime.mjs';
-const docker = args =>
-  new Promise((resolve, reject) => {
-    const child = spawn('docker', args, { stdio: ['ignore', 'pipe', 'pipe'] });
-    let stderr = '';
-    child.stderr.on('data', chunk => {
-      stderr += chunk;
-    });
-    child.on('close', code => (code === 0 ? resolve() : reject(Object.assign(new Error(`docker exited ${code}`), { stderr }))));
-  });
+import process from 'node:process';
+import console from 'node:console';
+import { fixtureDocker as docker, peerMemoryArgs } from '../../scripts/lib/mounted-native-runtime.mjs';
 console.log(JSON.stringify(await peerMemoryArgs({ docker, image: process.argv[2] ?? 'node:24-bookworm-slim', bytes: 134217728 })));

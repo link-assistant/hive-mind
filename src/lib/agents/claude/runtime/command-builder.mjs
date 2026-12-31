@@ -3,15 +3,16 @@ import { promptText } from '../../../prompts/prompt-text.mjs';
 import { shellQuote } from '../../../runtime/shell-command.mjs';
 
 /** Start the admitted CLI without awaiting command-stream's streaming result. */
-export function startClaudeNativeCommand({ $, tempDir, claudeEnv, command, resume, streamingInput, effectiveModel, fallbackModelArgs, mcpDisableArgs, disallowedToolsArgs, promptForAttempt, systemPrompt }) {
+export function startClaudeNativeCommand({ $, tempDir, claudeEnv, command, resume, initialSessionId, streamingInput, effectiveModel, fallbackModelArgs, mcpDisableArgs, disallowedToolsArgs, promptForAttempt, systemPrompt }) {
   // Command-stream quotes each value. Extra wrapping quotes reach Claude verbatim.
-  if (resume) return $({ cwd: tempDir, mirror: false, env: claudeEnv })`${command} --resume ${resume} --output-format stream-json --verbose --dangerously-skip-permissions --model ${effectiveModel} ${fallbackModelArgs} ${mcpDisableArgs} ${disallowedToolsArgs} -p ${promptForAttempt} --append-system-prompt ${systemPrompt}`;
+  if (resume) return $({ cwd: tempDir, mirror: false, capture: false, env: claudeEnv })`${command} --resume ${resume} --output-format stream-json --verbose --dangerously-skip-permissions --model ${effectiveModel} ${fallbackModelArgs} ${mcpDisableArgs} ${disallowedToolsArgs} -p ${promptForAttempt} --append-system-prompt ${systemPrompt}`;
+  const identityArgs = initialSessionId ? ['--session-id', initialSessionId] : [];
   if (streamingInput) {
     // The initial prompt and later comments are NDJSON frames on the same pipe.
     const streamingInputArgs = ['-p', '--input-format', 'stream-json'];
-    return $({ cwd: tempDir, stdin: 'pipe', mirror: false, env: claudeEnv })`${command} --output-format stream-json --verbose --dangerously-skip-permissions --model ${effectiveModel} ${fallbackModelArgs} ${mcpDisableArgs} ${disallowedToolsArgs} ${streamingInputArgs} --append-system-prompt ${systemPrompt}`;
+    return $({ cwd: tempDir, stdin: 'pipe', mirror: false, capture: false, env: claudeEnv })`${command} ${identityArgs} --output-format stream-json --verbose --dangerously-skip-permissions --model ${effectiveModel} ${fallbackModelArgs} ${mcpDisableArgs} ${disallowedToolsArgs} ${streamingInputArgs} --append-system-prompt ${systemPrompt}`;
   }
-  return $({ cwd: tempDir, stdin: promptForAttempt, mirror: false, env: claudeEnv })`${command} --output-format stream-json --verbose --dangerously-skip-permissions --model ${effectiveModel} ${fallbackModelArgs} ${mcpDisableArgs} ${disallowedToolsArgs} --append-system-prompt ${systemPrompt}`;
+  return $({ cwd: tempDir, stdin: promptForAttempt, mirror: false, capture: false, env: claudeEnv })`${command} ${identityArgs} --output-format stream-json --verbose --dangerously-skip-permissions --model ${effectiveModel} ${fallbackModelArgs} ${mcpDisableArgs} ${disallowedToolsArgs} --append-system-prompt ${systemPrompt}`;
 }
 
 /**

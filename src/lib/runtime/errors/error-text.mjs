@@ -162,7 +162,13 @@ const stringifyValue = (value, depth) => {
  * @returns {string} readable text, never `[object Object]`.
  */
 export const stringifyErrorValue = (value, { maxLength = MAX_ERROR_TEXT_LENGTH, fallback = '' } = {}) => {
-  const rendered = stringifyValue(value, 0);
+  let rendered;
+  try {
+    rendered = stringifyValue(value, 0);
+  } catch {
+    // An unreadable getter must not prevent trying the next candidate.
+    return fallback;
+  }
   if (!rendered || isPlaceholderErrorText(rendered)) return fallback;
   return truncateErrorText(rendered, maxLength);
 };

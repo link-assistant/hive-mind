@@ -23,6 +23,7 @@ import { exec as execCb } from 'node:child_process';
 
 import { limitReset, retryLimits, networkAttemptLimit } from '../runtime/errors/retry-config.mjs';
 import { boundedProbe } from '../runtime/probe-deadline.mjs';
+import { withTarget } from '../git-hosting/context.mjs';
 import { runShell, runTemplate } from '../git-hosting/routing.mjs';
 import { GITHUB_RETRY_WRAPPED, classifyGitHubCommand, isGitHubRetryWrapped, retryGitHubOperation, wrapRunnerWithTransientRetry } from './operation-retry.mjs';
 import { sanitizeCredentialText } from '../logging/sanitize/credential-sanitization-core.mjs';
@@ -258,10 +259,10 @@ export const computeRateLimitWait = (reset, now = Date.now()) => {
  * @param {number} ms
  * @param {(msg: string) => Promise<void>|void} [log]
  */
-const sleepWithCountdown = async (ms, log) => {
+const sleepWithCountdown = async (ms, log, signal) => {
   if (ms <= 0) return;
   if (!log || ms <= 60_000) {
-    await interruptibleDelay(ms);
+    await interruptibleDelay(ms, { signal });
     return;
   }
   let remaining = ms;
@@ -273,7 +274,7 @@ const sleepWithCountdown = async (ms, log) => {
     }
   }, 60_000);
   try {
-    await interruptibleDelay(ms);
+    await interruptibleDelay(ms, { signal });
   } finally {
     clearInterval(timer);
   }
@@ -382,7 +383,7 @@ export const ghWithRateLimitRetry = async (fn, options = {}) => {
     signal: options.signal,
     delayMs: transientDelay,
     backoff: transientBackoff,
-    sleep: ms => sleepWithCountdown(ms, log),
+    sleep: ms => sleepWithCountdown(ms, log, options.signal),
     afterAttempt: async ({ failed, error, outcome, attempt }) => {
       if (failed && global.verboseMode) {
         const detail = (error || outcome)?.stderr?.toString().trim();
@@ -400,7 +401,9 @@ export const ghWithRateLimitRetry = async (fn, options = {}) => {
         const waitMinutes = Math.round(waitMs / 60_000);
         const resetSummary = reset ? `reset at ${reset.toISOString()}` : 'reset time unknown (using buffer + jitter only)';
         await Promise.resolve(log(`⏳ ${label}: GitHub API rate limit hit (attempt ${attempt}/${maxAttempts}). Waiting ${waitMinutes} min (${resetSummary}; buffer ${Math.round(bufferMs / 60_000)} min + jitter ${Math.round(jitterMs / 1000)}s) until ${deadline.toISOString()}.`));
-        await sleepWithCountdown(waitMs, log);
+        await options.onRateLimitWait?.(waitMs);
+        await sleepWithCountdown(waitMs, log, options.signal);
+        await options.afterRateLimitWait?.();
       },
     },
     log: (message, { kind, threw, diagnostics } = {}) => {
@@ -559,10 +562,17 @@ export default {
   wrapRunnerWithGitHubRetry,
 };
 
+// /limits shares a GitHub-only cache across all bot requests. A caller's
+// repository target must never redirect the probe for the entire process.
 let rateQuery;
 export const queryRateLimit = () => {
-  rateQuery ??= execGhWithRetry('gh api rate_limit', { label: 'gh api rate_limit', maxAttempts: 1, networkMaxAttempts: 1, execOptions: { timeout: 60_000, signal: AbortSignal.timeout(60_000) } }).finally(() => {
-    rateQuery = null;
-  });
+  if (!rateQuery) {
+    const timeout = 60_000;
+    const signal = AbortSignal.timeout(timeout);
+    const read = () => execGhWithRetry('gh api rate_limit', { label: 'gh api rate_limit', maxAttempts: 1, execOptions: { timeout, signal } });
+    rateQuery = withTarget({ provider: 'github' }, () => boundedProbe('GitHub quota', read, signal)).finally(() => {
+      rateQuery = null;
+    });
+  }
   return rateQuery;
 };

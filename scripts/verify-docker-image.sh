@@ -34,8 +34,10 @@ set +u
 export PYENV_ROOT="$HOME/.pyenv"
 export PATH="$PYENV_ROOT/bin:$PATH"
 if command -v pyenv &>/dev/null; then
-  eval "$(pyenv init --path)"
-  eval "$(pyenv init -)"
+  pyenv_path=$(pyenv init --path)
+  eval "$pyenv_path"
+  pyenv_shell=$(pyenv init -)
+  eval "$pyenv_shell"
 fi
 
 export SDKMAN_DIR="$HOME/.sdkman"
@@ -74,6 +76,10 @@ check_tool() {
   fi
   if ! version_output=$("$cmd" "$ver_flag" 2>&1); then
     printf 'ERROR: %s version check failed.\n%s\n' "$name" "$version_output" >&2
+    return 1
+  fi
+  if [[ ! "$version_output" =~ [^[:space:]] ]]; then
+    echo "ERROR: $name returned an empty version" >&2
     return 1
   fi
   printf '%s\n' "$version_output"
@@ -278,10 +284,11 @@ echo "Checking Rocq/Coq..."
 # Reference: https://rocq-prover.org/docs/using-opam
 set +u  # opam init scripts may reference unset variables
 if [ -f "$HOME/.opam/opam-init/init.sh" ]; then
-  source "$HOME/.opam/opam-init/init.sh" > /dev/null 2>&1 || true
+  source "$HOME/.opam/opam-init/init.sh"
 fi
 # Also try eval opam env for full environment setup
-eval "$(opam env --switch=default 2>/dev/null)" || true
+opam_environment=$(opam env --switch=default)
+eval "$opam_environment"
 set -u
 
 # Verify Rocq installation
@@ -408,7 +415,9 @@ fi
 
 echo ""
 echo "Checking Hive Mind deployment and maintenance commands..."
-test "$(hive-manager --version)" = "$(hive --version)"
+manager_version=$(hive-manager --version)
+hive_version=$(hive --version)
+[[ "$manager_version" =~ [^[:space:]] && "$manager_version" == "$hive_version" ]]
 hive-manager --help
 hive-manager deploy --help
 hive-manager auth --help

@@ -12,6 +12,7 @@
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { test } from 'node:test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { repairStartVersions } from '../src/hive-manager/task/lib/record-repair.mjs';
@@ -26,18 +27,18 @@ const expected = {
   bun: '1.5.0',
   copilot: '1.0.129',
   eslint: '10.17.0',
-  formalAi: '0.359.11',
+  formalAi: '0.359.13',
   jscpd: '5.5.0',
   jscpdThreshold: 12,
   lintStaged: '17.7.1',
   node: '26.15.1',
-  opencode: '2.6.7',
+  opencode: '2.7.0',
   prettier: '3.10.3',
-  qwenCode: '0.34.0',
-  sentry: '11.29.0',
+  qwenCode: '0.35.1',
+  sentry: '11.30.0',
   sentryProfiler: '2.5.0',
-  startCommand: '1.1.2',
-  useM: '8.18.2',
+  startCommand: '1.2.4',
+  useM: '8.20.0',
 };
 
 assert.ok(repairStartVersions.includes(expected.startCommand), `Recorded-resume repair must support the image's start-command ${expected.startCommand}`);
@@ -57,12 +58,16 @@ assert.match(dindDockerfile, new RegExp(`^ARG FORMAL_AI_VERSION=${escapeRegExp(e
 assert.match(dindDockerfile, new RegExp(`^ARG HIVE_MIND_NODE_VERSION=${escapeRegExp(expected.node)}$`, 'm'), `Dockerfile.dind should pin current Node.js ${expected.node}`);
 assert.match(dindDockerfile, new RegExp(`^ARG HIVE_MIND_BUN_VERSION=${escapeRegExp(expected.bun)}$`, 'm'), `Dockerfile.dind should pin current Bun ${expected.bun}`);
 
-for (const file of [...regularDockerfiles, 'Dockerfile.dind']) {
-  const source = read(file);
-  assert.match(source, new RegExp(`^ARG COPILOT_CLI_VERSION=${escapeRegExp(expected.copilot)}$`, 'm'), `${file} should pin Copilot ${expected.copilot}`);
-  assert.match(source, new RegExp(`^ARG OPENCODE_VERSION=${escapeRegExp(expected.opencode)}$`, 'm'), `${file} should pin OpenCode ${expected.opencode}`);
-  assert.match(source, new RegExp(`^ARG QWEN_CODE_VERSION=${escapeRegExp(expected.qwenCode)}$`, 'm'), `${file} should pin Qwen Code ${expected.qwenCode}`);
-}
+test('all agent images use the same reviewed CLI versions', () => {
+  for (const file of [...regularDockerfiles, 'Dockerfile.dind']) {
+    const source = read(file);
+    assert.match(source, new RegExp(`^ARG COPILOT_CLI_VERSION=${escapeRegExp(expected.copilot)}$`, 'm'), `${file} should pin Copilot ${expected.copilot}`);
+    assert.match(source, new RegExp(`^ARG OPENCODE_VERSION=${escapeRegExp(expected.opencode)}$`, 'm'), `${file} should pin OpenCode ${expected.opencode}`);
+    assert.match(source, new RegExp(`^ARG QWEN_CODE_VERSION=${escapeRegExp(expected.qwenCode)}$`, 'm'), `${file} should pin Qwen Code ${expected.qwenCode}`);
+  }
+  const inventory = JSON.parse(read('docs/case-studies/issue-4461/dependency-sources.json'));
+  assert.ok(inventory['npm:@qwen-code/qwen-code'].slice(1).includes(expected.qwenCode));
+});
 
 const formalAiDockerfile = read('Dockerfile.formal-ai');
 assert.match(formalAiDockerfile, new RegExp(`^ARG FORMAL_AI_VERSION=${escapeRegExp(expected.formalAi)}$`, 'm'), `Dockerfile.formal-ai should pin Formal AI ${expected.formalAi}`);

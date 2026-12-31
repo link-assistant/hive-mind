@@ -17,7 +17,7 @@ export const isStderrError = message => {
   const trimmed = message.trim();
   if (!trimmed) return false;
   // Detection 1: Emoji-prefixed warnings (Issue #477)
-  let isWarning = trimmed.startsWith('⚠️') || trimmed.startsWith('⚠');
+  const isWarning = trimmed.startsWith('⚠️') || trimmed.startsWith('⚠');
   // Detection 2: JSON-structured log messages (Issue #1337)
   if (!isWarning && trimmed.startsWith('{')) {
     try {
@@ -25,9 +25,7 @@ export const isStderrError = message => {
       if (parsed && typeof parsed.level === 'string') {
         const level = parsed.level.toLowerCase();
         // Only "error" and "fatal" levels are real errors.
-        if (level !== 'error' && level !== 'fatal') {
-          isWarning = true;
-        }
+        return level === 'error' || level === 'fatal';
       }
     } catch {
       // Not valid JSON — fall through to keyword matching

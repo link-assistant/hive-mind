@@ -185,6 +185,10 @@ export function hasUnknownExitLatch(sessionInfo) {
  */
 export function releaseCompletionLatch(sessionName, sessionInfo, { verbose = false, persistSnapshot = () => {}, logEvent = () => {} } = {}) {
   const notifiedAt = sessionInfo.completionNotifiedAt;
+  // A real completion must edit the old card even after a restart. Keep
+  // the same execution identity, but invalidate the premature receipt.
+  sessionInfo.completionRevision = (sessionInfo.completionRevision || 0) + 1;
+  delete sessionInfo.completionDelivery;
   delete sessionInfo.completionNotifiedAt;
   delete sessionInfo.completionExitCode;
   delete sessionInfo.completionStatus;
@@ -192,4 +196,10 @@ export function releaseCompletionLatch(sessionName, sessionInfo, { verbose = fal
   logEvent('session_completion_unlatched', { sessionName, notifiedAt, reason: 'running-after-unknown-exit' });
   console.log(`Session ${sessionName} was reported as ended at ${notifiedAt} with an unknown exit code, but it is running; its real end will be reported`);
   if (verbose) console.log(`[VERBOSE] Session ${sessionName}: completion latch cleared`);
+}
+
+// Persist terminal rows until delivery and storage cleanup finish. A legacy
+// latch without an exit may still describe a live task and must be probed.
+export function pendingCompletion(info) {
+  return !info.explicitResumePending && Boolean(info.completionDelivery || (info.completionNotifiedAt && !hasUnknownExitLatch(info)));
 }

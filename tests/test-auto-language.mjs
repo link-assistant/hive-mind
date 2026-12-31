@@ -62,7 +62,7 @@ await test('applyAutoLanguageToArgv sets workLanguage from issue text', async ()
   const argv = { autoLanguage: true };
   const githubLib = {
     async ghIssueView() {
-      return { code: 0, data: { title: 'Ошибка лимитов', body: 'Очередь и интерфейс должны быть на русском языке.' } };
+      return { code: 0, data: { number: 1, title: 'Ошибка лимитов', body: 'Очередь и интерфейс должны быть на русском языке.' } };
     },
   };
   const result = await applyAutoLanguageToArgv({ argv, githubLib, owner: 'o', repo: 'r', number: 1, isIssueUrl: true, isPrUrl: false });
@@ -76,7 +76,7 @@ await test('applyAutoLanguageToArgv preserves explicit work language', async () 
   const githubLib = {
     async ghIssueView() {
       fetched = true;
-      return { code: 0, data: { title: 'Ошибка', body: 'Текст' } };
+      return { code: 0, data: { number: 1, title: 'Ошибка', body: 'Текст' } };
     },
   };
   const result = await applyAutoLanguageToArgv({ argv, githubLib, owner: 'o', repo: 'r', number: 1, isIssueUrl: true, isPrUrl: false });

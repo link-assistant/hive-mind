@@ -21,23 +21,23 @@
  */
 
 import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
-import { execFile } from 'node:child_process';
+import { readRelease, releaseDiagnostic, relatedPulls, updateNotes, validateRelease } from '../automation/release/verification.mjs';
+import { ghList } from '../automation/actions.mjs';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
 
-import { classifyGitHubCommand, retryGitHubOperation } from '../operation-retry.mjs';
 import { sanitizeForPublication } from '../../logging/sanitize/token-sanitization.mjs';
 import { planReleaseRepair } from '../automation/release/format-release-notes.mjs';
-
-const execFileAsync = promisify(execFile);
-const GH_TIMEOUT_MS = 60_000;
 
 function parseArgs(argv) {
   const options = { repository: process.env.GITHUB_REPOSITORY || 'link-assistant/hive-mind', tags: [], releasesFile: '', changelog: 'CHANGELOG.md', lookupPrs: false, apply: false, backupDir: '', verbose: false, delayMs: 1000 };
   for (let index = 0; index < argv.length; index++) {
     const arg = argv[index];
-    const next = () => argv[++index];
+    const next = () => {
+      const value = argv[++index];
+      if (!value || value.startsWith('--')) throw new Error('Missing value for ' + arg);
+      return value;
+    };
     if (arg === '--repository') options.repository = next();
     else if (arg === '--tag') options.tags.push(...next().split(',').filter(Boolean));
     else if (arg === '--releases-file') options.releasesFile = next();
@@ -52,41 +52,20 @@ function parseArgs(argv) {
       process.exit(0);
     } else throw new Error(`Unknown option: ${arg}`);
   }
+  if (!Number.isSafeInteger(options.delayMs) || options.delayMs < 0 || options.delayMs > 2147483647) throw new Error('Invalid repair delay');
+  validateRelease(options.repository, 'v0.0.0');
   return options;
 }
 
-// Issue #3552: every gh call is retried on transient GitHub faults.
-const gh = (args, input) =>
-  retryGitHubOperation(
-    async () => {
-      const child = execFileAsync('gh', args, { timeout: GH_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024 });
-      if (input !== undefined) {
-        child.child.stdin.end(input);
-      }
-      const { stdout } = await child;
-      return stdout;
-    },
-    { label: `gh ${args.slice(0, 2).join(' ')}`, retryTruncatedReply: input === undefined && classifyGitHubCommand('gh', args)?.readOnly === true }
-  );
-
 async function loadReleases(options) {
   if (options.releasesFile) return JSON.parse(readFileSync(options.releasesFile, 'utf8'));
-  const stdout = await gh(['api', `repos/${options.repository}/releases?per_page=100`, '--paginate', '--jq', '.[] | {id, tag_name, body}']);
-  return stdout
-    .split('\n')
-    .filter(Boolean)
-    .map(line => JSON.parse(line));
+  return ghList('repos/' + options.repository + '/releases?per_page=100');
 }
 
-async function lookupPrNumbersFor(repository, commitHashes, verbose) {
+async function lookupPrNumbersFor(repository, commitHashes) {
   const numbers = new Set();
-  for (const sha of commitHashes) {
-    try {
-      const prs = JSON.parse(await gh(['api', `repos/${repository}/commits/${sha}/pulls`]));
-      for (const pr of prs.filter(pr => !pr.title.includes('version packages'))) numbers.add(pr.number);
-    } catch (error) {
-      if (verbose) console.log(`    Could not find PR for commit ${sha}: ${error.message}`);
-    }
+  for (const sha of new Set(commitHashes)) {
+    for (const number of await relatedPulls(repository, sha)) numbers.add(number);
   }
   return [...numbers];
 }
@@ -98,6 +77,12 @@ async function main() {
   const changelog = readFileSync(options.changelog, 'utf8');
   let releases = await loadReleases(options);
   if (options.tags.length > 0) releases = releases.filter(release => options.tags.includes(release.tag_name));
+  if (!Array.isArray(releases) || !releases.length || options.tags.some(tag => !releases.some(release => release.tag_name === tag))) throw new Error('Missing requested release records');
+  if (new Set(releases.map(release => release.tag_name)).size !== releases.length) throw new Error('Duplicate release records');
+  for (const release of releases) {
+    validateRelease(options.repository, release.tag_name, release.id);
+    if (release.error || release.errors || release.message || (release.body != null && typeof release.body !== 'string')) throw new Error('Invalid release snapshot');
+  }
   if (options.backupDir) mkdirSync(options.backupDir, { recursive: true });
 
   const summary = { checked: 0, repair: 0, repaired: 0, failed: 0, skipped: {} };
@@ -106,7 +91,7 @@ async function main() {
     const plan = await planReleaseRepair({
       release,
       changelog,
-      lookupPrNumbers: options.lookupPrs ? hashes => lookupPrNumbersFor(options.repository, hashes, options.verbose) : undefined,
+      lookupPrNumbers: options.lookupPrs ? hashes => lookupPrNumbersFor(options.repository, hashes) : undefined,
       sanitize: text => sanitizeForPublication(text),
     });
     if (plan.action === 'skip') {
@@ -119,18 +104,26 @@ async function main() {
     if (options.verbose) console.log(plan.body.replace(/^/gm, '    | '));
     if (!options.apply) continue;
     try {
-      if (options.backupDir) writeFileSync(join(options.backupDir, `${release.tag_name}.md`), release.body || '');
-      const id = release.id ?? JSON.parse(await gh(['api', `repos/${options.repository}/releases/tags/${release.tag_name}`])).id;
-      await gh(['api', `repos/${options.repository}/releases/${id}`, '-X', 'PATCH', '--input', '-'], JSON.stringify({ body: plan.body }));
+      const live = await readRelease(options.repository, release.tag_name, release.id);
+      if (live.body !== release.body) throw new Error('Release snapshot is stale');
+      if (options.backupDir) {
+        const backup = join(options.backupDir, release.tag_name + '.md');
+        writeFileSync(backup, release.body || '', { flag: 'wx', mode: 0o600 });
+        if (readFileSync(backup, 'utf8') !== (release.body || '')) throw new Error('Release backup incomplete');
+      }
+      await updateNotes(options.repository, live, plan.body);
       summary.repaired++;
       await sleep(options.delayMs);
     } catch (error) {
       summary.failed++;
-      console.error(`${release.tag_name}: repair failed: ${error.message}`);
+      console.error(`${release.tag_name}: repair failed: ${releaseDiagnostic(error)}`);
     }
   }
   console.log(JSON.stringify(summary, null, 2));
   if (summary.failed > 0) process.exit(1);
 }
 
-await main();
+main().catch(error => {
+  console.error('Release repair failed:', releaseDiagnostic(error));
+  process.exitCode = 1;
+});

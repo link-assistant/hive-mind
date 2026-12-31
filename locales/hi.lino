@@ -312,6 +312,8 @@ hi
       exit
         code "निकास कोड {{code}}"
       pending "प्रतीक्षारत"
+      untracked "ट्रैक नहीं किए गए"
+      inventory "Docker कार्यों को सत्यापित नहीं कर सके। डेमन की पहुँच जाँचें।"
       processing "चल रहा"
       paused "रुका हुआ"
       processes "{{count}} प्रक्रियाएँ"
@@ -385,6 +387,14 @@ hi
         chat "प्रति चैट संदेश, 1 मिनट"
         group "प्रति समूह संदेश, 1 मिनट"
         other "अन्य API अनुरोध, 1 सेकंड"
+    stale "पुराना अनुमान"
+    unknown "अज्ञात"
+    signedout "साइन आउट"
+    authenticated "साइन इन"
+    telegram_current_chat "इस चैट में 1 मिनट में {{count}} संदेश"
+    telegram_retry_causes "दोबारा प्रयास · नेटवर्क {{transport}}, सर्वर {{server}}, दर सीमा {{throttle}}"
+    busiest "सबसे व्यस्त समूह का स्थानीय अनुमान"
+    unmeasured "जानकारी उपलब्ध नहीं है। मेट्रिक्स स्रोत जाँचें।"
     temporarily
       unavailable "{{provider}} सीमाएँ अस्थायी रूप से अनुपलब्ध हैं ({{reason}})। अगली /limits कॉल पर इन्हें फिर से प्राप्त किया जाएगा।"
     trial
@@ -453,6 +463,7 @@ hi
         only
           in
             groups "❌ /queue कमांड केवल समूह चैट में काम करती है। कृपया बॉट को समूह में जोड़ें और व्यवस्थापक बनाएँ।"
+      checking "🔎 पहुँच और कतार की सीमाएँ जाँची जा रही हैं। API सीमा रीसेट होने पर जाँच अपने आप जारी रहेगी।"
       disabled "❌ इस बॉट इंस्टेंस पर solve कमांड अक्षम है।"
       rejected """
         ❌ Solve कमांड अस्वीकृत।
@@ -785,6 +796,15 @@ hi
       waiting_for_ci_default_branch "⏳ डिफ़ॉल्ट ब्रांच पर CI/CD पूरा होने की प्रतीक्षा..."
       issue_label "Issue"
     solve_progress
+      cloning "📥 रिपॉज़िटरी क्लोन हो रही है"
+      clone_retry "⏳ क्लोन फिर से शुरू होगा"
+      clone_failed "❌ क्लोन विफल"
+      reusing "📂 मौजूदा चेकआउट इस्तेमाल हो रहा है"
+      fetching "📥 अपडेट मिल रहे हैं"
+      checkout "🔧 चेकआउट तैयार हो रहा है"
+      last_transfer "अंतिम ट्रांसफ़र अपडेट के बाद"
+      silent "नई प्रगति की सूचना नहीं है"
+      clone_time "क्लोन का समय"
       awaiting_log "⏳ लॉग की प्रतीक्षा है"
       watching "⏳ निगरानी जारी है"
       elapsed "⏳ {{minutes}} मिनट {{seconds}} सेकंड से निगरानी जारी है"
@@ -803,6 +823,7 @@ hi
         hive_incomplete "Hive सत्र समाप्त हुआ लेकिन समस्याएँ अभी प्रतीक्षा में हैं; अवरोधों के लिए लॉग देखें"
         no_changes "कार्य सत्र बिना किसी बदलाव के समाप्त हुआ; कारण pull request टिप्पणी में देखें"
         failed "कार्य सत्र विफल हुआ (exit code: {{exitCode}})"
+        setup_expired "कमांड शुरू होने से पहले Docker सेटअप का समय समाप्त हो गया (एग्ज़िट कोड 124)।"
         command_not_found "command not found (सत्र को जो प्रोग्राम चलाना था, वह मौजूद नहीं है)"
         command_not_executable "command not executable (सत्र को जो प्रोग्राम चलाना था, उसे चलाया नहीं जा सकता)"
         merged_but_failed "पुल अनुरोध मर्ज हो गया, लेकिन कार्य सत्र कोड {{exitCode}} के साथ समाप्त हुआ"

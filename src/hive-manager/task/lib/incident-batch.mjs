@@ -38,7 +38,7 @@ function count(value) {
 function logSummary(evidence) {
   if (!evidence?.available) return '- Log evidence unavailable';
   const repetitions = values => (Array.isArray(values) ? values.slice(0, 3).map(count).join(', ') || '0' : '0');
-  return [`- Log evidence from a ${evidence.bounded ? 'bounded tail' : 'recorded attempt excerpt'}`, `- Solver turns observed ${count(evidence.turns)}`, `- Retries ${count(evidence.retries)} and reconnects ${count(evidence.reconnects)}`, `- Repeated command counts ${repetitions(evidence.repeatedCommands)}`, `- Repeated tool call counts ${repetitions(evidence.repeatedToolCalls)}`, `- Repeated message counts ${repetitions(evidence.repeatedMessages)}`].join('\n');
+  return [`- Log evidence from a ${evidence.bounded ? 'bounded tail' : 'recorded attempt excerpt'}`, `- Solver turns observed ${count(evidence.turns)}`, `- Retries ${count(evidence.retries)} and reconnects ${count(evidence.reconnects)}${evidence.reconnectScan?.complete === false ? ' (partial scan)' : ''}`, `- Repeated command counts ${repetitions(evidence.repeatedCommands)}`, `- Repeated tool call counts ${repetitions(evidence.repeatedToolCalls)}`, `- Repeated message counts ${repetitions(evidence.repeatedMessages)}`].join('\n');
 }
 
 async function renderReport(entry, policy) {
@@ -52,7 +52,7 @@ async function renderReport(entry, policy) {
   if (signature) lines.push(`- Failure signature \`${signature}\``);
   if (hostSignature) lines.push(`- Reviewed host journal correlation \`${hostSignature}\``);
   if (installedVersion) lines.push(`- Recorded Hive Mind version \`${recordedVersion(installedVersion)}\``);
-  if (laterSucceeded === true) lines.push('- A later attempt of this execution succeeded');
+  if (laterSucceeded === true) lines.push('- A later attempt recorded exit code 0. Verify its outcome separately.');
   if (policy?.includeLogEvidence) lines.push('', logSummary(evidence));
   lines.push(...eventLines(entry.controller));
   if (action === 'regression-issue') lines.push('', `Possible regression of https://github.com/${policy.destination}/issues/${route}.`);

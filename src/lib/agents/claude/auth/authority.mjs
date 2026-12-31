@@ -26,9 +26,11 @@
  */
 import fs from 'node:fs/promises';
 import os from 'node:os';
+import { constants } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
-import { isDeepStrictEqual } from 'node:util';
-import { resolveClaudeConfigDirectory } from '../paths.mjs';
+import { isDeepStrictEqual, TextDecoder } from 'node:util';
+import { resolveClaudeConfigDirectory, resolveClaudeCredentialDirectory } from '../paths.mjs';
 
 export const CLAUDE_AUTH_AUTHORITY_MODE = 'HIVE_MIND_CLAUDE_AUTH_AUTHORITY';
 export const CLAUDE_AUTHORITY_PARENT_NAME = '.hive-mind-auth';
@@ -87,15 +89,38 @@ const ownedPrivateDirectory = async (target, io, { create, tighten = true }) => 
   return true;
 };
 
-const credentialFile = async (target, io) => {
-  const info = await statOrNull(target, io);
-  if (!info) return null;
-  if (!info.isFile() || info.isSymbolicLink()) throw new ClaudeAuthAuthorityError(`Claude credential file ${target} is not a regular file.`, 'unsafe-file');
-  if (typeof process.getuid === 'function' && info.uid !== process.getuid()) throw new ClaudeAuthAuthorityError(`Claude credential file ${target} is not owned by this user.`, 'unsafe-file');
-  const raw = await io.readFile(target);
+const sameEntry = (a, b) => a && b && a.dev === b.dev && a.ino === b.ino && a.birthtimeMs === b.birthtimeMs;
+const unchanged = (a, b) => sameEntry(a, b) && a.ctimeMs === b.ctimeMs && a.size === b.size;
+const unsafeFile = () => new ClaudeAuthAuthorityError('Claude credential storage is unsafe or changed during migration. Check the file and retry.', 'unsafe-file');
+
+// Conventional files may still need permissions tightened before migration.
+// Validate the held file even when the directory entry looked safe.
+async function readCredentialBytes(target, info, io, tighten) {
+  if (!info.isFile() || info.nlink !== 1 || info.size > 1024 * 1024 || (typeof process.getuid === 'function' && info.uid !== process.getuid())) throw unsafeFile();
+  const handle = await io.open(target, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    if (!unchanged(info, await handle.stat())) throw unsafeFile();
+    const raw = Buffer.alloc(info.size);
+    for (let offset = 0; offset < raw.length;) {
+      const { bytesRead } = await handle.read(raw, offset, raw.length - offset, offset);
+      if (!bytesRead) throw unsafeFile();
+      offset += bytesRead;
+    }
+    if (!unchanged(info, await handle.stat()) || !unchanged(info, await statOrNull(target, io))) throw unsafeFile();
+    if (tighten && (info.mode & 0o077) !== 0) await handle.chmod(0o600);
+    return { raw, info: await handle.stat() };
+  } finally {
+    await handle.close();
+  }
+}
+
+const credentialFile = async (target, io, tighten = false) => {
+  const before = await statOrNull(target, io);
+  if (!before) return null;
+  const { raw, info } = await readCredentialBytes(target, before, io, tighten);
   let parsed;
   try {
-    parsed = JSON.parse(raw.toString('utf8'));
+    parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(raw));
   } catch {
     parsed = null;
   }
@@ -103,7 +128,23 @@ const credentialFile = async (target, io) => {
   return { path: target, info, raw, parsed, usable: Boolean(oauth && typeof oauth === 'object' && (typeof oauth.refreshToken === 'string' ? oauth.refreshToken : oauth.accessToken)) };
 };
 
+// Migration needs the raw record even when parsing failed. The limits reader
+// must distinguish that case from a missing file without quoting its contents.
+export const readClaudeCredentialRecord = async target => {
+  const record = await credentialFile(target, fs);
+  if (record && (!record.parsed || typeof record.parsed !== 'object' || Array.isArray(record.parsed))) throw new SyntaxError('Invalid Claude credential record');
+  return record?.parsed ?? null;
+};
+
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+// Never recurse through a lock path. Another refresher can take a stale
+// lock or update its heartbeat between the first check and cleanup.
+async function removeLock(lock, held, io) {
+  const current = await statOrNull(lock, io);
+  if (!held?.isDirectory() || !unchanged(held, current) || (typeof process.getuid === 'function' && held.uid !== process.getuid())) throw new ClaudeAuthAuthorityError('Claude refresh lock changed. Recheck credentials before retrying.', 'lock-changed');
+  await io.rmdir(lock);
+}
 
 /** mkdir-based lock compatible with the native CLI's proper-lockfile refresh lock. */
 async function acquireRefreshLock(directory, io, { attempts, delayMs, now }) {
@@ -111,14 +152,13 @@ async function acquireRefreshLock(directory, io, { attempts, delayMs, now }) {
   for (let attempt = 0; attempt < attempts; attempt++) {
     try {
       await io.mkdir(lock, { mode: 0o700 });
-      return async () => {
-        await io.rm(lock, { recursive: true, force: true });
-      };
+      const held = await io.lstat(lock);
+      return () => removeLock(lock, held, io);
     } catch (error) {
       if (error.code !== 'EEXIST') throw error;
       const held = await statOrNull(lock, io);
       if (held && now() - held.mtimeMs > LOCK_STALE_MS) {
-        await io.rm(lock, { recursive: true, force: true });
+        await removeLock(lock, held, io);
         continue;
       }
       if (attempt + 1 < attempts) await sleep(delayMs);
@@ -130,18 +170,23 @@ async function acquireRefreshLock(directory, io, { attempts, delayMs, now }) {
 async function supersede(file, configurationHome, label, io, now) {
   const directory = path.join(configurationHome, CLAUDE_SUPERSEDED_NAME);
   await ownedPrivateDirectory(directory, io, { create: true });
-  const target = path.join(directory, `claude-${label}-${new Date(now()).toISOString().replace(/[:.]/gu, '-')}.json`);
-  await io.rename(file.path, target);
+  const target = path.join(directory, `claude-${label}-${new Date(now()).toISOString().replace(/[:.]/gu, '-')}-${randomUUID()}.json`);
+  await rename(io, file, target);
   return target;
 }
 
-const rename = async (io, source, target) => {
+const rename = async (io, file, target) => {
+  if (!unchanged(file.info, await statOrNull(file.path, io)) || (await statOrNull(target, io))) throw unsafeFile();
+  let failure;
   try {
-    await io.rename(source, target);
+    await io.rename(file.path, target);
   } catch (error) {
     if (error.code === 'EXDEV') throw new ClaudeAuthAuthorityError('Claude credentials cannot move into the shared authority across filesystems; keep the credential directory and the configuration home on one host-backed volume.', 'cross-device');
-    throw error;
+    failure = error;
   }
+  const moved = await credentialFile(target, io);
+  if (!sameEntry(file.info, moved?.info) || !file.raw.equals(moved.raw) || (await statOrNull(file.path, io))) throw failure ?? unsafeFile();
+  if (failure) console.warn('Claude credential move reported an error. Verified the original file at its destination.');
 };
 
 /**
@@ -159,16 +204,17 @@ async function reconcile({ configurationHome, home, io, now, lockAttempts, lockD
   try {
     const releaseCanonical = await acquireRefreshLock(home, io, { attempts: lockAttempts, delayMs: lockDelayMs, now });
     try {
-      const legacy = await credentialFile(legacyPath, io);
+      const legacy = await credentialFile(legacyPath, io, true);
       const canonical = await credentialFile(canonicalPath, io);
       if (!legacy) return { action: canonical ? 'kept' : 'empty' };
-      if ((legacy.info.mode & 0o077) !== 0) await io.chmod(legacyPath, 0o600);
       if (!canonical) {
-        await rename(io, legacyPath, canonicalPath);
+        await rename(io, legacy, canonicalPath);
         return { action: 'migrated' };
       }
       if (legacy.raw.equals(canonical.raw) || (legacy.parsed && isDeepStrictEqual(legacy.parsed, canonical.parsed))) {
+        if (!unchanged(legacy.info, await statOrNull(legacyPath, io)) || !unchanged(canonical.info, await statOrNull(canonicalPath, io))) throw unsafeFile();
         await io.unlink(legacyPath);
+        if ((await statOrNull(legacyPath, io)) || !unchanged(canonical.info, await statOrNull(canonicalPath, io))) throw unsafeFile();
         return { action: 'deduplicated' };
       }
       if (!legacy.usable) return { action: 'kept', superseded: await supersede(legacy, configurationHome, 'conventional', io, now) };
@@ -176,7 +222,7 @@ async function reconcile({ configurationHome, home, io, now, lockAttempts, lockD
         // A newer login written to the conventional path (e.g. `claude /login`
         // in the root shell without the selector) replaces the older authority.
         const superseded = await supersede(canonical, configurationHome, 'authority', io, now);
-        await rename(io, legacyPath, canonicalPath);
+        await rename(io, legacy, canonicalPath);
         return { action: 'adopted-newer-login', superseded };
       }
       throw new ClaudeAuthAuthorityError(`Conflicting Claude credentials: ${legacyPath} differs from the newer shared authority ${canonicalPath}. Move the obsolete file away (or log in again) so only one authority remains.`, 'conflict');
@@ -227,20 +273,20 @@ export async function ensureClaudeAuthAuthority({ env = process.env, homeDir = o
 export async function resolveClaudeAuthorityCredentialsPath({ env = process.env, homeDir = os.homedir(), io = fs } = {}) {
   try {
     await ensureClaudeAuthAuthority({ env, homeDir, establish: false, io, lockAttempts: 1 });
-  } catch {
-    // /limits reports the auth state it can read; conflicts surface at launch.
+  } catch (error) {
+    // A conflict or busy refresh permits only the established authority.
+    // Never use the conventional file on a failed or ambiguous selection.
+    if (!['conflict', 'refresh-busy'].includes(error.code)) throw error;
+    const authority = path.join(defaultClaudeAuthorityHome(env, homeDir), CREDENTIALS);
+    if (!(await credentialFile(authority, io))) throw error;
+    return authority;
   }
-  if (env[SELECTOR] !== undefined) return path.join((env[SELECTOR] || path.join(homeDir, '.claude')).normalize('NFC'), CREDENTIALS);
-  const configurationHome = resolveClaudeConfigDirectory(env, homeDir);
-  // A reconcile that could not run now (busy lock, conflict) still reads the
-  // established authority rather than an obsolete conventional copy.
-  const authority = path.join(defaultClaudeAuthorityHome(env, homeDir), CREDENTIALS);
-  let shared;
-  try {
-    shared = !claudeAuthorityOptedOut(env);
-  } catch {
-    shared = false;
-  }
-  if (shared && (await statOrNull(authority, io).catch(() => null))) return authority;
-  return path.join(configurationHome, CREDENTIALS);
+  return path.join(resolveClaudeCredentialDirectory(env, homeDir), CREDENTIALS);
 }
+
+export const unavailableClaudeStorage = error => ({
+  success: false,
+  failureKind: 'storage',
+  cause: error instanceof ClaudeAuthAuthorityError ? error.code : ['EACCES', 'EPERM'].includes(error.code) ? 'denied' : 'unavailable',
+  error: 'Claude credential storage unavailable. Check the selected authority and retry.',
+});

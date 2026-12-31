@@ -102,20 +102,25 @@ export function claudeBrowserActivity(text, startMs, nowMs, cwd) {
     } catch {
       return null;
     }
-    const at = Date.parse(event?.timestamp);
-    if (!['assistant', 'user'].includes(event?.type) || !Number.isFinite(at) || at < first || at > nowMs) continue;
+    if (!['assistant', 'user'].includes(event?.type)) continue;
+    const at = Date.parse(event.timestamp);
+    if (typeof event.timestamp !== 'string' || !Number.isFinite(at) || at > nowMs) return null;
+    if (at < first) continue;
     const sameDirectory = !cwd || event.cwd === cwd;
     for (const part of Array.isArray(event.message?.content) ? event.message.content : []) {
       if (part?.type === 'tool_use' && typeof part.name === 'string') {
-        if (part.name.startsWith('mcp__playwright__') && typeof part.id === 'string') calls.set(part.id, { at, sameDirectory });
-        else if (sameDirectory && !['Read', 'ToolSearch'].includes(part.name)) other.push(at);
+        if (part.name.startsWith('mcp__playwright__')) {
+          if (typeof part.id !== 'string' || !part.id.trim() || calls.has(part.id)) return null;
+          calls.set(part.id, { at, sameDirectory, cwd: event.cwd });
+        } else if (sameDirectory && !['Read', 'ToolSearch'].includes(part.name)) other.push(at);
       } else if (part?.type === 'tool_result') {
-        results.set(part.tool_use_id, at);
+        if (results.has(part.tool_use_id)) return null;
+        results.set(part.tool_use_id, { at, cwd: event.cwd });
       }
     }
   }
-  const ended = [...calls].filter(([id, call]) => results.get(id) >= call.at);
-  const last = ended.reduce((max, [id]) => Math.max(max ?? 0, results.get(id)), null);
+  const ended = [...calls].filter(([id, call]) => results.get(id)?.at >= call.at && results.get(id).cwd === call.cwd);
+  const last = ended.reduce((max, [id]) => Math.max(max ?? 0, results.get(id).at), null);
   const launched = [...calls.values()].some(call => call.sameDirectory && call.at <= startMs + 60_000);
   const pending = calls.size - ended.length;
   const idleMs = last === null ? 0 : nowMs - last;
@@ -133,9 +138,9 @@ async function browserTranscript(file, started, cwd) {
   const directory = join(file.slice(0, -6), 'subagents');
   let children = [];
   try {
-    children = readdirSync(directory, { withFileTypes: true })
-      .filter(entry => entry.isFile() && entry.name.endsWith('.jsonl'))
-      .map(entry => join(directory, entry.name));
+    const entries = readdirSync(directory, { withFileTypes: true }).filter(entry => entry.name.endsWith('.jsonl'));
+    if (entries.some(entry => !entry.isFile())) return null;
+    children = entries.map(entry => join(directory, entry.name));
     if (children.length > 8) return null;
   } catch (error) {
     if (error.code !== 'ENOENT') return null;
@@ -143,7 +148,7 @@ async function browserTranscript(file, started, cwd) {
   const snippets = [];
   for (const path of [file, ...children]) {
     const excerpt = await readAttemptEvidence(path, 0, Infinity, children.length ? 1024 * 1024 : undefined);
-    if (!excerpt.available || excerpt.bounded || !excerpt.text.endsWith('\n')) return null;
+    if (!excerpt.available || excerpt.bounded || excerpt.text.includes('\uFFFD') || !excerpt.text.endsWith('\n')) return null;
     snippets.push(excerpt.text);
   }
   return claudeBrowserActivity(snippets.join(''), started, Date.now(), cwd);

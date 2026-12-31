@@ -182,3 +182,12 @@ test('billing and retry guidance distinguish specific provider evidence from can
   assert.equal(unclear.uncertain, true);
   assert.equal(detectSubscriptionError({ tool: 'claude', message: 'Your subscription has not expired.' }), null);
 });
+
+test('an unserializable diagnostic cannot invent a hold or suppress a structured error code', () => {
+  const circular = Object.create(null);
+  circular.self = circular;
+  for (const message of [circular, { toJSON: () => undefined }]) {
+    assert.equal(detectSubscriptionError({ message }), null);
+    assert.equal(detectSubscriptionError({ message, apiErrorCode: 'authentication_failed' })?.apiErrorCode, 'authentication_failed');
+  }
+});

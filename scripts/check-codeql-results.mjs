@@ -25,6 +25,7 @@ function reportsIn(directory) {
   return readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
     const file = join(directory, entry.name);
     if (entry.isDirectory()) return reportsIn(file);
+    if (!entry.isFile()) throw new Error(`Expected regular CodeQL report files under ${directory}`);
     return entry.isFile() && /\.sarif(?:\.json)?$/.test(entry.name) ? [file] : [];
   });
 }
@@ -63,7 +64,7 @@ function invocationDiagnostics(invocation, file, runIndex) {
 }
 
 function checkRun(run, index, file) {
-  const invocationsOk = run?.invocations === undefined || (Array.isArray(run.invocations) && run.invocations.every(invocation => invocation?.executionSuccessful === true));
+  const invocationsOk = Array.isArray(run?.invocations) && run.invocations.length > 0 && run.invocations.every(invocation => invocation?.executionSuccessful === true && (invocation.exitCode === undefined || invocation.exitCode === 0));
   if (typeof run?.tool?.driver?.name !== 'string' || !run.tool.driver.name.trim() || !Array.isArray(run.results) || !invocationsOk) {
     throw new Error(`Invalid results/tool or unsuccessful invocation in run ${index}`);
   }
@@ -100,7 +101,7 @@ export function checkCodeqlResults(directory, log = console.error) {
       failures.push(`${file}: ${error.message}`);
     }
   }
-  for (const failure of failures) log(failure);
+  for (const failure of failures) log(failure.replaceAll('\r', '%0D').replaceAll('\n', '%0A'));
   if (failures.length) throw new Error(`CodeQL result gate rejected ${failures.length} finding(s) or report error(s)`);
   return files.length;
 }

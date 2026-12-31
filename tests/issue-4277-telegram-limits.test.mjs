@@ -10,7 +10,7 @@ import { describeAuthenticatedLimitsFailure } from '../src/lib/limits/unavailabl
 import { formatTelegramLimitsMessage } from '../src/lib/telegram/commands/telegram-limits-command.mjs';
 import { SolveQueue } from '../src/lib/telegram/solve/queue.mjs';
 
-const render = (limits, queue = makeQueue()) => formatTelegramLimitsMessage(limits, queue, { locale: 'en' });
+const render = (limits, queue = makeQueue()) => formatTelegramLimitsMessage(limits, queue, { locale: 'en', detailed: true });
 const unavailable = { success: false, failureKind: 'auth', error: 'Please re-authenticate.' };
 const storedCodexPlan = { success: true, subscription: { source: 'stored-token', planType: 'prolite', endsAt: '2026-08-12T09:34:00Z' } };
 
@@ -244,4 +244,32 @@ test('/limits separates credential read problems from provider rejection, withou
   assert.doesNotMatch(text, /PRIVATE|codex login|agy login|0% used/);
   const retried = await getCachedCodexLimits(false, { authPath, fetchLimits: async () => ({ success: true }) });
   assert.equal(retried.success, true);
+});
+
+test('fresh Router recovery bypasses a prior display read and a late response cannot replace its denial', async t => {
+  const env = { HIVE_MIND_USE_ROUTER: '1', HIVE_MIND_ROUTER_URL: 'https://router.example.test', HIVE_MIND_ROUTER_TOKEN: 'fixture-fresh-denial' };
+  const reply = allowed => globalThis.Response.json({ schema_version: 1, subscriptions: [{ provider: 'openai', state: 'available', allowed, windows: [{ name: 'primary', used_percentage: 12 }] }] });
+  const slow = Promise.withResolvers();
+  let count = 0;
+  t.mock.method(globalThis, 'fetch', async () => (++count === 1 ? slow.promise : reply(false)));
+  const display = getSelectedRouterLimits('codex', { env });
+  const fresh = getSelectedRouterLimits('codex', { env, fresh: true });
+  await new Promise(resolve => setImmediate(resolve));
+  slow.resolve(reply(true));
+  const [before, after] = await Promise.all([display, fresh]);
+  assert.equal(count, 2);
+  const { quotaUsable } = await import('../src/codex-state/limit-recovery.mjs');
+  assert.equal(quotaUsable(before), true);
+  assert.equal(quotaUsable(after), false);
+  assert.equal(quotaUsable(await getSelectedRouterLimits('codex', { env })), false);
+});
+
+test('Antigravity network disruption keeps recently confirmed authentication until explicit logout', async () => {
+  const query = run => getCachedAntigravityLimits(false, { env: { HOME: '/test/4461-interruption' }, run });
+  const lost = async () => ({ stderr: 'read ECONNRESET' });
+  assert.equal((await query(async () => ({ stdout: 'Gemini Models\tWeekly Limit Remaining\t0%\t2099-12-14T12:19:51Z' }))).success, true);
+  assert.equal((await query(lost)).authenticated, true);
+  const denied = await query(async () => ({ stderr: 'HTTP 401: sign in required' }));
+  assert.equal(denied.failureKind, 'auth');
+  assert.equal((await query(lost)).authenticated, false);
 });

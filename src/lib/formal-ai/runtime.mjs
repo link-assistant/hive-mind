@@ -707,7 +707,7 @@ const installExitHook = () => {
   exitHookInstalled = true;
   // `exit` handlers must be synchronous, so the server is signalled and the
   // isolated HOME removed with the sync APIs.
-  const stopAll = () => {
+  const stopAll = remove => {
     for (const [key, entry] of runtimeCache) {
       runtimeCache.delete(key);
       try {
@@ -716,15 +716,24 @@ const installExitHook = () => {
         /* already gone */
       }
       try {
-        // hive-sync-ok: runs from the 'exit' handler, where async work never completes
-        if (entry.runtime?.home) rmSync(entry.runtime.home, { recursive: true, force: true });
+        if (entry.runtime?.home) remove(entry.runtime.home);
       } catch {
         /* best effort */
       }
     }
   };
-  process.once('exit', stopAll);
-  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(signal, stopAll);
+  process.once('exit', () => {
+    const homes = [];
+    stopAll(home => homes.push(home));
+    for (const home of homes) {
+      try {
+        rmSync(home, { recursive: true, force: true });
+      } catch {
+        /* best effort */
+      }
+    }
+  });
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(signal, () => stopAll(home => rm(home, { recursive: true, force: true }).catch(() => {})));
 };
 
 /**

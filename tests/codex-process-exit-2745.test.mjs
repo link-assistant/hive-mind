@@ -24,7 +24,7 @@ const { isToolProcessKilled } = await import('../src/lib/cli/solve/tool-kill-res
 
 const memory = oomKills => ({ version: 2, path: '/sys/fs/cgroup', limitBytes: 3135373312, currentBytes: 635551744, peakBytes: 3135520768, oomEvents: 216, oomKills });
 const started = [{ type: 'thread.started', thread_id: 'session-2745' }, { type: 'turn.started' }];
-async function replay({ code = 137, signal = null, before = memory(0), after = memory(23), stderr = [], events = started } = {}) {
+async function replay({ uploadTrace, code = 137, signal = null, before = memory(0), after = memory(23), stderr = [], events = started } = {}) {
   const tempDir = await mkdtemp(path.join(os.tmpdir(), 'hive-mind-2745-'));
   const logs = [];
   let promptText;
@@ -44,7 +44,8 @@ async function replay({ code = 137, signal = null, before = memory(0), after = m
       branchName: 'issue-2745-test',
       prompt: 'Run the tests.',
       systemPrompt: 'Solve the issue.',
-      argv: { model: 'gpt-5.5', verbose: false },
+      argv: { model: 'gpt-5.5', verbose: false, attachLogs: Boolean(uploadTrace) },
+      uploadTrace,
       log: async (message, options) => logs.push({ message: String(message), options }),
       formatAligned: (_icon, label, value = '') => `${label} ${value}`,
       getResourceSnapshot: async () => ({ memory: 'Mem:\n  9.4 GB available', load: '0.00' }),
@@ -130,4 +131,18 @@ test('SIGKILL is not mistaken for an echoed usage limit in the last command outp
   assert.equal(result.limitReached, false);
   assert.equal(isToolProcessKilled(result), true);
   assert.match(result.result, /SIGKILL/);
+});
+
+test('nonverbose failure publishes the original Codex stderr once before reporting the exit', async () => {
+  const traces = [];
+  const uploadTrace = async ({ logFile }) => {
+    traces.push(await readFile(logFile, 'utf8'));
+    return { success: true, url: 'https://example.org/trace' };
+  };
+  const stderr = ['INFO codex_otel message\n'.repeat(2), 'DEBUG Resumed rollout'];
+  const { logs } = await replay({ stderr, uploadTrace });
+  assert.deepEqual(traces, [stderr.join('')]);
+  assert.equal(logs.filter(line => line.message === 'Codex failure trace (1/1): https://example.org/trace').length, 1);
+  await replay({ code: 0, stderr, uploadTrace });
+  assert.equal(traces.length, 1);
 });

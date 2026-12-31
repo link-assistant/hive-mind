@@ -57,7 +57,8 @@ if (!version) {
 }
 
 try {
-  await releaseHelmChart({ version, helmRepoUrl, githubActor, verbose });
+  const { parse: parseYaml } = await use('yaml@2.9.1');
+  await releaseHelmChart({ parseYaml, version, helmRepoUrl, githubActor, verbose });
 } catch (error) {
   console.error('Error releasing Helm chart:', error.message);
   process.exit(1);

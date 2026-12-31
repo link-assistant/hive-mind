@@ -18,12 +18,10 @@ import semver from 'semver';
 export const MIN_AGENT_LIVE_INPUT_VERSION = '0.24.1';
 
 export const getAgentCliVersion = versionOutput => {
-  // `agent --version` can come back as `undefined` when the probe times out or
-  // the binary writes nothing to stdout, and `semver.clean(undefined)` throws.
-  // The floors below must answer "unknown", not blow up, so the caller reports
-  // the missing version instead of a `TypeError`.
-  const text = versionOutput == null ? '' : String(versionOutput);
-  return semver.clean(text) || semver.coerce(text)?.version || null;
+  // Coercion can promote a prerelease or select a required version from an
+  // error message. Only the complete Agent version line is evidence.
+  if (typeof versionOutput !== 'string') return null;
+  return semver.clean(versionOutput.trim().replace(/^(?:@link-assistant\/agent|agent)\s+/iu, ''));
 };
 
 export const agentCliSupportsLiveInput = versionOutput => {

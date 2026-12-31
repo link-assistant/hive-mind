@@ -112,11 +112,7 @@ function setOutput(key, value) {
  * Count changeset files (excluding README.md)
  */
 function countChangesets() {
-  try {
-    return readdirSync('.changeset').filter(f => f.endsWith('.md') && f !== 'README.md').length;
-  } catch {
-    return 0;
-  }
+  return readdirSync('.changeset').filter(f => f.endsWith('.md') && f !== 'README.md').length;
 }
 
 try {

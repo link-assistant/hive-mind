@@ -158,14 +158,18 @@ export async function scopedCleanup({ docker, directory, stateDir, approved, che
           progress({ name, removed, bytes }, false);
         }
       }
-      progress({ name, removed, bytes });
+      const omitted = approvedScope.files.length - removed;
+      progress({ name, removed, bytes, ...(omitted ? { skipped: `${omitted} approved file(s) changed or no longer eligible. Review a new preview.` } : {}) });
     } catch (error) {
       if (error instanceof MemoryPressure) throw error;
       guard();
       progress({ name, skipped: error.message });
     } finally {
-      trees?.upper?.close();
-      trees?.view.close();
+      try {
+        trees?.upper?.close();
+      } finally {
+        trees?.view.close();
+      }
     }
   }
 
@@ -338,7 +342,14 @@ export async function cleanupWorker(directory, socket, instance, stateDir, id, a
     state.status = error instanceof MemoryPressure ? 'pressure-stopped' : 'failed';
     state.error = error.message;
   } finally {
-    if (temp) rmSync(temp, { recursive: true, force: true });
+    if (temp) {
+      try {
+        rmSync(temp, { recursive: true, force: true });
+      } catch {
+        state.cleanupWarning = 'Temporary scanner files remain. Review the private cleanup directory.';
+        if (state.status === 'completed') state.status = 'failed';
+      }
+    }
     state.finishedAt = new Date().toISOString();
     save(file, state);
   }

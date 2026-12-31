@@ -24,8 +24,8 @@ const parent = daemon ? process.env.HIVE_HANDOVER_PARENT : tmpdir();
 if (daemon) assert.ok(image && parent);
 const run = ['run', '--pull=never', '--network', 'none', '--cap-drop', 'ALL', '--ulimit', 'data=1073741824:1073741824', '--ulimit', 'stack=8388608:8388608', '--pids-limit', '64'];
 if (daemon) {
-  const { peerMemoryArgs } = await import('/lib/mounted-native-runtime.mjs');
-  run.push(...(await peerMemoryArgs({ docker: args => execute('docker', args), image, bytes: 128 * 1024 ** 2 })));
+  const { peerMemoryArgs, fixtureDocker } = await import('/lib/mounted-native-runtime.mjs');
+  run.push(...(await peerMemoryArgs({ docker: fixtureDocker, image, bytes: 128 * 1024 ** 2 })));
 }
 
 test('unreleased gate exits 124 before the Git copy and never runs the task', async t => {

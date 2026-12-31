@@ -337,12 +337,52 @@ try {
     const dirtyLog = collectLog();
     let dirtyReport = null;
     assert.equal(await verifyDefaultBranchAndStatus({ tempDir: dirty.clone, log: dirtyLog.log, formatAligned, $, argv: {}, owner: 'o', repo: 'r', issueUrl: null, onCloneStatus: result => (dirtyReport = result) }), 'main');
-    assert.equal(dirtyReport.statusOutput, 'M pom.xml');
+    assert.equal(dirtyReport.statusOutput, ' M pom.xml');
     assert.ok(!dirtyLog.visible().some(line => line.includes('uncommitted')), 'the user is not distracted by default');
 
     const strict = await dirtyClone('java-verify-strict');
     const failure = collectLog();
     await assert.rejects(verifyDefaultBranchAndStatus({ tempDir: strict.clone, log: failure.log, formatAligned, $, argv: { uncommittedChangesAfterClone: 'fail' }, owner: 'o', repo: 'r', issueUrl: null }), /Repository has uncommitted changes after clone \( ?M pom\.xml\)/);
+  });
+
+  await test('a reused checkout with five dirty agent worktrees preserves only real changes in the resume report', async () => {
+    const origin = await makeOrigin('plain-resume', { 'plain.txt': 'original' }, '');
+    const clone = cloneOf(origin, 'resume');
+    const head = git(clone, 'rev-parse', 'HEAD').trim();
+    const scratches = Array.from({ length: 5 }, (_, i) => '.claude/worktrees/agent-' + i);
+    for (const scratch of scratches) {
+      git(clone, 'worktree', 'add', '-q', '--detach', scratch, head);
+      git(clone, 'update-index', '--add', '--cacheinfo', '160000', head, scratch);
+      await writeFile(path.join(clone, scratch, 'plain.txt'), 'subagent edit');
+    }
+    git(clone, '-c', 'user.name=test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'legacy gitlinks');
+    const before = status(clone);
+    assert.deepEqual(
+      before.trimEnd().split('\n'),
+      scratches.map(scratch => ' M ' + scratch)
+    );
+    const { log, lines } = collectLog();
+    const verify = () =>
+      verifyDefaultBranchAndStatus({
+        tempDir: clone,
+        log,
+        formatAligned: (...parts) => parts.join(' '),
+        $,
+        needsClone: false,
+        argv: { uncommittedChangesAfterClone: 'fail' },
+        owner: 'o',
+        repo: 'r',
+        issueUrl: null,
+        onCloneStatus: () => assert.fail('a resumed checkout is not a fresh clone'),
+      });
+    assert.equal(await verify(), 'main');
+    assert.ok(!lines.some(line => line.includes('Inherited changes')));
+    assert.equal(status(clone), before);
+    await writeFile(path.join(clone, 'plain.txt'), 'parent edit');
+    assert.equal(await verify(), 'main');
+    assert.ok(lines.some(line => line.includes('Preserving 1 path')));
+    assert.equal(status(clone), before + ' M plain.txt\n');
+    assert.equal(await readFile(path.join(clone, 'plain.txt'), 'utf8'), 'parent edit');
   });
 
   await test('checkUncommittedChanges does not repeat the after-clone status as restart feedback', async () => {

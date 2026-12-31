@@ -1,5 +1,6 @@
 import { DEFAULT_TOOL } from '../agents/default-tool.mjs';
-import { mkdir, rename, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { mkdir, link, lstat, unlink, open } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { runOrganizationClassifier } from './ai.mjs';
@@ -33,13 +34,24 @@ const publicRepositoryRecord = repository => ({
 export async function writeOrganizationAudit(record, { stateDir = resolveBotStateDir(), now = new Date() } = {}) {
   const directory = join(stateDir, 'organize-audits');
   await mkdir(directory, { recursive: true, mode: 0o700 });
+  if (!(await lstat(directory)).isDirectory()) throw new Error('Unsafe organizer audit directory');
   const timestamp = now.toISOString().replace(/[:.]/g, '-');
   const repository = String(record.repository?.fullName || 'unknown').replace(/[^A-Za-z0-9_.-]+/g, '-');
-  const target = join(directory, `${repository}-${timestamp}.json`);
+  const target = join(directory, `${repository}-${timestamp}-${randomUUID()}.json`);
   const temporary = `${target}.${process.pid}.tmp`;
   const safeJson = await sanitizeForPublication(JSON.stringify(record, null, 2));
-  await writeFile(temporary, `${safeJson}\n`, { mode: 0o600 });
-  await rename(temporary, target);
+  JSON.parse(safeJson);
+  const handle = await open(temporary, 'wx', 0o600);
+  try {
+    try {
+      await handle.writeFile(`${safeJson}\n`);
+    } finally {
+      await handle.close();
+    }
+    await link(temporary, target);
+  } finally {
+    await unlink(temporary);
+  }
   return target;
 }
 
@@ -94,6 +106,7 @@ export async function organizeRepository({ repositoryUrl, dryRun = false, operat
       const prompts = buildOrganizationPrompts({ ...chunk, operatorInstructions, chunk: index + 1, chunkCount: chunks.length });
       const rawPlan = await classifier({ prompts, tool, model, think, log, chunk: index + 1, chunkCount: chunks.length });
       if (!rawPlan || !Array.isArray(rawPlan.issues)) throw new Error(`Classifier batch ${index + 1} did not return an issues array`);
+      validateOrganizationPlan(rawPlan, { issues: chunk.issues, issueTypes, labels });
       rawItems.push(...rawPlan.issues);
     }
 
@@ -109,6 +122,10 @@ export async function organizeRepository({ repositoryUrl, dryRun = false, operat
       await progress({ stage: 'verifying', message: 'Verifying final GitHub metadata' });
       const finalIssues = await github.fetchOpenIssues({ withContext: false });
       verification = verifyOrganizationPlan({ plan, issues: finalIssues });
+      if (applied.counts.errors || applied.counts.stale) {
+        verification.ok = false;
+        verification.errors.push('One or more updates failed or encountered concurrent changes.');
+      }
     }
 
     const publicRepository = publicRepositoryRecord(repository);
@@ -132,8 +149,8 @@ export async function organizeRepository({ repositoryUrl, dryRun = false, operat
     try {
       auditPath = await auditWriter({ version: 1, startedAt, completedAt: new Date().toISOString(), repository: publicRepositoryRecord(repository), dryRun, requestedBy, execution, operatorInstructionsProvided: Boolean(operatorInstructions), error: error.message });
       error.auditPath = auditPath;
-    } catch {
-      // Preserve the primary failure if the local audit disk is unavailable.
+    } catch (auditError) {
+      throw new AggregateError([error, auditError], 'Organization failed and the audit could not be saved', { cause: auditError });
     }
     throw error;
   }
@@ -147,6 +164,7 @@ export async function formatOrganizationSummary(result) {
   for (const entry of result.entries) {
     if (entry.status === 'unchanged') continue;
     const detail = entry.summary || entry.message || entry.status;
+    if (entry.warning) lines.push('Update verified after a failed acknowledgement for issue #' + entry.issue + '. ' + entry.warning);
     lines.push(`${entry.url || `${result.repository.url}/issues/${entry.issue}`}: ${entry.status} — ${detail}`);
   }
   for (const message of result.unsupported || []) lines.push(`Unsupported: ${message}`);

@@ -1,12 +1,15 @@
 import { parseUrl as parseGitHubUrl } from '../../lib/git-hosting/urls.mjs';
+import { SOLVE_COMMAND_NAMES } from '../../lib/telegram/solve/command.mjs';
+import { parseTelegramCommandPrefix } from '../../lib/telegram/messages/telegram-command-text.mjs';
 import { parseArgs } from 'node:util';
 
 import { readBoundedFile } from '../lib/files.mjs';
 
 const usage = `Usage: hive-manager tasks recover-queue --previous LOG [--current LOG] [--include-commands]
-List requests from the last verbose bot run that never started, excluding requests already queued or started in the current run.
+List requests from the last verbose bot run that never started, excluding queue IDs confirmed in the current run. Check unresolved matches against the durable store before replay.
 Use --include-commands to include matching original Telegram text for local review.
 `;
+const queueCommands = new Set([...SOLVE_COMMAND_NAMES, 'fix', 'task', 'after', 'enqueue', 'hive']);
 const prefix = /^(?:\d{4}-\d{2}-\d{2}T[\d:.]+Z )?\[VERBOSE\] /;
 const lifecycle = /^\/queue: (Enqueued|Waiting for dependencies|Starting|Cancelled queued item|Cancelled waiting item|Rejected queued item|Failed waiting item): \[(solve-[\w-]+)\] (\S+) \([a-z]+\)(?: (?:to|from) ([\w-]+) queue\b)?/;
 const rawCommand = /^\/[\w-]+(?:@[\w_]+)? raw text: (\/[\w-]+(?:@[\w_]+)?[ \t]+(\S+)[^\r\n]*)$/;
@@ -36,6 +39,7 @@ async function queueFromFile(path, label) {
     if (!hasStartup) continue;
     const raw = rawCommand.exec(line);
     if (raw) {
+      if (!queueCommands.has(parseTelegramCommandPrefix(raw[1])?.command)) continue;
       const url = raw[1]
         .split(/\s+/)
         .filter(word => /^https?:/.test(word))
@@ -56,7 +60,7 @@ async function queueFromFile(path, label) {
     }
     const event = lifecycle.exec(line);
     if (!event) {
-      if (/^\/queue: (Enqueued|Starting|Waiting for dependencies):/.test(line)) warnings.push('Unparsed queue event');
+      if (/^\/queue: (Enqueued|Starting|Waiting for dependencies|Cancelled queued item|Cancelled waiting item|Rejected queued item|Failed waiting item):/.test(line)) warnings.push('Unparsed queue event');
       continue;
     }
     const [, action, id, input, tool] = event;
@@ -71,7 +75,7 @@ async function queueFromFile(path, label) {
       entry.command = entries.get(id)?.command ?? commands.get(key)?.shift() ?? null;
       entries.set(id, entry);
     } else {
-      started.set(id, entries.get(id) ?? { id, url, tool });
+      started.set(id, { ...(entries.get(id) ?? { id, url, tool }), stopped: action !== 'Starting' });
       entries.delete(id);
     }
   }
@@ -95,18 +99,28 @@ async function main() {
     for (const [id, item] of [...current.started, ...current.entries]) seen.set(id, item);
   }
   const pending = [];
-  for (const id of previous.entries.keys()) if (seen.delete(id)) previous.entries.delete(id);
-  for (const entry of previous.entries.values()) {
-    const same = [...seen].find(([, other]) => other.url.toLowerCase() === entry.url.toLowerCase() && (!other.tool || other.tool === entry.tool) && (other.command ?? null) === entry.command);
-    if (same) {
-      seen.delete(same[0]);
-      if (!entry.command) warnings.push('Possible match without command evidence for ' + entry.id);
-      continue;
-    }
-    if (!values['include-commands']) delete entry.command;
-    pending.push(entry);
+  const unresolved = [];
+  // An identical URL (even with identical flags) is not proof of identity.
+  // Never consume one possible match on behalf of an arbitrary prior request.
+  const candidates = new Map();
+  for (const [id, item] of seen) {
+    if (item.stopped || previous.entries.has(id)) continue;
+    const key = item.url.toLowerCase();
+    if (!candidates.has(key)) candidates.set(key, []);
+    candidates.get(key).push(item);
   }
-  process.stdout.write(`${JSON.stringify({ comparedCurrentRun: Boolean(values.current), pending, warnings, complete: false }, null, 2)}\n`);
+  for (const entry of previous.entries.values()) {
+    const key = entry.url.toLowerCase();
+    const compatible = other => (!entry.tool || !other.tool || entry.tool === other.tool) && (!entry.command || !other.command || entry.command === other.command);
+    const current = seen.get(entry.id);
+    if (current && current.url.toLowerCase() === key && compatible(current)) continue;
+    const uncertain = current || candidates.get(key)?.some(compatible);
+    if (uncertain) warnings.push((current ? 'Conflicting queue ID ' : 'Possible match under a different ID for ') + entry.id);
+    if (!values['include-commands']) delete entry.command;
+    if (uncertain) unresolved.push(entry);
+    else pending.push(entry);
+  }
+  process.stdout.write(`${JSON.stringify({ comparedCurrentRun: Boolean(values.current), pending, unresolved, warnings, complete: false }, null, 2)}\n`);
 }
 
 main().catch(error => {

@@ -153,7 +153,7 @@ await test('replay of web-capture#178: an OOM-killed session’s failure comment
     const bodies = [];
     const $ = first => async () => {
       if (first?.stdin) bodies.push(JSON.parse(first.stdin).body);
-      return { code: 0, stdout: first?.stdin ? '{"id":6018810946}' : 'public', stderr: '' };
+      return { code: 0, stdout: first?.stdin ? JSON.stringify({ id: 6018810946, body: JSON.parse(first.stdin).body }) : 'public', stderr: '' };
     };
     const attached = await attachLogToGitHub({
       logFile,
@@ -189,7 +189,7 @@ await test('a failure comment with no stream models says the actual model is unk
     const bodies = [];
     const $ = first => async () => {
       if (first?.stdin) bodies.push(JSON.parse(first.stdin).body);
-      return { code: 0, stdout: first?.stdin ? '{"id":6018810947}' : 'public', stderr: '' };
+      return { code: 0, stdout: first?.stdin ? JSON.stringify({ id: 6018810947, body: JSON.parse(first.stdin).body }) : 'public', stderr: '' };
     };
     await attachLogToGitHub({ logFile, targetType: 'pr', targetNumber: 178, owner: 'link-assistant', repo: 'web-capture', $, log: async () => {}, recordResources: async () => {}, errorMessage: 'Claude command failed with exit code 137', requestedModel: 'opus', tool: 'claude', resultModelUsage: null });
     assert.equal(bodies.length, 1);

@@ -76,12 +76,24 @@ export function failingAdvisories(report) {
  * @param {Array<{advisory: string, package: string, range: string, reason: string}>} exceptions
  * @returns {{failures: string[], accepted: string[]}}
  */
-export function checkNpmAudit(report, exceptions) {
+export function checkNpmAudit(report, exceptions, status) {
   if (!Array.isArray(exceptions)) throw new Error('The exceptions file must hold a JSON array');
   const failures = [];
   const accepted = [];
   const used = new Set();
-  for (const advisory of failingAdvisories(report)) {
+  const advisories = failingAdvisories(report);
+  const entries = Object.values(report.vulnerabilities);
+  const counts = report.metadata?.vulnerabilities;
+  if (counts !== undefined && ['high', 'critical'].some(level => counts?.[level] !== entries.filter(entry => entry.severity === level).length)) {
+    throw new Error('npm audit severity totals disagree with the reported vulnerabilities');
+  }
+  if (entries.some(entry => FAILING_SEVERITIES.has(entry.severity)) && !advisories.length) {
+    throw new Error('npm audit reported high or critical vulnerabilities without corresponding advisories');
+  }
+  if (status !== undefined && status !== (advisories.length ? '1' : '0')) {
+    throw new Error('npm audit exit status does not match the advisory evidence');
+  }
+  for (const advisory of advisories) {
     const exception = exceptions.find(candidate => candidate.advisory === advisory.url && candidate.package === advisory.package);
     if (!exception) {
       failures.push(`${advisory.package} ${advisory.range} [${advisory.severity}] ${advisory.title} - ${advisory.url}`);
@@ -104,7 +116,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   try {
     const [reportPath, exceptionsPath = DEFAULT_EXCEPTIONS_PATH] = process.argv.slice(2);
     if (!reportPath) throw new Error('Usage: node scripts/check-npm-audit.mjs <npm-audit.json> [exceptions.json]');
-    const { failures, accepted } = checkNpmAudit(JSON.parse(readFileSync(reportPath, 'utf8')), JSON.parse(readFileSync(exceptionsPath, 'utf8')));
+    const { failures, accepted } = checkNpmAudit(JSON.parse(readFileSync(reportPath, 'utf8')), JSON.parse(readFileSync(exceptionsPath, 'utf8')), process.env.NPM_AUDIT_STATUS);
     for (const line of accepted) console.log(`Accepted advisory: ${line}`);
     for (const line of failures) console.error(`::error::${line}`);
     if (failures.length) process.exitCode = 1;

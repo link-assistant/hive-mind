@@ -1,10 +1,19 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { readFile, rename, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { readRecord, writeEvidence } from './evidence-file.mjs';
+import { basename, dirname, join } from 'node:path';
 import { prepareStorageDirectory } from '../lib/runtime/storage-directory.mjs';
 import { solveLockDirectory } from './ownership.mjs';
 
 export const fingerprint = text => createHash('sha256').update(text).digest('hex');
+
+// Old writers did not terminate the JSON with a newline. They still used
+// atomic rename. Reject partial or unexpected fields before restoring a
+// baseline, which is spread over the live checkout and PR context.
+const validRevision = value => typeof value === 'string' && /^[a-zA-Z0-9]{1,64}$/.test(value);
+function validRecord(saved) {
+  const original = saved?.original;
+  return saved?.version === 1 && original && Object.keys(original).every(key => ['head', 'status', 'upstream', 'wasReady', 'startedAt'].includes(key)) && validRevision(original.head) && (original.upstream === null || validRevision(original.upstream)) && typeof original.status === 'string' && /^[a-f0-9]{64}$/.test(original.status) && typeof original.wasReady === 'boolean' && typeof original.startedAt === 'string' && Number.isFinite(Date.parse(original.startedAt)) && ['active', 'unknown', 'notified'].every(key => saved[key] === undefined || typeof saved[key] === 'boolean') && [undefined, 'commit', 'push', 'working_tree', 'pr_metadata', 'comment'].includes(saved.evidence);
+}
 
 // The solve lock serializes writers, including a replacement container. Keep
 // evidence off the checkout and never persist PR text, filenames or arguments.
@@ -17,8 +26,8 @@ export async function openRunChanges({ owner, repo, prNumber, issueNumber, env =
   const run = { id, file, state: {} };
   try {
     await prepareStorageDirectory(directory);
-    const saved = JSON.parse(await readFile(file, 'utf8'));
-    if (saved.version !== 1 || !saved.original?.startedAt || !Number.isFinite(Date.parse(saved.original.startedAt))) throw new Error('Invalid run evidence');
+    const saved = await readRecord(file, { legacy: true });
+    if (!validRecord(saved)) throw new Error('Invalid run evidence');
     run.state = saved;
     // A kill between the start and end snapshots leaves a gap. A surviving
     // commit still proves progress, but absence of evidence proves nothing.
@@ -30,10 +39,8 @@ export async function openRunChanges({ owner, repo, prNumber, issueNumber, env =
 }
 
 export async function saveRunChanges(run, log) {
-  const temporary = run.file + '.' + randomUUID();
   try {
-    await writeFile(temporary, JSON.stringify({ ...run.state, version: 1 }), { mode: 0o600, flag: 'wx' });
-    await rename(temporary, run.file);
+    await writeEvidence(dirname(run.file), basename(run.file), { ...run.state, version: 1 });
   } catch {
     run.state.unknown = true;
     await log('Could not persist session change evidence', { verbose: true });

@@ -178,13 +178,22 @@ export async function cleanupPreparedDockerHostPaths(created = [], fsImpl = fs) 
  *
  * @returns {Promise<{ created: string[], missingAuth: string[] }>}
  */
-export async function prepareDockerIsolationHostPaths({ tool = 'claude', homeDir = os.homedir(), env = process.env, fsImpl = fs, useRouter = false, sessionId, onStage } = {}) {
+export async function prepareDockerIsolationHostPaths({ tool = 'claude', homeDir = os.homedir(), env = process.env, fsImpl = fs, useRouter = false, sessionId, onStage, signal, databaseWorker } = {}) {
   const created = [];
   const missingAuth = [];
   const brokenAuth = [];
   let discardUnlaunchedFork;
   const normalizedTool = normalizeTool(tool);
   if (useRouter && normalizedTool !== 'codex') return { created, missingAuth };
+  const probeLink = async target => {
+    if (typeof fsImpl.promises.lstat !== 'function') return null;
+    try {
+      return await fsImpl.promises.lstat(target);
+    } catch (error) {
+      if (error?.code === 'ENOENT') return null;
+      throw error;
+    }
+  };
   let stage = 'projection';
   const advance = next => {
     onStage?.(stage);
@@ -208,11 +217,6 @@ export async function prepareDockerIsolationHostPaths({ tool = 'claude', homeDir
     for (const entry of DOCKER_ISOLATION_TOOL_MOUNTS[normalizedTool] || []) {
       if (nativeAuth && entry.role === 'auth') continue;
       const hostPath = toolMountSource(entry, normalizedTool, env, homeDir);
-      const lstat = typeof fsImpl.promises.lstat === 'function' ? await fsImpl.promises.lstat(hostPath).catch(() => null) : null;
-      const exists = await fsImpl.promises.access(hostPath).then(
-        () => true,
-        () => false
-      );
       if (entry.kind === 'dir') {
         try {
           const directory = await prepareStorageDirectory(hostPath, { io: fsImpl.promises });
@@ -220,8 +224,8 @@ export async function prepareDockerIsolationHostPaths({ tool = 'claude', homeDir
         } catch (cause) {
           throw Object.assign(historyUnavailable(normalizedTool), { cause });
         }
-      } else if (entry.role === 'auth' && !exists) {
-        if (lstat?.isSymbolicLink()) brokenAuth.push(hostPath);
+      } else if (entry.role === 'auth' && !(await pathExists(hostPath, fsImpl.promises))) {
+        if ((await probeLink(hostPath))?.isSymbolicLink()) brokenAuth.push(hostPath);
         missingAuth.push(hostPath);
       }
     }
@@ -241,14 +245,14 @@ export async function prepareDockerIsolationHostPaths({ tool = 'claude', homeDir
       const codexHome = env.CODEX_HOME || path.join(homeDir, '.codex');
       if (!useRouter && !nativeAuth) {
         const legacyAuthPath = path.join(codexHome, 'auth.json');
-        const legacyLstat = typeof fsImpl.promises.lstat === 'function' ? await fsImpl.promises.lstat(legacyAuthPath).catch(() => null) : null;
-        const legacyTargetExists = legacyLstat ? await pathExists(legacyAuthPath) : true;
+        const legacyLstat = await probeLink(legacyAuthPath);
+        const legacyTargetExists = legacyLstat ? await pathExists(legacyAuthPath, fsImpl.promises) : true;
         if (legacyLstat?.isSymbolicLink() && !legacyTargetExists) brokenAuth.push(legacyAuthPath);
         advance('operator-auth');
         await prepareCodexOperatorAuth(codexHome, auth.source);
         const targetAuthPath = path.join(auth.source, 'auth.json');
-        const targetLstat = typeof fsImpl.promises.lstat === 'function' ? await fsImpl.promises.lstat(targetAuthPath).catch(() => null) : null;
-        if (!(await pathExists(targetAuthPath))) {
+        const targetLstat = await probeLink(targetAuthPath);
+        if (!(await pathExists(targetAuthPath, fsImpl.promises))) {
           if (targetLstat?.isSymbolicLink()) brokenAuth.push(targetAuthPath);
           missingAuth.push(targetAuthPath);
         }
@@ -256,7 +260,7 @@ export async function prepareDockerIsolationHostPaths({ tool = 'claude', homeDir
       advance('rollout-aliases');
       await prepareCodexRolloutAliases(homeDir, codexHome);
       advance('sqlite-fork');
-      const work = await prepareTaskDatabases({ sqlite, sessionId, env });
+      const work = await prepareTaskDatabases({ sqlite, sessionId, env, signal, worker: databaseWorker });
       if (work !== sqlite) discardUnlaunchedFork = () => fsImpl.promises.rm(path.dirname(work), { recursive: true, force: true });
     }
     onStage?.(stage);

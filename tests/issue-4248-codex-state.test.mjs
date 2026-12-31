@@ -1,4 +1,5 @@
 /** @hive-mind-test-suite default */
+import { cleanup } from './fixtures/dispose-before-removal.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -20,7 +21,7 @@ const readConfig = async home => parse(await fs.readFile(path.join(home, 'config
 
 async function fixture(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-staged-codex-'));
-  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  cleanup(t, () => fs.rm(root, { recursive: true, force: true }));
   return root;
 }
 
@@ -112,12 +113,12 @@ test('the shared override keeps Codex launch and Router on one live SQLite datab
   const { sqlite } = codexStatePaths(root);
   await prepareDockerIsolationHostPaths({ homeDir: root, tool: 'codex', sessionId: 'live-wal', env: { HIVE_MIND_CODEX_SQLITE_MODE: 'shared' } });
   const operator = new DatabaseSync(path.join(sqlite, 'state_5.sqlite'));
-  t.after(() => operator.close());
+  cleanup(t, () => operator.close());
   operator.exec("PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0; CREATE TABLE threads (name TEXT); INSERT INTO threads VALUES ('operator');");
   const router = await prepareRouterCodexMounts({ homeDir: root, env: {} });
   assert.equal(router.find(mount => mount.envVar === 'CODEX_SQLITE_HOME').source, sqlite);
   const task = new DatabaseSync(path.join(sqlite, 'state_5.sqlite'));
-  t.after(() => task.close());
+  cleanup(t, () => task.close());
   assert.equal(task.prepare('SELECT name FROM threads').get().name, 'operator');
   task.exec("UPDATE threads SET name = 'task'");
   assert.equal(operator.prepare('SELECT name FROM threads').get().name, 'task');
@@ -136,7 +137,7 @@ test('a relocated Codex home keeps the same credential, database and audit roots
     env: { HOME: root },
     runCommand: async () => ({ code: 0, stdout: JSON.stringify({ text: '<skills_instructions>\n### Available skills\n</skills_instructions>' }), stderr: '' }),
   });
-  t.after(() => preflight.dispose());
+  cleanup(t, () => preflight.dispose());
   const { auth, sqlite, audit } = codexStatePaths(root);
   assert.ok(preflight.sqliteHome.startsWith(sqlite + '-forks/'));
   assert.equal(path.resolve(preflight.codexHome, await fs.readlink(path.join(preflight.codexHome, 'auth.json'))), path.join(auth, 'auth.json'));
@@ -225,4 +226,17 @@ test('Formal AI Codex seed links the shared authority without taking a snapshot'
   const target = path.join(codexStatePaths(realHome).auth, 'auth.json');
   assert.equal(path.resolve(operator, await fs.readlink(path.join(operator, 'auth.json'))), target);
   assert.equal(path.resolve(path.join(home, '.codex'), await fs.readlink(path.join(home, '.codex/auth.json'))), target);
+});
+
+test('an incomplete router configuration cannot replace unrelated providers or publish a partial config', async t => {
+  const root = await fixture(t);
+  const codex = path.join(root, '.codex');
+  await fs.mkdir(codex);
+  const file = path.join(codex, 'config.toml');
+  const original = 'model_provider = "custom"\n[model_providers.custom]\nname = "custom"\n';
+  await fs.writeFile(file, original);
+  for (const input of ['model_provider = "router"', 'model_provider = "router"\n[model_providers.router]\nname = "Router"', 'model_provider = "router"\n[model_providers.router]\nname = "Router"\nbase_url = "https://route"\n[model_providers.custom]\nname = "overwrite"']) {
+    await assert.rejects(mergeRouterCodexConfig(root, input), /provider/);
+    assert.equal(await fs.readFile(file, 'utf8'), original);
+  }
 });

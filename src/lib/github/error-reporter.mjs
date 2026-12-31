@@ -6,6 +6,10 @@ import { ensureUseM } from '../runtime/modules/use-m-bootstrap.mjs';
  * GitHub error reporter - handles error reporting via GitHub issues and comments
  */
 
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { withTarget } from '../git-hosting/context.mjs';
+import { confirmedCommand } from '../runtime/exec-receipt.mjs';
 import { createInterface } from 'readline';
 import { log, cleanErrorMessage, getAbsoluteLogPath } from '../../lib.mjs';
 import { reportError, isSentryEnabled } from '../telemetry/sentry.mjs';
@@ -41,7 +45,7 @@ export const promptUserForIssueCreation = async errorMessage => {
     console.log(`   ${errorMessage}`);
 
     if (isSentryEnabled()) {
-      console.log('\n✅ Error reported to Sentry successfully');
+      console.log('\nSentry is enabled. Delivery has not been verified.');
     }
 
     rl.question('\n❓ Would you like to create a GitHub issue for this error? (y/n): ', answer => {
@@ -57,10 +61,10 @@ export const promptUserForIssueCreation = async errorMessage => {
  */
 const getCurrentGitHubUser = async () => {
   try {
-    const result = await $(QUIET_PROBE)`gh api user --jq .login`;
-    if (result.exitCode === 0) {
+    const result = await $({ ...QUIET_PROBE, signal: AbortSignal.timeout(60_000) })`gh api user --jq .login`;
+    if (confirmedCommand(result)) {
       const user = result.stdout.toString().trim();
-      if (user) return user;
+      if (/^[a-z0-9-]+(?:\[bot\])?$/i.test(user)) return user;
     }
   } catch (error) {
     reportError(error, {
@@ -71,75 +75,58 @@ const getCurrentGitHubUser = async () => {
   // Issue #1462: Fallback to gh auth status when gh api user fails
   // This handles OAuth tokens (gho_****) that may lack the 'user' API scope
   try {
-    const authResult = await $`gh auth status --hostname github.com 2>&1`;
+    const authResult = await $({ ...QUIET_PROBE, signal: AbortSignal.timeout(60_000) })`gh auth status --hostname github.com 2>&1`;
     const output = (authResult.stdout?.toString() || '') + (authResult.stderr?.toString() || '');
     const userMatch = output.match(/Logged in to github\.com account (\S+)/i) || output.match(/Logged in to github\.com as (\S+)/i);
-    if (userMatch) {
+    if (confirmedCommand(authResult) && userMatch) {
       return userMatch[1];
     }
   } catch {
-    // Silently ignore - will return null below
+    // The caller reports missing identity and stops before publishing.
   }
   return null;
 };
 
-/**
- * Create a secret gist with log content
- * @param {string} logContent - Content to upload
- * @param {string} filename - Filename for the gist
- * @returns {Promise<string|null>} Gist URL or null on failure
- */
-const createSecretGist = async (logContent, filename) => {
-  const tempFile = `/tmp/${filename}`;
+export async function submitReport(title, issueBody, command = $) {
+  const issueTitle = await sanitizeForPublication(title);
+  return await withReportFile('body.md', async tempBodyFile => {
+    const published = await writeSanitizedPublicationFile(tempBodyFile, issueBody);
+    const result = await command({ ...QUIET_PROBE, signal: AbortSignal.timeout(60_000) })`gh issue create --repo link-assistant/hive-mind --title ${issueTitle} --body-file ${tempBodyFile} --label bug`;
+    const issueUrl = result.stdout?.toString().trim();
+    if (!confirmedCommand(result) || !/^https:\/\/github\.com\/link-assistant\/hive-mind\/issues\/[1-9]\d*$/.test(issueUrl)) throw new Error('Issue submission unconfirmed. Inspect recent reports before retrying.');
+    const read = await command({ ...QUIET_PROBE, signal: AbortSignal.timeout(60_000) })`gh issue view ${issueUrl} --json url,body,title`;
+    const row = confirmedCommand(read) && JSON.parse(read.stdout.toString());
+    if (row.url !== issueUrl || row.body?.replaceAll('\r\n', '\n').trim() !== published.replaceAll('\r\n', '\n').trim() || row.title !== issueTitle) throw new Error('Unable to confirm report content. Inspect ' + issueUrl);
+    await log('✅ Issue created: ' + issueUrl);
+    return issueUrl;
+  });
+}
+
+async function withReportFile(filename, publish) {
+  const directory = await fs.mkdtemp(join(tmpdir(), 'hive-report-'));
   try {
-    await writeSanitizedPublicationFile(tempFile, logContent);
-
-    const result = await $`gh gist create ${tempFile} --secret --desc "Error log for hive-mind"`;
-    if (result.exitCode === 0) {
-      const gistUrl = result.stdout.toString().trim();
-      return gistUrl;
-    }
-  } catch (error) {
-    reportError(error, {
-      context: 'create_secret_gist',
-      operation: 'gh_gist_create',
-    });
+    return await publish(join(directory, filename));
   } finally {
-    await fs.unlink(tempFile).catch(() => {});
+    await fs.rm(directory, { force: true, recursive: true }).catch(error => log('Warning: unable to remove temporary error report (' + error.code + ')'));
   }
-  return null;
-};
+}
 
-/**
- * Upload a log FILE as a secret gist without ever holding it in memory.
- *
- * Issue #2189: the error reporter runs when the process is already in trouble —
- * frequently because it just exhausted its heap. Reading the log to sanitize it
- * (`readFile` + `sanitizeForPublication` + write = three full copies) is the one
- * thing that must not happen there.
- *
- * @param {string} logFilePath - Log to upload
- * @param {string} filename - Name for the gist file
- * @returns {Promise<string|null>} Gist URL, or null when the upload failed
- */
-const createSecretGistFromFile = async (logFilePath, filename) => {
-  const tempFile = `/tmp/${filename}`;
+// Default visibility is secret. The old --secret switch is not a gh flag.
+async function createSecretGist(write) {
   try {
-    await sanitizeLogFileToFileBounded({ sourcePath: logFilePath, destPath: tempFile });
-    const result = await $`gh gist create ${tempFile} --secret --desc "Error log for hive-mind"`;
-    if (result.exitCode === 0) {
-      return result.stdout.toString().trim();
-    }
-  } catch (error) {
-    reportError(error, {
-      context: 'create_secret_gist',
-      operation: 'gh_gist_create',
+    return await withReportFile('hive-mind-error.log', async tempFile => {
+      await write(tempFile);
+      const result = await $({ ...QUIET_PROBE, signal: AbortSignal.timeout(60_000) })`gh gist create ${tempFile} --public=false --desc "Error log for hive-mind"`;
+      const url = result.stdout?.toString().trim();
+      if (!confirmedCommand(result) || !/^https:\/\/gist\.github\.com\/[\w-]+\/[a-f\d]+$/i.test(url)) throw new Error('Unconfirmed gist upload');
+      return url;
     });
-  } finally {
-    await fs.unlink(tempFile).catch(() => {});
+  } catch (error) {
+    reportError(error, { context: 'create_secret_gist', operation: 'gh_gist_create' });
+    await log('Warning: log upload unconfirmed. Including a bounded excerpt.');
+    return null;
   }
-  return null;
-};
+}
 
 /**
  * Format a log FILE for an issue body, choosing the attachment method from the
@@ -163,13 +150,10 @@ export const formatLogFileForIssue = async logFilePath => {
   }
 
   if (size < GITHUB_FILE_MAX_SIZE) {
-    return {
-      method: 'file',
-      content: `Log file is too large to include inline. Please see the attached log file.\n\nLog file path: \`${logFilePath}\``,
-    };
+    return { method: 'truncated', content: 'Log exceeds inline limit. Final excerpt follows.\n\n```\n' + (await readLogTailText(logFilePath, { maxBytes: 5000, strict: true })) + '\n```' };
   }
 
-  const gistUrl = await createSecretGistFromFile(logFilePath, `hive-mind-error-${Date.now()}.log`);
+  const gistUrl = await createSecretGist(tempFile => sanitizeLogFileToFileBounded({ sourcePath: logFilePath, destPath: tempFile }));
   if (gistUrl) {
     return {
       method: 'gist',
@@ -177,7 +161,7 @@ export const formatLogFileForIssue = async logFilePath => {
     };
   }
 
-  const tail = await readLogTailText(logFilePath, { maxBytes: 5000 });
+  const tail = await readLogTailText(logFilePath, { maxBytes: 5000, strict: true });
   return {
     method: 'truncated',
     content: `Log file is too large. Showing last 5000 characters:\n\n\`\`\`\n${tail}\n\`\`\``,
@@ -192,10 +176,10 @@ export const formatLogFileForIssue = async logFilePath => {
  * removed from the publication path.
  *
  * @param {string} logContent - Log file content
- * @param {string} logFilePath - Path to log file
+ * @param {string} _logFilePath - Retained for caller compatibility
  * @returns {Promise<Object>} Object with formatted content and attachment method
  */
-export const formatLogForIssue = async (logContent, logFilePath) => {
+export const formatLogForIssue = async (logContent, _logFilePath) => {
   const logSize = Buffer.byteLength(logContent, 'utf8');
 
   if (logSize < GITHUB_ISSUE_BODY_MAX_SIZE) {
@@ -206,13 +190,10 @@ export const formatLogForIssue = async (logContent, logFilePath) => {
   }
 
   if (logSize < GITHUB_FILE_MAX_SIZE) {
-    return {
-      method: 'file',
-      content: `Log file is too large to include inline. Please see the attached log file.\n\nLog file path: \`${logFilePath}\``,
-    };
+    return { method: 'truncated', content: 'Log exceeds inline limit. Final excerpt follows.\n\n```\n' + logContent.slice(-5000) + '\n```' };
   }
 
-  const gistUrl = await createSecretGist(logContent, `hive-mind-error-${Date.now()}.log`);
+  const gistUrl = await createSecretGist(tempFile => writeSanitizedPublicationFile(tempFile, logContent));
   if (gistUrl) {
     return {
       method: 'gist',
@@ -235,7 +216,8 @@ export const formatLogForIssue = async (logContent, logFilePath) => {
  * @param {Object} options.context - Additional context about the error
  * @returns {Promise<string|null>} Issue URL or null on failure
  */
-export const createIssueForError = async options => {
+export const createIssueForError = options => withTarget({ provider: 'github' }, () => publishIssue(options));
+async function publishIssue(options) {
   const { error, errorType, logFile, context = {}, autoReport = false } = options;
 
   try {
@@ -253,7 +235,7 @@ export const createIssueForError = async options => {
       console.log('\n❌ An error occurred:');
       console.log(`   ${errorMessage}`);
       if (isSentryEnabled()) {
-        console.log('\n✅ Error reported to Sentry successfully');
+        console.log('\nSentry is enabled. Delivery has not been verified.');
       }
       console.log('\nℹ️  --auto-report-issue enabled: automatically creating GitHub issue...');
       shouldCreateIssue = true;
@@ -268,7 +250,7 @@ export const createIssueForError = async options => {
 
     await log('\n🔄 Creating GitHub issue...');
 
-    const issueTitle = await sanitizeForPublication(error.message || errorMessage || `${errorType} in hive-mind`);
+    const issueTitle = error.message || errorMessage || `${errorType} in hive-mind`;
 
     let issueBody = '## Error Details\n\n';
     issueBody += `**Type**: ${errorType}\n`;
@@ -289,14 +271,14 @@ export const createIssueForError = async options => {
         const { method, content } = await formatLogFileForIssue(logFile);
 
         issueBody += `### Log File\n\n${content}\n\n`;
-        await log(`📄 Log attached via: ${method}`);
+        await log(`📄 Log inclusion method: ${method}`);
       } catch (readError) {
         reportError(readError, {
           context: 'read_log_file',
           operation: 'fs_read_file',
           logFile,
         });
-        issueBody += `### Log File\n\nCould not read log file: ${logFile}\n\n`;
+        issueBody += `### Log File\n\nLog unavailable.\n\n`;
       }
     }
 
@@ -307,24 +289,7 @@ export const createIssueForError = async options => {
     issueBody += '---\n';
     issueBody += `*This issue was automatically created by @${currentUser} using hive-mind error reporting*\n`;
 
-    const tempBodyFile = `/tmp/hive-mind-issue-body-${Date.now()}.md`;
-    await writeSanitizedPublicationFile(tempBodyFile, issueBody);
-
-    let result;
-    try {
-      result = await $`gh issue create --repo link-assistant/hive-mind --title ${issueTitle} --body-file ${tempBodyFile} --label bug`;
-    } finally {
-      await fs.unlink(tempBodyFile).catch(() => {});
-    }
-
-    if (result.exitCode === 0) {
-      const issueUrl = result.stdout.toString().trim();
-      await log(`✅ Issue created: ${issueUrl}`);
-      return issueUrl;
-    } else {
-      await log(`❌ Failed to create issue: ${result.stderr?.toString() || 'Unknown error'}`, { level: 'error' });
-      return null;
-    }
+    return await submitReport(issueTitle, issueBody);
   } catch (createError) {
     reportError(createError, {
       context: 'create_github_issue',
@@ -334,7 +299,7 @@ export const createIssueForError = async options => {
     await log(`❌ Error creating issue: ${cleanErrorMessage(createError)}`, { level: 'error' });
     return null;
   }
-};
+}
 
 /**
  * Handle error with optional automatic issue creation

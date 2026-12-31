@@ -1,10 +1,12 @@
-/** Three-way merge for stock Codex SQLite stores. Run in the parent only,
+/** Three-way merge for stock Codex SQLite stores. Run in the maintenance worker,
  * after the container stops. Values (including blobs and i64s) stay in SQL. */
 import fs from 'node:fs/promises';
+import { performance } from 'node:perf_hooks';
+import { recordCheckpoint, recoverCheckpoint, recoverCreation } from './checkpoint.mjs';
 import path from 'node:path';
 import { checkDatabase, inspectSet, openDatabase, sameSnapshot, snapshot } from './sqlite.mjs';
 
-import { checkSchemas, describeSchema, isIntegerColumn, match, qualified, quote, tables } from './schema.mjs';
+import { nullableAdditions, checkMigrations, checkSchemas, describeSchema, isIntegerColumn, match, qualified, quote, tables } from './schema.mjs';
 import { mapLocalIds } from './local-ids.mjs';
 
 const tempRef = table => qualified('temp', table);
@@ -21,9 +23,34 @@ function deleteStaleRows(db, table, fields, keys, hasBase, source) {
   )`);
 }
 
+// A stale fork must not recreate a deleted row or break a tie by
+// arrival order. Leave both copies available for offline resolution.
+function rejectConflicts(db, host, source, base, keys, fields, mutable) {
+  const time = timestampField(mutable);
+  const tied = time ? `(h.${quote(time)} IS NULL OR f.${quote(time)} IS NULL OR h.${quote(time)} IS f.${quote(time)})` : '1';
+  if (!mutable.length) return;
+  const conflicts = existing => {
+    const different = mutable.map(quote).map(field => {
+      const changed = existing ? ` AND h.${field} IS NOT b.${field} AND f.${field} IS NOT b.${field}` : '';
+      return `(h.${field} IS NOT f.${field}${changed})`;
+    });
+    return `EXISTS (SELECT 1 FROM ${host} h WHERE ${match(keys, 'h', 'f')} AND ${tied} AND (${different.join(' OR ')}))`;
+  };
+  const test = base
+    ? `CASE WHEN EXISTS (SELECT 1 FROM ${base} b WHERE ${match(keys, 'b', 'f')})
+    THEN EXISTS (SELECT 1 FROM ${base} b WHERE ${match(keys, 'b', 'f')} AND NOT (${match(fields, 'b', 'f')})
+      AND (NOT EXISTS (SELECT 1 FROM ${host} h WHERE ${match(keys, 'h', 'f')}) OR ${conflicts(true)}))
+    ELSE ${conflicts(false)} END`
+    : conflicts(false);
+  if (db.prepare(`SELECT 1 FROM ${source} f WHERE ${test} LIMIT 1`).get()) {
+    throw Object.assign(new Error('Conflicting Codex history changes. Retaining the fork.'), { code: 'SQLITE_HISTORY_CONFLICT' });
+  }
+}
+
 function mergeRegularTable(db, table, shape, hasBase, source, keys = shape.pk, updateFields = null) {
   const fields = shape.columns.map(column => column.name);
   const mutable = (updateFields ?? fields.filter(field => !keys.includes(field))).filter(field => !shape.derived?.has(field));
+  rejectConflicts(db, qualified('main', table), source, hasBase, keys, fields, mutable);
   deleteStaleRows(db, table, fields, keys, hasBase, source);
   if (mutable.length) {
     const time = timestampField(mutable);
@@ -192,14 +219,43 @@ function mergeTable(db, shape) {
   mergeRegularTable(db, name, shape, hasBase, source);
 }
 
-function applyChanges(db, name, hasBase) {
-  checkSchemas(db, name, hasBase);
-  const names = tables(db, 'main').filter(table => table !== '_sqlx_migrations');
-  const shapes = describeSchema(db, names);
+// Trace the cost of delta statements without sending SQL, identifiers or
+// values over IPC. Use the original connection directly outside debug mode.
+function measuredWrites(connection, trace) {
+  if (!trace) return connection;
+  return {
+    prepare: connection.prepare.bind(connection),
+    exec(sql) {
+      const kind = /^(DELETE|INSERT|UPDATE|CREATE|WITH)\b/.exec(sql)?.[1] ?? 'other';
+      const start = performance.now();
+      try {
+        return connection.exec(sql);
+      } finally {
+        trace(kind, performance.now() - start);
+      }
+    },
+  };
+}
+function applyChanges(connection, name, hasBase, trace, hostOnly) {
+  checkSchemas(connection, name, hasBase);
+  const names = tables(connection, 'main').filter(table => table !== '_sqlx_migrations');
+  const shapes = describeSchema(connection, names);
+  const db = measuredWrites(connection, trace);
   let counter = 0;
   const nextTemp = prefix => '__hive_merge_' + ++counter + '_' + prefix;
   const handled = new Set();
-  for (const plan of projectionPlans(names, shapes)) {
+  const plans = projectionPlans(names, shapes);
+  for (const { table, name: field } of hostOnly) {
+    const shape = shapes[table];
+    // Replacing an entire page or stream could discard host-only data.
+    // Restrict adaptation to ordinary per-field updates. NULL placeholders
+    // still participate in the stale-row comparison to protect newer rows.
+    if (!shape || timestampField([field]) || orderedConfig(shape) || plans.some(plan => plan.group.includes(table)) || connection.prepare("SELECT 1 FROM main.sqlite_schema WHERE type='trigger'").get()) {
+      throw Object.assign(new Error('Incompatible Codex schemas in ' + name + ' at host-only column ' + table + '.' + field), { code: 'SCHEMA_MISMATCH' });
+    }
+    (shape.derived ??= new Set()).add(field);
+  }
+  for (const plan of plans) {
     if (plan.group.some(table => handled.has(table))) throw new Error('Ambiguous Codex SQLite projection checkpoints.');
     mergeProjection(db, plan, shapes, hasBase, nextTemp('winners'));
     for (const table of plan.group) handled.add(table);
@@ -210,10 +266,40 @@ function applyChanges(db, name, hasBase) {
   for (const table of remaining) mergeTable(db, shapes[table]);
 }
 
-export async function mergeDatabase({ name, sqlite, work, baseline, staging }) {
+// quick_check does not compare index keys to table rows. Check each
+// changed input before its indexes can influence the delta or be published.
+// The worker must close all connections before attempting an offline repair.
+function validateInput(db, name, copy, schema = 'main') {
+  if (db.prepare('PRAGMA ' + schema + '.integrity_check(1)').get().integrity_check !== 'ok') {
+    throw Object.assign(new Error('Integrity check failed in ' + copy + ' copy of ' + name), { code: 'SQLITE_INVALID_INPUT', copy });
+  }
+  checkMigrations(db, name, schema);
+}
+
+// Only adapt a scratch copy. The task, retained baseline and checkpoint
+// used for the next resume must all stay at the writer's schema version.
+async function alignStagedColumns(db, name, staging, side, source, additions) {
+  if (!additions.length) return;
+  db.exec('DETACH DATABASE ' + side);
+  const temporary = path.join(staging, name + '.' + side);
+  await snapshot(source, temporary);
+  db.prepare('ATTACH DATABASE ? AS ' + side).run(temporary);
+  for (const change of additions) {
+    try {
+      db.exec('ALTER TABLE ' + qualified(side, change.table) + ' ADD COLUMN ' + change.name + ' ' + change.type);
+    } catch (error) {
+      throw Object.assign(new Error('Incompatible Codex schemas in ' + name + ' at table ' + change.table + ' column ' + change.name, { cause: error }), { code: 'SCHEMA_MISMATCH' });
+    }
+  }
+}
+
+export async function mergeDatabase({ name, sqlite, work, baseline, staging, afterCommit, trace }) {
   const target = path.join(sqlite, name);
   const file = path.join(staging, name);
   const original = path.join(baseline, name);
+  const identities = path.join(baseline, '.' + name + '.ids');
+  await recoverCreation(original, target);
+  await recoverCheckpoint(identities, original, target);
   const previous = await inspectSet(original);
   if (previous.length && previous[0].suffix !== '') throw new Error('Incomplete Codex SQLite baseline.');
   const current = await inspectSet(target);
@@ -222,7 +308,7 @@ export async function mergeDatabase({ name, sqlite, work, baseline, staging }) {
   await snapshot(incomingFile, file);
   const incoming = openDatabase(file);
   try {
-    checkDatabase(incoming);
+    validateInput(incoming, name, 'work');
     if (!tables(incoming, 'main').length) throw new Error('Incomplete Codex database. No application tables found.');
     if (incoming.prepare('PRAGMA foreign_key_check').get()) throw new Error('Invalid Codex database. A foreign key references a missing row.');
   } finally {
@@ -231,26 +317,37 @@ export async function mergeDatabase({ name, sqlite, work, baseline, staging }) {
   if (!current.length) {
     // A first run (including recovery) has no schema to merge into. Publish
     // only a complete SQLite backup, without replacing a racing creator.
-    const publish = path.join(staging, 'publish');
-    await fs.copyFile(file, publish);
+    const publish = original + '.publish';
+    await fs.rename(file, original + '.first');
+    await fs.copyFile(original + '.first', publish, fs.constants.COPYFILE_EXCL);
     await fs.link(publish, target);
-    await fs.unlink(publish);
+    await afterCommit?.();
+    await recoverCreation(original, target);
   } else {
     if (current[0].suffix !== '') throw new Error('Refusing to overwrite orphaned SQLite sidecars.');
     const db = openDatabase(target, false);
     try {
       db.prepare('ATTACH DATABASE ? AS incoming').run(file);
       db.prepare('ATTACH DATABASE ? AS original').run(previous.length ? original : ':memory:');
-      const identities = path.join(baseline, '.' + name + '.ids');
-      await inspectSet(identities);
+
+      let hostOnly = [];
+      if (previous.length) {
+        validateInput(db, name, 'baseline', 'original');
+        hostOnly = nullableAdditions(db, 'incoming', 'main');
+        await alignStagedColumns(db, name, staging, 'incoming', file, hostOnly);
+        checkSchemas(db, name, false);
+        await alignStagedColumns(db, name, staging, 'original', original, nullableAdditions(db, 'original', 'incoming'));
+      }
       db.prepare('ATTACH DATABASE ? AS identity').run(identities);
       // A cascade could erase unrelated host rows added after launch. Apply
       // explicit task deltas only, then validate the entire graph at commit.
       db.exec('PRAGMA foreign_keys = OFF; BEGIN IMMEDIATE');
       try {
-        applyChanges(db, name, previous.length > 0);
+        validateInput(db, name, 'sqlite');
+        applyChanges(db, name, previous.length > 0, trace, hostOnly);
         if (db.prepare('PRAGMA main.foreign_key_check').get()) throw new Error('Codex SQLite merge would break a foreign key.');
         checkDatabase(db);
+        await recordCheckpoint(db, original, file);
         db.exec('COMMIT');
       } catch (error) {
         try {
@@ -264,7 +361,9 @@ export async function mergeDatabase({ name, sqlite, work, baseline, staging }) {
       db.close();
     }
   }
-  // An interrupted batch or resumed container replays only subsequent edits.
-  await fs.rename(file, original);
+  if (current.length) {
+    await afterCommit?.();
+    await recoverCheckpoint(identities, original, target);
+  }
   return true;
 }

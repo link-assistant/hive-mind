@@ -92,3 +92,43 @@ test('the PR search can still resume a young PR after its placeholders are remov
   assert.deepEqual(result, { isContinueMode: true, prNumber: activePr.number, prBranch: activeBranch, issueNumber });
   assert.deepEqual(branchLookups, []);
 });
+
+test('an interrupted branch PR lookup never authorizes reuse or creation', async () => {
+  runGh = command => {
+    if (command.includes('/branches ')) return { code: 0, stdout: activeBranch };
+    if (command.includes('--state all')) return { code: 0, stdout: '[]', signal: 'SIGTERM' };
+    return { code: 0, stdout: '[]' };
+  };
+  await assert.rejects(processAutoContinueForIssue({ autoContinue: true }, true, issueNumber, owner, repo), /branch pull requests/i);
+});
+
+test('deferred-work checks read every page and distinguish missing patches from clean text', async () => {
+  const { collectDeferredWorkSources } = await import('../src/lib/github/solve/keep-working.mjs');
+  const lookup = files => {
+    runGh = command => ({ code: 0, stdout: command.includes('/files ') ? JSON.stringify(files) : 'Description' });
+    return collectDeferredWorkSources({ owner, repo, prNumber: 1 });
+  };
+  const file = { filename: 'todo.md', status: 'modified', additions: 1 };
+  const sources = await lookup([[], [{ ...file, patch: '@@ -0,0 +1 @@\n+Follow-up' }]]);
+  assert.equal(sources.at(-1).text, 'Follow-up');
+  for (const pages of [[], [[file]], [{ message: 'error' }]]) await assert.rejects(lookup(pages), /incomplete/i);
+});
+
+test('an interrupted git status cannot certify a clean checkout', async () => {
+  const { checkUncommittedChanges } = await import('../src/lib/github/solve/preparation.mjs');
+  const messages = [];
+  await checkUncommittedChanges({ argv: {}, log: async msg => messages.push(msg), $: () => async () => ({ code: 0, stdout: '', signal: 'SIGTERM' }) });
+  assert.match(messages.join('\n'), /could not check git status/i);
+  assert.doesNotMatch(messages.join('\n'), /no uncommitted changes/i);
+});
+
+test('finalize stops before a restart on an interrupted pull', async () => {
+  const { runAutoEnsureRequirements } = await import('../src/lib/github/solve/auto-ensure.mjs');
+  const commands = [];
+  runGh = command => {
+    commands.push(command);
+    return command.startsWith('git pull') ? { code: 0, signal: 'SIGTERM', stdout: '', stderr: '' } : { code: 0, stdout: 'CLEAN' };
+  };
+  await assert.rejects(runAutoEnsureRequirements({ owner, repo, prNumber: 1, branchName: activeBranch, argv: { finalize: 1 } }), /git pull failed/);
+  assert.equal(commands.length, 2);
+});

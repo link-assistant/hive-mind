@@ -1,3 +1,4 @@
+import { confirmedCommand } from '../../runtime/exec-receipt.mjs';
 import { currentHost, branchUrlFor, issueUrlFor as hostingIssueUrl } from '../../git-hosting/context.mjs';
 /**
  * Compare-API readiness handler for the auto-PR pipeline.
@@ -92,14 +93,14 @@ export async function handleCompareApiNotReady({ argv, forkedRepo, owner, repo, 
       mirror: false,
     })`gh api repos/${forkedRepo} --jq '{fork: .fork, parent: .parent.full_name, source: .source.full_name}' 2>&1`;
 
-    let isFork = false;
+    let isFork;
     let parentRepo = null;
     let sourceRepo = null;
 
-    if (forkInfoResult.code === 0) {
+    if (confirmedCommand(forkInfoResult)) {
       try {
         const forkInfo = JSON.parse(forkInfoResult.stdout.toString().trim());
-        isFork = forkInfo.fork === true;
+        isFork = forkInfo.fork;
         parentRepo = forkInfo.parent || null;
         sourceRepo = forkInfo.source || null;
       } catch {
@@ -107,6 +108,7 @@ export async function handleCompareApiNotReady({ argv, forkedRepo, owner, repo, 
       }
     }
 
+    if (typeof isFork !== 'boolean' || (isFork && !parentRepo && !sourceRepo)) throw new Error('Could not verify fork relationship after the compare lookup failed. Check repository access.');
     if (!isFork) {
       // Repository is NOT a fork at all
       await log('');

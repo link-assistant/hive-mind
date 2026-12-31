@@ -1,10 +1,10 @@
-import { hasMainOom } from '../../recovery/oom.mjs';
-import { execFile } from 'node:child_process';
+import { memoryFailure } from '../../lib/cli/tasks/failure-signature.mjs';
+import { resumeIsolatedSession } from '../../lib/docker/isolation/resume.mjs';
 import { createHash } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { parseArgs, promisify } from 'node:util';
+import { parseArgs } from 'node:util';
 import { createSessionStore } from '../../lib/sessions/store.mjs';
 import { withStateLock } from '../../lib/runtime/state-lock.mjs';
 import { aliasResumeCommand, solveTask, issueTarget } from './lib/recovery-command.mjs';
@@ -14,7 +14,6 @@ import { readExecutionStore } from './lib/read-execution-store.mjs';
 import { observedWatchers } from './lib/watchers.mjs';
 import { listTrackedTasks } from './report.mjs';
 
-const execFileAsync = promisify(execFile);
 const uuidPattern = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 const usage = `Usage: hive-manager tasks recover-failed [--limit NUMBER] [--apply [--wait SECONDS]]
        hive-manager tasks recover-failed --execution UUID --attempt NUMBER [--max-resumes NUMBER] [--apply [--wait SECONDS]]
@@ -46,7 +45,7 @@ function eligible({ task, container, attempt, resumes, alias, knownAlias }, poli
   if (!Number.isSafeInteger(resumes) || resumes < 0 || !Number.isSafeInteger(attempt) || attempt <= resumes || attempt > policy.maxResumes) return false;
   if (policy.execution && (task.uuid !== policy.execution || attempt !== policy.attempt)) return false;
   if (alias) return Boolean(policy.execution && knownAlias && task.exitCode === 127);
-  return task.oomKilled === true || task.memoryExhausted === true || hasMainOom(task);
+  return memoryFailure(task);
 }
 
 function belongsTo(name, family) {
@@ -117,9 +116,23 @@ async function reviewCandidate(entry, requireIdentity, watchers) {
   return { candidate, command };
 }
 
-async function resumeCandidate(id, command) {
-  const override = command === undefined ? [] : ['--', command];
-  await execFileAsync('$', ['--resume', id, '--output-format', 'json', ...override], { timeout: 120_000, maxBuffer: 1024 * 1024 });
+async function resumeCandidate({ task: { uuid: id }, attempt, container: containerName }, command, profile) {
+  const result = await resumeIsolatedSession(id, { command, requireRetained: true, executionUuid: id, containerName });
+  if (!result.success) throw new Error('Retained task resume unconfirmed.');
+  // A well-formed receipt for a previous start can have the same UUID and
+  // Docker name. Check the exact successor in the durable launcher history.
+  const tasks = profile ? await readExecutionStore() : await listTrackedTasks(15000);
+  const matches = tasks.filter(task => task.uuid === id);
+  const task = matches[0];
+  if (matches.length !== 1 || task.options?.isolated !== 'docker') throw new Error('Ambiguous recovery record.');
+  const expected = attempt + 1;
+  const history = task.attemptHistory ?? [];
+  const archived = history.filter(item => item.number === expected);
+  const current = latestAttempt(task) === expected;
+  if ((current && (archived.length || task.options?.launchPending)) || (!current && (latestAttempt(task) < expected || archived.length !== 1))) throw new Error('Recovery attempt unconfirmed.');
+  const record = current ? task : archived[0];
+  const name = current ? task.options.sessionName : record.sessionName;
+  if ((name && name !== result.sessionName) || !['executing', 'executed', 'failed'].includes(record.status)) throw new Error('Inconsistent recovery attempt.');
 }
 
 const recoveryLock = action => withStateLock('hive-manager-task-recovery', action, { timeoutMs: 5000, staleMs: 60 * 60 * 1000 });
@@ -146,7 +159,7 @@ export async function applyProfileRecovery(policy, { id, attempt, approval }) {
     const watchers = await observedWatchers();
     if (watchers.has(current.container) || watchers.has(candidate.snapshot.containerId.slice(7))) return { id, attempt, state: 'changed' };
     try {
-      await resumeCandidate(id, command);
+      await resumeCandidate(current, command, true);
       return { id, attempt, nextAttempt: candidate.nextAttempt, state: 'resumed' };
     } catch {
       return { id, attempt, state: 'resume-unconfirmed' };
@@ -220,7 +233,7 @@ async function recoverFailed() {
         continue;
       }
       try {
-        await resumeCandidate(id, review.command);
+        await resumeCandidate(current, review.command, false);
         attempts.set(id, nextAttempt);
         outcomes.push({ id, state: 'resumed' });
       } catch {

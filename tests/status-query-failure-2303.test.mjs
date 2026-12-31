@@ -15,6 +15,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2303
  */
 
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -114,6 +115,12 @@ test('a failing status query keeps the session tracked, then docker decides', as
   const finished = await pollUntilLimit(sessionInfo);
   assert.deepEqual([finished.running, finished.status, finished.exitCode], [false, 'executed', 0]);
 
+  // Docker retains this flag when a child died but the worker continued.
+  world.docker.oomKilled = true;
+  sessionInfo.statusQueryErrorCount = 0;
+  const survived = await pollUntilLimit(sessionInfo);
+  assert.deepEqual([survived.status, survived.exitCode, survived.statusResult.oomKilled], ['executed', 0, true]);
+
   // OOM-killed: reported as the kill it was.
   world.docker = { exists: true, running: false, exitCode: 137, oomKilled: true, finishedAt: '2026-09-26T07:26:04Z' };
   sessionInfo.statusQueryErrorCount = 0;
@@ -182,7 +189,7 @@ test('end to end: status query keeps failing, container gone, kill reported and 
   };
   trackSession(SESSION, sessionInfo, false);
   const edits = [];
-  const bot = { telegram: { editMessageText: async (chatId, messageId, _inline, text) => edits.push({ chatId, messageId, text }), sendMessage: async () => assert.fail('the original reply is edited') } };
+  const bot = { telegram: { editMessageText: withEditReceipt(async (chatId, messageId, _inline, text) => edits.push({ chatId, messageId, text })), sendMessage: async () => assert.fail('the original reply is edited') } };
   const recoveryLaunches = [];
   const removedContainers = [];
   const options = {
@@ -227,4 +234,11 @@ test('end to end: status query keeps failing, container gone, kill reported and 
   assert.doesNotMatch(completion, /Docker container kept/, 'a container that is gone is not advertised as kept');
   assert.equal(removedContainers.length, 0);
   assert.equal(getActiveSessionCount(false), 1, 'only the recovery session remains tracked');
+});
+
+test('malformed completion evidence cannot turn into exit zero', async () => {
+  const { normalizeExitCode } = await import('../src/lib/sessions/status.mjs');
+  for (const code of [' ', false, [], {}, '0x0', 0.5]) assert.equal(normalizeExitCode(code), null);
+  assert.equal(normalizeExitCode(' 0 '), 0);
+  assert.equal(parseDockerContainerState('{"Running":false,"ExitCode":0,"FinishedAt":"invalid"}').exitCode, null);
 });

@@ -173,6 +173,7 @@ export async function runPreflight({ mode, targets, probes = {}, env = process.e
 
     const detail = target.kind === 'push' && DEFINITE_WRITE_FAILURES.has(result.state) ? `${result.detail}. Update the GitHub Actions credential (${target.credentialSource}) so it can push ${target.registry}/${target.repository}, then rerun the workflow.` : result.detail;
     const row = { ...target, state: result.state, detail };
+    delete row.secret;
     row.severity = severityOf(row, mode);
     rows.push(row);
   }

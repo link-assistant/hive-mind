@@ -45,15 +45,16 @@ const quietProbeCache = new WeakMap();
  *   const result = await quietProbe($)`gh api user --jq .login`;
  *
  * @param {Function} dollar - a command-stream `$` or a tagged-template double.
+ * @param {{signal?: AbortSignal}} [options] - per-read cancellation, never shared.
  * @returns {Function} `dollar` bound to the quiet options, or `dollar` itself.
  */
-export const quietProbe = dollar => {
+export const quietProbe = (dollar, { signal } = {}) => {
   if (typeof dollar !== 'function') return dollar;
-  const cached = quietProbeCache.get(dollar);
+  const cached = !signal && quietProbeCache.get(dollar);
   if (cached) return cached;
   let bound = dollar;
   try {
-    const candidate = dollar(QUIET_PROBE);
+    const candidate = dollar(signal ? { ...QUIET_PROBE, signal } : QUIET_PROBE);
     // A tag that ignores the options call may return a promise for a command it
     // never should have run; swallow it so it cannot surface as an unhandled
     // rejection, and keep the original tag.
@@ -62,7 +63,7 @@ export const quietProbe = dollar => {
   } catch {
     /* not option-callable - use the tag unchanged */
   }
-  quietProbeCache.set(dollar, bound);
+  if (!signal) quietProbeCache.set(dollar, bound);
   return bound;
 };
 

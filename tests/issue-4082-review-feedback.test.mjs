@@ -210,7 +210,7 @@ test('case 4: session-start feedback lists unresolved threads older than the las
     if (command.startsWith('git log')) return response(LAST_COMMIT);
     if (command === 'gh api user --jq .login') return response('konard\n');
     if (command.startsWith('gh api graphql') && command.includes('reviewThreads')) return response(threadsPage([threadNode('PRRT_old', { createdAt: '2026-11-10T10:00:00Z' }), threadNode('PRRT_done', { isResolved: true })]));
-    if (command.startsWith('gh api graphql')) return response({ data: { repository: { issueOrPullRequest: { __typename: 'PullRequest', createdAt: '2026-11-01T00:00:00Z', lastEditedAt: null, userContentEdits: { totalCount: 0, nodes: [] }, timelineItems: { nodes: [] } } } } });
+    if (command.startsWith('gh api graphql')) return response({ data: { repository: { issueOrPullRequest: { __typename: 'PullRequest', createdAt: '2026-11-01T00:00:00Z', lastEditedAt: null, userContentEdits: { pageInfo: { hasNextPage: false }, totalCount: 0, nodes: [] }, timelineItems: { pageInfo: { hasNextPage: false }, nodes: [] } } } } });
     if (command === `gh api repos/${OWNER}/${REPO}`) return response({ default_branch: 'main' });
     if (command === `gh api repos/${OWNER}/${REPO}/pulls/${PR}` || command === `gh api repos/${OWNER}/${REPO}/issues/${ISSUE}`) return response({ updated_at: '2026-11-01T00:00:00Z' });
     if (command.endsWith(" --jq '.head.sha'")) return response('abcdef0');

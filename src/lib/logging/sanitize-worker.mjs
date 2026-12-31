@@ -31,7 +31,7 @@
 
 import fsPromises from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { sanitizeLogFileToFile } from './sanitize-stream.mjs';
+import { logByteRange, sanitizeLogFileToFile } from './sanitize-stream.mjs';
 
 /** Old-generation cap for the sanitize worker, in MiB. */
 export const DEFAULT_WORKER_HEAP_MB = 512;
@@ -105,8 +105,16 @@ export async function sanitizeLogFileInWorker(options = {}) {
         return;
       }
       if (message?.type === 'done') {
-        settle(resolve, { ...message.stats, worker: true });
-        worker.terminate().catch(() => {});
+        const stats = message.stats;
+        const { first, limit } = logByteRange(stats?.sourceSize, sanitizeOptions);
+        const valid = ['sourceSize', 'bytesRead', 'charsWritten', 'blocks', 'forcedReleases'].every(key => Number.isSafeInteger(stats?.[key]) && stats[key] >= 0);
+        if (!ready || !valid || stats.bytesRead !== limit - first || (stats.bytesRead > 0 && !stats.blocks)) {
+          // A malformed completion could have written the output. Never replay it in process.
+          settle(reject, Object.assign(new Error('Incomplete log sanitizer worker response'), { sanitizeWorkerStarted: true }));
+        } else {
+          settle(resolve, { ...stats, worker: true });
+        }
+        worker.terminate().catch(() => console.warn('Log sanitizer worker shutdown unconfirmed.'));
         return;
       }
       if (message?.type === 'error') {
@@ -116,7 +124,7 @@ export async function sanitizeLogFileInWorker(options = {}) {
         if (message.diagnostics && typeof message.diagnostics === 'object') Object.assign(error, message.diagnostics); // Issue #2397
         error.sanitizeWorkerStarted = true;
         settle(reject, error);
-        worker.terminate().catch(() => {});
+        worker.terminate().catch(() => console.warn('Log sanitizer worker shutdown unconfirmed.'));
       }
     });
     worker.on('error', error => {
@@ -168,8 +176,8 @@ export async function sanitizeLogFileToFileBounded(options = {}) {
     if (error?.sanitizeWorkerStarted) throw error;
     // The worker never got as far as loading the sanitizer, so nothing about
     // memory has been learned; run in-process exactly as before.
-    if (onWorkerFallback) onWorkerFallback({ reason: 'worker-unavailable', error });
-    await fsImpl.unlink(sanitizeOptions.destPath).catch(() => {});
+    if (onWorkerFallback) await onWorkerFallback({ reason: 'worker-unavailable', error });
+    // No worker ever owned destPath. Let the exclusive open reject a collision.
     return { ...(await sanitizeLogFileToFile({ ...sanitizeOptions, fsImpl })), worker: false };
   }
 }

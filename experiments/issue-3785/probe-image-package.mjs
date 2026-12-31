@@ -26,10 +26,7 @@ try {
   const installed = await realpath(path.join(root, 'bun/bin/hive'));
   const source = await installedHiveSource(installed);
   assert.ok(installed.startsWith(`${root}/`), 'installed package must not resolve into the checkout or host global installation');
-  await execute('bun', ['install', '-g', '@google/gemini-cli@0.65.0'], { env, maxBuffer: 1024 * 1024 });
-  await execute('node', [path.join(source, 'install-native-gemini.mjs')], { env, maxBuffer: 1024 * 1024 });
-  // Later operational-tool updates must not silently replace the activated
-  // native command with the stock package-manager entrypoint.
+  await execute('bun', ['install', '-g', '@google/gemini-cli@0.74.1'], { env, maxBuffer: 1024 * 1024 });
   await execute('bun', ['install', '-g', '--ignore-scripts', 'gh-upload-log@latest'], { env, maxBuffer: 1024 * 1024 });
   const modulePath = path.join(source, 'verify-agent-runtime.mjs');
   const { verifyAgentRuntime } = await import(pathToFileURL(modulePath).href);

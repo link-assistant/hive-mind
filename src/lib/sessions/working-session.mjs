@@ -40,7 +40,7 @@ let forceRequested = false;
  * @returns {boolean}
  */
 const isCommandStreamSigintListener = listener => {
-  const s = listener.toString();
+  const s = Function.prototype.toString.call(listener);
   return s.includes('findActiveRunners') || s.includes('forwardSigintToRunners') || s.includes('handleSigintExit') || s.includes('activeProcessRunners');
 };
 
@@ -124,15 +124,21 @@ export const forceKillActiveChildren = () => {
     trace('[working-session] force-kill requested but no active command-stream child found');
     return 0;
   }
-  trace(`[working-session] force-killing ${live.length} active AI child process group(s)`);
+  // One listener may have zero, one or several children. Its return does
+  // not prove delivery to any child, let alone termination.
+  trace(`[working-session] requesting SIGINT via ${live.length} command-stream listener(s)`);
+  const reportFailure = error => {
+    const code = ['ESRCH', 'EPERM', 'EACCES', 'EINVAL'].includes(error?.code) ? error.code : 'unknown';
+    trace(`[working-session] SIGINT forwarding failed (${code}), child exit unconfirmed`);
+  };
   const noop = () => {};
   process.on('SIGINT', noop); // guarantee listeners.length > 1 → command-stream won't process.exit
   try {
     for (const listener of live) {
       try {
-        listener();
-      } catch {
-        // ignore — child group may already be gone
+        Promise.resolve(listener()).catch(reportFailure);
+      } catch (error) {
+        reportFailure(error);
       }
     }
   } finally {

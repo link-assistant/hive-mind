@@ -1,3 +1,4 @@
+import { readTaskConfig, writeTaskConfig } from './task-config-file.mjs';
 import { agentLimit, applyAgentLimit } from './agent-limit.mjs';
 import { readIssueRequirementSegments } from '../../github/issues/requirements.mjs';
 import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
@@ -179,25 +180,33 @@ export function applyCodexCapabilityEnv(env, { codexHome, baseCodexHome, sqliteH
   return taskEnv;
 }
 
-const defaultRunCommand = async ({ command, args, env = process.env, cwd }) => {
+const defaultRunCommand = async ({ command, args, env = process.env, cwd, signal }) => {
   if (command !== 'gh' && selectedCodexAuthHome(env)) {
     await readCanonicalCodexAuth(env.CODEX_AUTH_HOME, { configurationHome: env.CODEX_HOME, expectedIdentity: env.HIVE_MIND_CODEX_AUTH_IDENTITY });
     command = (await verifyNativeCodexCommand({ command, searchPath: env.PATH })).entrypoint;
   }
   try {
-    const result = await execFileAsync(command, args, { cwd, env, encoding: 'utf8', maxBuffer: 20 * 1024 * 1024 });
+    const result = await execFileAsync(command, args, { cwd, env, encoding: 'utf8', maxBuffer: 20 * 1024 * 1024, timeout: 120_000, signal });
     return { stdout: result.stdout?.toString() || '', stderr: result.stderr?.toString() || '', code: 0 };
   } catch (error) {
     return { stdout: error.stdout || '', stderr: error.stderr || error.message, code: Number.isInteger(error.code) ? error.code : 1 };
   }
 };
 
-const parseJsonCommand = (result, label) => {
-  if (result.code !== 0) throw new CodexCapabilityPreflightError(`${label} failed: ${commandOutput(result).trim()}`);
+const commandFailure = result => {
+  const exit = Number.isInteger(result.code) ? result.code : 'unknown';
+  const cause = /\b(permission denied|access denied|unauthorized|forbidden|timed out|rate limit exceeded|no space left on device|ECONNRESET|ETIMEDOUT|ENOENT|EACCES)\b/iu.exec(commandOutput(result));
+  return cause ? `${cause[0]} (exit ${exit})` : `exit ${exit}`;
+};
+
+const parseJsonCommand = (result, label, validate) => {
+  if (result.code !== 0) throw new CodexCapabilityPreflightError(`${label} failed (${commandFailure(result)})`);
   try {
-    return JSON.parse(result.stdout?.toString() || 'null');
-  } catch (error) {
-    throw new CodexCapabilityPreflightError(`${label} returned invalid JSON: ${error.message}`);
+    const data = JSON.parse(result.stdout?.toString() || '');
+    if (!data || typeof data !== 'object' || data.error || (validate && !validate(data))) throw new Error('Incomplete response.');
+    return data;
+  } catch {
+    throw new CodexCapabilityPreflightError(`${label} returned invalid JSON or incomplete evidence.`);
   }
 };
 
@@ -226,8 +235,8 @@ const catalogBoundaryError = (message, details = {}) => new CodexCapabilityPrefl
 const readModelVisibleSkills = async ({ command, env, runCommand, log }) => {
   const result = await runCommand({ command, args: ['debug', 'prompt-input', promptText('prompt.templates.connection.codexProbe', {}, { locale: 'en' })], env });
   if (result.code !== 0) {
-    if (!unsupportedPromptProbe(result)) throw catalogBoundaryError(`Could not verify the model-visible Codex skill catalog: ${commandOutput(result).trim().slice(0, 300) || `prompt probe exited with code ${result.code}`}.`);
-    await log(`   ⚠️  This Codex CLI does not support the model-visible skill catalog probe: ${commandOutput(result).trim().slice(0, 200)}`, { verbose: true });
+    if (!unsupportedPromptProbe(result)) throw catalogBoundaryError(`Could not verify the model-visible Codex skill catalog: prompt probe failed (${commandFailure(result)}).`);
+    await log(`   ⚠️  This Codex CLI does not support the model-visible skill catalog probe.`, { verbose: true });
     return null;
   }
   const catalog = parseModelVisibleSkillCatalog(result.stdout);
@@ -302,7 +311,7 @@ const verifyModelVisibleSkills = async options => {
 /** Re-check the catalog immediately before an execution or retry. */
 export const verifyCodexCapabilityExecutionCatalog = async ({ capabilityPreflight, projectDir, codexPath = 'codex', env, runCommand = defaultRunCommand, log = async () => {} }) => {
   if (!capabilityPreflight?.codexHome) return capabilityPreflight;
-  const command = /\s/u.test(codexPath) ? 'codex' : codexPath;
+  const command = codexPath;
   const scopedEnv = applyCodexCapabilityEnv(env, capabilityPreflight);
   const selectedAuth = selectedCodexAuthHome(scopedEnv);
   if (selectedAuth) await readCanonicalCodexAuth(selectedAuth, { configurationHome: capabilityPreflight.codexHome, expectedIdentity: scopedEnv.HIVE_MIND_CODEX_AUTH_IDENTITY });
@@ -463,7 +472,9 @@ export async function collectAgentInstructionFiles({ projectDir, maxDepth = INST
     let entries;
     try {
       entries = await fs.readdir(directory, { withFileTypes: true });
-    } catch {
+    } catch (error) {
+      if (!relative && error.code === 'ENOENT') return;
+      skipped.push({ relativePath: relative || '.', reason: 'unreadable-directory' });
       return;
     }
     const directoryName = relative ? path.posix.basename(relative) : '';
@@ -485,8 +496,9 @@ export async function collectAgentInstructionFiles({ projectDir, maxDepth = INST
   for (const candidate of candidates) {
     let stats;
     try {
-      stats = await fs.stat(candidate.absolutePath);
+      stats = await fs.lstat(candidate.absolutePath);
     } catch {
+      skipped.push({ relativePath: candidate.relativePath, reason: 'stat-failed' });
       continue;
     }
     if (stats.size > maxBytes) {
@@ -498,9 +510,9 @@ export async function collectAgentInstructionFiles({ projectDir, maxDepth = INST
       continue;
     }
     try {
-      files.push({ relativePath: candidate.relativePath, text: await fs.readFile(candidate.absolutePath, 'utf8'), bytes: stats.size });
+      files.push({ relativePath: candidate.relativePath, text: await readTaskConfig(candidate.absolutePath, fs, maxBytes), bytes: stats.size });
     } catch {
-      // An unreadable instruction file is not a requirement source.
+      skipped.push({ relativePath: candidate.relativePath, reason: 'unreadable-file' });
     }
   }
   return { files, skipped };
@@ -609,9 +621,9 @@ const syncFileIfPresent = async (source, target) => {
   }
 };
 
-const readIfPresent = async filePath => {
+const readIfPresent = async (filePath, scoped = false) => {
   try {
-    return await fs.readFile(filePath, 'utf8');
+    return scoped ? await readTaskConfig(filePath) : await fs.readFile(filePath, 'utf8');
   } catch (error) {
     if (error.code === 'ENOENT') return '';
     throw error;
@@ -732,14 +744,14 @@ export const setTomlTableBoolean = ({ config, table, key, value }) => {
 // plugins re-enables the loader, and only inside its private CODEX_HOME.
 const configureScopedPluginLoader = async ({ codexHome, plugins, discovery = false, log }) => {
   const configPath = path.join(codexHome, 'config.toml');
-  const config = await readIfPresent(configPath);
+  const config = await readIfPresent(configPath, true);
   const pluginsEnabled = discovery || plugins.length > 0;
   let nextConfig = setTomlTableBoolean({ config, table: 'features', key: 'remote_plugin', value: false });
   nextConfig = setTomlTableBoolean({ config: nextConfig, table: 'features', key: 'plugins', value: pluginsEnabled });
   // Hosted ChatGPT connectors stay off unless selected plugins may bundle them.
   const appsEnabled = plugins.length > 0;
   nextConfig = setTomlTableBoolean({ config: nextConfig, table: 'features', key: 'apps', value: appsEnabled });
-  if (nextConfig !== config) await fs.writeFile(configPath, nextConfig);
+  if (nextConfig !== config) await writeTaskConfig(configPath, nextConfig);
   await log(`   🧭 Scoped Codex loader: remote_plugin=false, plugins=${pluginsEnabled}, apps=${appsEnabled}; selected providers: ${plugins.join(', ') || 'none'}`, { verbose: true });
 };
 
@@ -773,7 +785,7 @@ export const sanitizeCodexOperatorConfig = baseConfig => scopedConfig(baseConfig
 const syncScopedConfig = async ({ baseConfigPath, scopedConfigPath, env }) => {
   const baseConfig = await readIfPresent(baseConfigPath);
   const { text, policy } = scopedConfig(baseConfig, env);
-  await fs.writeFile(scopedConfigPath, text);
+  await writeTaskConfig(scopedConfigPath, text);
   return policy;
 };
 
@@ -821,9 +833,9 @@ export const readMaterializedPluginSkills = ({ codexHome, pluginId }) => readAge
 // restored by copying it back in has to be re-declared to stay enabled.
 const enablePluginInScopedConfig = async ({ agentHome: codexHome, pluginId }) => {
   const configPath = path.join(codexHome, 'config.toml');
-  const config = await readIfPresent(configPath);
+  const config = await readIfPresent(configPath, true);
   if (new RegExp(`^\\[plugins\\."${pluginId.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}"\\]`, 'mu').test(config)) return;
-  await fs.writeFile(configPath, `${config.trimEnd()}\n\n[plugins."${pluginId}"]\nenabled = true\n`);
+  await writeTaskConfig(configPath, `${config.trimEnd()}\n\n[plugins."${pluginId}"]\nenabled = true\n`);
 };
 
 const PLUGIN_PAYLOAD_REPAIRS = buildPluginPayloadRepairs({
@@ -859,7 +871,7 @@ export const isCodexCapabilityAdvisory = (env = process.env) => /^(?:1|true|yes|
 const provisionSafeCatalogFallback = async ({ options, error, createScope }) => {
   const { owner, repo, projectDir, env = process.env, baseCodexHome = env.HIVE_MIND_PARENT_CODEX_HOME || env.CODEX_HOME || path.join(os.homedir(), '.codex'), codexPath = 'codex', runCommand = defaultRunCommand, log = async () => {} } = options;
   if (!owner || !repo) throw catalogBoundaryError('Cannot establish a repository-scoped Codex fallback after capability provisioning failed.');
-  const command = /\s/u.test(codexPath) ? 'codex' : codexPath;
+  const command = codexPath;
   const { codexHome, sqliteHome } = await createScope({ baseCodexHome, owner, repo });
   const runCodexCommand = invocation => runCommand({ ...invocation, cwd: projectDir });
   const storage = await prepareScopedCodexHome({ baseCodexHome, codexHome, sqliteHome, env, log });
@@ -877,7 +889,7 @@ export async function runCodexCapabilityPreflight(options = {}) {
     const base = options.baseCodexHome ?? env.HIVE_MIND_PARENT_CODEX_HOME ?? env.CODEX_HOME ?? path.join(os.homedir(), '.codex');
     await readCanonicalCodexAuth(selectedAuth, { configurationHome: base, expectedIdentity: env.HIVE_MIND_CODEX_AUTH_IDENTITY });
     if (!options.runCommand || options.runCommand === defaultRunCommand) {
-      const command = /\s/u.test(options.codexPath ?? 'codex') ? 'codex' : (options.codexPath ?? 'codex');
+      const command = options.codexPath ?? 'codex';
       await verifyNativeCodexCommand({ command, searchPath: env.PATH });
     }
   }
@@ -934,19 +946,19 @@ async function provisionCodexCapabilities({ owner, repo, issueNumber, projectDir
 
   // `executeToolWithBun` uses a shell expression for execution. Preflight uses
   // execFile and therefore selects the installed Codex binary directly.
-  const command = /\s/u.test(codexPath) ? 'codex' : codexPath;
+  const command = codexPath;
   const requirements = await collectCodexCapabilityRequirements({ owner, repo, issueNumber, projectDir, runCommand, env, requiredPlugins });
   const scanned = `sources: ${requirements.sources.join(', ') || 'none'}`;
-  for (const { capability, line, source } of requirements.rejected || []) {
-    await log(`   ⏭️  Ignored non-capability token '${capability}' from ${source || 'requirement text'}: ${line.slice(0, 160)}`, { verbose: true });
+  for (const { capability, source } of requirements.rejected || []) {
+    await log(`   ⏭️  Ignored non-capability token '${capability}' from ${source || 'requirement text'}`, { verbose: true });
   }
   for (const { relativePath, reason, bytes } of requirements.skippedInstructionFiles || []) {
     await log(`   ⏭️  Skipped instruction file ${relativePath} (${reason}${reason === 'too-large' ? `: ${bytes} bytes` : ''})`, { verbose: true });
   }
   const hasRequirements = requirements.plugins.length > 0 || requirements.skills.length > 0;
   await log(hasRequirements ? `🔌 Codex capability preflight: detected ${requirements.plugins.length} plugin and ${requirements.skills.length} skill requirement(s) (${scanned})` : `🔌 Codex capability preflight: no plugin or skill requirements detected; verifying the empty plugin contract (${scanned})`, { verbose: !hasRequirements });
-  for (const { capability, line, source } of requirements.evidence || []) {
-    await log(`   🔎 '${capability}' detected from ${source || 'requirement text'}: ${line.slice(0, 160)}`, { verbose: true });
+  for (const { capability, source } of requirements.evidence || []) {
+    await log(`   🔎 '${capability}' detected from ${source || 'requirement text'}`, { verbose: true });
   }
   // Every Codex-side preflight operation runs from the checkout that the
   // solver will enter. Besides matching `codex exec`, this keeps any future

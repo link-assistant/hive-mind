@@ -79,9 +79,9 @@ test('/merge pairs a ready sub-issue with its own PR, not the older parent plan 
     { number: 724, title: 'Sub-issue', url: 'https://github.com/link-assistant/router/issues/724', createdAt: '2026-09-30T00:00:00Z' },
     { number: 726, title: 'Sub-issue without its own PR', url: 'https://github.com/link-assistant/router/issues/726', createdAt: '2026-09-30T00:00:00Z' },
   ];
-  const answers = { 'issue list': issues, '#724': [own, plan], '#726': [plan] };
+  const answers = { 'issue list': issues.map(issue => ({ ...issue, state: 'OPEN', labels: [{ name: 'ready' }] })), 'pr list': [own, plan].map(pr => ({ ...pr, state: 'OPEN', labels: [], body: pr === own ? 'Fixes #724' : 'Fixes #724 and fixes #726' })) };
   await writeFile(join(dir, 'answers.json'), JSON.stringify(answers));
-  await writeFile(join(dir, 'gh'), `#!/usr/bin/env node\nconst answers = require(${JSON.stringify(join(dir, 'answers.json'))});\nconst args = process.argv.slice(2).join(' ');\nconst key = args.startsWith('issue list') ? 'issue list' : (args.match(/closes (#\\d+)/) || [])[1];\nprocess.stdout.write(JSON.stringify(answers[key] || []));\n`);
+  await writeFile(join(dir, 'gh'), `#!/usr/bin/env node\nconst answers = require(${JSON.stringify(join(dir, 'answers.json'))});\nconst args = process.argv.slice(2).join(' ');\nconst key = args.startsWith('issue list') ? 'issue list' : 'pr list';\nprocess.stdout.write(JSON.stringify(answers[key] || []));\n`);
   await chmod(join(dir, 'gh'), 0o755);
   const path = process.env.PATH;
   process.env.PATH = `${dir}:${path}`;

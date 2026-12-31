@@ -182,6 +182,7 @@ const makeParentRun = parents => {
       if (parents[number] && !args.includes('replace_parent=true')) {
         return { code: 1, stdout: '', stderr: 'gh: Sub issue may only have one parent (HTTP 422)' };
       }
+      parents[number] = { number: 50, state: 'open', html_url: 'https://github.com/o/r/issues/50' };
       return { code: 0, stdout: '{}', stderr: '' };
     }
     return { code: 0, stdout: '{}', stderr: '' };
@@ -248,7 +249,7 @@ test('the blocked-merge comment explains the missing references instead of askin
   const comment = buildAutoMergeBlockedComment({ blockers: [gate.blocker], issueNumber: 50 });
   assert.match(comment, /missing_closing_references/);
   assert.match(comment, /Add the missing closing references/);
-  assert.match(comment, /will then stay open/);
+  assert.doesNotMatch(comment, /merge this pull request manually|will then stay open/);
   assert.doesNotMatch(comment, /Reopen issue #50/);
   assert.ok(STOP_REASONS[MISSING_CLOSING_REFERENCES_REASON], 'the stop reason is documented');
 });

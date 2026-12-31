@@ -5,9 +5,12 @@ const createEmptyCodexItemUsage = () => ({
   outputTokens: 0,
   totalTokens: null,
 });
+const hasIdentity = id => typeof id === 'string' && id.trim().length > 0;
+const terminal = new Set(['completed', 'failed', 'cancelled', 'canceled', 'declined']);
 const upsertById = (items, nextItem) => {
-  const existingIndex = items.findIndex(item => item.id === nextItem.id);
+  const existingIndex = hasIdentity(nextItem.id) ? items.findIndex(item => item.id === nextItem.id) : -1;
   if (existingIndex >= 0) {
+    if (terminal.has(items[existingIndex].status) && !terminal.has(nextItem.status)) return;
     items[existingIndex] = { ...items[existingIndex], ...nextItem };
   } else {
     items.push(nextItem);
@@ -24,7 +27,7 @@ export const upsertCodexSubAgentCall = (subAgentCalls, item, requestedModelId = 
     receiverThreadIds: Array.isArray(item.receiver_thread_ids) ? item.receiver_thread_ids : [],
     agentsStates: item.agents_states || {},
     status: item.status || null,
-    usage: subAgentCalls.find(call => call.id === item.id)?.usage || createEmptyCodexItemUsage(),
+    usage: (hasIdentity(item.id) && subAgentCalls.find(call => call.id === item.id)?.usage) || createEmptyCodexItemUsage(),
   };
   upsertById(subAgentCalls, nextCall);
 };

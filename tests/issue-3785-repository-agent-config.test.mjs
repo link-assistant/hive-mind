@@ -287,3 +287,43 @@ test('two tasks with different repository declarations never touch the host or e
   assert.deepEqual(await snapshotTree(host), hostBefore, 'repository capabilities must never be written to host configuration');
   assert.equal(await readFile(path.join(host, '.codex', 'auth.json'), 'utf8'), 'synthetic-host-auth');
 });
+
+test('Codex ignores unresolved skill declarations and warns on a config loop', async t => {
+  const root = await tempDir(t);
+  const projectDir = path.join(root, 'repo');
+  const config = path.join(projectDir, '.codex/config.toml');
+  await write(config, '[[skills.config]]\npath="skills/later/SKILL.md"\nenabled=true\n');
+  await symlink(root, path.join(projectDir, '.codex/skills'));
+  const declared = await readRepositoryCodexConfig({ projectDir });
+  assert.deepEqual(declared.skillConfigs, []);
+  assert.match(declared.warnings.join(' '), /outside|unresolved/);
+  await rm(config);
+  await symlink(config, config);
+  assert.match((await readRepositoryCodexConfig({ projectDir })).warnings.join(' '), /ignored/);
+});
+
+test('Codex refuses linked task configuration without editing the operator file', async t => {
+  const root = await tempDir(t);
+  const codexHome = path.join(root, 'task');
+  const operator = path.join(root, 'operator.toml');
+  const original = 'model="operator"\n';
+  await write(operator, original);
+  await mkdir(codexHome);
+  await symlink(operator, path.join(codexHome, 'config.toml'));
+  await assert.rejects(applyRepositoryCodexConfig({ codexHome, env: {} }), { code: 'ELOOP' });
+  assert.equal(await readFile(operator, 'utf8'), original);
+});
+
+test('Codex refuses ambiguous catalogs and skill directories presented as files', async t => {
+  const projectDir = await tempDir(t);
+  const codexHome = path.join(projectDir, 'home');
+  const file = path.join(projectDir, '.agents/skills/sample/SKILL.md');
+  await mkdir(file, { recursive: true });
+  const input = catalogFor([['sample', file]]);
+  const validation = await validateModelVisibleSkillCatalog({ catalog: parseModelVisibleSkillCatalog(input), codexHome, projectDir });
+  assert.equal(validation.allowed.length, 0);
+  assert.ok(validation.violations.length);
+  const duplicate = JSON.stringify([...JSON.parse(input), ...JSON.parse(input)]);
+  assert.equal(parseModelVisibleSkillCatalog(duplicate), null);
+  assert.equal(parseModelVisibleSkillCatalog(input.slice(0, -1)), null);
+});

@@ -1,3 +1,5 @@
+import { observeLaunch, launchSession, matchesIsolationLaunch, unconfirmedLaunch } from '../launch-receipt.mjs';
+import { gateRecorder } from '../isolation.mjs';
 import { failedLaunchDetails, startupEvidence } from '../../cli/tasks/launch-failure.mjs';
 import { DEFAULT_TOOL } from '../../agents/default-tool.mjs';
 import { spawn } from 'child_process';
@@ -114,17 +116,17 @@ export function buildExecuteAndUpdateMessage(deps) {
   return async function executeAndUpdateMessage(ctx, startingMessage, commandName, args, infoBlock, perCommandIsolation = null, tool = DEFAULT_TOOL, urlContext = null, { showLimits = false, limitsAtStart = null, locale = null, commandAlias = null } = {}) {
     const messageThreadId = startingMessage.message_thread_id ?? ctx.message?.message_thread_id ?? null;
     const safeEdit = async text => {
-      await updateProgress(ctx, startingMessage, text, { verbose: VERBOSE, ...(messageThreadId != null && { message_thread_id: messageThreadId }) });
+      await updateProgress(ctx, startingMessage, text, { verbose: VERBOSE, ...(messageThreadId != null && { message_thread_id: messageThreadId }) }, { taskCard: true });
       if (sessionInfo && startingMessage.message_id) sessionInfo.messageId = startingMessage.message_id;
     };
     const requesterUserId = ctx.from?.id ?? null; // Issue #1688: suppress duplicate /subscribe DM
     // #1927 review follow-up: persist the full args so a killed /solve can be
     //   resumed with its exact original invocation + `--resume <lastSessionId>`.
-    const baseSessionInfo = { chatId: ctx.chat.id, messageId: startingMessage.message_id, ...(!startingMessage.message_id && ctx.message?.message_id && { replyToMessageId: ctx.message.message_id }), messageThreadId, startTime: new Date(), url: args[0], command: commandName, commandAlias, tool, infoBlock, urlContext, requesterUserId, showLimits, limitsAtStart, locale, args: Array.isArray(args) ? [...args] : undefined }; // #594: showLimits/limitsAtStart
+    const baseSessionInfo = { chatId: ctx.chat.id, messageId: startingMessage.message_id, ...(ctx.message?.message_id && { replyToMessageId: ctx.message.message_id }), ...(ctx.message?.business_connection_id && { businessConnectionId: ctx.message.business_connection_id }), messageThreadId, startTime: new Date(), url: args[0], command: commandName, commandAlias, tool, infoBlock, urlContext, requesterUserId, showLimits, limitsAtStart, locale, args: Array.isArray(args) ? [...args] : undefined }; // #594: showLimits/limitsAtStart
     const iso = await resolveIsolation(perCommandIsolation, ISOLATION_BACKEND, isolationRunner, VERBOSE);
     let result, sessionInfo;
     let session = iso ? iso.runner.generateSessionId() : null;
-    if (ctx.intake?.reserveDirect?.(session) === false) return;
+    if ((await ctx.intake?.reserveDirect?.(session)) === false) return;
     if (iso) {
       // Issue #1946: the isolation session UUID is generated locally, *before*
       // start-command launches the (potentially multi-GB, slow) container. Show
@@ -140,11 +142,13 @@ export function buildExecuteAndUpdateMessage(deps) {
       trackSession(session, sessionInfo, VERBOSE);
       await safeEdit(formatStartingWorkSessionMessage({ sessionName: session, isolationBackend: iso.backend, infoBlock, locale }));
       try {
-        result = await iso.runner.executeWithIsolation(commandName, args, { backend: iso.backend, sessionId: session, tool, verbose: VERBOSE, signal: deps.signal, stopPending: () => Boolean(sessionInfo.stopPending || sessionInfo.stopDeliveredAt), containerResourceLimits: selectContainerResourceLimitsForBackend(iso.backend, CONTAINER_RESOURCE_LIMITS) });
+        result = await observeLaunch(() => iso.runner.executeWithIsolation(commandName, args, { backend: iso.backend, sessionId: session, tool, verbose: VERBOSE, signal: deps.signal, recordGate: gateRecorder(deps.sessionStore, session, sessionInfo), stopPending: () => Boolean(sessionInfo.stopPending || sessionInfo.stopDeliveredAt), containerResourceLimits: selectContainerResourceLimitsForBackend(iso.backend, CONTAINER_RESOURCE_LIMITS) }), VERBOSE);
       } finally {
         delete sessionInfo.launchOwned;
       }
+      if (!matchesIsolationLaunch(result, session)) return safeEdit(escapeMarkdown(unconfirmedLaunch));
       if (result.success && sessionInfo) {
+        if (result.launchGate) sessionInfo.launchGate = result.launchGate;
         if (result.startupTimings) sessionInfo.startup = startupEvidence({ timings: result.startupTimings });
         markLaunchCompleted(sessionInfo);
         if (Number.isFinite(result.containerFilesystemStartBytes)) sessionInfo.containerFilesystemStartBytes = result.containerFilesystemStartBytes;
@@ -172,19 +176,19 @@ export function buildExecuteAndUpdateMessage(deps) {
         sessionInfo = undefined;
       }
     } else {
-      result = await executeStartScreen(commandName, args);
-      const match = result.success && (result.output.match(/session:\s*(\S+)/i) || result.output.match(/screen -R\s+(\S+)/));
-      session = match ? match[1] : 'unknown';
+      result = await observeLaunch(() => executeStartScreen(commandName, args), VERBOSE);
+      session = launchSession(result, commandName);
+      if (!session && result?.success !== false) return safeEdit(escapeMarkdown(unconfirmedLaunch));
       // Issue #1586: screen stays alive via `exec bash`, so `screen -ls` cannot see the end of the work. Issue #3215: start-screen records the exit status in a marker file the monitor reads; an older start-screen without it falls back to the 10 min expiry.
-      if (result.success && session !== 'unknown') {
-        const exitMarkerPath = parseScreenExitMarkerPath(result.output);
+      if (session) {
+        const exitMarkerPath = parseScreenExitMarkerPath(result.output, session);
         sessionInfo = exitMarkerPath ? { ...baseSessionInfo, exitMarkerPath } : baseSessionInfo;
         trackSession(session, sessionInfo, VERBOSE);
       }
     }
     try {
-      if (result.success) ctx.intake?.launch?.(session, result.executionUuid);
-      else ctx.intake?.finish?.('failed', result);
+      if (result.success) await ctx.intake?.launch?.(session, result.executionUuid);
+      else await ctx.intake?.finish?.('failed', result);
     } catch (error) {
       // Keep the reservation for reconciliation even if the journal is full.
       console.error('[intake] Direct launch receipt could not be updated. Reconcile before retry.', error.code || error.name);

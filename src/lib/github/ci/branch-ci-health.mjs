@@ -59,6 +59,14 @@ export function firstParentChain(commits) {
   return chain;
 }
 
+export function unverifiedBranch(error, headSha = null) {
+  return { healthy: false, unverified: true, pending: false, failedRuns: [], pendingRuns: [], error, headSha, checkedSha: null, skippedCommits: 0 };
+}
+
+export function invalidRun(run, sha) {
+  return !run || [run.sha, run.head_sha, run.headSha].some(value => value != null && value !== sha) || (run.conclusion && run.status !== 'completed' && run.status !== 'action_required') || ['stale', 'unknown'].includes(classifyCheckState(run)) || (run.status === 'completed' && !run.conclusion);
+}
+
 function judgeRuns({ branch, commit, runs: allRuns, headSha, skipped, log }) {
   // Issue #4258: dispatch/schedule runs on the same SHA are not the commit's CI and may stay queued forever.
   const { relevant: runs, outOfBand } = splitRunsByRelevance(allRuns);
@@ -66,6 +74,7 @@ function judgeRuns({ branch, commit, runs: allRuns, headSha, skipped, log }) {
   for (const run of runs.filter(isApprovalRequired)) log(`  - ${run.name} waits for a maintainer's approval (${run.html_url}); not waiting for it`);
   const base = { checkedSha: commit.sha, headSha, skippedCommits: skipped };
   const where = commit.sha === headSha ? `latest commit ${short(commit.sha)}` : `commit ${short(commit.sha)} (HEAD ${short(headSha)} has no CI of its own)`;
+  if (runs.some(run => invalidRun(run, commit.sha))) return unverifiedBranch('Cannot verify workflow conclusions for ' + where, headSha);
   const pendingRuns = runs.filter(isPendingRun);
   if (pendingRuns.length > 0) {
     log(`${pendingRuns.length} CI run(s) still in progress on ${branch} (${where})`);
@@ -79,8 +88,9 @@ function judgeRuns({ branch, commit, runs: allRuns, headSha, skipped, log }) {
     const suffix = commit.sha === headSha ? '' : ` (commit ${short(commit.sha)}, below HEAD ${short(headSha)})`;
     return { healthy: false, pending: false, failedRuns, pendingRuns: [], error: `${failedRuns.length} CI run(s) failed on ${branch}: ${failedRuns.map(run => run.name).join(', ')}${suffix}`, ...base };
   }
-  log(`Branch ${branch} CI is healthy (${runs.length} run(s) passed for ${where})`);
-  return { healthy: true, pending: false, failedRuns: [], pendingRuns: [], error: null, ...base };
+  const passed = runs.filter(run => classifyCheckState(run) === CHECK_STATES.PASSED).length;
+  log(`Branch ${branch} CI has ${passed} passing and ${runs.length - passed} non-blocking run(s) for ${where}`);
+  return { healthy: true, pending: false, failedRuns: [], pendingRuns: [], error: null, ...base, verified: passed > 0 && passed === runs.length };
 }
 
 /**
@@ -99,10 +109,7 @@ function judgeRuns({ branch, commit, runs: allRuns, headSha, skipped, log }) {
 export async function evaluateBranchCIHealth({ branch, commits, getRuns, now = Date.now(), graceMs = BRANCH_CI_START_GRACE_MS, lookback = BRANCH_CI_LOOKBACK_COMMITS, log = () => {} }) {
   const chain = firstParentChain(commits).slice(0, lookback);
   const headSha = chain[0]?.sha || null;
-  if (!headSha) {
-    log(`Could not resolve HEAD SHA for ${branch}, assuming healthy`);
-    return { healthy: true, pending: false, failedRuns: [], pendingRuns: [], error: null, headSha: null, checkedSha: null, skippedCommits: 0 };
-  }
+  if (!headSha) return unverifiedBranch('Cannot verify the head of ' + branch);
 
   let headRuns = [];
   for (let index = 0; index < chain.length; index++) {
@@ -127,7 +134,7 @@ export async function evaluateBranchCIHealth({ branch, commits, getRuns, now = D
   // No commit in the lookback window has branch CI — keep the pre-#2404 behaviour and judge HEAD's own runs.
   log(`No commit in the last ${chain.length} on ${branch} has branch CI runs; judging HEAD ${short(headSha)} by its own runs`);
   if (headRuns.length === 0) {
-    return { healthy: true, pending: false, failedRuns: [], pendingRuns: [], error: null, headSha, checkedSha: headSha, skippedCommits: 0 };
+    return { healthy: true, verified: false, pending: false, failedRuns: [], pendingRuns: [], error: null, headSha, checkedSha: headSha, skippedCommits: 0 };
   }
   return judgeRuns({ branch, commit: chain[0], runs: headRuns, headSha, skipped: 0, log });
 }

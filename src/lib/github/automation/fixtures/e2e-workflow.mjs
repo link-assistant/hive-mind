@@ -7,6 +7,8 @@ export function matchingWorkflowRuns(pages, { sha, workflows }) {
 
 /** A missing run is evidence, never a successful check. Default-token tasks can use act. */
 export async function verifyGeneratedWorkflow({ repository, pullRequest, workflows, layer = 'default', timeoutMs = 30 * 60_000, discoveryMs = 60_000, api = ghApi, runGh = gh, runAct, sleepImpl = sleep, now = Date.now }) {
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0 || !Number.isFinite(discoveryMs) || discoveryMs < 0) throw new Error('Invalid workflow verification deadline');
+  if (!workflows.length || new Set(workflows).size !== workflows.length) throw new Error('Missing or duplicate generated workflow paths');
   const deadline = now() + timeoutMs;
   const discoveryDeadline = now() + discoveryMs;
   const approval = [];
@@ -24,11 +26,14 @@ export async function verifyGeneratedWorkflow({ repository, pullRequest, workflo
         if (attempted.has(run.id)) continue;
         attempted.add(run.id);
         try {
-          await api(`repos/${repository}/actions/runs/${run.id}/approve`, { method: 'POST' });
-          approval.push({ runId: run.id, outcome: 'approved' });
+          const receipt = await api(`repos/${repository}/actions/runs/${run.id}/approve`, { method: 'POST', singleAttempt: true });
+          approval.push({ runId: run.id, outcome: receipt?.error || receipt?.errors || receipt?.message ? 'unconfirmed' : 'acknowledged' });
         } catch (error) {
-          approval.push({ runId: run.id, outcome: 'refused', error: error.message });
-          fallbackReason = `Approval refused for run ${run.id}`;
+          // A transport failure can follow a successful approval. Observe the run
+          // without posting again or starting a second execution in act.
+          const denied = /HTTP (401|403)\b/.test(error?.message) && !/rate limit/i.test(error.message);
+          approval.push({ runId: run.id, outcome: denied ? 'refused' : 'unconfirmed' });
+          if (denied) fallbackReason = `Approval refused for run ${run.id}`;
         }
       }
       if (fallbackReason) break;
@@ -41,11 +46,14 @@ export async function verifyGeneratedWorkflow({ repository, pullRequest, workflo
       fallbackReason = 'Generated workflow did not complete before the verification deadline';
       break;
     }
-    await sleepImpl(10_000);
+    await sleepImpl(Math.max(0, Math.min(10_000, deadline - now())));
   }
-  if (fallbackReason && layer === 'default') {
+  for (const entry of approval) {
+    if (entry.outcome === 'acknowledged' && runs.some(run => run.id === entry.runId && run.status === 'completed' && run.conclusion && run.conclusion !== 'action_required')) entry.outcome = 'approved';
+  }
+  if (fallbackReason && layer === 'default' && approval.every(item => item.outcome === 'refused') && runs.every(run => approval.some(item => item.runId === run.id))) {
     const local = await runAct();
-    return { mode: 'act', approval, fallbackReason, runs: runs.map(run => ({ id: run.id, url: run.html_url, conclusion: run.conclusion })), workflowLog: local.stdout, checks: [{ name: 'Generated workflow (act)', status: 'COMPLETED', conclusion: local.code === 0 ? 'SUCCESS' : 'FAILURE' }] };
+    return { mode: 'act', approval, fallbackReason, runs: runs.map(run => ({ id: run.id, url: run.html_url, conclusion: run.conclusion })), workflowLog: local.stdout, checks: [{ name: 'Generated workflow (act)', status: 'COMPLETED', conclusion: local.code === 0 && !local.signal && !local.error ? 'SUCCESS' : 'FAILURE' }] };
   }
   let workflowLog = '';
   for (const run of runs.filter(run => run.status === 'completed')) workflowLog += await runGh(['run', 'view', String(run.id), '--repo', repository, '--log']);

@@ -16,6 +16,7 @@
  *   3. start-command 0.35.1 derives `memoryExhausted` / `exitReason: memory-exhaustion` from the
  *      sticky flag alone, for any exit code, and that was shown as separate evidence.
  */
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs/promises';
@@ -145,7 +146,7 @@ test('the incident end to end: one corrected PR notice, no recovery, no OOM verd
   const launches = [];
   const bot = {
     telegram: {
-      editMessageText: async (_chatId, messageId, _inline, message) => edits.push({ messageId, message }),
+      editMessageText: withEditReceipt(async (_chatId, messageId, _inline, message) => edits.push({ messageId, message })),
       sendMessage: async () => ({ chat: { id: 4242 }, message_id: 1 }),
     },
   };

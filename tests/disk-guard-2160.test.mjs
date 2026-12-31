@@ -73,8 +73,14 @@ const createFakeDisk = ({ freeMB, workspaces, procCwds = [] }) => {
       // which in this fixture is empty, so only `/tmp` lists workspaces.
       readdir: async dir => {
         if (dir === '/proc') return procCwds.map((_, index) => String(index + 100));
+        if (remaining.has(dir.slice('/tmp/'.length)) || dir.endsWith('/fd')) return [];
         if (dir !== '/tmp') throw new Error(`ENOENT: ${dir}`);
         return ['some-other-dir', ...remaining.keys()];
+      },
+      lstat: async target => {
+        const workspace = remaining.get(target.slice('/tmp/'.length));
+        if (workspace) return { dev: 1, ino: 1, ctimeMs: 0, mtimeMs: workspace.mtimeMs, isDirectory: () => true, uid: process.getuid?.() };
+        throw Object.assign(new Error('no Git metadata'), { code: 'ENOENT' });
       },
       stat: async targetPath => {
         const name = targetPath.split('/').pop();

@@ -26,7 +26,12 @@ export async function mergeRouterCodexConfig(home, providerToml) {
   }
   const config = parse(input, { integersAsBigInt: 'asNeeded' });
   const provider = parse(providerToml);
-  config.model_provider = provider.model_provider;
+  const id = provider.model_provider;
+  const entry = provider.model_providers?.[id];
+  if (typeof id !== 'string' || !id.trim() || !Object.hasOwn(provider.model_providers ?? {}, id) || Object.keys(provider.model_providers).length !== 1 || typeof entry?.name !== 'string' || !entry.name.trim() || typeof entry.base_url !== 'string' || !entry.base_url.trim()) {
+    throw new Error('Expected one complete router provider.');
+  }
+  config.model_provider = id;
   config.model_providers = { ...config.model_providers, ...provider.model_providers };
   const { uid, gid } = await fs.stat(home);
   const staged = path.join(codexHome, `.router-config-${randomUUID()}`);

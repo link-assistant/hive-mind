@@ -26,6 +26,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2154
  */
 
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import assert from 'assert/strict';
 
 import { QueueItemStatus, SolveQueue, resetSolveQueue } from '../src/lib/telegram/solve/queue.mjs';
@@ -81,10 +82,10 @@ function makeQueue(result) {
       chat: { id: 42 },
       from: { id: 7 },
       telegram: {
-        editMessageText: async (chatId, messageId, _inline, text) => {
+        editMessageText: withEditReceipt(async (chatId, messageId, _inline, text) => {
           edits.push(text);
           return { chat: { id: chatId }, message_id: messageId };
-        },
+        }),
       },
     },
   });

@@ -121,7 +121,7 @@ describe('probeRegistryWrite', () => {
   });
 
   it('reports a rejected credential in the registry’s own words', async () => {
-    const fetchImpl = fakeFetch([[`GET ${DOCKER_TOKEN_URL}`, response(401, '{"details":"incorrect username or password"}')]]);
+    const fetchImpl = fakeFetch([[`GET ${DOCKER_TOKEN_URL}`, response(401, '{"details":"incorrect username or password dckr_pat_expired"}')]]);
     const result = await probeRegistryWrite({ registry: 'docker.io', repository: 'konard/hive-mind', username: 'konard', secret: 'dckr_pat_expired', fetchImpl });
 
     assert.equal(result.state, 'invalid-credentials');
@@ -133,7 +133,7 @@ describe('probeRegistryWrite', () => {
     const failing = async () => {
       throw new Error('getaddrinfo EAI_AGAIN auth.docker.io');
     };
-    const result = await probeRegistryWrite({ registry: 'docker.io', repository: 'konard/hive-mind', username: 'konard', secret: 'token', fetchImpl: failing });
+    const result = await probeRegistryWrite({ registry: 'docker.io', repository: 'konard/hive-mind', username: 'konard', secret: 'token', fetchImpl: failing, timeoutMs: 100 });
 
     assert.equal(result.state, 'unknown', 'an outage is not proof that a credential is broken');
     assert.match(result.detail, /EAI_AGAIN/);
@@ -341,12 +341,6 @@ describe('release.yml', () => {
     }
   });
 
-  it('waits for the credential preflight before building the native release binaries', () => {
-    const job = jobOf('custom-codex-build');
-    assert.match(job, /needs: \[[^\]]*release-preflight/);
-    assert.match(job, /needs\.release-preflight\.result == 'success'/);
-  });
-
   it('lets the preflight report on pull requests instead of blocking them', () => {
     const caller = jobOf('release-preflight');
     assert.match(caller, /mode: \$\{\{ github.ref == 'refs\/heads\/main'/, 'publishing credentials are enforced only on main');
@@ -355,4 +349,92 @@ describe('release.yml', () => {
     assert.match(preflight, /PREFLIGHT_MODE: \$\{\{ inputs.mode \}\}/, 'the reusable workflow honors the caller mode');
     assert.match(preflight, /--mode "\$PREFLIGHT_MODE"/, 'the mode reaches the script through the environment, not through the run line');
   });
+});
+
+it('a 200 error document cannot verify an OIDC token or a public image', async () => {
+  const env = { ACTIONS_ID_TOKEN_REQUEST_URL: 'https://runner.example/token?version=1', ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'opaque' };
+  for (const body of ['{"value":null}', '{"value":""}', '{"value":', '{"message":"invalid","value":{}}']) {
+    const result = await probeOidcToken({ env, fetchImpl: async () => response(200, body) });
+    assert.equal(result.state, 'unknown');
+  }
+  const fetchImpl = fakeFetch([
+    ['GET ' + DOCKER_TOKEN_URL, response(200, '{"token":"anonymous"}')],
+    ['GET ' + DOCKER_API, response(200, '{"errors":[{"code":"UNAVAILABLE"}]}')],
+  ]);
+  assert.equal((await probeAnonymousPull({ reference: 'konard/hive-mind', fetchImpl })).state, 'unknown');
+});
+
+it('a registry upload session requires a verified cancellation before claiming release', async () => {
+  const path = '/v2/konard/hive-mind/blobs/uploads/session';
+  for (const location of ['', 'https://other.example' + path, '/v2/other/image/blobs/uploads/session', path]) {
+    const fetchImpl = fakeFetch([
+      ['GET ' + DOCKER_TOKEN_URL, response(200, '{"token":"push-token"}')],
+      ['POST ' + DOCKER_API, response(202, '', { location })],
+      ['DELETE ' + DOCKER_API, response(403)],
+    ]);
+    const result = await probeRegistryWrite({ registry: 'docker.io', repository: 'konard/hive-mind', username: 'fixture', secret: 'canary', fetchImpl });
+    assert.equal(result.state, 'unknown');
+    assert.match(result.detail, /cleanup/);
+    assert.match(result.detail, location === path ? /HTTP 403/ : location ? /unexpected upload location/ : /missing upload location/);
+    assert.doesNotMatch(result.detail, /other.example|session\b.*push-token|canary|blobs\/uploads/);
+    assert.equal(fetchImpl.calls.length, location === path ? 3 : 2);
+  }
+});
+
+it('accepted registry probes do not copy credentials into result rows', async () => {
+  const targets = buildTargets({ env: { DOCKERHUB_TOKEN: 'canary-secret-token', DOCKERHUB_USERNAME: 'fixture', PREFLIGHT_NPM_OIDC: 'false' } });
+  const result = await runPreflight({ mode: 'report', targets, probes: { probeRegistryWrite: async () => ({ state: 'ok', detail: 'verified' }) } });
+  assert.ok(result.verified > 0);
+  assert.ok(!JSON.stringify(result).includes('canary-secret-token'));
+});
+
+it('uses a separate Docker Hub cancellation token only after explicit refusal of the upload token', async () => {
+  const repository = 'konard/hive-mind';
+  const location = '/v2/' + repository + '/blobs/uploads/session-1?signature=private';
+  for (const [first, exchange, last, expected] of [
+    [401, 200, 204, 'ok'],
+    [401, 200, 401, 'unknown'],
+    [401, 403, null, 'unknown'],
+    [401, 200, 403, 'unknown'],
+    [403, null, null, 'unknown'],
+  ]) {
+    let deletes = 0;
+    const fetchImpl = fakeFetch([
+      ['scope=repository:' + repository + ':delete', response(exchange, '{"token":"cancel-only"}')],
+      ['GET ' + DOCKER_TOKEN_URL, response(200, '{"token":"push-only"}')],
+      ['POST ' + DOCKER_API, response(202, '', { location })],
+      ['DELETE ' + DOCKER_API, () => response(++deletes === 1 ? first : last, 'private')],
+    ]);
+    const result = await probeRegistryWrite({ registry: 'docker.io', repository, username: 'fixture', secret: 'canary', fetchImpl });
+    assert.equal(result.state, expected);
+    assert.doesNotMatch(result.detail, /private|canary|cancel-only|push-only/);
+    const { calls } = fetchImpl;
+    assert.deepEqual(
+      calls.map(c => c.method),
+      ['GET', 'POST', 'DELETE', ...(exchange ? ['GET'] : []), ...(last ? ['DELETE'] : [])]
+    );
+    assert.equal(calls[1].headers.Authorization, 'Bearer push-only');
+    if (exchange) assert.equal(calls[3].url, DOCKER_TOKEN_URL + '?service=registry.docker.io&scope=repository:' + repository + ':delete');
+    if (last) {
+      assert.equal(calls[4].url, DOCKER_API + location);
+      assert.equal(calls[4].headers.Authorization, 'Bearer cancel-only');
+    }
+  }
+});
+
+it('rejects scope injection and never requests a Docker Hub cleanup token for GHCR', async () => {
+  const fetchImpl = fakeFetch([
+    ['GET ' + GHCR_TOKEN_URL, response(200, '{"token":"push-only"}')],
+    ['POST https://ghcr.io', response(202, '', { location: '/v2/fixture/repo/blobs/uploads/session' })],
+    ['DELETE https://ghcr.io', response(401)],
+  ]);
+  const options = { username: 'fixture', secret: 'canary', fetchImpl };
+  for (const repository of ['fixture/../repo', 'fixture/repo&scope=extra', 'fixture/repo:delete']) {
+    assert.equal((await probeRegistryWrite({ ...options, registry: 'docker.io', repository })).state, 'unknown');
+  }
+  assert.equal(fetchImpl.calls.length, 0);
+  const refused = await probeRegistryWrite({ ...options, registry: 'ghcr.io', repository: 'fixture/repo' });
+  assert.equal(refused.state, 'unknown');
+  assert.match(refused.detail, /HTTP 401/);
+  assert.equal(fetchImpl.calls.length, 3);
 });

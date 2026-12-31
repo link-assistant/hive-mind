@@ -12,9 +12,9 @@
  *
  * Kept free of GitHub/network imports so the Telegram bot can load it cheaply.
  */
-import { deliverProgress } from '../../sessions/delivery.mjs';
+import { buildSessionNotificationOptions, deliverProgress } from '../../sessions/delivery.mjs';
 import { readLogTailText } from '../../logging/bounded-read.mjs';
-import { safeEditMessageText } from '../../telegram/messages/telegram-safe-reply.mjs';
+import { editTaskStatus } from '../../telegram/messages/task-status.mjs';
 import { formatExecutingWorkSessionMessage, insertInfoBlockUrlLine } from '../../logging/work-session-formatting.mjs';
 import { escapeMarkdown } from '../../telegram/messages/telegram-markdown.mjs';
 import { t } from '../../i18n/i18n.mjs';
@@ -157,14 +157,15 @@ export async function reportFixProgress({ bot, sessionName, sessionInfo, statusR
     if (!sessionInfo || sessionInfo.command !== 'fix') return null;
     const state = sessionInfo.fixProgress || {};
     const now = Date.now();
-    if (state.done) return null;
+    const maintenance = sessionInfo.args?.includes('--all');
+    if (state.done && !maintenance) return null;
     const logPath = statusResult?.logPath || sessionInfo.logPath || null;
     if (!logPath) return null;
     if (sessionInfo.completionStatus) return null;
     const tail = parseFixProgressEvent(await readTail(logPath, { maxBytes: FIX_PROGRESS_TAIL_BYTES }));
     const event = state.pending && (!tail || Date.parse(tail.at) <= Date.parse(state.pending.at)) ? state.pending : tail;
     if (!event) {
-      if (state.phase === 'solving') {
+      if (state.phase === 'solving' && !maintenance) {
         state.done = true;
         persist();
       }
@@ -179,6 +180,21 @@ export async function reportFixProgress({ bot, sessionName, sessionInfo, statusR
       }
       return null;
     }
+    if (maintenance && event.issueUrl && event.issueUrl !== sessionInfo.resolvedIssueUrl) {
+      const old = [sessionInfo.resolvedIssueUrl, sessionInfo.resolvedPullRequestUrl, sessionInfo.livePullRequest?.shownUrl].filter(Boolean);
+      if (old.length) {
+        sessionInfo.infoBlock = String(sessionInfo.infoBlock || '')
+          .split('\n')
+          .filter(line => !old.some(url => line.endsWith(url) || line.endsWith(escapeMarkdown(url))))
+          .join('\n');
+        delete sessionInfo.resolvedPullRequestUrl;
+        const { offset, inode } = sessionInfo.livePullRequest || {};
+        sessionInfo.livePullRequest = { offset, inode };
+      }
+      sessionInfo.resolvedIssueUrl = event.issueUrl;
+      if (sessionInfo.urlContext) sessionInfo.urlContext.resolvedIssueUrl = event.issueUrl;
+      persist();
+    }
     const locale = sessionInfo.locale || null;
     // Issue #3505: the issue link goes into the info block with the first
     // marker that names it, under `Repository:`, and stays there unchanged
@@ -186,7 +202,7 @@ export async function reportFixProgress({ bot, sessionName, sessionInfo, statusR
     const infoBlock = addFixIssueToInfoBlock(sessionInfo.infoBlock, event.issueUrl, { locale });
     const message = formatFixProgressMessage({ event, sessionName, sessionInfo: { ...sessionInfo, infoBlock }, locale });
     if (!message || !bot?.telegram || !sessionInfo.messageId) return null;
-    const delivered = await deliverProgress(sessionInfo, now, () => safeEditMessageText(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, message, { locale, verbose }));
+    const delivered = await deliverProgress(sessionInfo, now, () => editTaskStatus(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, message, { locale, ...buildSessionNotificationOptions(sessionInfo, verbose) }));
     if (!delivered) {
       sessionInfo.fixProgress = { ...state, pending: event, pendingHeader: formatFixProgressStatus(event, { locale }) };
       persist();
@@ -196,7 +212,7 @@ export async function reportFixProgress({ bot, sessionName, sessionInfo, statusR
       sessionInfo.infoBlock = infoBlock;
       // Issue #3469: the issue URL and last event let the monitor resolve the
       // session's PR and redraw this status when the PR link is added.
-      sessionInfo.fixProgress = { phase: event.phase, header: formatFixProgressStatus(event, { locale }), deliveredAt: new Date().toISOString(), key, issueUrl: event.issueUrl || null, event, done: event.phase === 'solving' };
+      sessionInfo.fixProgress = { phase: event.phase, header: formatFixProgressStatus(event, { locale }), deliveredAt: new Date().toISOString(), key, issueUrl: event.issueUrl || null, event, done: event.phase === 'solving' && !maintenance };
       if (verbose) console.log(`[VERBOSE] [fix-progress] ${sessionName}: ${event.phase}${event.issueUrl ? ` ${event.issueUrl}` : ''}`);
       persist();
     }

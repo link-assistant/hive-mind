@@ -44,3 +44,64 @@ test('extracted final-message reader retains missing-file handling and the 1 MiB
     await rm(tempDir, { recursive: true, force: true });
   }
 });
+
+test('Codex never treats a linked or replaced file as the final response', async t => {
+  const fs = await import('node:fs/promises');
+  const root = await mkdtemp(path.join(os.tmpdir(), 'last message '));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const original = path.join(root, 'other');
+  await writeFile(original, 'unrelated');
+  for (const name of ['link', 'symlink']) {
+    const file = path.join(root, name);
+    await fs[name](original, file);
+    const result = await readCodexLastMessage(file);
+    assert.equal(result.lastMessage, null);
+    assert.ok(result.readError);
+  }
+});
+
+test('attempt files are isolated, failed setup cleans up and prepared commands retain their input', async t => {
+  const { withCodexAttemptFiles } = await import('../src/lib/agents/codex/runtime/last-message.mjs');
+  const fs = await import('node:fs/promises');
+  const root = await mkdtemp(path.join(os.tmpdir(), 'attempt test '));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const run = fn => withCodexAttemptFiles(path.join(root, 'codex_prompt_'), fn, assert.fail);
+  const prepared = await run(async ({ promptFile }) => {
+    await writeFile(promptFile, 'prepared');
+    return { preparedOnly: true, promptFile };
+  });
+  await assert.rejects(
+    run(async ({ promptFile, lastMessageFile }) => {
+      assert.notEqual(path.dirname(promptFile), path.dirname(prepared.promptFile));
+      if (process.platform !== 'win32') assert.equal((await fs.stat(path.dirname(promptFile))).mode & 0o077, 0);
+      await writeFile(promptFile, 'private');
+      await writeFile(lastMessageFile, 'partial');
+      throw new Error('interrupted');
+    }),
+    /interrupted/
+  );
+  assert.deepEqual(await fs.readdir(root), [path.basename(path.dirname(prepared.promptFile))]);
+  assert.equal(await fs.readFile(prepared.promptFile, 'utf8'), 'prepared');
+});
+
+test('unexpected files survive cleanup and a rejected warning preserves the attempt outcome', async t => {
+  const { withCodexAttemptFiles } = await import('../src/lib/agents/codex/runtime/last-message.mjs');
+  const fs = await import('node:fs/promises');
+  const root = await mkdtemp(path.join(os.tmpdir(), 'attempt test '));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const logs = [];
+  const file = await withCodexAttemptFiles(
+    path.join(root, 'attempt'),
+    async ({ promptFile }) => {
+      const extra = promptFile + '.unexpected';
+      await writeFile(extra, 'keep');
+      return extra;
+    },
+    async message => {
+      logs.push(message);
+      throw new Error('log rejected');
+    }
+  );
+  assert.equal(await fs.readFile(file, 'utf8'), 'keep');
+  assert.equal(logs.length, 1);
+});

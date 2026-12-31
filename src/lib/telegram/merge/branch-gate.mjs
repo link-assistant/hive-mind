@@ -47,11 +47,12 @@ export async function ensureTargetBranchReady(processor, { checkHealth, waitForA
   const cancelled = { ok: false, status: 'cancelled', failedRuns: [], error: 'Cancelled' };
   if (!checkHealth && !waitForActiveRuns) return ready;
 
-  let branch = 'main';
+  let branch;
   try {
-    branch = await processor.getDefaultBranch(processor.owner, processor.repo, processor.verbose);
-  } catch (error) {
-    processor.log(`Branch gate (${context}): could not resolve default branch (${error.message}), assuming '${branch}'`);
+    branch = await processor.getDefaultBranch(processor.owner, processor.repo, processor.verbose, { throwOnError: true });
+    if (!branch || branch === 'null') throw new Error('Missing default branch');
+  } catch {
+    return { ok: false, status: 'failed', unverified: true, failedRuns: [], error: 'Cannot verify default branch. Check repository access before merging.' };
   }
 
   let health = null;
@@ -61,12 +62,13 @@ export async function ensureTargetBranchReady(processor, { checkHealth, waitForA
     if (checkHealth) {
       processor.log(`Branch gate (${context}): checking CI health of ${branch} HEAD (round ${round}/${MAX_BRANCH_GATE_ROUNDS})...`);
       health = await processor.checkBranchCIHealth(processor.owner, processor.repo, branch, {}, processor.verbose);
+      if (health.unverified) return { ok: false, status: 'failed', failedRuns: [], error: health.error, unverified: true };
       if (!health.healthy) {
         processor.log(`Branch gate (${context}): ${branch} is red — ${health.error}`);
         return { ok: false, status: 'failed', failedRuns: health.failedRuns || [], error: health.error };
       }
       const at = health.checkedSha ? ` (judged on ${health.checkedSha.substring(0, 7)}${health.skippedCommits ? `, skipped ${health.skippedCommits} commit(s) without CI` : ''})` : '';
-      processor.log(`Branch gate (${context}): ${branch} HEAD CI ${health.pending ? `has ${health.pendingRuns?.length || 0} run(s) in progress` : 'is green'}${at}`);
+      processor.log(`Branch gate (${context}): ${branch} HEAD CI ${health.pending ? `has ${health.pendingRuns?.length || 0} run(s) in progress` : health.verified === false ? 'has no blocking result' : 'is green'}${at}`);
     }
 
     if (!waitForActiveRuns) {
@@ -74,7 +76,7 @@ export async function ensureTargetBranchReady(processor, { checkHealth, waitForA
       return ready;
     }
 
-    const wait = await processor.waitForTargetBranchCI();
+    const wait = await processor.waitForTargetBranchCI(branch);
     if (processor.isCancelled) return cancelled;
     processor.log(`Branch gate (${context}): wait result success=${wait.success} waitedForRuns=${wait.waitedForRuns} completedRuns=${wait.completedRuns}${wait.error ? ` error=${wait.error}` : ''}`);
 
@@ -86,6 +88,7 @@ export async function ensureTargetBranchReady(processor, { checkHealth, waitForA
     if (!wait.success) {
       // Timed out (or the final poll failed). Only the HEAD commit's verdict matters now.
       health = await processor.checkBranchCIHealth(processor.owner, processor.repo, branch, {}, processor.verbose);
+      if (health.unverified) return { ok: false, status: 'failed', failedRuns: [], error: health.error, unverified: true };
       if (!health.healthy) {
         return { ok: false, status: 'failed', failedRuns: health.failedRuns || [], error: health.error };
       }
@@ -93,7 +96,7 @@ export async function ensureTargetBranchReady(processor, { checkHealth, waitForA
         const names = (health.pendingRuns || []).map(run => run.name).join(', ');
         return { ok: false, status: 'pending', failedRuns: [], error: `CI on ${branch} is still running after waiting (${names || wait.error}); cannot confirm ${branch} is green` };
       }
-      processor.log(`Branch gate (${context}): ${branch} HEAD CI is green; other active runs did not finish (${wait.error}). Proceeding.`);
+      processor.log(`Branch gate (${context}): ${branch} HEAD CI has no blocking result; other active runs did not finish (${wait.error}). Proceeding.`);
       return ready;
     }
     if (!wait.waitedForRuns && health.pending) {
@@ -112,3 +115,46 @@ export default {
   MAX_BRANCH_GATE_ROUNDS,
   BRANCH_GATE_RECHECK_DELAY_MS,
 };
+
+/** Keep branch progress scoped to the wait, even when the read rejects. */
+export async function waitForTargetBranch(processor, branch, config) {
+  // Track if we're waiting for CI (for progress updates)
+  processor.waitingForTargetBranchCI = true;
+  processor.targetBranchCIStatus = null;
+  try {
+    // Get the default branch (usually 'main' or 'master')
+    const targetBranch = branch ?? (await processor.getDefaultBranch(processor.owner, processor.repo, processor.verbose, { throwOnError: true }));
+    processor.log(`Checking for active CI runs on ${targetBranch} branch before processing queue...`);
+    const waitResult = await processor.waitForBranchCI(
+      processor.owner,
+      processor.repo,
+      targetBranch,
+      {
+        timeout: config.TARGET_BRANCH_CI_TIMEOUT_MS,
+        pollInterval: config.TARGET_BRANCH_CI_POLL_INTERVAL_MS,
+        onStatusUpdate: async status => {
+          processor.targetBranchCIStatus = status;
+          // Report progress while waiting
+          if (processor.onProgress) {
+            await processor.onProgress(processor.getProgressUpdate());
+          }
+        },
+        // Issue #1588: Pass cancellation check so branch CI wait can abort early
+        isCancelled: () => processor.isCancelled,
+      },
+      processor.verbose
+    );
+    if (!waitResult.success) {
+      // Issue #2404: the branch gate decides whether to proceed by re-checking the HEAD commit's CI
+      if (!processor.isCancelled) console.warn(`[WARN] /merge-queue: Target branch CI wait ended without success: ${waitResult.error}`);
+    } else if (waitResult.waitedForRuns) {
+      processor.log(`Waited for ${waitResult.completedRuns} CI runs to complete on ${targetBranch} branch`);
+    } else {
+      processor.log(`No active CI runs on ${targetBranch} branch.`);
+    }
+    return waitResult;
+  } finally {
+    processor.waitingForTargetBranchCI = false;
+    processor.targetBranchCIStatus = null;
+  }
+}

@@ -1,4 +1,4 @@
-/** @hive-mind-test-suite default */
+/** @hive-mind-test-suite default,pr-essential */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import fs from 'node:fs/promises';
@@ -33,6 +33,7 @@ test('the real detector requires image checks for packaged runtime and gate upda
     ['scripts/install-image-formal-ai-ocr.sh', true],
     ['scripts/install-image-ubuntu.sh', true],
     ['scripts/install-image-package.sh', true],
+    ['scripts/install-image-opam.sh', true],
     ['scripts/install-image-ripgrep.mjs', true],
     ['scripts/verify-dind-exec-defaults.sh', true],
     ['experiments/issue-3785/probe-formal-ai-codex-auth.mjs', true],
@@ -44,12 +45,23 @@ test('the real detector requires image checks for packaged runtime and gate upda
     ['experiments/issue-4311-local-deploy.sh', true, { workflow: true }],
     ['experiments/issue-1193-sidecars.sh', false, { workflow: true }],
     ['experiments/issue-4289/start-command-terminal-evidence.mjs', false, { workflow: true }],
+    ['experiments/issue-4452-start.mjs', false, { workflow: true }],
+    ['experiments/issue-4461/start-compat.sh', false, { workflow: true }],
+    ['docs/case-studies/issue-4461/decisions.json', false, { workflow: true }],
+    ['docs/case-studies/issue-4461/dependency-sources.json', false, { workflow: true }],
+    ['experiments/issue-4461/start-watchers.mjs', false, { workflow: true }],
+    ['experiments/issue-4461/anygram/package-lock.json', false, { workflow: true }],
+    ['experiments/issue-4461/dependency-sources.mjs', false, { workflow: true }],
+    ['experiments/issue-4452-telegraf-replay.mjs', false, { workflow: true }],
+    ['experiments/issue-4452-ssh.mjs', true, { workflow: true }],
+    ['scripts/verify-controller-handover.sh', true, { workflow: true }],
+    ['scripts/lib/ci-probes.mjs', true, { workflow: true }],
     // Issue #4029: helpers docker-pr-check mounts into the image under test.
     ['scripts/verify-capability-lifecycle.mjs', true],
     ['scripts/lib/capability-lifecycle-state.mjs', true],
     ['scripts/lib/capability-lifecycle-provider.mjs', true],
     ['scripts/lib/mounted-native-runtime.mjs', true],
-    ['.github/actions/assemble-native-codex/action.yml', false, { workflow: true }],
+    ['.github/workflows/upstream-agents.yml', false, { workflow: true }],
     ['scripts/test-docker-task-pause.sh', false, { code: true }],
     ['scripts/test-hive-dry-run-integration.sh', false, { code: true }],
     ['scripts/verify-log-file-contents.sh', false, { code: true }],

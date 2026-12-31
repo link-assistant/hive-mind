@@ -70,7 +70,8 @@ if (args[0] === 'api') {
   else {
     const path = endpoint.split('/');
     const number = Number(path[4]);
-    if (path[5]?.startsWith('comments?')) emit([read('comments-' + number, [])]);
+    if(path[4]==='comments') emit(read('last-comment',{}));
+    else if (path[5]?.startsWith('comments?')) emit([read('comments-' + number, [])]);
     else emit(read('issue-' + number, { number, state: 'open', comments: 0 }));
   }
 } else if (args[0] === 'issue') {
@@ -81,6 +82,7 @@ if (args[0] === 'api') {
   posts.push({ action: args[1], body, url });
   fs.writeFileSync('posts', JSON.stringify(posts));
   const isComment = args[1] === 'comment';
+  fs.writeFileSync(isComment?'last-comment':'issue-'+number,JSON.stringify({number,state:'open',title:args[3],html_url:url,body}));
   const evidenceFile = isComment ? 'comments-' + number : 'recent';
   fs.writeFileSync(evidenceFile, JSON.stringify([...read(evidenceFile, []), { number, html_url: url, body }]));
   if ((process.env.LOSE_COMMENT_RESPONSE && isComment) || (process.env.LOSE_CREATE_RESPONSE && !isComment)) process.exit(1);
@@ -269,4 +271,30 @@ test('recover a newly created issue before indexing and hold an unresolved write
   const result = json(args, 0, { SEARCH_UNAVAILABLE: 'yes' });
   assert.equal(result.outcomes[0].url, issueUrl(100));
   assert.equal(JSON.parse(read('posts')).length, 1);
+});
+
+test('incident selection refuses incomplete or ambiguous failure evidence', { timeout: 10000 }, async t => {
+  const { cwd, write, run, read } = fixture(t);
+  const selection = { window: { from: at(0), to: at(4) } };
+  const record = task(1, 1, 2);
+  const past = { number: 1, exitCode: 1, endTime: at(1) };
+  const plan = (row, options = selection) => planIncidentBatch([row], { selection: options });
+  await assert.rejects(plan({ ...record, attempt: { number: 2 }, attemptHistory: [past, past] }), /attempt/i);
+  await assert.rejects(plan({ ...record, attempt: { number: 1 }, attemptHistory: [past] }), /attempt/i);
+  await assert.rejects(plan({ ...record, endTime: 'unknown' }), /time/i);
+  await assert.rejects(plan({ ...record, uuid: 'wrong' }), /UUID/);
+  await assert.rejects(plan({ ...record, status: 'failed', exitCode: null }, { attempts: [{ uuid: record.uuid, attempt: 1, hostSignature: 'host-reboot' }] }), /signal-range|exit/);
+  await assert.rejects(plan(record, { window: { from: '2026-02-31T00:00:00Z', to: at(4) } }), /timestamp/);
+  const preview = await plan({ ...record, exitCode: 0, attempt: { number: 2 }, attemptHistory: [past] });
+  assert.match(preview.entries[0].report.body, /later attempt.*exit code 0/i);
+  assert.doesNotMatch(preview.entries[0].report.body, /later attempt.*succeeded/i);
+  write('selection.json', selection);
+  write('records.json', { count: 2, executions: [record] });
+  assert.match(run(planArgs('partial.json')).stderr, /incomplete/i);
+  assert.throws(() => read('partial.json'), { code: 'ENOENT' });
+  const encoded = Buffer.from(JSON.stringify([{ ...record, command: 'Ztest' }]));
+  encoded[encoded.indexOf('Ztest')] = 0xff;
+  writeFileSync(join(cwd, 'records.json'), encoded);
+  assert.match(run(planArgs('malformed.json')).stderr, /Invalid JSON/);
+  assert.throws(() => read('malformed.json'), { code: 'ENOENT' });
 });

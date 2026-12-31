@@ -20,6 +20,8 @@ if ! command -v bun >/dev/null || [ "$(bun --version)" != "$bun_version" ]; then
   export PATH="$test_prefix/bin:$PATH"
 fi
 test "$(bun --version)" = "$bun_version"
+HIVE_MIND_REQUIRE_BUN=1 node --test tests/issue-3785-bun-native-install.test.mjs
+bun experiments/issue-4461/merge-notice.mjs
 
 # start-command runs on Bun. npm resolves the same tree against the host Node
 # version, including Node-only engine policy and unused native install hooks.
@@ -27,7 +29,10 @@ test "$(bun --version)" = "$bun_version"
 bash src/hive-manager/task/apply-start-command-fixes.sh "$test_prefix/node_modules/start-command"
 export PATH="$test_prefix/node_modules/.bin:$PATH"
 # Exercise the image's repair check even when PR Docker builds are disabled.
+bun experiments/issue-4452-start.mjs "$test_prefix/node_modules/start-command"
 bun experiments/issue-4271/start-command-list.mjs "$test_prefix/node_modules/start-command" "$PWD/src/hive-manager/task/repair-records.mjs"
+node experiments/issue-4461/start-watchers.mjs "$test_prefix/node_modules/start-command"
+bash experiments/issue-4461/start-compat.sh
 node experiments/issue-4289/start-command-terminal-evidence.mjs "$test_prefix/node_modules/start-command"
 node experiments/issue-2530-pause-resume.mjs
 node experiments/issue-4200-docker-git-config.mjs

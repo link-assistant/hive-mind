@@ -2,14 +2,16 @@
 import { interruptibleDelay } from '../lib/runtime/interruptible-sleep.mjs';
 import { currentHost, selectCliTarget } from '../lib/git-hosting/context.mjs';
 import { getProvider } from '../lib/git-hosting/index.mjs';
-import { issueParts } from '../lib/git-hosting/urls.mjs';
+import { parseIssueRef as issueParts } from '../lib/github/hive/issue-relations.mjs';
 import { buildUrl } from '../lib/git-hosting/hosts.mjs';
 // Import Sentry instrumentation first (must be before other imports)
 import '../instrument.mjs';
+import '../lib/docker/isolation/task-exec.mjs';
 import { ensureUseM } from '../lib/runtime/modules/use-m-bootstrap.mjs';
 import { wrapDollarWithGhRetry, execGhWithRetry } from '../lib/github/rate-limit.mjs'; // rate-limit marker (#1726). execGhWithRetry adds transient-network retry (#1756).
 import { normalizeRouting } from '../orchestrator/lib/options.mjs';
-const earlyArgs = process.argv.slice(2);
+const isRunningDirectly = import.meta.main ?? isDirectExecution(process.argv[1], import.meta.url);
+const earlyArgs = isRunningDirectly ? process.argv.slice(2) : [];
 if (earlyArgs.includes('--version')) {
   const { getVersion } = await import('../lib/version/index.mjs');
   try {
@@ -52,7 +54,6 @@ import { resolveDockerImageReclaimMode } from '../lib/docker/image-reclaim.mjs';
 import { HiveRunReport, HIVE_EXISTING_PRS_HINT } from '../lib/cli/hive/run-outcome.mjs';
 import { EXIT_CODE_SOLVE_NO_CHANGES } from '../lib/cli/solve/exit-codes.mjs';
 import { lookupOwnerType, openIssuesCommand, labeledIssuesSearch } from '../lib/github/hive/search.mjs'; // issue #4221: keep read-only probe answers out of the attached log
-const isRunningDirectly = isDirectExecution(process.argv[1], import.meta.url);
 if (isRunningDirectly) {
   console.log('🐝 Hive Mind - AI-powered issue solver');
   console.log('   Initializing...');
@@ -111,6 +112,7 @@ if (isRunningDirectly) {
     const solutionDraftsLib = await import('../lib/github/pulls/list-solution-drafts.mjs');
     const { listSolutionDrafts } = solutionDraftsLib;
     const recheckLib = await import('../lib/github/hive/recheck.mjs');
+    const { verifiedPullCount } = await import('../lib/github/batch.mjs');
     const { recheckIssueConditions } = recheckLib;
     const toolConnectionValidationLib = await import('../lib/agents/tools/runtime/connection-validation.mjs');
     const { validateToolConnection } = toolConnectionValidationLib;
@@ -490,6 +492,7 @@ if (isRunningDirectly) {
     if (argv.skipIssuesWithPrs) {
       await log('   🚫 Skipping: Issues with open PRs');
     }
+    await (await import('../lib/cli/solve/linux-budget.mjs')).warnWorkerMemory(argv.concurrency, log);
     await log(`   🔄 Concurrency: ${argv.concurrency} parallel workers`);
     await log(`   📊 Pull Requests per Issue: ${argv.pullRequestsPerIssue}`);
     await log(`   🤖 Model: ${argv.model}`);
@@ -568,6 +571,11 @@ if (isRunningDirectly) {
         await log(`\n👷 Worker ${workerId} processing: ${issueUrl}`);
         // Recheck conditions before processing to avoid wasted work
         const recheckResult = await recheckIssueConditions(issueUrl, argv);
+        if (recheckResult.defer) {
+          runReport.recordError(new Error(recheckResult.reason));
+          issueQueue.defer(issueUrl);
+          continue;
+        }
         if (!recheckResult.shouldProcess) {
           await log(`   ⏭️  Skipping issue: ${recheckResult.reason}`);
           issueQueue.markSkipped(issueUrl, recheckResult.reason, recheckResult.pullRequests);
@@ -995,27 +1003,24 @@ if (isRunningDirectly) {
         // Filter out issues from archived repositories
         // This is critical because we cannot do write operations on archived repositories
         let issuesToProcess = issues;
-        // Helper function to extract repository info from issue (API response or URL)
+        // Use the canonical issue URL for both archive and PR checks.
+        issuesToProcess = issues.filter(issue => {
+          const ref = issueParts(issue.url);
+          if (ref && new URL(ref.url).hostname === currentHost().hostname) return true;
+          runReport.recordError(new Error('Invalid or foreign issue target during discovery'));
+          return false;
+        });
         const getRepoInfo = issue => {
-          let repoName = issue.repository?.name;
-          let repoOwner = issue.repository?.owner?.login || issue.repository?.nameWithOwner?.split('/')[0];
-          // If repository info is not available, extract it from the issue URL
-          if (!repoName || !repoOwner) {
-            const urlMatch = issueParts(issue.url);
-            if (urlMatch) {
-              repoOwner = urlMatch.owner;
-              repoName = urlMatch.repo;
-            }
-          }
+          const { owner: repoOwner, repo: repoName } = issueParts(issue.url);
           return { repoOwner, repoName };
         };
         // Only filter for organization/user scopes
         // For repository scope, we're already working on a specific repo
-        if (scope !== 'repository' && issues.length > 0) {
+        if (scope !== 'repository' && issuesToProcess.length > 0) {
           await log('   🔍 Checking for archived repositories...');
           // Extract unique repositories from issues
           const uniqueRepos = new Map();
-          for (const issue of issues) {
+          for (const issue of issuesToProcess) {
             const { repoOwner, repoName } = getRepoInfo(issue);
             if (repoOwner && repoName) {
               const repoKey = `${repoOwner}/${repoName}`;
@@ -1029,24 +1034,14 @@ if (isRunningDirectly) {
           // Filter out issues from archived repositories
           const filteredIssues = [];
           let archivedIssuesCount = 0;
-          for (const issue of issues) {
+          for (const issue of issuesToProcess) {
             const { repoOwner, repoName } = getRepoInfo(issue);
-            if (repoOwner && repoName) {
-              const repoKey = `${repoOwner}/${repoName}`;
-              if (archivedStatusMap[repoKey] === true) {
-                runReport.recordSkipped(issue.url, 'archived repository');
-                await log(`      ⏭️  Skipping (archived repository): ${issue.title || 'Untitled'} (${issue.url})`, {
-                  verbose: true,
-                });
-                archivedIssuesCount++;
-              } else {
-                filteredIssues.push(issue);
-              }
-            } else {
-              // If we can't determine repository, include the issue to be safe
-              await log(`      ⚠️  Could not determine repository for issue: ${issue.url}`, { verbose: true });
-              filteredIssues.push(issue);
-            }
+            const repoKey = repoOwner + '/' + repoName;
+            if (archivedStatusMap[repoKey] === false) filteredIssues.push(issue);
+            else if (archivedStatusMap[repoKey] === true) {
+              runReport.recordSkipped(issue.url, 'archived repository');
+              archivedIssuesCount++;
+            } else runReport.recordError(new Error('Archive status unavailable for ' + repoKey));
           }
           if (archivedIssuesCount > 0) {
             await log(`   ⏭️  Skipped ${archivedIssuesCount} issue(s) from archived repositories`);
@@ -1077,8 +1072,7 @@ if (isRunningDirectly) {
               });
             }
           }
-          // Keep issues whose repository cannot be parsed, matching archived filtering.
-          const filteredIssues = issuesToProcess.filter(issue => !issueParts(issue.url));
+          const filteredIssues = [];
           let totalSkipped = 0;
           for (const repoData of Object.values(issuesByRepo)) {
             const issueNumbers = repoData.issues.map(i => i.number);
@@ -1086,7 +1080,11 @@ if (isRunningDirectly) {
             // Process results
             for (const issueData of repoData.issues) {
               const prInfo = prResults[issueData.number];
-              if (prInfo && prInfo.openPRCount > 0) {
+              if (!verifiedPullCount(prInfo)) {
+                runReport.recordError(new Error('Incomplete PR inventory for ' + issueData.issue.url));
+                continue;
+              }
+              if (prInfo.openPRCount > 0) {
                 runReport.recordSkipped(issueData.issue.url, 'existing open pull requests', prInfo.linkedPRs);
                 await log(`      ⏭️  Skipping (has ${prInfo.openPRCount} PR${prInfo.openPRCount > 1 ? 's' : ''}): ${issueData.issue.title || 'Untitled'} (${issueData.issue.url})`, { verbose: true });
                 totalSkipped++;
@@ -1263,31 +1261,33 @@ if (isRunningDirectly) {
       const { isAgentConfigAutoRepairEnabled, runAgentConfigAudit } = await import('../lib/agents/config/audit.mjs');
       await runAgentConfigAudit({ tool: argv.tool, env: process.env, autoRepair: !argv.dryRun && isAgentConfigAutoRepairEnabled({ argv }), requireClean: !argv.dryRun, log, verbose: argv.verbose });
     }
-    if (!dispatch) await startupChecksLib.runStartupChecks({ argv, log, safeExit, ensureDiskSpaceForWorker, checkSystem, validateToolConnection, validateClaudeConnection, EXIT_CODE_INSUFFICIENT_DISK_SPACE });
-    // Wrap monitor function with Sentry error tracking
-    const monitorWithSentry = !argv.sentry ? monitor : withSentry(monitor, 'hive.monitor', 'command');
-    // Start monitoring
-    try {
-      await monitorWithSentry();
-    } catch (error) {
-      reportError(error, {
-        context: 'hive_main',
-        operation: 'monitor_with_sentry',
-      });
-      await log(`\n❌ Fatal error: ${cleanErrorMessage(error)}`, { level: 'error' });
-      await log(`   📁 Full log file: ${absoluteLogPath}`, { level: 'error' });
-      await safeExit(1, 'Error occurred');
+    const stopped = !dispatch && (await startupChecksLib.runStartupChecks({ argv, log, safeExit, ensureDiskSpaceForWorker, checkSystem, validateToolConnection, validateClaudeConnection, EXIT_CODE_INSUFFICIENT_DISK_SPACE })).stopped;
+    if (!stopped) {
+      // Wrap monitor function with Sentry error tracking
+      const monitorWithSentry = !argv.sentry ? monitor : withSentry(monitor, 'hive.monitor', 'command');
+      // Start monitoring
+      try {
+        await monitorWithSentry();
+      } catch (error) {
+        reportError(error, {
+          context: 'hive_main',
+          operation: 'monitor_with_sentry',
+        });
+        await log(`\n❌ Fatal error: ${cleanErrorMessage(error)}`, { level: 'error' });
+        await log(`   📁 Full log file: ${absoluteLogPath}`, { level: 'error' });
+        await safeExit(1, 'Error occurred');
+      }
+      const finalStats = issueQueue.getStats(); // Issue #1718: surface worker failures via exit code
+      if (finalStats.failed > 0) await safeExit(1, `${finalStats.failed} task(s) failed (completed: ${finalStats.completed})`);
+      // Issue #2160: report an exhausted host disk as the environment problem it is, with its own
+      // exit code, instead of letting it be counted as "N task(s) failed". Genuine task failures are
+      // reported first above, because they say more about the run than the environment condition.
+      if (diskSpaceHalt) {
+        await safeExit(EXIT_CODE_INSUFFICIENT_DISK_SPACE, `${diskSpaceHalt} — ${finalStats.completed} task(s) completed, ${finalStats.queued} left queued (no task failures)`);
+      }
+      const outcome = runReport.getOutcome(issueQueue, { waitingIssues: relationsGate.getWaitingIssues(), dryRun: argv.dryRun });
+      if (outcome.exitCode) await safeExit(outcome.exitCode, outcome.message);
     }
-    const finalStats = issueQueue.getStats(); // Issue #1718: surface worker failures via exit code
-    if (finalStats.failed > 0) await safeExit(1, `${finalStats.failed} task(s) failed (completed: ${finalStats.completed})`);
-    // Issue #2160: report an exhausted host disk as the environment problem it is, with its own
-    // exit code, instead of letting it be counted as "N task(s) failed". Genuine task failures are
-    // reported first above, because they say more about the run than the environment condition.
-    if (diskSpaceHalt) {
-      await safeExit(EXIT_CODE_INSUFFICIENT_DISK_SPACE, `${diskSpaceHalt} — ${finalStats.completed} task(s) completed, ${finalStats.queued} left queued (no task failures)`);
-    }
-    const outcome = runReport.getOutcome(issueQueue, { waitingIssues: relationsGate.getWaitingIssues(), dryRun: argv.dryRun });
-    if (outcome.exitCode) await safeExit(outcome.exitCode, outcome.message);
   } catch (fatalError) {
     // Handle fatal errors during initialization or execution
     console.error('\n❌ Fatal error occurred during hive initialization or execution');

@@ -44,8 +44,8 @@ function mediaClient(download) {
     connect() {},
     checkAuthorization: () => true,
     sendMessage: (_, { message }) => (current = { id: ++nextId, message }),
-    sendFile: (_, { file, forceDocument }) => (current = { id: ++nextId, media: { file, forceDocument } }),
-    getMessages: () => [current],
+    sendFile: (_, { file, forceDocument, caption }) => (current = { id: ++nextId, message: caption, media: { file, forceDocument } }),
+    getMessages: () => (deleted.length ? deleted.map(() => undefined) : [current]),
     downloadMedia: ({ media }) => (media.forceDocument ? media.file : download),
     deleteMessages: (_, ids) => deleted.push(...ids),
     destroy() {},
@@ -385,4 +385,56 @@ test('two-sided reports compare overlapping retransmit bytes, ACK gaps across wr
     }
   );
   assert.equal(compareProxyReports(probe, { ...probe, photo: 250 }).find(row => row.metric === 'probe.probe.photo').delta, 7);
+});
+
+test('proxy cleanup only deletes uniquely verified Saved Messages from this probe', async () => {
+  const client = mediaClient();
+  client.getMessages = () => [{ id: 1, message: 'an unrelated message' }];
+  await assert.rejects(runProxyProbe(client), /marker/);
+  assert.deepEqual(client.deleted, []);
+  const old = mediaClient();
+  old.sendFile = () => ({ id: 1 });
+  await assert.rejects(runProxyProbe(old, { media: true }), /ID/);
+  assert.deepEqual(old.deleted, [1]);
+});
+
+test('proxy cleanup checks each deleted message even when a delete reply is lost', async () => {
+  for (const response of [[], [{ id: 1 }], Array(1), [null]]) {
+    const client = mediaClient();
+    const get = client.getMessages;
+    client.getMessages = () => (client.deleted.length ? response : get());
+    await assert.rejects(runProxyProbe(client), /Check Saved Messages/);
+    assert.deepEqual(client.deleted, [1]);
+  }
+  const client = mediaClient();
+  client.deleteMessages = (_, ids) => {
+    client.deleted.push(...ids);
+    throw new Error('lost reply');
+  };
+  const get = client.getMessages;
+  client.getMessages = () => (client.deleted.length ? [undefined] : get());
+  assert.equal((await runProxyProbe(client)).cleaned, true);
+  assert.deepEqual(client.deleted, [1]);
+});
+
+test('proxy comparison rejects contradictory success and embedded unverified content', () => {
+  const receipt = { route: 'proxy', text: true, document: 32768, photo: 10, cleaned: true };
+  for (const change of [{ cleaned: false }, { text: false }, { ok: 'false' }, { document: 1 }]) {
+    assert.throws(() => compareProxyReports(receipt, { ...receipt, ...change }), /proxy-test/);
+    assert.throws(() => compareProxyReports(receipt, { client: {}, probe: { route: { ...receipt, ...change } } }), /proxy-test/);
+  }
+});
+
+test('legacy cleanup rejects conflicting Docker identities and ambiguous service state before mutation', async () => {
+  for (const key of ['id', 'name', 'state']) {
+    const { host, state } = cleanupHost();
+    state.containers[2][key] = key === 'state' ? 'unknown' : state.containers[1][key];
+    await assert.rejects(planLegacyProxyCleanup({ action: 'stop', names: ['mtproxy'] }, host), /inventory/);
+    assert.equal(state.mutations.length, 0);
+  }
+  const { host, state } = cleanupHost();
+  const run = host.run;
+  host.run = async (program, args) => (program === 'systemctl' ? 'ActiveState=failed\n' : '') + (await run(program, args));
+  await assert.rejects(planLegacyProxyCleanup({ action: 'remove', legacyMss: true }, host), /service state/);
+  assert.equal(state.mutations.length, 0);
 });

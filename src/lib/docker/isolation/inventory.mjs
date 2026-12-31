@@ -22,9 +22,9 @@ export async function checkDockerContainerExists(containerName, verbose = false)
 
 export function parseDockerContainerWritableLayerSizeOutput(output) {
   const text = String(output || '').trim();
-  if (!text) return null;
-  const bytes = Number.parseInt(text.split(/\s+/)[0], 10);
-  return Number.isFinite(bytes) && bytes >= 0 ? bytes : null;
+  if (!/^\d+$/.test(text)) return null;
+  const bytes = Number(text);
+  return Number.isSafeInteger(bytes) ? bytes : null;
 }
 /**
  * Best-effort size of a Docker task container's writable layer.
@@ -42,6 +42,7 @@ export async function getDockerContainerWritableLayerSize(containerName, verbose
   try {
     const $ = await getCommandStreamDollar();
     const result = await probeCommand($, { mirror: false, signal: AbortSignal.timeout(DOCKER_CLI_TIMEOUT_MS) })`docker inspect --size -f ${'{{.SizeRw}}'} ${containerName}`;
+    if (result.code !== 0) return null;
     const bytes = parseDockerContainerWritableLayerSizeOutput(result.stdout?.toString() || '');
     if (verbose) {
       const label = bytes === null ? 'unknown' : `${bytes} bytes`;
@@ -55,4 +56,23 @@ export async function getDockerContainerWritableLayerSize(containerName, verbose
     }
     return null;
   }
+}
+
+// Ask only for attribution fields. Environment, command lines and other labels
+// can contain private data. JSON escapes delimiters in arbitrary label values.
+export async function listDockerWork() {
+  const $ = await getCommandStreamDollar();
+  const fields = ['.ID', '.Names', '.State', '(.Label "start-command.root-session")', '(.Label "start-command.uuid")', '(.Label "hive-mind.tool")'];
+  const format = '[' + fields.map(field => '{{json ' + field + '}}').join(',') + ']';
+  const result = await probeCommand($, { mirror: false, signal: AbortSignal.timeout(DOCKER_CLI_TIMEOUT_MS) })`docker ps --no-trunc --format ${format}`;
+  if (result.code !== 0) throw new Error('Docker task inventory unavailable');
+  return result.stdout
+    .toString()
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .map(line => {
+      const [id, name, state, root, uuid, tool] = JSON.parse(line);
+      if (!/^[a-f0-9]{64}$/.test(id) || !name || !state) throw new Error('Incomplete Docker task inventory');
+      return { id, name, state, root, uuid, tool };
+    });
 }

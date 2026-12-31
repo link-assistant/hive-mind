@@ -10,16 +10,16 @@
 import path from 'node:path';
 
 import { extractTaskRefsFromCommand } from '../cli/cleanup/index.mjs';
-import { sanitizeCredentialText } from '../logging/sanitize/credential-sanitization-core.mjs';
+import { buildUrl } from '../git-hosting/hosts.mjs';
+import { QUEUE_TOOLS as AGENT_KINDS, foregroundTool } from '../queue/work.mjs';
+import { sanitizeTerminalText } from '../logging/sanitize/credential-sanitization-core.mjs';
 
-const AGENT_KINDS = ['claude', 'codex', 'gemini', 'qwen', 'opencode', 'antigravity'];
 const RUNNING_STATUSES = new Set(['executing', 'running']);
 const TERMINAL_STATUSES = new Set(['executed', 'completed', 'failed', 'cancelled', 'canceled', 'error']);
 
 function taskUrlFromRef(ref) {
-  if (!ref) return null;
-  const kind = ref.type === 'pull' ? 'pull' : 'issues';
-  return `https://github.com/${ref.owner}/${ref.repo}/${kind}/${ref.number}`;
+  if (!Number.isSafeInteger(ref?.number) || ref.number <= 0) return null;
+  return buildUrl(ref);
 }
 
 function firstTaskUrl(text) {
@@ -34,8 +34,9 @@ function normalizeWhitespace(value) {
 }
 
 function toPositiveInteger(value) {
+  if (typeof value !== 'number' && !(typeof value === 'string' && /^[1-9]\d*$/.test(value))) return null;
   const number = Number(value);
-  return Number.isInteger(number) && number > 0 ? number : null;
+  return Number.isSafeInteger(number) && number > 0 ? number : null;
 }
 
 function normalizeProcessIds(value) {
@@ -49,8 +50,8 @@ function normalizeProcessIds(value) {
 }
 
 function normalizePath(value) {
-  if (!value || typeof value !== 'string') return null;
-  return value.trim().replace(/\/+$/, '') || null;
+  if (typeof value !== 'string' || !path.isAbsolute(value)) return null;
+  return path.normalize(value).replace(/\/+$/, '') || null;
 }
 
 function isPathInside(candidate, parent) {
@@ -58,10 +59,6 @@ function isPathInside(candidate, parent) {
   const root = normalizePath(parent);
   if (!child || !root) return false;
   return child === root || child.startsWith(root + path.sep);
-}
-
-function containsToken(text, token) {
-  return Boolean(text && token && String(text).includes(String(token)));
 }
 
 function readFlagValue(command, flag) {
@@ -102,17 +99,8 @@ function detectTool(command, text) {
 }
 
 export function detectAgentKind(processRecord) {
-  const commandName = String(processRecord?.commandName || '').toLowerCase();
-  const exeBase = path.basename(String(processRecord?.exe || '')).toLowerCase();
-  const cmdline = String(processRecord?.cmdline || '').toLowerCase();
-  const combined = `${commandName} ${exeBase} ${cmdline}`;
-  if (commandName === 'agy' || exeBase === 'agy') return 'antigravity';
-
-  for (const kind of AGENT_KINDS) {
-    if (commandName === kind || exeBase === kind) return kind;
-    if (new RegExp(`(?:^|[\\s/.-])${kind}(?:$|[\\s/.-])`).test(combined)) return kind;
-  }
-  return null;
+  const argv = processRecord?.argv || String(processRecord?.cmdline || processRecord?.exe || processRecord?.commandName || '').split(/\s+/);
+  return foregroundTool({ argv, commandName: processRecord?.commandName });
 }
 
 /**
@@ -127,7 +115,7 @@ export function detectAgentKind(processRecord) {
  * @returns {string}
  */
 export function redactProcessText(text) {
-  return sanitizeCredentialText(String(text ?? ''));
+  return sanitizeTerminalText(String(text ?? ''));
 }
 
 /**
@@ -174,7 +162,7 @@ function normalizeSession(input) {
     sessionName,
     screenSessionName: input?.screenSessionName || sessionName,
     status,
-    command,
+    command: command ? redactProcessText(command) : null,
     taskUrl,
     workspace: normalizePath(input?.workspace || input?.workingDirectory || null),
     tool: input?.tool ? String(input.tool).toLowerCase() : detectTool(command, command),
@@ -200,7 +188,7 @@ function normalizeProcess(input) {
   };
 }
 
-function scoreSessionMatch(processRecord, session) {
+function scoreSessionMatch(processRecord, session, agentKind, args) {
   const reasons = [];
   const processIdValues = new Set(Object.values(session.processIds || {}).filter(Boolean));
 
@@ -217,14 +205,13 @@ function scoreSessionMatch(processRecord, session) {
   if (session.workspace && processRecord.cwd && isPathInside(processRecord.cwd, session.workspace)) {
     reasons.push('cwd-workspace');
   }
-  if (session.workspace && containsToken(processRecord.cmdline, session.workspace)) {
+  if (session.workspace && args.has(session.workspace)) {
     reasons.push('cmd-workspace');
   }
-  if (session.taskUrl && containsToken(processRecord.cmdline, session.taskUrl)) {
+  if (session.taskUrl && session.taskUrl === processRecord.commandTask) {
     reasons.push('cmd-task-url');
   }
 
-  const agentKind = detectAgentKind(processRecord);
   if (agentKind && session.tool && agentKind === session.tool) reasons.push('agent-tool');
   if (reasons.length === 1 && reasons[0] === 'agent-tool') {
     return { score: 0, reasons: [] };
@@ -245,25 +232,34 @@ function scoreSessionMatch(processRecord, session) {
   return { score, reasons };
 }
 
-function chooseSession(processRecord, sessions) {
+function chooseSession(processRecord, sessions, agentKind) {
+  const args = new Set(processRecord.argv || processRecord.cmdline.split(/\s+/));
   let best = null;
+  let tied = false;
+  let competing = false;
   for (const session of sessions) {
-    const match = scoreSessionMatch(processRecord, session);
+    const match = scoreSessionMatch(processRecord, session, agentKind, args);
     if (match.score <= 0) continue;
+    if (session.live || !TERMINAL_STATUSES.has(session.status)) competing = true;
+    if (best && match.score === best.score) tied = true;
     if (!best || match.score > best.score) {
+      tied = false;
       best = { session, score: match.score, reasons: match.reasons };
     }
   }
-  return best;
+  return best && { ...best, ambiguous: tied || competing };
 }
 
-function isOrphanedAgent(processRecord, session, agentKind, currentPid) {
+function isOrphanedAgent(processRecord, match, agentKind, currentPid) {
+  const session = match?.session;
   if (!agentKind || !session || processRecord.pid === currentPid) return false;
   const status = String(session.status || '').toLowerCase();
   const terminal = TERMINAL_STATUSES.has(status);
   if (!terminal) return false;
-  if (session.live) return false;
-  return processRecord.ppid === 1 || processRecord.ppid == null;
+  if (match.ambiguous || session.live || (session.tool && session.tool !== agentKind)) return false;
+  if (processRecord.ppid !== 1 || processRecord.pid <= 1 || /^[ZX]/.test(processRecord.state || '')) return false;
+  // A recycled PID, shared prompt or work directory on its own is insufficient.
+  return match.reasons.includes('cwd-workspace') && match.reasons.some(reason => ['cmd-task-url', 'screen-session', 'pid-session-process'].includes(reason));
 }
 
 /**
@@ -283,15 +279,18 @@ export function correlateProcesses(input = {}) {
     if (!processRecord.pid) continue;
 
     const agentKind = detectAgentKind(processRecord);
-    const match = chooseSession(processRecord, sessions);
+    processRecord.commandTask = firstTaskUrl(processRecord.cmdline);
+    const match = chooseSession(processRecord, sessions, agentKind);
     const targeted = targetPids.has(processRecord.pid);
     const strongMatch = match?.reasons?.some(reason => !['cwd-workspace', 'cmd-workspace', 'agent-tool'].includes(reason));
     if (!agentKind && !targeted && !strongMatch) continue;
 
     const session = match?.session || null;
-    const orphaned = isOrphanedAgent(processRecord, session, agentKind, currentPid);
+    const orphaned = isOrphanedAgent(processRecord, match, agentKind, currentPid);
     items.push({
       ...processRecord,
+      argv: undefined,
+      cmdline: redactProcessText(processRecord.cmdline),
       agentKind,
       sessionId: session?.sessionId || null,
       sessionName: session?.sessionName || null,
@@ -351,5 +350,5 @@ export function formatProcessDebugReport(report = {}) {
     if (item.cmdline) lines.push(`  cmd: ${redactProcessText(item.cmdline)}`);
   }
 
-  return lines.join('\n');
+  return redactProcessText(lines.join('\n'));
 }

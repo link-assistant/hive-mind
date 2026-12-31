@@ -1,3 +1,4 @@
+import { confirmedCommand } from '../../runtime/exec-receipt.mjs';
 import { promptText } from '../../prompts/prompt-text.mjs';
 /**
  * Guard PR base branch changes made during an agent session.
@@ -194,7 +195,7 @@ export async function getPullRequestBaseBranch({ owner, repo, prNumber, $, log }
     log,
     retryTruncatedReply: true,
   });
-  if (result.code !== 0) {
+  if (!confirmedCommand(result)) {
     const details = commandOutput(result) || 'unknown error';
     throw new Error(`Could not verify pull request base branch for #${prNumber}: ${details}`);
   }
@@ -217,7 +218,7 @@ async function getPullRequestBranchRange({ owner, repo, prNumber, $, log }) {
     log,
     retryTruncatedReply: true,
   });
-  if (result.code !== 0) {
+  if (!confirmedCommand(result)) {
     const details = commandOutput(result) || 'unknown error';
     throw new Error(`Could not verify pull request branches for #${prNumber}: ${details}`);
   }
@@ -229,8 +230,8 @@ async function getPullRequestBranchRange({ owner, repo, prNumber, $, log }) {
     throw new Error(`Could not verify pull request branches for #${prNumber}: gh returned invalid JSON`);
   }
 
-  const baseBranch = normalizeBranchName(branchRange?.baseRefName);
-  const headBranch = normalizeBranchName(branchRange?.headRefName);
+  const baseBranch = typeof branchRange?.baseRefName === 'string' && normalizeBranchName(branchRange.baseRefName);
+  const headBranch = typeof branchRange?.headRefName === 'string' && normalizeBranchName(branchRange.headRefName);
   if (!baseBranch || !headBranch) {
     throw new Error(`Could not verify pull request branches for #${prNumber}: gh returned an empty baseRefName or headRefName`);
   }
@@ -292,7 +293,7 @@ export async function ensurePullRequestBaseBranch({ owner, repo, prNumber, argv 
     label: 'gh pr edit base',
     log,
   });
-  if (editResult.code !== 0) {
+  if (!confirmedCommand(editResult)) {
     const details = commandOutput(editResult) || 'unknown error';
     throw new Error(`Could not restore pull request #${prNumber} base branch to ${expectedBaseBranch}: ${details}`);
   }

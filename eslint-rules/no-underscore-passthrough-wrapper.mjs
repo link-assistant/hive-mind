@@ -19,6 +19,8 @@
  * (i.e., no extra/partial arguments are added by the wrapper).
  */
 
+import { findVariable } from './hive-rule-support.mjs';
+
 export default {
   meta: {
     type: 'suggestion',
@@ -36,13 +38,17 @@ export default {
   create(context) {
     // Collect all underscore-prefixed imports: _foo -> true
     const underscoreImports = new Set();
+    const wrappers = [];
 
     return {
       // Track underscore-prefixed imports (both static and dynamic destructuring)
+      'Program:exit'() {
+        for (const wrapper of wrappers) checkWrapperFunction(wrapper, context, underscoreImports);
+      },
       ImportDeclaration(node) {
         for (const specifier of node.specifiers) {
           if (specifier.type === 'ImportSpecifier' && specifier.local.name.startsWith('_')) {
-            underscoreImports.add(specifier.local.name);
+            underscoreImports.add(specifier.local);
           }
         }
       },
@@ -52,7 +58,7 @@ export default {
         if (node.id && node.id.type === 'ObjectPattern' && node.init && node.init.type === 'AwaitExpression' && node.init.argument && node.init.argument.type === 'ImportExpression') {
           for (const prop of node.id.properties) {
             if (prop.type === 'Property' && prop.value && prop.value.type === 'Identifier' && prop.value.name.startsWith('_')) {
-              underscoreImports.add(prop.value.name);
+              underscoreImports.add(prop.value);
             }
           }
         }
@@ -60,7 +66,7 @@ export default {
 
       // Check function declarations: function foo(a, b) { return _foo(a, b); }
       FunctionDeclaration(node) {
-        checkWrapperFunction(node, context, underscoreImports);
+        wrappers.push(node);
       },
 
       // Check arrow function expressions assigned to variables: const foo = (a, b) => _foo(a, b);
@@ -68,7 +74,7 @@ export default {
       VariableDeclaration(node) {
         for (const declarator of node.declarations) {
           if (declarator.id && declarator.id.type === 'Identifier' && declarator.init && (declarator.init.type === 'ArrowFunctionExpression' || declarator.init.type === 'FunctionExpression')) {
-            checkWrapperFunction({ ...declarator.init, id: declarator.id }, context, underscoreImports);
+            wrappers.push({ ...declarator.init, id: declarator.id });
           }
         }
       },
@@ -90,7 +96,7 @@ function checkWrapperFunction(node, context, underscoreImports) {
 
   // Check if a corresponding _name import exists
   const underscoreName = `_${name}`;
-  if (!underscoreImports.has(underscoreName)) return;
+  if (!underscoreImports.size) return;
 
   // Get the function body's single return statement
   const body = node.body;
@@ -114,6 +120,8 @@ function checkWrapperFunction(node, context, underscoreImports) {
   }
 
   // Check if the call uses the exact same parameters (passthrough) and nothing extra
+  const binding = findVariable(context.sourceCode, returnedCall.callee);
+  if (!binding?.identifiers.some(identifier => underscoreImports.has(identifier))) return;
   const params = node.params || [];
   const callArgs = returnedCall.arguments || [];
 

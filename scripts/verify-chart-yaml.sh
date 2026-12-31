@@ -17,19 +17,21 @@ if [ ! -f "helm/hive-mind/Chart.yaml" ]; then
   exit 1
 fi
 
-if ! grep -q "^name:" helm/hive-mind/Chart.yaml; then
-  echo "Chart name not found"
-  exit 1
-fi
-
-if ! grep -q "^version:" helm/hive-mind/Chart.yaml; then
-  echo "Chart version not found"
-  exit 1
-fi
-
-if ! grep -q "^appVersion:" helm/hive-mind/Chart.yaml; then
-  echo "Chart appVersion not found"
-  exit 1
-fi
+# Helm lint validates YAML syntax in the preceding step. Check the scalar
+# fields consumed by the release job, including duplicates and empty keys.
+for field in name version appVersion; do
+  if ! awk -v key="$field" '
+    $0 ~ "^" key ":" {
+      count++
+      sub(/^[^:]+:[[:space:]]*/, "")
+      sub(/[[:space:]]*#.*/, "")
+      if ($0 ~ /[[:alnum:]]/) populated++
+    }
+    END { exit !(count == 1 && populated == 1) }
+  ' helm/hive-mind/Chart.yaml; then
+    echo "Expected one nonempty $field in Chart.yaml"
+    exit 1
+  fi
+done
 
 echo "Chart.yaml structure is valid"

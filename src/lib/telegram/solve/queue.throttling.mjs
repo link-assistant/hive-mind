@@ -20,6 +20,7 @@ import { isFormalAiTask } from '../../formal-ai/sidecar.mjs';
 import { quotaUsable } from '../../../codex-state/limit-recovery.mjs';
 import { getProvider } from '../../git-hosting/index.mjs';
 import { hosts, parseCloudUrl } from '../../git-hosting/hosts.mjs';
+import { admissionCpu } from '../../queue/task-cpu.mjs';
 import { getLimitCache, CACHE_TTL, getCachedAntigravityLimits, getCachedClaudeLimits, getCachedCodexLimits, getCachedGitHubLimits, getCachedMemoryInfo, getCachedCpuInfo, getCachedDiskInfo } from '../../limits/index.mjs';
 import { formatWaitingReason } from './queue.helpers.mjs';
 import { systemLimits } from '../../config/config.mjs';
@@ -119,7 +120,8 @@ export async function checkSystemResources(queue, totalProcessing = 0, options =
   }
   const cpuResult = await getCachedCpuInfo(queue.verbose);
   if (cpuResult.success) {
-    const { usageRatio } = cpuResult.cpuLoad;
+    const host = cpuResult.cpuLoad;
+    const usageRatio = host.usageRatio >= QUEUE_CONFIG.thresholds.cpu.value ? await admissionCpu(queue, host, options) : host.usageRatio;
     const usagePercent = usageRatio * 100;
     if (usageRatio >= QUEUE_CONFIG.thresholds.cpu.value) {
       const reason = formatWaitingReason('cpu', usagePercent, QUEUE_CONFIG.thresholds.cpu.value, { locale }) + (cpuResult.cpuLoad.scope ? ' (' + cpuResult.cpuLoad.scope + ')' : '');
@@ -141,11 +143,12 @@ export async function checkSystemResources(queue, totalProcessing = 0, options =
   }
   // Check disk space (using cached value).
   const diskResult = await getCachedDiskInfo(queue.verbose);
-  const disk = diskResult.diskSpace;
+  const stores = diskResult.diskSpace?.stores || [diskResult.diskSpace];
+  const disk = stores.find(store => store?.availableBytes < systemLimits.minDiskSpaceMb * 2 ** 20) ?? stores.filter(Boolean).sort((a, b) => b.usedRatio - a.usedRatio)[0];
   if (disk?.availableBytes < systemLimits.minDiskSpaceMb * 2 ** 20) {
     queue.recordThrottle('disk_minimum');
     reasons.push(`Disk (${disk.freeScope || disk.scope}) · ${Math.floor(disk.availableBytes / 2 ** 20)} MiB available, minimum ${systemLimits.minDiskSpaceMb} MiB`);
-  } else if (diskResult.success) {
+  } else if (disk) {
     const usedRatio = disk.usedRatio;
     if (usedRatio >= QUEUE_CONFIG.thresholds.disk.value) {
       const reason = formatWaitingReason('disk', usedRatio * 100, QUEUE_CONFIG.thresholds.disk.value, { locale }) + (disk.scope ? ' (' + disk.scope + ')' : '');
@@ -165,6 +168,7 @@ export async function checkSystemResources(queue, totalProcessing = 0, options =
       }
     }
   }
+  if (options.recovery && (!memResult.success || !cpuResult.success || !diskResult.success)) reasons.push('Waiting for verified resource readings.');
   return { ok: reasons.length === 0 && !rejected, reasons, oneAtATime, rejected, rejectReason };
 }
 

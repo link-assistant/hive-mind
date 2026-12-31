@@ -3,7 +3,8 @@
 import { randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { basename } from 'node:path';
-import { Readable } from 'node:stream';
+import { addAbortSignal, Readable } from 'node:stream';
+import { boundedProbe } from '../../runtime/probe-deadline.mjs';
 
 const uploadFields = new Set(['document', 'photo', 'video', 'audio', 'voice', 'video_note', 'animation', 'sticker', 'thumbnail', 'thumb', 'media', 'cover']);
 const limit = 50 * 1024 * 1024;
@@ -16,11 +17,17 @@ export function uploadStore(db, now) {
   const remove = tokens => {
     for (const token of tokens) db.prepare('DELETE FROM upload_chunks WHERE token=?').run(token);
   };
-  async function prepare(payload, signal) {
+  async function prepare(payload, parent) {
+    // Text-only responses are still durable even when dispatch is cancelled.
+    if (!Object.keys(payload).some(key => uploadFields.has(key) && payload[key] && typeof payload[key] === 'object')) return { payload, tokens: [] };
+    // Leave time for dispatch inside the receipt worker's three minute RPC.
+    const deadline = AbortSignal.timeout(120000);
+    const signal = parent ? AbortSignal.any([parent, deadline]) : deadline;
     const tokens = [];
     // Serialize input streams to bound memory and open file descriptors.
     /* eslint-disable no-await-in-loop */
     async function visit(value, fileField = false) {
+      signal.throwIfAborted();
       if (!value || typeof value !== 'object') return value;
       if (fileField && (Buffer.isBuffer(value) || value.source != null)) {
         const direct = Buffer.isBuffer(value);
@@ -32,8 +39,11 @@ export function uploadStore(db, now) {
         let parts = 0;
         const stream = file ? createReadStream(source, { highWaterMark: chunkSize, signal }) : Buffer.isBuffer(source) ? [source] : source;
         if (!Array.isArray(stream) && !stream?.[Symbol.asyncIterator]) throw new Error('Unsupported upload source');
+        // A stalled Readable, including one transferred from the parent,
+        // must wake even if no more data or end event arrives.
+        if (!file && stream instanceof Readable) addAbortSignal(signal, stream);
         for await (const piece of stream) {
-          signal?.throwIfAborted();
+          signal.throwIfAborted();
           const bytes = Buffer.isBuffer(piece) ? piece : Buffer.from(piece);
           size += bytes.length;
           if (size > limit) throw new Error('Telegram upload exceeds spool limit');
@@ -52,7 +62,11 @@ export function uploadStore(db, now) {
     }
     /* eslint-enable no-await-in-loop */
     try {
-      return { payload: await visit(payload), tokens };
+      // Third-party iterators may ignore cancellation. A late chunk must
+      // fail the signal check above before it can recreate removed rows.
+      const prepared = await boundedProbe('stage Telegram upload', () => visit(payload), signal);
+      signal.throwIfAborted();
+      return { payload: prepared, tokens };
     } catch (error) {
       remove(tokens);
       throw error;

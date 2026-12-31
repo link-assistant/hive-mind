@@ -126,8 +126,8 @@ export const describeRouterAuthSurface = ({ tool = 'claude', env = process.env, 
 
   if (CLAUDE_TOOLS.has(normalizedTool)) {
     const conventional = path.join(homeDir, '.claude');
-    const config = resolveClaudeConfigDirectory(env, homeDir);
-    for (const root of new Set([conventional, config, resolveClaudeCredentialDirectory(env, homeDir)])) forbidden(path.join(root, '.credentials.json'), 'a Claude OAuth credential file');
+    const config = path.resolve(cwd, resolveClaudeConfigDirectory(env, homeDir));
+    for (const root of new Set([conventional, config, path.resolve(cwd, resolveClaudeCredentialDirectory(env, homeDir))])) forbidden(path.join(root, '.credentials.json'), 'a Claude OAuth credential file');
     for (const statePath of new Set([path.join(homeDir, '.claude.json'), path.join(config, '.claude.json')]))
       entries.push({
         path: statePath,
@@ -164,7 +164,7 @@ export const describeRouterAuthSurface = ({ tool = 'claude', env = process.env, 
   }
 
   if (normalizedTool === 'codex') {
-    const codexHome = String(env?.CODEX_HOME || '').trim() || path.join(homeDir, '.codex');
+    const codexHome = path.resolve(cwd, env?.CODEX_HOME || path.join(homeDir, '.codex'));
     entries.push({
       path: path.join(codexHome, 'auth.json'),
       kind: 'codex-auth',
@@ -201,7 +201,7 @@ export const describeRouterAuthSurface = ({ tool = 'claude', env = process.env, 
   forbidden(path.join(homeDir, '.netrc'), 'a ~/.netrc');
   forbidden(path.join(homeDir, '.git-credentials'), 'a ~/.git-credentials store');
   forbidden(path.join(cwd, '.netrc'), 'a .netrc in the workspace');
-  const ghConfigDir = String(env?.GH_CONFIG_DIR || '').trim() || path.join(homeDir, '.config', 'gh');
+  const ghConfigDir = path.resolve(cwd, env?.GH_CONFIG_DIR || path.join(env?.XDG_CONFIG_HOME || path.join(homeDir, '.config'), 'gh'));
   entries.push({ path: path.join(ghConfigDir, 'hosts.yml'), kind: 'gh-hosts', check: text => (text !== null && /^\s*oauth_token\s*:/m.test(text) ? 'a gh oauth_token was stored in hosts.yml' : null) });
   return entries;
 };

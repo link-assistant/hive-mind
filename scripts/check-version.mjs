@@ -23,21 +23,14 @@
  *   - 1: Manual version changes detected
  */
 
-import { execSync } from 'child_process';
+import { execFileSync } from 'node:child_process';
 
-/**
- * Execute a shell command and return trimmed output
- * @param {string} command - The command to execute
- * @returns {string} - The trimmed command output
- */
-function exec(command) {
-  try {
-    return execSync(command, { encoding: 'utf-8' }).trim();
-  } catch (error) {
-    console.error(`Error executing command: ${command}`);
-    console.error(error.message);
-    return '';
-  }
+const git = (...args) => execFileSync('git', args, { encoding: 'utf8', stdio: 'pipe' }).trim();
+
+function versionAt(revision) {
+  const version = JSON.parse(git('show', revision + ':package.json')).version;
+  if (typeof version !== 'string' || !version.trim()) throw new Error('Missing package version');
+  return version;
 }
 
 /**
@@ -61,29 +54,6 @@ function shouldSkipVersionCheck() {
 }
 
 /**
- * Get the version diff from package.json
- * @returns {string} The version diff line if found, empty string otherwise
- */
-function getVersionDiff() {
-  const baseRef = process.env.GITHUB_BASE_REF || 'main';
-
-  // Get the diff for package.json, looking for added lines with "version"
-  const diffCommand = `git diff origin/${baseRef}...HEAD -- package.json`;
-  const diff = exec(diffCommand);
-
-  if (!diff) {
-    return '';
-  }
-
-  // Look for added lines (starting with +) containing "version"
-  // Match pattern: +"version": "x.y.z"
-  const versionChangePattern = /^\+\s*"version"\s*:\s*"[^"]+"/m;
-  const match = diff.match(versionChangePattern);
-
-  return match ? match[0] : '';
-}
-
-/**
  * Main function to check for version changes
  */
 function checkVersion() {
@@ -96,10 +66,18 @@ function checkVersion() {
     process.exit(0);
   }
 
-  // Get the version diff
-  const versionDiff = getVersionDiff();
-
-  if (versionDiff) {
+  let changed;
+  try {
+    const baseRef = process.env.GITHUB_BASE_REF || 'main';
+    const ref = 'refs/remotes/origin/' + baseRef;
+    git('check-ref-format', ref);
+    const base = git('merge-base', ref, 'HEAD');
+    changed = versionAt(base) !== versionAt('HEAD');
+  } catch {
+    console.error('::error::Cannot verify package.json versions. Check the base ref, full history and both manifests.');
+    process.exit(1);
+  }
+  if (changed) {
     console.error('::error::Manual version change detected in package.json');
     console.error('');
     console.error('Version changes in package.json are prohibited in pull requests.');
@@ -109,8 +87,6 @@ function checkVersion() {
     console.error('  1. Add a changeset file describing your changes (npx changeset)');
     console.error('  2. The release workflow will automatically bump the version when merged');
     console.error('');
-    console.error('Detected change:');
-    console.error(versionDiff);
     process.exit(1);
   }
 

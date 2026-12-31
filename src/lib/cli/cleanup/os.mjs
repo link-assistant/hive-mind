@@ -1,6 +1,7 @@
+import { workspaceRemovalBlocker, sameEntry, verifyRemoval } from '../../workspace/removal.mjs';
+import { workspaceGitEnvironment } from '../../../recovery/workspace.mjs';
+import { findBusySolverWorkspaces } from '../../resources/disk-guard.mjs';
 import { buildUrl } from '../../git-hosting/hosts.mjs';
-import { withTarget } from '../../git-hosting/context.mjs';
-import { readHeadBranch } from '../../github/pulls/head-branch.mjs';
 /**
  * OS-interaction layer for the `hive-cleanup` command (issue #1848).
  *
@@ -20,28 +21,17 @@ import { readHeadBranch } from '../../github/pulls/head-branch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-import { wrapRunnerWithTransientRetry } from '../../github/operation-retry.mjs';
 
 import { extractTaskRefsFromCommand, isDockerIsolationSessionName, parseDockerContainerExitCode, parseRemoteUrl } from './index.mjs';
 import { correlateProcesses, parseStartCommandLogMetadata, redactProcessText } from '../../runtime/process-debug.mjs';
 import { buildSystemCleanupPlan, estimateSystemCleanupPlan, formatSystemCleanupEstimateLine, formatSystemCleanupTotalLine } from '../../resources/system-cleanup-estimates.mjs';
-import { containerEvidencePending, evidencePending } from '../../github/logs/retention.mjs';
+import { verifyStoppedLayer } from '../../sessions/monitor/docker-preservation.mjs';
+import { removeStoppedContainer } from '../../docker/isolation/snapshot-proof.mjs';
+import { evidencePending } from '../../github/logs/retention.mjs';
 import { getProtectedTaskContainerNames } from '../../sessions/store.mjs';
 
-// Issue #3552: the `gh` calls below are retried on transient GitHub faults.
-const execFileAsync = wrapRunnerWithTransientRetry(promisify(execFile));
-
-/** Bound child processes and keep the event loop responsive during cleanup. */
-async function tryExecAsync(cmd, args, options = {}) {
-  try {
-    const { stdout } = await execFileAsync(cmd, args, { encoding: 'utf8', killSignal: 'SIGKILL', timeout: options.timeout ?? 20000, maxBuffer: 64 * 1024 * 1024, ...options });
-    return stdout.trim();
-  } catch {
-    return null;
-  }
-}
+import { execFileAsync, tryExecAsync } from './active-tasks.mjs';
+export { listActiveTaskRefsFromProc, listLiveSessionIds, listActiveTaskRefsFromSessions, resolvePrHeadBranch, listSessionTasks, getActiveTasks } from './active-tasks.mjs';
 
 /** The tmp root cleanup operates on (honours TMPDIR via os.tmpdir()). */
 export function getTempRoot() {
@@ -55,24 +45,12 @@ export function getTempRoot() {
  * @returns {Array<{name: string, path: string, isDirectory: boolean}>}
  */
 export function listTempEntries(tempRoot) {
-  let dirents;
-  try {
-    dirents = fs.readdirSync(tempRoot, { withFileTypes: true });
-  } catch {
-    return [];
-  }
-  return dirents.map(d => {
-    const full = path.join(tempRoot, d.name);
-    let isDirectory = d.isDirectory();
-    // Resolve symlinks defensively (don't follow into them for deletion though).
-    if (d.isSymbolicLink()) {
-      try {
-        isDirectory = fs.statSync(full).isDirectory();
-      } catch {
-        isDirectory = false;
-      }
-    }
-    return { name: d.name, path: full, isDirectory };
+  return fs.readdirSync(tempRoot).flatMap(name => {
+    const full = path.join(tempRoot, name);
+    const stat = fs.lstatSync(full, { throwIfNoEntry: false });
+    if (!stat) return [];
+    const { dev, ino, ctimeMs } = stat;
+    return [{ name, path: full, isDirectory: stat.isDirectory(), identity: { dev, ino, ctimeMs } }];
   });
 }
 
@@ -103,13 +81,12 @@ export async function getPathSize(targetPath) {
  * @returns {Promise<{branch: string|null, remotes: Array<{owner, repo, url}>, dirty: boolean}|null>}
  */
 export async function readFolderGitInfo(dir) {
-  // Cheap check: is it a git work tree?
-  const isRepo = await tryExecAsync('git', ['-C', dir, 'rev-parse', '--is-inside-work-tree']);
-  if (isRepo !== 'true') return null;
-
-  const branch = (await tryExecAsync('git', ['-C', dir, 'branch', '--show-current'])) || null;
-
-  const remotesRaw = (await tryExecAsync('git', ['-C', dir, 'remote', '-v'])) || '';
+  const git = (...args) => tryExecAsync('git', ['-C', dir, ...args], { env: workspaceGitEnvironment() });
+  const isRepo = await git('rev-parse', '--is-inside-work-tree');
+  if (isRepo !== 'true') return (await workspaceRemovalBlocker(dir)) ? { branch: null, remotes: [], dirty: true } : null;
+  const branch = await git('branch', '--show-current');
+  const remotesRaw = await git('remote', '-v');
+  if (branch === null || remotesRaw === null) return { branch: branch || null, remotes: [], dirty: true };
   const remotes = [];
   const seen = new Set();
   for (const line of remotesRaw.split('\n')) {
@@ -125,77 +102,13 @@ export async function readFolderGitInfo(dir) {
     }
   }
 
-  // Dirty if there are uncommitted changes OR commits not present on any remote.
-  const status = await tryExecAsync('git', ['-C', dir, 'status', '--porcelain']);
-  let dirty = Boolean(status && status.length > 0);
-  if (!dirty && branch) {
-    // Unpushed local commits: branch exists but has no upstream, or is ahead.
-    const upstream = await tryExecAsync('git', ['-C', dir, 'rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}']);
-    if (!upstream) {
-      // No upstream tracking: check whether the branch commit exists on a remote.
-      const head = await tryExecAsync('git', ['-C', dir, 'rev-parse', 'HEAD']);
-      const onRemote = head ? await tryExecAsync('git', ['-C', dir, 'branch', '-r', '--contains', head]) : null;
-      dirty = !onRemote;
-    } else {
-      const counts = await tryExecAsync('git', ['-C', dir, 'rev-list', '--left-right', '--count', `${upstream}...HEAD`]);
-      if (counts) {
-        const ahead = parseInt(counts.split(/\s+/)[1] || '0', 10);
-        dirty = ahead > 0;
-      }
-    }
-  }
-
-  return { branch, remotes, dirty };
+  const dirty = Boolean(await workspaceRemovalBlocker(dir, { requireCheckout: true }));
+  return { branch: branch || null, remotes, dirty };
 }
 
-/**
- * Scan /proc to find paths under tempRoot that are the cwd of, or an open fd /
- * mapped file of, a running process. Linux-only; returns an empty set elsewhere.
- *
- * @param {string} tempRoot
- * @returns {Set<string>} absolute top-level entry paths under tempRoot
- */
-export function listProcessHeldPaths(tempRoot) {
-  const held = new Set();
-  let pids;
-  try {
-    pids = fs.readdirSync('/proc').filter(name => /^\d+$/.test(name));
-  } catch {
-    return held; // Not Linux / no procfs.
-  }
-
-  const normalizedRoot = tempRoot.endsWith(path.sep) ? tempRoot : tempRoot + path.sep;
-  const recordIfUnderRoot = target => {
-    if (!target) return;
-    if (target === tempRoot || target.startsWith(normalizedRoot)) {
-      // Reduce to the top-level entry directly under tempRoot.
-      const rest = target.slice(normalizedRoot.length);
-      const first = rest.split(path.sep)[0];
-      if (first) held.add(path.join(tempRoot, first));
-    }
-  };
-
-  for (const pid of pids) {
-    // cwd of the process (covers git/claude children that chdir into the clone).
-    try {
-      recordIfUnderRoot(fs.readlinkSync(`/proc/${pid}/cwd`));
-    } catch {
-      /* process gone or permission denied */
-    }
-    // open file descriptors.
-    try {
-      for (const fd of fs.readdirSync(`/proc/${pid}/fd`)) {
-        try {
-          recordIfUnderRoot(fs.readlinkSync(`/proc/${pid}/fd/${fd}`));
-        } catch {
-          /* fd vanished */
-        }
-      }
-    } catch {
-      /* no fd dir / permission */
-    }
-  }
-  return held;
+// Use the same process evidence for preview and confirmation as the disk guard.
+export function listProcessHeldPaths(tempRoot, entries = listTempEntries(tempRoot), onIncomplete) {
+  return findBusySolverWorkspaces({ workspaces: entries, onIncomplete });
 }
 
 function parseProcStat(raw) {
@@ -210,6 +123,7 @@ function parseProcStat(raw) {
     .split(/\s+/);
   return {
     commandName,
+    startTicks: Number(fields[19]) || null,
     state: fields[0] || null,
     ppid: Number(fields[1]) || 0,
     pgid: Number(fields[2]) || null,
@@ -233,10 +147,9 @@ function readProcLink(filePath) {
   }
 }
 
-function readProcCmdline(pid, fallbackName) {
+function readProcArgv(pid) {
   const raw = readProcText(`/proc/${pid}/cmdline`);
-  const cmdline = raw ? raw.replace(/\0/g, ' ').trim() : '';
-  return cmdline || fallbackName || '';
+  return raw ? raw.replace(/\0$/, '').split('\0') : [];
 }
 
 function readProcScreenSessionName(pid) {
@@ -273,7 +186,8 @@ export function listProcessRecords({ includeMetadata = true } = {}) {
     if (!stat) continue;
     const record = { pid, ...stat };
     if (includeMetadata) {
-      record.cmdline = readProcCmdline(pid, stat.commandName);
+      record.argv = readProcArgv(pid);
+      record.cmdline = record.argv.join(' ') || stat.commandName;
       record.cwd = readProcLink(`/proc/${pid}/cwd`);
       record.exe = readProcLink(`/proc/${pid}/exe`);
       record.screenSessionName = readProcScreenSessionName(pid);
@@ -371,9 +285,12 @@ export function parseDockerPsJsonLines(output) {
 export async function listDockerIsolationContainers() {
   let out;
   try {
-    out = (await execFileAsync('docker', ['ps', '-a', '--format', '{{json .}}'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 20000, maxBuffer: 64 * 1024 * 1024 })).stdout;
+    out = (await execFileAsync('docker', ['ps', '-a', '--no-trunc', '--format', '{{json .}}'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 20000, maxBuffer: 64 * 1024 * 1024 })).stdout;
   } catch (error) {
-    if (error.code === 'ENOENT') return [];
+    if (error.code === 'ENOENT') {
+      console.warn('Docker CLI unavailable. Skipping container cleanup.');
+      return [];
+    }
     throw new Error('Cannot list Docker containers. Check Docker socket access or use hive-manager deploy cleanup. ' + String(error.stderr || error.message).trim(), { cause: error });
   }
   if (!out) return [];
@@ -559,13 +476,15 @@ function buildChildrenMap(processes) {
 function collectProcessTree(rootPid, children) {
   const seen = new Set();
   const ordered = [];
-  const visit = pid => {
-    if (!pid || seen.has(pid)) return;
+  const stack = [rootPid];
+  while (stack.length) {
+    const pid = stack.pop();
+    if (!pid || seen.has(pid)) continue;
     seen.add(pid);
-    for (const child of children.get(pid) || []) visit(child);
     ordered.push(pid);
-  };
-  visit(rootPid);
+    for (const child of children.get(pid) || []) stack.push(child);
+  }
+  ordered.reverse();
   return ordered;
 }
 
@@ -583,9 +502,15 @@ export function signalProcessTree(rootPid, processes, options = {}) {
   const children = buildChildrenMap(processes);
   const targets = collectProcessTree(Number(rootPid), children).filter(pid => pid !== currentPid && pid > 1);
   const results = [];
-
+  const byPid = new Map(processes.map(record => [record.pid, record]));
+  const readStat = options.readStat || (pid => parseProcStat(readProcText('/proc/' + pid + '/stat')));
+  // Refuse the entire tree if the root has changed since discovery.
+  if (!Number.isSafeInteger(rootPid) || rootPid <= 1 || rootPid === currentPid || !sameProcess(byPid.get(rootPid), readStat(rootPid))) {
+    return [{ pid: rootPid, signal, ok: false, error: 'Root identity changed or unavailable' }];
+  }
   for (const pid of targets) {
     try {
+      if (!sameProcess(byPid.get(pid), readStat(pid))) throw new Error('Process identity changed or unavailable');
       process.kill(pid, signal);
       results.push({ pid, signal, ok: true });
     } catch (error) {
@@ -603,262 +528,17 @@ export function signalProcessTree(rootPid, processes, options = {}) {
  * @returns {Array<{rootPid: number, results: Array}>}
  */
 export function signalOrphanedAgentTrees(report, options = {}) {
-  const processes = listProcessRecords();
-  return (report.orphans || []).map(orphan => ({
-    rootPid: orphan.pid,
-    results: signalProcessTree(orphan.pid, processes, options),
-  }));
+  const processes = (options.snapshot || listProcessRecords)();
+  return (report.orphans || []).map(orphan => {
+    const root = processes.find(row => row.pid === orphan.pid);
+    const verified = sameProcess(orphan, root) && typeof root.cwd === 'string' && path.isAbsolute(root.cwd) && path.normalize(root.cwd) === orphan.cwd && Boolean(root.exe) && root.exe === orphan.exe && typeof root.cmdline === 'string' && redactProcessText(root.cmdline.replace(/\s+/g, ' ').trim()) === orphan.cmdline;
+    const results = verified ? signalProcessTree(orphan.pid, processes, options) : [{ pid: orphan.pid, signal: options.signal || 'SIGTERM', ok: false, error: 'Orphan identity changed or unavailable' }];
+    return { rootPid: orphan.pid, results };
+  });
 }
 
-/**
- * Collect task references (owner/repo/number/type) from running solve/hive
- * processes by scanning /proc/<pid>/cmdline.
- *
- * @returns {Promise<Array<{owner, repo, type, number}>>}
- */
-export async function listActiveTaskRefsFromProc({ sameMountNamespace = false } = {}) {
-  const refs = [];
-  const seen = new Set();
-  let pids;
-  try {
-    pids = (await fs.promises.readdir('/proc')).filter(name => /^\d+$/.test(name));
-  } catch {
-    return refs;
-  }
-  // Read every cmdline concurrently; the loop below keeps the /proc order.
-  const cmdlines = await Promise.all(
-    pids.map(pid =>
-      fs.promises.readFile(`/proc/${pid}/cmdline`, 'utf8').then(
-        raw => raw.replace(/\0/g, ' ').trim(),
-        () => null
-      )
-    )
-  );
-  const namespace = sameMountNamespace ? await fs.promises.readlink('/proc/self/ns/mnt').catch(() => null) : null;
-  for (const [index, cmdline] of cmdlines.entries()) {
-    if (!cmdline || !/(?:github\.com|gitlab\.com|bitbucket\.org)/i.test(cmdline)) continue;
-    const taskRefs = extractTaskRefsFromCommand(cmdline);
-    if (namespace && taskRefs.length) {
-      const taskNamespace = await fs.promises.readlink(`/proc/${pids[index]}/ns/mnt`).catch(() => null);
-      if (taskNamespace && taskNamespace !== namespace) continue;
-    }
-    for (const ref of taskRefs) {
-      const key = `${ref.provider || 'github'}/${ref.owner}/${ref.repo}#${ref.number}:${ref.type}`;
-      if (!seen.has(key)) {
-        seen.add(key);
-        refs.push(ref);
-      }
-    }
-  }
-  return refs;
-}
-
-/**
- * Discover currently-running isolation session UUIDs from start-command's live
- * session managers (screen / tmux). These names are the session UUIDs.
- *
- * @deprecated Superseded by {@link listSessionTasks}, which sources every
- * session (active *and* finished) from the single `$ --list` catalog rather
- * than re-deriving liveness from `screen -ls`/`tmux ls`. Retained as a
- * documented building block (issue #1848 case study) and for callers that only
- * want live screen/tmux UUIDs without start-command.
- *
- * @returns {Promise<string[]>}
- */
-export async function listLiveSessionIds() {
-  const ids = new Set();
-
-  const screenOut = await tryExecAsync('screen', ['-ls']);
-  if (screenOut) {
-    for (const m of screenOut.matchAll(/^\s*\d+\.([0-9a-f-]{8,})\s/gim)) {
-      ids.add(m[1]);
-    }
-  }
-
-  const tmuxOut = await tryExecAsync('tmux', ['ls', '-F', '#{session_name}']);
-  if (tmuxOut) {
-    for (const line of tmuxOut.split('\n')) {
-      const name = line.trim();
-      if (/^[0-9a-f-]{8,}$/i.test(name)) ids.add(name);
-    }
-  }
-
-  return [...ids];
-}
-
-/**
- * Query `$ --status <uuid>` for each live session and extract task references
- * from executing sessions' command lines. Optional; reuses isolation-runner.
- *
- * @deprecated Superseded by {@link listSessionTasks} (issue #1927 review), which
- * reads the whole catalog from one `$ --list` call instead of N per-session
- * `$ --status` queries and also surfaces finished sessions. Kept for the issue
- * #1848 case study and backward compatibility.
- *
- * @param {string[]} sessionIds
- * @returns {Promise<Array<{owner, repo, type, number}>>}
- */
-export async function listActiveTaskRefsFromSessions(sessionIds) {
-  if (!sessionIds || sessionIds.length === 0) return [];
-  let querySessionStatus;
-  let isTerminalSessionStatus;
-  try {
-    ({ querySessionStatus, isTerminalSessionStatus } = await import('../../docker/isolation/index.mjs'));
-  } catch {
-    return [];
-  }
-  const refs = [];
-  const seen = new Set();
-  for (const id of sessionIds) {
-    let status;
-    try {
-      status = await querySessionStatus(id);
-    } catch {
-      continue;
-    }
-    if (!status || !status.exists) continue;
-    if (status.status && isTerminalSessionStatus(status.status)) continue;
-    if (!status.command) continue;
-    for (const ref of extractTaskRefsFromCommand(status.command)) {
-      const key = `${ref.provider || 'github'}/${ref.owner}/${ref.repo}#${ref.number}:${ref.type}`;
-      if (!seen.has(key)) {
-        seen.add(key);
-        refs.push({
-          ...ref,
-          sessionId: status.uuid || id,
-          sessionName: status.sessionName || id,
-          status: status.status || null,
-          workspace: status.workingDirectory || null,
-        });
-      }
-    }
-  }
-  return refs;
-}
-
-/**
- * Resolve the head branch of a PR via `gh pr view`. Returns null on failure
- * (offline, no gh, not found) — callers fall back to issue-prefix matching.
- *
- * @param {{owner, repo, number}} ref
- * @returns {Promise<string|null>}
- */
-export async function resolvePrHeadBranch(ref) {
-  const out = await withTarget(ref, () => readHeadBranch(tryExecAsync, ref));
-  return out || null;
-}
-
-/**
- * Enumerate ALL tasks known to start-command from the single `$ --list` source
- * (issue #1927 review): one record per GitHub issue/PR reference found in each
- * session's command line, carrying that session's id/name/status/workspace and a
- * `terminal` flag (whether the session has finished). Unlike
- * {@link listActiveTaskRefsFromSessions}, this includes *completed* sessions so a
- * stale `gh-issue-solver-*` folder can be annotated with the PR and session it
- * once belonged to — even after the task is no longer running.
- *
- * This consolidates session enumeration onto start-command's own `$ --list`
- * (which knows every session, not just the ones still alive in screen/tmux) so
- * `/queue`, `/limits`, the monitor and cleanup all read the same `$` data.
- *
- * @param {Object} [options]
- * @param {boolean} [options.verbose=false]
- * @param {boolean} [options.resolveBranches=false] - resolve PR head branches via gh
- * @returns {Promise<Array<{owner, repo, type, number, branch: string|null, sessionId: string|null, sessionName: string|null, status: string|null, exitCode: number|null, isolation: string|null, workspace: string|null, terminal: boolean, startTime: string|null}>>}
- */
-export async function listSessionTasks(options = {}) {
-  const { verbose = false, resolveBranches = false } = options;
-  let listIsolationSessions;
-  let isTerminalSessionStatus;
-  try {
-    ({ listIsolationSessions, isTerminalSessionStatus } = await import('../../docker/isolation/index.mjs'));
-  } catch {
-    return [];
-  }
-
-  let sessions;
-  try {
-    sessions = await listIsolationSessions(verbose);
-  } catch {
-    return [];
-  }
-
-  // Newest session first, so when several sessions worked the same issue/PR the
-  // most recent one is the match a folder gets annotated with.
-  const sorted = [...sessions].sort((a, b) => new Date(b.startTime || 0).getTime() - new Date(a.startTime || 0).getTime());
-
-  const tasks = [];
-  for (const session of sorted) {
-    if (!session || !session.command) continue;
-    const terminal = !!(session.status && isTerminalSessionStatus(session.status));
-    for (const ref of extractTaskRefsFromCommand(session.command)) {
-      tasks.push({
-        ...ref,
-        branch: null,
-        sessionId: session.uuid || null,
-        sessionName: session.sessionName || null,
-        status: session.status || null,
-        exitCode: session.exitCode ?? null,
-        isolation: session.isolation || null,
-        workspace: session.workingDirectory || null,
-        terminal,
-        startTime: session.startTime || null,
-      });
-    }
-  }
-
-  if (resolveBranches) {
-    const branchCache = new Map();
-    for (const task of tasks) {
-      if (task.type !== 'pull') continue;
-      const key = `${task.provider || 'github'}/${task.owner}/${task.repo}#${task.number}`;
-      if (!branchCache.has(key)) branchCache.set(key, await resolvePrHeadBranch(task));
-      task.branch = branchCache.get(key);
-    }
-  }
-
-  return tasks;
-}
-
-/**
- * Build the full active-task list, resolving PR head branches where possible.
- *
- * @param {Object} [options]
- * @param {boolean} [options.useSessions=true] - also consult `$ --list` sessions
- * @param {boolean} [options.resolveBranches=true] - resolve PR head branches via gh
- * @param {boolean} [options.excludeDocker=false] - restrict activity to tasks sharing this installation
- * @param {Array} [options.sessionTasks] - pre-fetched `listSessionTasks()` result to reuse
- * @returns {Promise<Array<{owner, repo, type, number, branch: string|null}>>}
- */
-export async function getActiveTasks(options = {}) {
-  const { useSessions = true, resolveBranches = true, sessionTasks = null, excludeDocker = false } = options;
-  const refs = [...(await listActiveTaskRefsFromProc({ sameMountNamespace: excludeDocker }))];
-  const seen = new Set(refs.map(r => `${r.provider || 'github'}/${r.owner}/${r.repo}#${r.number}:${r.type}`));
-
-  if (useSessions) {
-    // Active = sessions start-command still reports as non-terminal. Reuse the
-    // shared `$ --list` enumeration (optionally pre-fetched by the caller so the
-    // catalog is read only once).
-    const allSessionTasks = sessionTasks || (await listSessionTasks({ verbose: false, resolveBranches: false }));
-    for (const task of allSessionTasks) {
-      if (task.terminal || (excludeDocker && task.isolation === 'docker')) continue;
-      const key = `${task.provider || 'github'}/${task.owner}/${task.repo}#${task.number}:${task.type}`;
-      if (!seen.has(key)) {
-        seen.add(key);
-        refs.push(task);
-      }
-    }
-  }
-
-  const tasks = [];
-  for (const ref of refs) {
-    let branch = ref.branch || null;
-    if (!branch && ref.type === 'pull' && resolveBranches) {
-      branch = await resolvePrHeadBranch(ref);
-    }
-    tasks.push({ ...ref, branch });
-  }
-  return tasks;
+function sameProcess(before, after) {
+  return Number.isSafeInteger(before?.startTicks) && before.startTicks > 0 && before.startTicks === after?.startTicks && Number.isSafeInteger(before.ppid) && before.ppid === after.ppid && Boolean(before.commandName) && before.commandName === after.commandName;
 }
 
 /**
@@ -867,29 +547,37 @@ export async function getActiveTasks(options = {}) {
  * @param {string} targetPath
  * @returns {Promise<boolean>}
  */
-export async function removePath(targetPath) {
+export async function removePath(targetPath, { keepDirty = true, requireCheckout = false, expected } = {}) {
   try {
-    if (await evidencePending(targetPath)) return false;
+    const initial = await fs.promises.lstat(targetPath);
+    if (expected && !sameEntry(expected, initial)) return false;
+    if (requireCheckout && !initial.isDirectory()) return false;
+    if (initial.isDirectory() && (await evidencePending(targetPath))) return false;
+    if (initial.isDirectory() && (await workspaceRemovalBlocker(targetPath, { requireCheckout, keepDirty }))) return false;
+    const current = await fs.promises.lstat(targetPath);
+    if (!sameEntry(initial, current)) return false;
     await fs.promises.rm(targetPath, { recursive: true, force: true });
+    await verifyRemoval(targetPath);
     return true;
   } catch {
     return false;
   }
 }
 
-/**
- * Remove a Docker-isolation task container by session UUID. Returns false for
- * invalid names, missing docker, missing containers, or docker errors.
- *
- * @param {string} containerName
- * @returns {Promise<boolean>}
- */
-export async function removeDockerContainer(containerName) {
-  if (!isDockerIsolationSessionName(containerName)) return false;
-  if ((await getProtectedTaskContainerNames()).has(containerName)) return false;
-  const state = await tryExecAsync('docker', ['inspect', '--format', '{{.State.Paused}}', containerName], { timeout: 30000 });
-  if (!state || state.trim() !== 'false' || (await containerEvidencePending(containerName))) return false;
-  return (await tryExecAsync('docker', ['rm', '--', containerName], { timeout: 180000, stdio: ['ignore', 'pipe', 'pipe'] })) !== null;
+// The preview identifies the container. Immediately before removal require
+// a stopped, unchanged layer and a matching execution on both inspections.
+export async function removeDockerContainer(item, { run = execFileAsync, protectedNames = getProtectedTaskContainerNames } = {}) {
+  const { name, id, exitCode, state, reason, session } = item || {};
+  if (!isDockerIsolationSessionName(name) || state !== 'exited' || item.running || item.retainForResume) return false;
+  if (reason !== 'finished-container' && !(reason === 'successful-container' && exitCode === 0)) return false;
+  try {
+    if ((await protectedNames()).has(name)) return false;
+    const proof = await verifyStoppedLayer({ id, name, uuid: session?.sessionId || name, exitCode, run });
+    if (!proof || (await protectedNames()).has(name)) return false;
+    return await removeStoppedContainer(proof.id, run);
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -913,7 +601,7 @@ export async function runSystemCleanup(options = {}) {
   const containerNames = docker && (!dryRun || protectedNames.size) ? await execFn('docker', ['ps', '-a', '--format', '{{.Names}}']) : '';
   let protectedContainer = containerNames == null;
   for (const name of containerNames?.split('\n') ?? []) {
-    if (protectedNames.has(name) || (isDockerIsolationSessionName(name) && (await containerEvidencePending(name)))) {
+    if (protectedNames.has(name) || isDockerIsolationSessionName(name.replace(/(?:-resume-\d+)+$/u, ''))) {
       protectedContainer = true;
       break;
     }

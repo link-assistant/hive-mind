@@ -56,7 +56,7 @@ export const normalizeReasoningCapabilities = (model = {}) => {
 
 export const getBundledReasoningCapabilities = model => {
   const id = codexVersionSpelling(String(resolveCodexModelId(model) ?? '')).replace(/^openai[/.]/, '');
-  return bundledEfforts[id] ? { supportedReasoningEfforts: [...bundledEfforts[id]], defaultReasoningEffort: id === 'gpt-6.3-astra' ? 'medium' : null } : null;
+  return Object.hasOwn(bundledEfforts, id) ? { supportedReasoningEfforts: [...bundledEfforts[id]], defaultReasoningEffort: id === 'gpt-6.3-astra' ? 'medium' : null } : null;
 };
 
 /** Fresh first-party data wins; stale data is used only without a bundled answer. */
@@ -64,17 +64,16 @@ export const getModelReasoningCapabilities = (model, catalogue = null) => {
   const id = resolveCodexModelId(model);
   const bare = String(id).replace(/^openai[/.]/, '');
   const matches = candidate => candidate?.id === model || candidate?.id === id || candidate?.id === bare;
-  const sources = catalogue?.sources ?? [];
+  const sources = Array.isArray(catalogue?.sources) ? catalogue.sources.filter(source => source?.status === 'ok' && Array.isArray(source.models)) : [];
   for (const source of sources) {
-    if (source.status !== 'ok' || source.stale) continue;
-    const capabilities = normalizeReasoningCapabilities(source.models?.find(matches));
+    if (source.stale) continue;
+    const capabilities = normalizeReasoningCapabilities(source.models.find(matches));
     if (capabilities) return { ...capabilities, source: source.id };
   }
   const bundled = getBundledReasoningCapabilities(id);
   if (bundled) return { ...bundled, source: 'bundled' };
   for (const source of sources) {
-    if (source.status !== 'ok') continue;
-    const capabilities = normalizeReasoningCapabilities(source.models?.find(matches));
+    const capabilities = normalizeReasoningCapabilities(source.models.find(matches));
     if (capabilities) return { ...capabilities, source: `${source.id} (stale)` };
   }
   const metadata = catalogue?.metadata?.[id];

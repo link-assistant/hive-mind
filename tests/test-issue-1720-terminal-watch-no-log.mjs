@@ -53,7 +53,10 @@ const messages = [];
 let statusCalls = 0;
 const bot = {
   telegram: {
-    editMessageText: async (...args) => edits.push(args),
+    editMessageText: async (...args) => {
+      edits.push(args);
+      return { message_id: args[1], chat: { id: args[0] }, text: args[3] };
+    },
     sendDocument: async (...args) => documents.push(args),
     sendMessage: async (...args) => messages.push(args),
   },

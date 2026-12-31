@@ -11,8 +11,7 @@ async function fileRevision(file) {
   return `${info.dev}:${info.ino}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`;
 }
 
-export async function getInstalledCodexStockManifest(env) {
-  const command = path.join(env.BUN_INSTALL, 'bin', 'codex');
+async function commandRevision(command) {
   const entrypoint = await fs.realpath(command);
   // The npm package can keep its JavaScript launcher while changing which
   // platform-specific Codex build it depends on.
@@ -24,13 +23,24 @@ export async function getInstalledCodexStockManifest(env) {
       return '';
     }),
   ]);
-  const revision = `${entrypoint}:${launcherRevision}:${packageRevision}`;
-  if (cached?.revision === revision) return cached.manifest;
-  const manifest = verifyStockCodexCommand({ command, searchPath: env.PATH, env }).then(runtime => {
-    if (!runtime) throw new Error('The rolling Codex command is not an upstream package.');
-    return readCodexStockManifest({ ...runtime, searchPath: env.PATH });
-  });
-  cached = { revision, manifest };
+  return `${entrypoint}:${launcherRevision}:${packageRevision}`;
+}
+
+export async function getInstalledCodexStockManifest(env) {
+  const command = path.join(env.BUN_INSTALL, 'bin', 'codex');
+  const revision = await commandRevision(command);
+  const searchPath = env.PATH ?? process.env.PATH;
+  if (cached?.revision === revision && cached.searchPath === searchPath) return cached.manifest;
+  const manifest = verifyStockCodexCommand({ command, searchPath: env.PATH, env })
+    .then(runtime => {
+      if (!runtime) throw new Error('The rolling Codex command is not an upstream package.');
+      return readCodexStockManifest({ ...runtime, searchPath });
+    })
+    .then(async result => {
+      if ((await commandRevision(command)) !== revision) throw new Error('The Codex installation changed during discovery.');
+      return result;
+    });
+  cached = { revision, searchPath, manifest };
   try {
     return await manifest;
   } catch (error) {

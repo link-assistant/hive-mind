@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { confirmedCommand } from '../../runtime/exec-receipt.mjs';
 import { conversationPath } from '../../git-hosting/context.mjs';
 /**
  * Issue #1745 — post-finish sanitization sweep.
@@ -36,7 +37,7 @@ import { quietProbe } from '../../runtime/quiet-probe.mjs'; // issue #2130: keep
 const detectBotLogin = async $ => {
   try {
     const result = await quietProbe($)`gh api user --jq .login`;
-    if (result && result.code === 0 && result.stdout?.toString()) {
+    if (confirmedCommand(result) && result.stdout?.toString()) {
       const login = result.stdout.toString().trim();
       return login || null;
     }
@@ -63,28 +64,33 @@ export const sweepPrConversationComments = async ({ $, owner, repo, prNumber, bo
   const stats = { scanned: 0, edited: 0, errors: 0 };
   let response;
   try {
-    response = await quietProbe($)`gh api ${conversationPath(owner, repo, prNumber)} --paginate`;
+    response = await quietProbe($)`gh api ${conversationPath(owner, repo, prNumber)} --paginate --slurp`;
   } catch (err) {
     await log(`⚠️ post-finish sweep: failed to list comments: ${err.message || err}`);
     stats.errors++;
     return stats;
   }
-  if (!response || response.code !== 0) {
+  if (!confirmedCommand(response)) {
     stats.errors++;
     return stats;
   }
   let comments;
   try {
-    comments = JSON.parse(response.stdout.toString());
+    const pages = JSON.parse(response.stdout.toString());
+    if (!Array.isArray(pages) || !pages.length || !pages.every(Array.isArray)) throw new Error('Missing comment pages');
+    comments = pages.flat();
   } catch {
     stats.errors++;
     return stats;
   }
-  if (!Array.isArray(comments)) return stats;
 
   for (const c of comments) {
-    if (!c || !c.user || c.user.login !== botLogin) continue;
-    if (typeof c.body !== 'string' || c.body.length === 0) continue;
+    if (!c?.user?.login || !Number.isSafeInteger(c.id) || c.id <= 0 || typeof c.body !== 'string') {
+      stats.errors++;
+      continue;
+    }
+    if (c.user.login !== botLogin) continue;
+    if (c.body.length === 0) continue;
     stats.scanned++;
     let sanitized;
     try {
@@ -97,8 +103,9 @@ export const sweepPrConversationComments = async ({ $, owner, repo, prNumber, bo
     if (sanitized === c.body) continue;
     try {
       const payload = JSON.stringify({ body: sanitized });
-      const edit = await $({ stdin: payload })`gh api ${conversationPath(owner, repo, prNumber, 'pull', c.id)} -X PATCH --input -`;
-      if (edit && edit.code === 0) {
+      const edit = await $({ stdin: payload, mirror: false, capture: true })`gh api ${conversationPath(owner, repo, prNumber, 'pull', c.id)} -X PATCH --input -`;
+      const receipt = confirmedCommand(edit) && JSON.parse(edit.stdout.toString());
+      if (receipt?.id === c.id && receipt.body === sanitized) {
         stats.edited++;
         await log(`🔒 post-finish sweep: edited comment ${c.id} to mask leaked token(s)`);
       } else {
@@ -128,7 +135,7 @@ export const sweepPrDescription = async ({ $, owner, repo, prNumber, log = async
     stats.errors++;
     return stats;
   }
-  if (!response || response.code !== 0) {
+  if (!confirmedCommand(response)) {
     stats.errors++;
     return stats;
   }
@@ -136,6 +143,10 @@ export const sweepPrDescription = async ({ $, owner, repo, prNumber, log = async
   try {
     pr = JSON.parse(response.stdout.toString());
   } catch {
+    stats.errors++;
+    return stats;
+  }
+  if (pr?.number !== Number(prNumber) || (pr.body !== null && typeof pr.body !== 'string')) {
     stats.errors++;
     return stats;
   }
@@ -153,8 +164,9 @@ export const sweepPrDescription = async ({ $, owner, repo, prNumber, log = async
   if (sanitized === body) return stats;
   try {
     const payload = JSON.stringify({ body: sanitized });
-    const edit = await $({ stdin: payload })`gh api repos/${owner}/${repo}/pulls/${prNumber} -X PATCH --input -`;
-    if (edit && edit.code === 0) {
+    const edit = await $({ stdin: payload, mirror: false, capture: true })`gh api repos/${owner}/${repo}/pulls/${prNumber} -X PATCH --input -`;
+    const receipt = confirmedCommand(edit) && JSON.parse(edit.stdout.toString());
+    if (receipt?.number === Number(prNumber) && receipt.body === sanitized) {
       stats.edited++;
       await log('🔒 post-finish sweep: edited PR description to mask leaked token(s)');
     } else {
@@ -191,6 +203,8 @@ export const runPostFinishSweep = async ({ $, owner, repo, prNumber, log = async
     await log('⚠️ post-finish sweep: could not determine bot login; skipping comment sweep.');
   }
   result.prBody = await sweepPrDescription({ $, owner, repo, prNumber, log, sanitizationOptions });
+  const failures = result.comments.errors + result.prBody.errors;
+  if (failures) await log(`⚠️ Post-finish sanitization incomplete. Verify the pull request description and bot comments (${failures} unconfirmed operations).`);
   result.totalEdited = result.comments.edited + result.prBody.edited;
   result.sanitizationStatsAfter = getSanitizationStats();
   return result;

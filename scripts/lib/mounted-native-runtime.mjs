@@ -9,6 +9,9 @@ import { promisify } from 'node:util';
 
 const execute = promisify(execFile);
 
+// Keep the full execFile receipt for label-based inventory and cleanup.
+export const fixtureDocker = args => execute('docker', args, { maxBuffer: 262144, signal: AbortSignal.timeout(30_000) });
+
 // Resolve npm's launcher symlink before looking for the installed libraries.
 // Published versions have used both src/hive.mjs and src/cli/hive.mjs.
 export async function installedHiveSource(launcher) {
@@ -48,6 +51,36 @@ export async function prepareMountedNativeRuntime(entrypoint, runtime, basename)
   return `/__native_runtime/lib/${path.basename(loader)} --library-path /__native_runtime/lib /__native_runtime/${basename}`;
 }
 
+// A lost launch receipt can leave a peer behind. Never remove a container
+// by its mutable name. Only the fixture label and full ID authorize cleanup.
+export function mountedPeers(docker) {
+  const label = 'hive.mounted-fixture=' + randomUUID();
+  const inspect = async (names, selected) => {
+    const seen = new Set();
+    const result = await docker(['ps', '--all', '--no-trunc', '--filter', 'label=' + label, '--format', '{{.ID}} {{.Names}}']);
+    if (result?.signal || result?.killed || typeof result?.stdout !== 'string') throw new Error('Unavailable fixture inventory');
+    const ids = [];
+    for (const line of result.stdout.trim().split('\n').filter(Boolean)) {
+      const match = /^([0-9a-f]{64}) ([^\s]+)$/u.exec(line);
+      if (!match || !names.includes(match[2]) || seen.has(match[1])) throw new Error('Unexpected Docker fixture identity. Retain the mount fixture.');
+      seen.add(match[1]);
+      if (selected.includes(match[2])) ids.push(match[1]);
+    }
+    return ids;
+  };
+  return {
+    label,
+    async cleanup(names, selected = names) {
+      const ids = await inspect(names, selected);
+      if (!ids.length) return;
+      const results = await Promise.allSettled(ids.map(id => docker(['rm', '--force', id])));
+      const errors = results.filter(result => result.status === 'rejected').map(result => result.reason);
+      if ((await inspect(names, selected)).length) throw new AggregateError(errors, 'Docker fixture cleanup unconfirmed. Retain the mount fixture.', { cause: errors[0] });
+      if (errors.length) console.warn('Docker fixture removal response failed. Verified subsequent absence by label.');
+    },
+  };
+}
+
 const DELEGATED_CGROUP_REFUSAL = /cannot enter cgroupv2 "[^"]*" with domain controllers -- it is in (?:threaded|domain threaded|an invalid state)/u;
 
 /**
@@ -63,14 +96,22 @@ const DELEGATED_CGROUP_REFUSAL = /cannot enter cgroupv2 "[^"]*" with domain cont
 export async function peerMemoryArgs({ docker, image, bytes, experimental = false, log = message => console.log(message) }) {
   if (experimental) return ['--cgroup-parent', '/'];
   const name = `hive-memory-probe-${randomUUID()}`;
+  const peers = mountedPeers(docker);
+  let launchFailure;
   try {
-    await docker(['run', '--pull', 'never', '--name', name, '--network', 'none', '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--memory', String(bytes), '--entrypoint', 'sh', image, '-c', 'exit 0']);
-    return ['--memory', String(bytes)];
+    await docker(['run', '--label', peers.label, '--pull', 'never', '--name', name, '--network', 'none', '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--memory', String(bytes), '--entrypoint', 'sh', image, '-c', 'exit 0']);
   } catch (error) {
-    if (!DELEGATED_CGROUP_REFUSAL.test(String(error.stderr ?? ''))) throw error;
-    log('INFO: this daemon has no delegated cgroup v2 memory domain (nested box-dind); peers keep their finite data ulimit instead of --memory.');
-    return [];
-  } finally {
-    await docker(['rm', '--force', name]).catch(() => {});
+    launchFailure = error ?? new Error('Docker memory probe failed without a diagnostic.');
   }
+  try {
+    await peers.cleanup([name]);
+  } catch (error) {
+    const message = `Docker memory probe cleanup unconfirmed for ${name}.`;
+    if (launchFailure !== undefined) throw new AggregateError([launchFailure, error], message, { cause: error });
+    throw new Error(message, { cause: error });
+  }
+  if (launchFailure === undefined) return ['--memory', String(bytes)];
+  if (!DELEGATED_CGROUP_REFUSAL.test(String(launchFailure.stderr ?? ''))) throw launchFailure;
+  log('INFO: this daemon has no delegated cgroup v2 memory domain (nested box-dind); peers keep their finite data ulimit instead of --memory.');
+  return [];
 }

@@ -23,6 +23,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/4067
  */
 
+import { sanitizeCredentialText } from '../../logging/sanitize/credential-sanitization-core.mjs';
 import { t } from '../../i18n/i18n.mjs';
 import { escapeMarkdown } from '../messages/telegram-markdown.mjs';
 
@@ -224,8 +225,8 @@ export async function runSolveBatch({ urls, invalidLinks = [], optionArgs, launc
       result = await launch([url, ...optionArgs], reject);
     } catch (error) {
       // One broken link must not cost the links after it.
-      log(`[solve batch] ${url} failed: ${error?.stack || error}`);
-      rejection = { scope: SOLVE_REJECT_SCOPE.TARGET, summary: t('telegram.solve_batch_launch_failed', { error: escapeMarkdown(String(error?.message || error)) }, { locale }) };
+      log(`[solve batch] ${url} failed: ${sanitizeCredentialText(String(error?.message || error))}`);
+      rejection = { scope: SOLVE_REJECT_SCOPE.TARGET, summary: t('telegram.solve_batch_launch_failed', { error: escapeMarkdown(sanitizeCredentialText(String(error?.message || error))) }, { locale }) };
       result = { started: false };
     }
     if (rejection?.scope === SOLVE_REJECT_SCOPE.OPTIONS) {
@@ -234,7 +235,7 @@ export async function runSolveBatch({ urls, invalidLinks = [], optionArgs, launc
       await reply(rejection.text);
       return { started, notStarted, optionsError, summary: null };
     }
-    if (result?.started) {
+    if (result?.started === true && !rejection && !result.signal) {
       started.push(url);
       const remaining = urls.length - index - 1;
       if (remaining > 0) {

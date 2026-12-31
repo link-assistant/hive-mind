@@ -1,12 +1,13 @@
+import { historyDiagnosis, startupCode } from '../lib/cli/tasks/launch-failure.mjs';
+import { mergeGeneration } from './maintenance/generation.mjs';
+import { settle } from './settlement.mjs';
 import fs from 'node:fs/promises';
-import { constants } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { pathToFileURL } from 'node:url';
-import { prepareStorageDirectory } from '../lib/runtime/storage-directory.mjs';
+import { runMaintenance } from './maintenance/run.mjs';
 import { codexStatePaths } from './shared.mjs';
-import { databaseName, ensureCodexHistory, repairHistory, restoreHistory, snapshot, withCodexStorage } from './sqlite.mjs';
-import { mergeDatabase } from './merge.mjs';
+import { ensureCodexHistory, withCodexStorage } from './storage-lock.mjs';
 
 export function forkPaths(sqlite, sessionId) {
   if (!sessionId || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/u.test(sessionId)) throw Object.assign(new Error('Invalid Codex SQLite session ID.'), { code: 'EINVAL' });
@@ -20,105 +21,89 @@ export function taskDatabaseDirectory(sqlite, sessionId, env) {
   return mode === 'shared' || !sessionId ? sqlite : forkPaths(sqlite, sessionId).work;
 }
 
-async function databases(directory) {
-  const files = new Set(await fs.readdir(directory));
-  for (const file of files) {
-    const name = file.replace(/-(?:wal|shm|journal)$/u, '');
-    if (name !== file && databaseName.test(name) && !files.has(name)) throw Object.assign(new Error('Orphaned Codex SQLite sidecar for ' + name), { code: 'SQLITE_ORPHANED_SIDECAR' });
-  }
-  return [...files].filter(name => databaseName.test(name)).sort();
-}
-
-export async function prepareTaskDatabases({ sqlite, sessionId, env = process.env, warn = console.warn }) {
-  const options = { warn, verbose: env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' };
+export async function prepareTaskDatabases({ sqlite, sessionId, env = process.env, warn = console.warn, worker, signal }) {
+  const options = { warn, signal, verbose: env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' };
   const directory = taskDatabaseDirectory(sqlite, sessionId, env);
   if (directory === sqlite) {
     await ensureCodexHistory(sqlite, options);
     return sqlite;
   }
   const { root, baseline, work } = forkPaths(sqlite, sessionId);
-  await withCodexStorage(sqlite, async () => {
-    await repairHistory(sqlite, options);
-    await prepareStorageDirectory(path.dirname(root));
-    // Never let two launches reuse the same writable directory.
-    await fs.mkdir(root, { mode: 0o700 });
-    try {
-      await fs.mkdir(work, { mode: 0o700 });
-      await fs.mkdir(baseline, { mode: 0o700 });
-      for (const name of await databases(sqlite)) {
-        const original = path.join(baseline, name);
-        await snapshot(path.join(sqlite, name), original);
-        await fs.copyFile(original, path.join(work, name), constants.COPYFILE_FICLONE);
-        if (options.verbose) warn(`[codex-sqlite] ${sessionId} snapshot ${name} ${(await fs.stat(original)).size} bytes`);
-      }
-    } catch (error) {
-      try {
-        await fs.rm(root, { recursive: true, force: true });
-      } catch {
-        if (error instanceof Error) error.cleanupFailed = true;
-      }
-      throw error;
-    }
-  });
+  await withCodexStorage(
+    sqlite,
+    async ({ lockFd }) => {
+      await runMaintenance({ operation: 'prepare', sqlite, root, baseline, work, sessionId, verbose: options.verbose }, lockFd, warn, { worker, signal });
+    },
+    { signal }
+  );
   return work;
 }
 
-export async function mergeTaskDatabases({ sqlite, sessionId, retain = false, deferCleanup, warn = console.warn, verbose = process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' }) {
+export async function mergeTaskDatabases({ sqlite, sessionId, retain = false, deferCleanup, verifyWriter, signal, onTiming, warn = console.warn, verbose = process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' }) {
   const { root, baseline, work } = forkPaths(sqlite, sessionId);
   const exists = () =>
     fs.lstat(root).catch(error => {
       if (error.code !== 'ENOENT') throw error;
     });
-  if (!(await exists())) return false;
-  return withCodexStorage(sqlite, async () => {
-    const fork = await exists();
-    if (!fork) return false;
-    for (const directory of [baseline, work]) {
-      if ((await fs.realpath(directory)) !== directory || !(await fs.lstat(directory)).isDirectory()) throw new Error('Unsafe Codex SQLite fork.');
-    }
-    await repairHistory(sqlite, { warn, verbose });
-    // Never infer deletions from a missing or damaged file. Retain the fork
-    // for recovery instead of replacing good data or losing the evidence.
-    await repairHistory(work, { warn, verbose, checkOnly: true });
-    const names = await databases(work);
-    if ((await databases(baseline)).some(name => !names.includes(name))) throw new Error('Missing Codex SQLite work database. Restore it before merging.');
-    const staging = await fs.mkdtemp(path.join(root, 'merge-'));
-    try {
-      for (const name of names) {
-        const changed = await mergeDatabase({ name, sqlite, work, baseline, staging });
-        if (verbose) warn(`[codex-sqlite] ${sessionId} ${changed ? 'merged' : 'unchanged'} ${name}`);
+  const original = await exists();
+  if (!original) return false;
+  let outcome = 'absent';
+  return withCodexStorage(
+    sqlite,
+    async ({ lockFd, assertCurrent }) => {
+      const fork = await exists();
+      if (!fork) return false;
+      if (fork.ino !== original.ino || fork.dev !== original.dev) throw new Error('Codex fork replaced during admission');
+      for (const directory of [baseline, work]) {
+        if ((await fs.realpath(directory)) !== directory || !(await fs.lstat(directory)).isDirectory()) throw new Error('Unsafe Codex SQLite fork.');
       }
-    } finally {
-      await fs.rm(staging, { recursive: true, force: true });
-    }
-    if ((await fs.readdir(work)).some(name => name.startsWith('.quarantine-'))) warn(`Retaining ${root} for recovery of quarantined history.`);
-    else if (!retain) {
-      const remove = () => fs.rm(root, { recursive: true, force: true });
-      if (deferCleanup) {
-        deferCleanup(() =>
-          withCodexStorage(sqlite, async () => {
-            const current = await exists();
-            if (current?.ino === fork.ino && current.dev === fork.dev) await remove();
-          })
-        );
-      } else await remove();
-    }
-    return true;
-  });
+      // A poll may have waited for a different maintenance operation. Recheck
+      // ownership under the lock before opening either database for a merge.
+      if (verifyWriter && !(await verifyWriter(fork))) throw new Error('Codex fork ownership changed while waiting for the history lock.');
+      outcome = 'unchanged';
+      await mergeGeneration({ root, baseline, work, sqlite }, () => {
+        outcome = 'merged';
+        return runMaintenance({ operation: 'merge', sqlite, root, baseline, work, sessionId, verbose }, lockFd, warn, { signal });
+      });
+      await assertCurrent();
+      if ((await fs.readdir(work)).some(name => name.startsWith('.quarantine-'))) warn(`Retaining ${root} for recovery of quarantined history.`);
+      else if (!retain) {
+        const remove = () => fs.rm(root, { recursive: true, force: true });
+        if (deferCleanup) {
+          deferCleanup(() =>
+            mergeTaskDatabases({
+              sqlite,
+              sessionId,
+              warn,
+              onTiming,
+              verbose,
+              verifyWriter: async current => current.ino === fork.ino && current.dev === fork.dev && (!verifyWriter || (await verifyWriter(current))),
+            })
+          );
+        } else await remove();
+      }
+      return true;
+    },
+    { signal, onTiming: timing => onTiming?.({ ...timing, sessionId, outcome: timing.outcome === 'completed' ? outcome : timing.outcome }) }
+  );
 }
 
-export async function finishCodexTask({ sessionId, homeDir = os.homedir(), retain, deferCleanup, verbose }) {
+export async function finishCodexTask({ sessionId, homeDir = os.homedir(), retain, deferCleanup, verbose, onTiming }) {
   const { sqlite } = codexStatePaths(homeDir);
   try {
     // Snapshot resumes retain the original bind mount.
     let original = sessionId;
     for (;;) {
-      if (await mergeTaskDatabases({ sqlite, sessionId: original, retain, deferCleanup, verbose })) return true;
+      const { root } = forkPaths(sqlite, original);
+      const exists = await fs.lstat(root).catch(error => {
+        if (error.code !== 'ENOENT') throw error;
+      });
+      if (exists && (await settle(root, sessionId, 'docker', () => mergeTaskDatabases({ sqlite, sessionId: original, retain, deferCleanup, verbose, onTiming })))) return true;
       if (!/-resume-\d+$/u.test(original)) return false;
       original = original.replace(/-resume-\d+$/u, '');
     }
   } catch (error) {
-    console.error(`Codex SQLite merge failed for ${sessionId}. The fork was retained. Stop writers and retry the merge. ${error.message}`);
+    console.error(`Codex SQLite merge failed for ${sessionId}. The fork was retained. Stop writers and retry the merge. ${historyDiagnosis(error)} ${startupCode(error.code)} ${error.message}`);
     return false;
   }
 }
@@ -130,7 +115,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (!(await mergeTaskDatabases({ sqlite, sessionId, verbose: true }))) throw new Error('No matching Codex SQLite fork.');
   } else if (['check', 'repair'].includes(action)) {
     await ensureCodexHistory(sqlite, { checkOnly: action === 'check', verbose: true });
+    const { auditStores } = await import('./maintenance/schedule.mjs');
+    const results = await auditStores({ sqlite, checkOnly: action === 'check' });
+    if (results.some(entry => entry.error)) throw new Error('Unresolved Codex SQLite validation failures. See the affected copies above.');
   } else if (action === 'restore' && sessionId) {
-    await restoreHistory(sqlite, sessionId);
+    await runMaintenance({ operation: 'restore', sqlite, source: sessionId }, 'ignore', console.warn);
   } else throw new Error('Usage: forks.mjs check | repair | restore /path/thread_history_N.sqlite | merge SESSION_ID');
 }

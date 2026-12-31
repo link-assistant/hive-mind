@@ -227,6 +227,7 @@ test('tool environments and publication are scoped to one host', async () => {
 
 test('GitLab hierarchy distinguishes local issue numbers from global IDs and blockers', async () => {
   const { hierarchy, attachChild, reopenEvents } = await import('../src/lib/git-hosting/hierarchy.mjs');
+  let linked = false;
   const p = getProvider('gitlab', {
     run: missing,
     fetch: async (url, { body }) => {
@@ -235,10 +236,11 @@ test('GitLab hierarchy distinguishes local issue numbers from global IDs and blo
       const { query, variables } = JSON.parse(body);
       if (query.startsWith('mutation')) {
         assert.deepEqual(variables, { id: 'gid://gitlab/WorkItem/123', child: 'gid://gitlab/WorkItem/234' });
+        linked = true;
         return response({ data: { workItemUpdate: { errors: [], workItem: { id: variables.id } } } });
       }
       assert.equal(variables.iid, '13');
-      const children = { nodes: [{ iid: '14', state: 'OPEN', project: { fullPath: 'team/tools/project' } }], pageInfo: { hasNextPage: false } };
+      const children = { nodes: [{ id: 'gid://gitlab/WorkItem/200', iid: '14', state: 'OPEN', project: { fullPath: 'team/tools/project' } }, ...(linked ? [{ id: 'gid://gitlab/WorkItem/234', iid: '15', state: 'OPEN', project: { fullPath: 'team/tools/project' } }] : [])], pageInfo: { hasNextPage: false } };
       return response({ data: { namespace: { workItem: { id: 'gid://gitlab/WorkItem/123', features: { hierarchy: { children } } } } } });
     },
   });
@@ -257,6 +259,7 @@ test('organizer limits writes to labels or Bitbucket component and kind', async 
       transport: {
         run: missing,
         fetch: async (url, { method, body }) => {
+          if (method === 'GET') return response(repositoryUrl === gl ? { iid: 13, web_url: gl + '/-/issues/13', labels: ['bug'], state: 'opened' } : { id: 13, links: { html: { href: bb + '/issues/13' } }, component: { name: 'bug', id: 1 }, kind: 'task', state: 'open' });
           assert.equal(method, 'PUT');
           const payload = JSON.parse(body);
           assert.deepEqual(payload, repositoryUrl === gl ? { labels: 'bug' } : { component: { name: 'bug', id: 1 }, kind: 'task' });
@@ -439,7 +442,7 @@ test('Hive sees open children as well as native GitLab blockers', async () => {
   const p = getProvider('gitlab', {
     run: missing,
     fetch: async url => {
-      if (url.endsWith('graphql')) return response({ data: { namespace: { workItem: { features: { hierarchy: { children: { nodes: [{ iid: '14', state: 'OPENED', webUrl: gl + '/-/work_items/14', project: { fullPath: 'team/tools/project' } }], pageInfo: { hasNextPage: false } } } } } } } });
+      if (url.endsWith('graphql')) return response({ data: { namespace: { workItem: { id: 'gid://gitlab/WorkItem/123', features: { hierarchy: { children: { nodes: [{ id: 'gid://gitlab/WorkItem/200', iid: '14', state: 'OPENED', webUrl: gl + '/-/work_items/14', project: { fullPath: 'team/tools/project' } }], pageInfo: { hasNextPage: false } } } } } } } });
       if (url.includes('/links?')) return response([{ link_type: 'is_blocked_by', state: 'opened', web_url: gl + '/-/issues/15' }]);
       assert.ok(url.endsWith('/issues/13'));
       return response({ iid: 13, state: 'opened', web_url: issue });
@@ -856,14 +859,14 @@ test('Telegram batches resolve blockers on the host of each link without a CLI t
   const provider = getProvider('bitbucket', {
     fetch: async url => {
       assert.equal(url, 'https://api.bitbucket.org/2.0/repositories/team/project/issues/13');
-      return response({ id: 13, state: 'new', content: { raw: '' } });
+      return response({ id: 13, state: 'new', links: { html: { href: bitbucket } }, content: { raw: '' } });
     },
   });
   const fetchRelations = createIssueRelationsFetcher({
     provider,
     execGraphQL: async query => {
       assert.equal((query.match(/issue\(number:/g) || []).length, 1);
-      return { stdout: JSON.stringify({ data: { r0: { i0: { url: github, state: 'OPEN' } } } }) };
+      return { stdout: JSON.stringify({ data: { r0: { i0: { url: github, state: 'OPEN', parent: null, subIssues: { nodes: [], totalCount: 0 }, blockedBy: { nodes: [], totalCount: 0 }, blocking: { nodes: [], totalCount: 0 } } } } }) };
     },
   });
   const relations = await fetchRelations([github, bitbucket]);

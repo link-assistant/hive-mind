@@ -1,3 +1,6 @@
+import { restoredRetryReason } from '../../queue/launch-retry.mjs';
+import { escapeMarkdown } from '../messages/telegram-markdown.mjs';
+import { pendingCompletion } from '../../sessions/monitor/launch-state.mjs';
 /* eslint-disable no-await-in-loop -- restored tasks are enqueued in their original order */
 /**
  * Publish what a running hive-telegram-bot instance is doing into the durable
@@ -89,7 +92,7 @@ export function sessionToTask(sessionName, info = {}) {
   const progress = currentProgress(info);
   return {
     source: 'session',
-    status: info.explicitResumePending ? 'resuming' : info.completionStatus || (info.pausedAt || info.paused ? 'paused' : 'running'),
+    status: info.explicitResumePending ? 'resuming' : info.completionStatus || (pendingCompletion(info) ? 'cleanup' : info.pausedAt || info.paused ? 'paused' : 'running'),
     url: info.url || undefined,
     resolvedIssueUrl: info.resolvedIssueUrl || undefined,
     tool: info.tool || undefined,
@@ -131,6 +134,7 @@ export function sessionToTask(sessionName, info = {}) {
     requesterUserId: info.requesterUserId ?? undefined,
     chatId: info.chatId ?? undefined,
     messageId: info.messageId ?? undefined,
+    ...(info.replyToMessageId && { replyToMessageId: info.replyToMessageId }),
     ...(info.businessConnectionId && { businessConnectionId: info.businessConnectionId }),
     messageThreadId: info.messageThreadId ?? undefined,
     locale: info.locale || undefined,
@@ -208,7 +212,7 @@ export async function restoreQueuedTasks({ tasks = {}, queue, telegram, strict =
       if (!RESTORABLE_TASK_STATUSES.includes(task.status) || !task.url || !Array.isArray(task.args)) throw new Error('Cannot restore queued task from incompatible state');
     }
   }
-  telegram?.reconcileReceipts?.(tasks);
+  await telegram?.reconcileReceipts?.(tasks);
   const restored = [];
   const skipped = [];
   const byId = new Map();
@@ -241,13 +245,14 @@ export async function restoreQueuedTasks({ tasks = {}, queue, telegram, strict =
       skipped.push({ id, reason: 'already queued or running' });
       continue;
     }
-    const receipt = telegram?.restoreReceipt?.(id, task);
+    const receipt = await telegram?.restoreReceipt?.(id, task);
     if (receipt === false) {
       skipped.push({ id, reason: 'receipt already resolved' });
       continue;
     }
+    const retryReason = !receipt?.retry && (task.nextAttemptAt != null || task.launchHistory != null) ? restoredRetryReason(task) : undefined;
     const business = receipt?.route?.business ?? task.businessConnectionId;
-    const ctx = task.chatId === undefined ? null : { ...(receipt && { intake: receipt }), telegram: receipt?.telegram ?? telegram, chat: { id: task.chatId }, from: { id: task.requesterUserId ?? null }, message: { ...(business && { business_connection_id: business }), message_id: task.replyToMessageId ?? null, message_thread_id: task.messageThreadId ?? null } };
+    const ctx = task.chatId === undefined ? null : { ...(receipt && { intake: receipt }), telegram: receipt?.telegram ?? telegram, chat: { id: task.chatId }, from: { id: task.requesterUserId ?? null }, message: { ...(business && { business_connection_id: business }), message_id: task.replyToMessageId ?? receipt?.route?.msg ?? null, message_thread_id: task.messageThreadId ?? null } };
     const options = { id, operation, createdAt: task.createdAt, url: task.url, args: task.args, ctx, requester: task.requester, infoBlock: task.infoBlock, command: task.command, commandAlias: task.commandAlias, tool: task.tool, perCommandIsolation: task.isolation, urlContext: task.urlContext, showLimits: task.showLimits === true, limitsAtStart: task.limitsAtStart, locale: task.locale };
     let item;
     if (targets.length > 0) {
@@ -255,10 +260,10 @@ export async function restoreQueuedTasks({ tasks = {}, queue, telegram, strict =
     } else {
       item = queue.enqueue(options);
     }
-    if (task.nextAttemptAt && !receipt?.retry) {
-      item.nextAttemptAt = Number(task.nextAttemptAt);
+    if (retryReason) {
+      item.nextAttemptAt = task.nextAttemptAt;
       item.launchHistory = task.launchHistory;
-      item.setWaiting(task.waitingReason);
+      item.setWaiting(escapeMarkdown(retryReason));
     }
     item.requesterUserId = task.requesterUserId ?? item.requesterUserId;
     if (task.chatId !== undefined && (task.messageId !== undefined || task.replyToMessageId !== undefined)) item.messageInfo = { chatId: task.chatId, messageId: task.messageId, messageThreadId: task.messageThreadId ?? null };
@@ -427,12 +432,17 @@ export function createBotInstanceState({ store, env = process.env, verbose = fal
     tick,
     checkpointCurrent: () => ready && !stopped && collect().signature === lastSignature,
     /** Final write with `stoppedAt`; queued tasks stay for the next instance. */
-    async stop() {
+    async stop({ strict = false } = {}) {
       stopped = true;
       stopListening?.();
       if (timer) clearInterval(timer);
       timer = null;
       if (running) await running;
+      if (strict) {
+        const result = await publish({ final: true });
+        if (!result?.state) throw new Error('Final queue checkpoint unavailable');
+        return result;
+      }
       return publish({ final: true }).catch(error => log(`⚠️ Could not write the final instance state: ${error.message}`));
     },
     /** Wrap the chat-stop checks so a draining instance rejects new tasks in every chat. */

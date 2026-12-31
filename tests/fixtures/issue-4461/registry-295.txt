@@ -1,0 +1,13 @@
+<!-- hive-mind:working-session-summary -->
+## Working session summary
+
+Updated [PR #295](https://github.com/link-foundation/package-registry-manager/pull/295) at commit `318bd01` with changes covering all ten sub-issues.
+
+**CI is green.** All six workflows passed, with 44 successful checks and nine conditional skips. Browser parity, Clippy, all desktop builds, and the macOS retry passed. All 75 focused local tests passed.
+
+The PR includes all 11 closing references, the latest `main`, and regression tests. The working tree is clean.
+
+**Live verification remains blocked** for #287, #288, and #290. These require an authorized JFrog tenant, administrator credentials, trusted Actions identity, and licensed Curation access. The PR documents the prerequisites and remains unmerged.
+
+---
+*This summary was automatically extracted from the AI working session output.*

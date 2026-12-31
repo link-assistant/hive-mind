@@ -50,7 +50,17 @@ export function tdListener({ db, transaction, now, account, capture, client }) {
 
 const tag = value => String(value?._ ?? value?.className).toLowerCase();
 const valid = n => Number.isSafeInteger(n) && n > 0;
-const channelId = value => Number(value?.channel_id ?? value?.channelId);
+function channelId(value) {
+  const ids = [value?.channel_id, value?.channelId].filter(id => id != null);
+  const id = Number(ids[0]);
+  return valid(id) && ids.every(other => !Array.isArray(other) && String(other) === String(id)) ? id : undefined;
+}
+
+function matchesChannel(item, id) {
+  const peers = [item.peer_id, item.peerId, item.message?.peer_id, item.message?.peerId].filter(peer => peer != null);
+  if (!peers.length || item.channel_id != null || item.channelId != null) peers.push(item);
+  return peers.every(peer => channelId(peer) === id);
+}
 
 // Each explicitly authorized channel has its own pts and ownership fence.
 // Never borrow a global cursor or fast-forward past a missing difference.
@@ -88,20 +98,20 @@ export function channelReader({ db, transaction, now, account, capture, invoke }
       const changes = empty ? [] : (page.other_updates ?? page.otherUpdates);
       if (!Array.isArray(messages) || !Array.isArray(changes) || messages.length + changes.length > 1000) throw new Error('Invalid channel page');
       transaction(() => {
-        attempt.throwIfAborted();
         if (!db.prepare('UPDATE account_channels SET pts=?,seen=?,fault=NULL,until=0 WHERE account=? AND channel=? AND owner=? AND until>?').run(page.pts, now(), account, id, owner, now()).changes) throw new Error('Lost channel lease');
         for (const [group, items] of [
           ['message', messages],
           ['update', changes],
         ])
           for (const item of items) {
-            const peer = item.peer_id ?? item.peerId ?? item.message?.peer_id ?? item.message?.peerId ?? item;
-            if (tag(item) === 'updatechanneltoolong' || channelId(peer) !== id) {
+            if (tag(item) === 'updatechanneltoolong' || !matchesChannel(item, id)) {
               fault = 'gap';
               throw new Error('Unverified channel identity or gap');
             }
+            attempt.throwIfAborted();
             capture(normalize(item, group));
           }
+        attempt.throwIfAborted();
       });
       return { final: page.final === true, timeout: page.timeout };
     } catch (error) {

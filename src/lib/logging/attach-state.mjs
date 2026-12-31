@@ -32,6 +32,7 @@ const pickUsage = source => pick(source, [...SESSION_USAGE_FIELDS, ...RUN_FIELDS
 /** An AI session finished: its log is not attached yet, and its usage replaces the previous session's. */
 export const recordAiSessionFinished = (toolResult = null, globalState = global) => {
   globalState.aiSessionsFinished = (globalState.aiSessionsFinished || 0) + 1;
+  globalState.latestLogAttachFailed = false;
   globalState.latestLogUsage = { ...pick(globalState.latestLogUsage, RUN_FIELDS), ...pick(toolResult, SESSION_USAGE_FIELDS) };
 };
 
@@ -43,9 +44,9 @@ export const rememberLogUsage = (options, globalState = global) => {
 /** Upload options with the missing usage fields taken from the latest known usage. */
 export const withLatestLogUsage = (options, globalState = global) => ({ ...options, ...pickUsage({ ...globalState.latestLogUsage, ...pickUsage(options) }) });
 
-/** A log was attached: it covers every AI session finished so far. */
-export const recordLogAttached = (globalState = global) => {
-  globalState.aiSessionsAtLatestLogAttach = globalState.aiSessionsFinished || 0;
+/** Late confirmations only cover the sessions present at the start of the upload. */
+export const recordLogAttached = (globalState = global, coveredSessions = globalState.aiSessionsFinished || 0) => {
+  globalState.aiSessionsAtLatestLogAttach = Math.max(globalState.aiSessionsAtLatestLogAttach || 0, coveredSessions);
 };
 
 /** Whether the latest attached log already covers every finished AI session. */

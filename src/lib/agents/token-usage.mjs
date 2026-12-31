@@ -33,12 +33,13 @@ export const createAgentTokenUsage = () => ({
 const addObservedTokenValue = (usage, source, sourceFieldName, targetFieldName) => {
   if (!source || !Object.hasOwn(source, sourceFieldName)) return;
   usage.tokenFieldAvailability ||= createTokenFieldAvailability();
-  usage.tokenFieldAvailability[targetFieldName] = true;
   const value = source[sourceFieldName];
-  if (Number.isFinite(value)) usage[targetFieldName] = (usage[targetFieldName] || 0) + value;
+  if (!Number.isSafeInteger(value) || value < 0) return;
+  usage.tokenFieldAvailability[targetFieldName] = true;
+  usage[targetFieldName] = (usage[targetFieldName] || 0) + value;
 };
 
-const getTokenCount = value => (Number.isFinite(value) ? value : 0);
+const getTokenCount = value => (Number.isSafeInteger(value) && value >= 0 ? value : 0);
 
 export const accumulateAgentStepFinishUsage = (usage, data) => {
   if (!usage || data?.type !== 'step_finish' || !data.part?.tokens) return false;
@@ -55,7 +56,7 @@ export const accumulateAgentStepFinishUsage = (usage, data) => {
     addObservedTokenValue(usage, tokens.cache, 'write', 'cacheWriteTokens');
   }
 
-  if (Number.isFinite(data.part.cost)) {
+  if (Number.isFinite(data.part.cost) && data.part.cost >= 0) {
     usage.totalCost = new Decimal(usage.totalCost || 0).plus(data.part.cost).toNumber();
     // A partial sum or the accumulator's initial zero is not a reported total.
     if (usage.stepCount === 1 || usage.providerTotalCostUSD != null) usage.providerTotalCostUSD = usage.totalCost;

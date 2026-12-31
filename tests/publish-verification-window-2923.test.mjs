@@ -43,7 +43,7 @@ function laggingRegistry({ lagMs = OBSERVED_LAG_MS, publishResult = { code: 0, s
   state.runner = async (command, args, opts) => {
     if (args[0] === 'view') {
       state.views.push(opts);
-      return { code: state.now >= lagMs ? 0 : 1, stdout: '', stderr: 'npm error code E404' };
+      return state.now >= lagMs ? { code: 0, stdout: VERSION, stderr: '' } : { code: 1, stdout: '', stderr: 'npm error code E404' };
     }
     if (args[1] === 'changeset:publish') {
       state.publishes++;

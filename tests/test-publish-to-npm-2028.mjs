@@ -108,7 +108,7 @@ await test('publishWithRetry: succeeds when publish works and npm confirms', asy
 await test('publishWithRetry: retries a transient (sigstore) failure', async () => {
   const runner = makeRunner({
     'npm run changeset:publish': q(PUBLISH_FALSE_POSITIVE, PUBLISH_OK),
-    'npm view': q(IS_PUBLISHED),
+    'npm view': q(NOT_PUBLISHED, IS_PUBLISHED),
   });
   const result = await publishWithRetry({ runner, version: VERSION, sleeper: noSleep, logger: quietLogger });
   assert.equal(result.ok, true);

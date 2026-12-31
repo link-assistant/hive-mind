@@ -115,7 +115,7 @@ await test('PR titles are passed as one unquoted argument', () => {
   const results = read('src/lib/github/solve/results.mjs');
   assert.match(results, /gh pr edit \$\{pr\.number\} --repo \$\{owner\}\/\$\{repo\} --title \$\{updatedTitle\}`/);
   const autoPr = read('src/lib/github/pulls/auto-pr.mjs');
-  assert.match(autoPr, /--title "\$\(cat '\$\{prTitleFile\}'\)"/, 'gh pr create reads the title from a file');
+  assert.match(autoPr, /--title "\$\(cat \$\{shellQuote\(prTitleFile\)\}\)"/, 'gh pr create reads the title from a file');
   for (const file of ['src/lib/github/solve/results.mjs', 'src/lib/github/pulls/auto-pr.mjs']) {
     assert.doesNotMatch(read(file), /--title "\$\{/, `${file}: no quoted --title interpolation`);
   }

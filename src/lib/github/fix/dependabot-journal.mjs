@@ -1,26 +1,14 @@
-// Record intent before each destructive or non-idempotent Actions request.
-// Only an accepted cancellation can confer permission to restore coverage.
-import { DatabaseSync } from 'node:sqlite';
-import { mkdir } from 'node:fs/promises';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { openJournalWorker } from '../../runtime/journal-worker.mjs';
 
 export async function cancellationJournal(repo, path) {
-  if (!path) {
-    const dir = join(homedir(), '.hive-mind', 'dependabot');
-    await mkdir(dir, { recursive: true, mode: 0o700 });
-    path = join(dir, 'actions.sqlite');
-  }
-  const db = new DatabaseSync(path);
-  db.exec(`PRAGMA busy_timeout=5000;
- CREATE TABLE IF NOT EXISTS requests(repo TEXT,branch TEXT,sha TEXT,pr INTEGER,id INTEGER,attempt INTEGER,state TEXT,
- PRIMARY KEY(repo,id,attempt));`);
-  const key = item => [repo, item.id, item.attempt];
+  const { request, close } = await openJournalWorker(new URL('./dependabot-journal-worker.mjs', import.meta.url), { repo, path });
+  const summary = entry => ({ number: entry.number, baseRefName: entry.baseRefName, mergeCi: { sha: entry.mergeCi.sha } });
+  const key = item => ({ id: item.id, attempt: item.attempt });
   return {
-    close: () => db.close(),
-    reserve: (entry, item) => db.prepare('INSERT OR IGNORE INTO requests VALUES(?,?,?,?,?,?,?)').run(repo, entry.baseRefName, entry.mergeCi.sha, entry.number, item.id, item.attempt, 'cancelling').changes,
-    move: (item, from, to) => db.prepare('UPDATE requests SET state=? WHERE repo=? AND id=? AND attempt=? AND state=?').run(to, ...key(item), from).changes,
-    supersede: entry => db.prepare("UPDATE requests SET state='superseded' WHERE repo=? AND branch=? AND sha=? AND state='owned'").run(repo, entry.baseRefName, entry.mergeCi.sha),
-    pending: () => db.prepare("SELECT * FROM requests WHERE repo=? AND state IN ('cancelling','owned','rerunning')").all(repo),
+    reserve: (entry, item) => request('reserve', summary(entry), key(item)),
+    move: (item, from, to) => request('move', key(item), from, to),
+    supersede: entry => request('supersede', summary(entry)),
+    pending: () => request('pending'),
+    close,
   };
 }

@@ -28,7 +28,7 @@ const issueEntry = (number, { id = number * 10, title = `Issue ${number}`, creat
   number,
   id,
   title,
-  html_url: `https://github.com/o/r/issues/${number}`,
+  html_url: `https://github.com/o/r/${pullRequest ? 'pull' : 'issues'}/${number}`,
   created_at: createdAt,
   ...(pullRequest ? { pull_request: { url: 'x' } } : {}),
 });
@@ -75,7 +75,7 @@ test('open-issues query parameters go into the endpoint, never into -f fields', 
   // the GitHub API while implementing #2212.
   assert.ok(!args.includes('-f'), `-f must not be used: ${args.join(' ')}`);
   assert.ok(!args.includes('-F'), `-F must not be used: ${args.join(' ')}`);
-  assert.deepEqual(args, ['api', 'repos/o/r/issues?state=open&sort=created&direction=asc&per_page=100', '--paginate']);
+  assert.deepEqual(args, ['api', 'repos/o/r/issues?state=open&sort=created&direction=asc&per_page=100', '--paginate', '--slurp']);
 });
 
 test('open-issues request always paginates and clamps per_page to 1..100', () => {
@@ -214,8 +214,9 @@ const makeFakeRun = (entries, { createFails = false, attachFailsFor = [] } = {})
   const run = async (command, args) => {
     calls.push([command, ...args]);
     if (args[0] === 'api' && String(args[1]).includes('/issues?')) {
-      return { code: 0, stdout: JSON.stringify(entries), stderr: '' };
+      return { code: 0, stdout: JSON.stringify([entries.map(entry => ({ state: 'open', ...entry }))]), stderr: '' };
     }
+    if (String(args[1]).endsWith('/parent')) return { code: 0, stdout: JSON.stringify(attachFailsFor.includes(entries.find(e => e.number === Number(args[1].split('/').at(-2)))?.id) ? null : { number: 42, state: 'open', html_url: 'https://github.com/o/r/issues/42' }) };
     if (args[0] === 'issue' && args[1] === 'create') {
       if (createFails) return { code: 1, stdout: '', stderr: 'gh: create failed' };
       return { code: 0, stdout: 'https://github.com/o/r/issues/42\n', stderr: '' };
@@ -336,7 +337,8 @@ test('attachSubIssues spaces the requests out to stay clear of the secondary rat
 
 test('attachSubIssues retries a rate-limited attachment and gives up on other errors', async () => {
   let attempts = 0;
-  const run = async () => {
+  const run = async (_, args) => {
+    if (String(args[1]).endsWith('/parent')) return { code: 0, stdout: JSON.stringify({ number: 1, state: 'open', html_url: 'https://github.com/o/r/issues/1' }) };
     attempts++;
     if (attempts < 3) return { code: 1, stdout: '', stderr: 'You have exceeded a secondary rate limit' };
     return { code: 0, stdout: '{}', stderr: '' };

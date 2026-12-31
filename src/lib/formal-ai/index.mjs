@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { sanitizeTerminalText } from '../logging/sanitize/credential-sanitization-core.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
@@ -29,7 +30,7 @@ export const normalizeFormalAiBaseUrl = value => {
   try {
     parsed = new URL(value);
   } catch {
-    throw new Error(`HIVE_MIND_FORMAL_AI_BASE_URL must be a valid HTTP(S) URL, received "${value}"`);
+    throw new Error(`HIVE_MIND_FORMAL_AI_BASE_URL must be a valid HTTP(S) URL`);
   }
 
   if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash) {
@@ -163,7 +164,7 @@ export const validateFormalAiToolConnection = async (tool, { env = process.env, 
       command,
       args,
       formalAiVersion,
-      error: error?.stderr?.trim() || error?.message || String(error),
+      error: sanitizeTerminalText(String(error?.stderr || '').trim() || error?.message || String(error)),
       code: error?.code,
     };
   }
@@ -182,6 +183,8 @@ export const validateFormalAiToolConnection = async (tool, { env = process.env, 
   try {
     const binary = tool === 'antigravity' ? env.ANTIGRAVITY_PATH || 'agy' : tool;
     const result = await run(binary, ['--version'], { encoding: 'utf8', env: { ...process.env, ...env }, timeout: timeoutMs });
+    const version = result?.stdout?.trim();
+    if (!version) throw new Error(`${binary} --version returned no version`);
     return {
       valid: true,
       command,
@@ -189,7 +192,7 @@ export const validateFormalAiToolConnection = async (tool, { env = process.env, 
       client: client.id,
       protocol: client.default_protocol,
       formalAiVersion,
-      version: result?.stdout?.trim() || null,
+      version: sanitizeTerminalText(version),
     };
   } catch (error) {
     return {
@@ -197,7 +200,7 @@ export const validateFormalAiToolConnection = async (tool, { env = process.env, 
       command,
       args,
       formalAiVersion,
-      error: error?.stderr?.trim() || error?.message || String(error),
+      error: sanitizeTerminalText(String(error?.stderr || '').trim() || error?.message || String(error)),
       code: error?.code,
     };
   }

@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { observeLaunch, launchSession, unconfirmedLaunch } from '../launch-receipt.mjs';
+import { parseScreenExitMarkerPath } from '../../cli/start-screen-exit-marker.mjs';
 import { matchesMessage } from '../state/receipt-proof.mjs';
 import { updateProgress } from '../progress.mjs';
 import { taskOperation } from '../../sessions/task-operation.mjs';
@@ -21,7 +23,7 @@ import { linkedIssue, hostingQueues, collectExecutingItems, formatDuration, form
 import { readLaunchFailedEvents } from '../../sessions/store.mjs';
 export { QUEUE_CONFIG, THRESHOLD_STRATEGIES } from '../../queue/config.mjs';
 import { QUEUE_CONFIG } from '../../queue/config.mjs';
-import { launchRetryReason } from '../../queue/launch-retry.mjs';
+import { launchRetryReason, recordPreparation } from '../../queue/launch-retry.mjs';
 import { escapeMarkdown } from '../messages/telegram-markdown.mjs';
 import { reserveStartSlotForQueue } from '../../queue/start-reservation.mjs';
 import { getQueueWorkSnapshot, readToolProcessSnapshot } from '../../queue/work.mjs';
@@ -29,14 +31,15 @@ import { formatLaunchedFixMessage } from '../../cli/fix/progress.mjs';
 import { classifySessionOutcome, formatExecutingWorkSessionMessage, formatFailedLaunchMessage, formatStartingWorkSessionMessage } from '../../logging/work-session-formatting.mjs';
 import { canonicalizeGitHubUrl as canonicalizeQueueUrl } from '../../github/urls/url-parser.mjs';
 import { t } from '../../i18n/i18n.mjs';
-import { isTelegramMessageNotModifiedError, safeEditMessageText } from '../messages/telegram-safe-reply.mjs';
+import { isTelegramMessageNotModifiedError } from '../messages/telegram-safe-reply.mjs';
+import { editTaskStatus } from '../messages/task-status.mjs';
 import { isTelegramRateLimitError, TELEGRAM_PRIORITY_LOW, withTelegramRequestPriority } from '../rate-limit.mjs';
 import { lt } from '../../limits/i18n.mjs';
 import { SolveDependencyTracker } from './dependencies.mjs';
 import { installSolveQueueDependencyMethods } from './queue.dependencies.mjs';
 // Issue #2175: throttling decisions live in their own module to keep this file under the 1350-line warning threshold.
 import { checkApiLimits as checkApiLimitsImpl, checkSystemResources as checkSystemResourcesImpl, getLocale } from './queue.throttling.mjs';
-import { QueueItemStatus, SolveQueueItem } from './queue.item.mjs';
+import { QueueItemStatus, SolveQueueItem, reconcileUnconfirmedLaunch } from './queue.item.mjs';
 export { QueueItemStatus };
 // Issue #4069: loaded on the first waiting task; `isSessionActive` must be synchronous.
 let sessionMonitorModule = null;
@@ -77,6 +80,7 @@ function buildQueueItemTelegramOptions(item, verbose) {
  */
 export class SolveQueue {
   constructor(options = {}) {
+    this.dockerInventory = options.dockerInventory;
     this.probeTimeoutMs = options.probeTimeoutMs ?? 30000;
     this.verbose = options.verbose || false;
     this.executeCallback = options.executeCallback || null;
@@ -364,7 +368,7 @@ export class SolveQueue {
       const item = toolQueue[0];
       if (!item) continue;
       // Determine startability and capture the blocking reason(s) for diagnostics. For tool-specific one-at-a-time, only count that tool's processing items.
-      const toolProcessingCount = this.getProcessingCountByTool(tool);
+      const toolProcessingCount = check.toolProcessingCount ?? this.getProcessingCountByTool(tool);
       let startable = false;
       const blockReasons = Array.isArray(check.reasons) ? [...check.reasons] : [];
       if (check.canStart) {
@@ -529,6 +533,7 @@ export class SolveQueue {
     // One deduplicated work snapshot drives all admission checks and display.
     const externalProcessing = await this.getExternalProcessingSnapshot([...Object.keys(this.queues), tool]);
     signal.throwIfAborted();
+    if (externalProcessing.dockerIncomplete) reasons.push(lt('queue_inventory', {}, { locale }));
     const claudeProcessCount = externalProcessing.byTool.claude || 0;
     const codexProcessCount = externalProcessing.byTool.codex || 0;
     const agentProcessCount = externalProcessing.byTool.agent || 0;
@@ -566,7 +571,7 @@ export class SolveQueue {
     // System resources apply to ALL tools, not just Claude
     // See: https://github.com/link-assistant/hive-mind/issues/1155
     // See: https://github.com/link-assistant/hive-mind/issues/1253 (strategies)
-    const resourceCheck = await this.checkSystemResources(totalProcessing, { locale, pausedCount: externalProcessing.paused?.length || 0 });
+    const resourceCheck = await this.checkSystemResources(totalProcessing, { locale, tool, recovery: options.recovery, work: externalProcessing, pausedCount: externalProcessing.paused?.length || 0 });
     signal.throwIfAborted();
     if (resourceCheck.rejected) {
       rejected = true;
@@ -628,6 +633,7 @@ export class SolveQueue {
       reason: reasons.length > 0 ? reasons.join('\n') : undefined,
       reasons,
       oneAtATime,
+      toolProcessingCount,
       claudeProcesses: claudeProcessCount,
       codexProcesses: codexProcessCount,
       agentProcesses: agentProcessCount,
@@ -706,15 +712,10 @@ export class SolveQueue {
     }
     try {
       const { chatId, messageId } = item.messageInfo;
-      if (!messageId) {
-        const receipt = { chat: item.ctx.chat };
-        if (!(await updateProgress(item.ctx, receipt, text, buildQueueItemTelegramOptions(item, this.verbose)))) return 'failed';
-        item.messageInfo.messageId = receipt.message_id;
-      } else {
-        const options = buildQueueItemTelegramOptions(item, this.verbose);
-        const result = await safeEditMessageText(item.ctx.telegram, chatId, messageId, undefined, text, options);
-        if (!matchesMessage(result, { chat_id: chatId, message_id: messageId, message_thread_id: options.message_thread_id ?? 0, business_connection_id: options.business_connection_id }, true, 'editMessageText', item.ctx.botInfo?.id)) return 'failed';
-      }
+      if (!messageId) return 'failed';
+      const options = buildQueueItemTelegramOptions(item, this.verbose);
+      const result = await editTaskStatus(item.ctx.telegram, chatId, messageId, undefined, text, options);
+      if (!matchesMessage(result, { chat_id: chatId, message_id: messageId, message_thread_id: options.message_thread_id ?? 0, business_connection_id: options.business_connection_id }, true, 'editMessageText', item.ctx.botInfo?.id)) return 'failed';
       item.lastRenderedText = text;
       if (trackUpdateTime) {
         item.lastMessageUpdateTime = Date.now();
@@ -906,6 +907,7 @@ export class SolveQueue {
     for (let i = this.completed.length - 1; i >= 0 && !item; i--) {
       if (names.has(this.completed[i].sessionName)) item = this.completed[i];
     }
+    if (!item && !reconciled) item = reconcileUnconfirmedLaunch(this, names, exitCode);
     for (let i = this.completed.length - 1; i >= 0 && !item && urlKey; i--) {
       const candidate = this.completed[i];
       if (taskOperation(candidate) === 'solve' && !candidate.sessionOutcome && normalizeQueueUrl(candidate.url) === urlKey && (!tool || (candidate.tool || 'claude') === tool)) item = candidate;
@@ -921,16 +923,19 @@ export class SolveQueue {
     if (resolvedPullRequestUrl) item.resolvedPullRequestUrl = resolvedPullRequestUrl;
     if (resolvedIssueUrl) item.resolvedIssueUrl = resolvedIssueUrl;
     if (item.urlContext && resolvedIssueUrl !== undefined) item.urlContext.resolvedIssueUrl = resolvedIssueUrl;
-    if (item.sessionOutcome) return item; // One terminal outcome per root, including replayed completion events.
+    if (item.sessionOutcome && (!item.sessionOutcome.unconfirmed || !Number.isInteger(exitCode))) return item; // One verified terminal outcome per root.
+    if (item.sessionOutcome?.unconfirmed) this.stats.totalSessionUnconfirmed--;
     const outcome = classifySessionOutcome({ exitCode, status, command });
     const { killed, signal, noChanges } = outcome;
     // Issue #3215: a solve that finished without changes (#3211) did not fail.
+    const unconfirmed = !outcome.failed && !Number.isInteger(exitCode);
     const failed = outcome.failed && !noChanges;
-    item.sessionOutcome = { ...(stopOutcome && { stopOutcome }), failed, killed, noChanges, signal: signal?.signal || null, exitCode: Number.isInteger(exitCode) ? exitCode : null, status: status || null, sessionName, finishedAt: new Date() };
-    if (failed) this.stats.totalSessionFailed = (this.stats.totalSessionFailed || 0) + 1;
+    item.sessionOutcome = { ...(unconfirmed && { unconfirmed: true }), ...(stopOutcome && { stopOutcome }), failed, killed, noChanges, signal: signal?.signal || null, exitCode: Number.isInteger(exitCode) ? exitCode : null, status: status || null, sessionName, finishedAt: new Date() };
+    if (unconfirmed) this.stats.totalSessionUnconfirmed = (this.stats.totalSessionUnconfirmed || 0) + 1;
+    else if (failed) this.stats.totalSessionFailed = (this.stats.totalSessionFailed || 0) + 1;
     else if (noChanges) this.stats.totalSessionNoChanges = (this.stats.totalSessionNoChanges || 0) + 1;
     else this.stats.totalSessionSucceeded = (this.stats.totalSessionSucceeded || 0) + 1;
-    this.log(`Session outcome recorded for ${item.toString()}: ${failed ? 'failed' : noChanges ? 'finished without changes' : 'succeeded'} (${describe})`);
+    this.log(`Session outcome recorded for ${item.toString()}: ${unconfirmed ? 'unconfirmed' : failed ? 'failed' : noChanges ? 'finished without changes' : 'succeeded'} (${describe})`);
     return item;
   }
   /** Keep a direct launch refusal in the same bounded history as queued failures. */
@@ -946,7 +951,9 @@ export class SolveQueue {
   }
   async hydrateRecentFailures({ isQueued, ...options } = {}) {
     const events = await readLaunchFailedEvents({ ...options, finalAttemptsOnly: true });
-    return hydrateFailedQueueItems({ queue: this, events, isQueued, SolveQueueItemClass: SolveQueueItem });
+    const queued = new Set();
+    for (const { queueItemId: id } of events) if (id && (await isQueued?.(id))) queued.add(id);
+    return hydrateFailedQueueItems({ queue: this, events, isQueued: id => queued.has(id), SolveQueueItemClass: SolveQueueItem });
   }
   /**
    * Execute a queue item
@@ -957,17 +964,19 @@ export class SolveQueue {
     item.launchInFlight = true;
     try {
       if (this.executeCallback) {
-        if (item.ctx?.intake?.reserve?.(item.id) === false) {
+        if ((await item.ctx?.intake?.reserve?.(item.id)) === false) {
           this.log('Another consumer owns the launch for ' + item.id);
           return;
         }
-        const result = await this.executeCallback(item);
+        let result = await this.executeCallback(item);
         item.executionUuid = result?.executionUuid;
-        // Extract session name from result
-        let sessionName = result?.sessionId || 'unknown';
-        if (!result?.sessionId && result?.output) {
-          const sessionMatch = result.output.match(/session:\s*(\S+)/i) || result.output.match(/screen -R\s+(\S+)/);
-          if (sessionMatch) sessionName = sessionMatch[1];
+        const sessionName = result?.success === false ? result.sessionId || 'unknown' : launchSession(result, item.command);
+        if (!sessionName) {
+          item.setFailed(unconfirmedLaunch, null, { unconfirmed: true });
+          this.stats.totalFailed++;
+          this.log('Launch unconfirmed for ' + item.id);
+          await this.updateItemMessage(item, escapeMarkdown(unconfirmedLaunch));
+          return;
         }
         // IMPORTANT: Save messageInfo BEFORE calling setStarted, because setStarted clears it
         // This was a bug where the final message update never happened because messageInfo was null
@@ -983,13 +992,12 @@ export class SolveQueue {
         if (launchFailed) {
           const failure = result.preparation;
           if (failure) {
-            const history = (item.launchHistory ||= []);
-            history.push(`${failure.stage} (${failure.code})`);
-            if (failure.retryable && failure.cleanup === 'verified' && history.length <= 5 && !result.cancelled && item.status !== QueueItemStatus.CANCELLED) {
+            const { retry, history } = recordPreparation(item, failure);
+            if (retry && !result.cancelled && item.status !== QueueItemStatus.CANCELLED) {
               item.sessionName = null;
               item.nextAttemptAt = Date.now() + 15000 * 2 ** (history.length - 1);
               item.setWaiting(escapeMarkdown(launchRetryReason(item)));
-              if (item.ctx?.intake?.backoff?.(item, result) === false) return;
+              if ((await item.ctx?.intake?.backoff?.(item, result)) === false) return;
               this.processing.delete(item.id);
               this.getToolQueue(item.tool).unshift(item);
               try {
@@ -1003,7 +1011,7 @@ export class SolveQueue {
               await this.updateItemMessage(item, `⏳ ${item.waitingReason}\n\n${item.infoBlock}`);
               return;
             }
-            if (history.length > 1) result.error += ` Attempts: ${history.join(', ')}.`;
+            if (history.length > 1) result = { ...result, error: `${result.error || 'Preparation failed'} Attempts: ${history.join(', ')}.` };
           }
           item.setFailed(result.error || result.output || 'the launch was refused before the container started', result);
           item.sessionName = sessionName === 'unknown' ? null : sessionName;
@@ -1015,7 +1023,7 @@ export class SolveQueue {
           item.setStarted(sessionName);
           this.audit?.('queue_started', item, result?.executionUuid);
           try {
-            item.ctx?.intake?.launch(sessionName, result?.executionUuid);
+            await item.ctx?.intake?.launch(sessionName, result?.executionUuid);
           } catch (error) {
             // The launch claim remains reserved. Never classify a running worker as failed.
             console.error('[intake] Launch receipt could not be updated. Reconcile before retry.', error.code || error.name);
@@ -1048,7 +1056,7 @@ export class SolveQueue {
                   listedInQueue: true,
                 });
               }
-              if (!(await updateProgress(item.ctx, { chat: { id: chatId }, message_id: messageId }, response, buildQueueItemTelegramOptions(item, this.verbose)))) console.error('[solve_queue] Failed to update message. Telegram delivery unconfirmed.');
+              if (!(await updateProgress(item.ctx, { chat: { id: chatId }, message_id: messageId }, response, buildQueueItemTelegramOptions(item, this.verbose), { taskCard: true }))) console.error('[solve_queue] Failed to update message. Telegram delivery unconfirmed.');
             } catch (error) {
               // Log message edit failures for debugging
               // See: https://github.com/link-assistant/hive-mind/issues/1062
@@ -1070,7 +1078,7 @@ export class SolveQueue {
       if (chatId && item.ctx) {
         try {
           const errorText = item.infoBlock ? `❌ ${escapeMarkdown(failure.publicMessage)}\n\n${item.infoBlock}` : `❌ ${escapeMarkdown(failure.publicMessage)}`;
-          if (!(await updateProgress(item.ctx, { chat: { id: chatId }, message_id: messageId }, errorText, buildQueueItemTelegramOptions(item, this.verbose)))) console.error('[solve_queue] Failed to update error message. Telegram delivery unconfirmed.');
+          if (!(await updateProgress(item.ctx, { chat: { id: chatId }, message_id: messageId }, errorText, buildQueueItemTelegramOptions(item, this.verbose), { taskCard: true }))) console.error('[solve_queue] Failed to update error message. Telegram delivery unconfirmed.');
         } catch (editError) {
           // Log the edit failure for debugging
           // See: https://github.com/link-assistant/hive-mind/issues/1062
@@ -1147,13 +1155,14 @@ export class SolveQueue {
   async formatStatus(options = {}) {
     const locale = getLocale(options);
     const accessibleTools = options?.accessibleTools;
-    const externalProcessing = await this.getExternalProcessingSnapshot(Object.keys(this.queues));
-    const tools = new Set(Object.keys(this.queues));
+    const tools = new Set(options.strictTools ? accessibleTools : Object.keys(this.queues));
+    if (!tools.size && options.strictTools) return '';
+    const externalProcessing = await this.getExternalProcessingSnapshot([...tools]);
     const runningByTool = new Map();
     const pausedByTool = new Map();
     for (const { tool } of externalProcessing.items ?? []) runningByTool.set(tool, (runningByTool.get(tool) ?? 0) + 1);
     for (const { tool } of externalProcessing.paused ?? []) pausedByTool.set(tool, (pausedByTool.get(tool) ?? 0) + 1);
-    if (accessibleTools) {
+    if (accessibleTools && !options.strictTools) {
       for (const tool of [...accessibleTools, ...Object.keys(externalProcessing.byTool), ...runningByTool.keys(), ...pausedByTool.keys()]) tools.add(tool);
     }
     const rows = [];
@@ -1162,26 +1171,16 @@ export class SolveQueue {
       const processing = externalProcessing.byTool[tool] ?? runningByTool.get(tool) ?? 0;
       const paused = pausedByTool.get(tool) ?? 0;
       if (accessibleTools && !accessibleTools.has(tool) && !pending && !processing && !paused) continue;
+      const docker = externalProcessing.items?.filter(item => item.tool === tool && item.source === 'docker') || [];
+      const untracked = docker.filter(item => item.untracked).length;
+      const source = docker.length ? ', Docker: ' + docker.length + (untracked ? ', ' + lt('queue_untracked', {}, { locale }) + ': ' + untracked : '') : '';
       const pausedLabel = paused ? `, ⏸ ${lt('queue_paused', {}, { locale })}: ${paused}` : '';
       options?.onVisibleTool?.(tool);
-      rows.push(`${tool} (${lt('queue_pending', {}, { locale })}: ${pending}, ${lt('queue_processing', {}, { locale })}: ${processing}${pausedLabel})\n`);
+      rows.push(`${tool} (${lt('queue_pending', {}, { locale })}: ${pending}, ${lt('queue_processing', {}, { locale })}: ${processing}${source}${pausedLabel})\n`);
     }
+    if (externalProcessing.dockerIncomplete) rows.push(lt('queue_inventory', {}, { locale }) + '\n');
     return rows.length ? `${lt('queues', {}, { locale })}\n${rows.join('')}` : '';
   }
-  /**
-   * Format detailed queue status for Telegram message.
-   *
-   * Each tool queue renders as a set of *separate, individually-labeled lists* —
-   * Processing, Pending, Completed, Failed — instead of one merged bullet list
-   * (issue #1891). Empty lists (and fully-empty tool queues) are skipped, items
-   * render as compact `• link (emoji dur)` rows, and the shared waiting reason
-   * is shown once per tool.
-   *
-   * @returns {Promise<string>}
-   * @see https://github.com/link-assistant/hive-mind/issues/1267
-   * @see https://github.com/link-assistant/hive-mind/issues/1837
-   * @see https://github.com/link-assistant/hive-mind/issues/1891
-   */
   async formatDetailedStatus(options = {}) {
     const locale = getLocale(options);
     // Currently-executing detached sessions (with issue/PR URLs). These are the
@@ -1204,6 +1203,7 @@ export class SolveQueue {
     const failedByTool = groupQueueItemsByTool(this.failed);
     let message = `📋 *${lt('solve_queue_status', {}, { locale })}*\n\n`;
     const max = QUEUE_CONFIG.MAX_DISPLAY_ITEMS_PER_QUEUE;
+    if (work.dockerIncomplete) message += lt('queue_inventory', {}, { locale }) + '\n';
     const totals = { pending: 0, processing: 0, completed: 0, failed: 0 };
     // Every tool with *any* activity (queued, processing, or in history) so
     // per-tool history shows even after a tool's live queue has drained.
@@ -1277,12 +1277,13 @@ export function resetSolveQueue() {
  */
 export function createQueueExecuteCallback(executeStartScreen, trackSessionFn) {
   return async item => {
-    const result = await executeStartScreen(item.command || 'solve', item.args);
-    if (trackSessionFn && result.success) {
-      const match = result.output && (result.output.match(/session:\s*(\S+)/i) || result.output.match(/screen -R\s+(\S+)/));
-      const session = match ? match[1] : null;
+    const result = await observeLaunch(() => executeStartScreen(item.command || 'solve', item.args), false);
+    if (trackSessionFn) {
+      const session = launchSession(result, item.command || 'solve');
       if (session) {
+        const exitMarkerPath = parseScreenExitMarkerPath(result.output, session);
         trackSessionFn(session, {
+          ...(exitMarkerPath && { exitMarkerPath }),
           chatId: item.ctx?.chat?.id,
           ...(item.ctx?.message?.message_id && { replyToMessageId: item.ctx.message.message_id }),
           messageId: item.messageInfo?.messageId,

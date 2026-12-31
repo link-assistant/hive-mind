@@ -482,7 +482,7 @@ export function hasNotableRepair(repairs) {
 }
 
 /**
- * Verbose-only trace of one recovery step.
+ * Verbose-only trace of one recovery step. Omit pasted URLs and free-form repair messages.
  *
  * `parseGitHubUrl` is synchronous and cannot await the project logger, but the
  * stdio interceptor in `lib.mjs` mirrors console output into the session log, so a
@@ -496,7 +496,7 @@ export function hasNotableRepair(repairs) {
 export function traceUrlRecovery(stage, details) {
   if (!globalThis.verboseMode) return;
   try {
-    console.error(`[url-recovery] ${stage} ${JSON.stringify(details)}`);
+    console.error(`[url-recovery] ${stage} ${JSON.stringify({ length: details.original?.length, repairs: details.repairs.map(repair => repair.code), hidden: details.hidden.map(ch => ch.escape) })}`);
   } catch {
     console.error(`[url-recovery] ${stage} (details could not be serialized)`);
   }

@@ -1,5 +1,6 @@
 import { t } from '../i18n/i18n.mjs';
-import { safeEditMessageText, safeSendMessage } from './messages/telegram-safe-reply.mjs';
+import { safeSendMessage } from './messages/telegram-safe-reply.mjs';
+import { editTaskStatus } from './messages/task-status.mjs';
 import { escapeMarkdown } from './messages/telegram-markdown.mjs';
 import { formatExecutingWorkSessionMessage } from '../logging/work-session-formatting.mjs';
 import { formatLivePullRequestMessage } from '../sessions/live-pr-link.mjs';
@@ -12,7 +13,7 @@ export async function reportDockerPause({ bot, sessionName, sessionInfo: info, r
     if (info.messageId && info.pauseCardState !== state) {
       const taskSession = info.sessionId || sessionName;
       const message = info.paused ? formatExecutingWorkSessionMessage({ sessionName: taskSession, executionUuid: info.executionUuid, isolationBackend: 'docker', infoBlock: info.infoBlock, locale, header: t('telegram.task_state_paused', {}, { locale }) }) : formatLivePullRequestMessage({ sessionName: taskSession, sessionInfo: info });
-      const edited = await safeEditMessageText(bot.telegram, info.chatId, info.messageId, undefined, message, { parse_mode: 'Markdown', fallbackLocale: locale, verbose }).then(
+      const edited = await editTaskStatus(bot.telegram, info.chatId, info.messageId, undefined, message, { message_thread_id: info.messageThreadId, business_connection_id: info.businessConnectionId, parse_mode: 'Markdown', fallbackLocale: locale, verbose }).then(
         () => true,
         error => {
           if (/message is not modified/i.test(error.message)) return true;

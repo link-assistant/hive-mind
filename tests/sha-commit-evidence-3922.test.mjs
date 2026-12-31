@@ -9,10 +9,8 @@
  * is a public commit id.
  */
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { captureSessionOutcome, resetSessionProgress, stopWhenSessionRepeated } from '../src/lib/sessions/progress.mjs';
 import { sanitizeLogContent, hexHasCommitEvidence } from '../src/lib/logging/sanitize/token-sanitization.mjs';
 
 const sha = '7819203e20e6098845848bfe15724ead6ac6f75a';
@@ -38,8 +36,30 @@ test('a bare 40-hex value without any commit evidence is still masked', async ()
   assert.equal(hexHasCommitEvidence(`token=${sha}\nsee /commits/abc`, sha), false, 'evidence must precede this exact value');
 });
 
-test('session-progress git probes do not mirror their stdout into the log', () => {
-  const source = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'lib/sessions/progress.mjs'), 'utf8');
-  assert.match(source, /command\(\{ cwd: tempDir, mirror: false \}\)`git status --porcelain 2>&1`/);
-  assert.match(source, /command\(\{ cwd: tempDir, mirror: false \}\)`git rev-parse HEAD 2>&1`/);
+test('session-progress git probes do not mirror their stdout into the log', async t => {
+  resetSessionProgress();
+  t.after(resetSessionProgress);
+  const calls = [];
+  const status = 'git status --porcelain 2>&1';
+  const head = 'git rev-parse HEAD 2>&1';
+  const tempDir = '/work/session with spaces';
+  const command =
+    options =>
+    async ([probe]) => {
+      calls.push({ options, probe });
+      return { code: 0, stdout: probe === status ? '' : sha };
+    };
+  const args = { tempDir, $: command };
+  await captureSessionOutcome(args);
+  await captureSessionOutcome(args);
+  await stopWhenSessionRepeated(args);
+  assert.deepEqual(
+    calls.map(call => call.probe),
+    [status, head, status, head, head]
+  );
+  for (const { options } of calls) {
+    assert.equal(options.cwd, tempDir);
+    assert.equal(options.mirror, false);
+    assert.ok(options.signal instanceof AbortSignal);
+  }
 });

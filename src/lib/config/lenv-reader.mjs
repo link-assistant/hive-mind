@@ -196,7 +196,7 @@ export class LenvReader {
 
     // Inject into process.env
     for (const [key, value] of Object.entries(envVars)) {
-      if (override || !process.env[key]) {
+      if (override || process.env[key] === undefined) {
         process.env[key] = value;
       }
     }
@@ -214,7 +214,8 @@ export class LenvReader {
     try {
       await fs.promises.access(lenvPath);
       return true;
-    } catch {
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
       return false;
     }
   }

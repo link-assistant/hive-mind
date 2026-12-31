@@ -2,6 +2,7 @@
  * @hive-mind-test-suite default
  * Regression for the links-notation#315 print-mode exit in issue #2301.
  */
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs/promises';
@@ -121,7 +122,7 @@ test('the monitor resumes an exit-1 session after a child OOM event and reports 
   const toolSessionId = '85671f31-4459-422e-8fef-04ee03fd3aa0';
   const recoverySessionId = 'c33ee381-7113-4c12-ad33-82b3409209f0';
   const logPath = path.join(os.tmpdir(), `hive-mind-issue-2301-${process.pid}.log`);
-  await fs.writeFile(logPath, `📌 Session ID: ${toolSessionId}\n📈 [RESOURCES] phase=before-agent memAvailableBytes=7000000000 memTotalBytes=12500000000\n`);
+  await fs.writeFile(logPath, `📌 Session ID: ${toolSessionId}\n📈 [RESOURCES] phase=before-agent memAvailableBytes=7000000000 memTotalBytes=12500000000\n❌ Claude command failed with exit code 137\n`);
   const info = {
     chatId: 4242,
     messageId: 77,
@@ -141,9 +142,9 @@ test('the monitor resumes an exit-1 session after a child OOM event and reports 
   const comments = [];
   const bot = {
     telegram: {
-      editMessageText: async (_chatId, _messageId, _inline, message) => {
+      editMessageText: withEditReceipt(async (_chatId, _messageId, _inline, message) => {
         edits.push(message);
-      },
+      }),
       sendMessage: async () => ({ chat: { id: 4242 }, message_id: 1 }),
     },
   };
@@ -170,7 +171,8 @@ test('the monitor resumes an exit-1 session after a child OOM event and reports 
         const inputFlag = args.includes('--input') ? '--input' : '--body-file';
         const input = await fs.readFile(args[args.indexOf(inputFlag) + 1], 'utf8');
         comments.push(args.includes('--input') ? JSON.parse(input).body : input);
-        return { code: 0, stdout: 'https://github.com/link-foundation/links-notation/pull/319#issuecomment-1', stderr: '' };
+        const commentId = args.includes('--input') ? args[1].split('/').at(-1) : comments.length;
+        return { code: 0, stdout: 'https://github.com/link-foundation/links-notation/pull/319#issuecomment-' + commentId, stderr: '' };
       },
     });
     assert.equal(launches.length, 1);

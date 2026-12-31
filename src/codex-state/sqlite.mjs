@@ -1,12 +1,11 @@
+import { withCodexStorage } from './storage-lock.mjs';
 /** Host-side maintenance for stock Codex. Never copy a live main file alone. */
 import fs from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { backup, DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
-import { prepareStorageDirectory } from '../lib/runtime/storage-directory.mjs';
-import { withSharedAuthRefreshLock } from '../lib/auth/shared-auth-refresh-lock.mjs';
 
-export const databaseName = /^[a-z][a-z0-9_]*_[0-9]+\.sqlite$/u;
+export { databaseName } from './storage-lock.mjs';
 const historyName = /^thread_history_\d+\.sqlite$/u;
 const suffixes = ['', '-wal', '-shm', '-journal'];
 
@@ -126,12 +125,6 @@ export async function quarantine(file, entries) {
   return directory;
 }
 
-export async function withCodexStorage(sqlite, operation) {
-  const directory = path.join(sqlite, '.maintenance');
-  await prepareStorageDirectory(directory);
-  return withSharedAuthRefreshLock({ directory, lockName: 'history.lock', waitMs: 300000 }, operation);
-}
-
 export async function repairHistory(sqlite, { warn = console.warn, verbose = false, checkOnly = false } = {}) {
   const names = new Set((await fs.readdir(sqlite)).map(name => name.replace(/-(?:wal|shm|journal)$/u, '')).filter(name => historyName.test(name)));
   const quarantines = [];
@@ -150,8 +143,7 @@ export async function repairHistory(sqlite, { warn = console.warn, verbose = fal
   return quarantines;
 }
 
-export const ensureCodexHistory = (sqlite, options) => withCodexStorage(sqlite, () => repairHistory(sqlite, options));
-
+export { ensureCodexHistory, withCodexStorage } from './storage-lock.mjs';
 // Offline operator action. Only a verified copy may displace the current
 // store, which remains recoverable even when restoring an older backup.
 export async function restoreHistory(sqlite, source, warn = console.warn) {

@@ -1,3 +1,4 @@
+import { confirmedCommand, confirmedExit } from '../../runtime/exec-receipt.mjs';
 /**
  * Placeholder-staging helper for auto PR creation.
  *
@@ -78,13 +79,14 @@ export async function removePlaceholderFromGitignore({ $, tempDir, fileName }) {
 
   for (let i = 0; i < 50; i++) {
     const stillIgnored = await $({ cwd: tempDir, mirror: false })`git check-ignore ${fileName}`;
-    if (stillIgnored.code !== 0) {
+    if (!confirmedCommand(stillIgnored)) {
+      if (!confirmedExit(stillIgnored, 1) || stillIgnored.stderr?.toString().trim()) return { removed: false, reason: 'check-ignore-failed', modifiedFiles, stagedFiles };
       // No longer ignored — done.
       return { removed: true, modifiedFiles, stagedFiles };
     }
 
     const verbose = await $({ cwd: tempDir, mirror: false })`git check-ignore -v ${fileName}`;
-    const parsed = parseCheckIgnoreVerbose(verbose.stdout?.toString() ? verbose.stdout.toString() : '');
+    const parsed = confirmedCommand(verbose) && parseCheckIgnoreVerbose(verbose.stdout?.toString() ? verbose.stdout.toString() : '');
     if (!parsed) {
       return { removed: false, reason: 'could-not-locate-rule', modifiedFiles, stagedFiles };
     }
@@ -123,7 +125,8 @@ export async function removePlaceholderFromGitignore({ $, tempDir, fileName }) {
     const insideGitDir = relSource.split(path.sep)[0] === '.git';
     if (!insideGitDir) {
       const addIgnore = await $({ cwd: tempDir, mirror: false })`git add ${relSource}`;
-      if (addIgnore.code === 0 && !stagedFiles.includes(relSource)) {
+      if (!confirmedCommand(addIgnore)) return { removed: false, reason: 'stage-ignore-failed', modifiedFiles, stagedFiles };
+      if (!stagedFiles.includes(relSource)) {
         stagedFiles.push(relSource);
       }
     }
@@ -300,7 +303,7 @@ export async function addPlaceholderFileToGit({ $, tempDir, fileName, log, forma
   // "paths are ignored ... Use -f" hint on failure, which we capture in
   // `stderr` and re-surface from the caller only when the failure is genuine.
   const addResult = await $({ cwd: tempDir, mirror: false })`git add ${fileName}`;
-  if (addResult.code === 0) {
+  if (confirmedCommand(addResult)) {
     return { code: 0, ignored: false, action: 'added', stderr: '' };
   }
 
@@ -309,12 +312,12 @@ export async function addPlaceholderFileToGit({ $, tempDir, fileName, log, forma
   // Determine whether the add failed because the placeholder is git-ignored.
   // `git check-ignore` exits 0 when the path matches a .gitignore rule.
   const checkIgnore = await $({ cwd: tempDir, mirror: false })`git check-ignore ${fileName}`;
-  const ignored = checkIgnore.code === 0;
+  const ignored = confirmedCommand(checkIgnore);
 
   if (!ignored) {
     // The failure was not caused by .gitignore — surface the original error so
     // genuine problems (permissions, corrupt index, ...) are not masked.
-    return { code: addResult.code, ignored: false, action: 'failed', stderr };
+    return { code: addResult.code || 1, ignored: false, action: 'failed', stderr };
   }
 
   // The placeholder is ignored. Resolve based on the opt-in flags.
@@ -326,14 +329,14 @@ export async function addPlaceholderFileToGit({ $, tempDir, fileName, log, forma
     if (!removal.removed) {
       // Could not safely remove (glob rule, external source, ...). Block with
       // detail so the caller can explain and suggest --force-git-keep-commit.
-      return { code: addResult.code, ignored: true, action: 'remove-failed', stderr, removal };
+      return { code: addResult.code || 1, ignored: true, action: 'remove-failed', stderr, removal };
     }
     if (verbose && log) {
       await log(`   Removed ${fileName} from: ${removal.modifiedFiles.join(', ') || '(none)'}`, { verbose: true });
     }
     const retry = await $({ cwd: tempDir, mirror: false })`git add ${fileName}`;
     return {
-      code: retry.code,
+      code: confirmedCommand(retry) ? 0 : retry.code || 1,
       ignored: true,
       action: 'removed-from-gitignore',
       stderr: retry.stderr?.toString() ? retry.stderr.toString() : '',
@@ -350,7 +353,7 @@ export async function addPlaceholderFileToGit({ $, tempDir, fileName, log, forma
     }
     const forcedResult = await $({ cwd: tempDir, mirror: false })`git add -f ${fileName}`;
     return {
-      code: forcedResult.code,
+      code: confirmedCommand(forcedResult) ? 0 : forcedResult.code || 1,
       ignored: true,
       action: 'forced',
       stderr: forcedResult.stderr?.toString() ? forcedResult.stderr.toString() : '',
@@ -359,5 +362,5 @@ export async function addPlaceholderFileToGit({ $, tempDir, fileName, log, forma
 
   // Default: do not force through. Let the caller explain the root cause and
   // offer the opt-in flags or a manual fix (issue #1825 follow-up).
-  return { code: addResult.code, ignored: true, action: 'blocked', stderr };
+  return { code: addResult.code || 1, ignored: true, action: 'blocked', stderr };
 }

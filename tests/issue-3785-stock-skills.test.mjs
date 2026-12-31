@@ -52,12 +52,10 @@ test('an empty stock directory is not a pristine CLI baseline', async t => {
 });
 
 for (const dockerfile of ['Dockerfile', 'Dockerfile.dind', 'coolify/Dockerfile']) {
-  test(`${dockerfile} keeps the native adapter tied to the reviewed stock baseline`, async () => {
+  test(`${dockerfile} installs the upstream CLI alongside the reviewed stock baseline`, async () => {
     const content = await readFile(new URL(`../${dockerfile}`, import.meta.url), 'utf8');
-    const recipe = JSON.parse(await readFile(new URL('../src/native-codex/recipe.json', import.meta.url), 'utf8'));
-    assert.equal(CODEX_STOCK_SKILLS.cliVersion, `codex-cli ${recipe.version}`);
-    assert.ok(content.includes('require("/tmp/hive-mind-source/src/native-codex/recipe.json").version'));
-    assert.ok(content.includes('bun install --backend=copyfile -g "@openai/codex@${codex_version}"'));
+    assert.equal(CODEX_STOCK_SKILLS.cliVersion, 'codex-cli 0.172.0');
+    assert.ok(content.includes('bun install --backend=copyfile -g "@openai/codex@${CODEX_CLI_VERSION}"'));
     assert.ok(content.includes('bash /tmp/claude-code-install.sh "${CLAUDE_CODE_VERSION}"'));
   });
 }
@@ -92,7 +90,7 @@ test('audit checks published stock independently and admits only an exact newer 
   const skill = path.join(stock, 'stock/SKILL.md');
   await mkdir(path.dirname(skill));
   await writeFile(skill, content);
-  const manifest = { files: { 'stock/SKILL.md': createHash('sha256').update(content).digest('hex') } };
+  const manifest = { cliVersion: 'codex-cli 0.178.0', files: { 'stock/SKILL.md': createHash('sha256').update(content).digest('hex') } };
   const audit = options => runAgentConfigAudit({ ...options, homeDir: home, tool: 'codex' });
   const logs = [];
   const warnings = [];
@@ -205,3 +203,14 @@ readline.createInterface({input: process.stdin}).on('line', line => {
     await assert.rejects(verifyAgentRuntime({ homeDir: home, codexCommand: codex, claudeCommand: claude }), /stock|runtime/i);
   });
 }
+
+test('the manager cannot announce a verified release with a missing or mismatched probe manifest', async () => {
+  for (const manifest of [undefined, {}, { files: {} }, { cliVersion: 'codex-cli 0.174.0', files: { 'stock/SKILL.md': 'a'.repeat(64) } }]) {
+    const logs = [];
+    const warnings = [];
+    const result = await auditPublishedCodex({ env: {}, log: text => logs.push(text), warn: text => warnings.push(text), installed: async () => '0.175.0', latest: async () => '0.178.0', probe: async () => manifest });
+    assert.equal(result, undefined);
+    assert.equal(logs.length, 0);
+    assert.equal(warnings.length, 1);
+  }
+});

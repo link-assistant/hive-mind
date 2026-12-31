@@ -77,8 +77,11 @@ export const createSystemLifecycleHandlers = ({ state, owner, repo, prNumber, lo
     if (state.commentQueue.length > 0) {
       const wasProcessing = state.isProcessing;
       state.isProcessing = false;
-      await processQueue();
-      state.isProcessing = wasProcessing;
+      try {
+        await processQueue();
+      } finally {
+        state.isProcessing = wasProcessing;
+      }
     }
 
     if (thinking.commentId) return thinking.commentId;
@@ -138,8 +141,9 @@ export const createSystemLifecycleHandlers = ({ state, owner, repo, prNumber, lo
     const thinking = state.activeThinking;
     if (!thinking) return;
 
-    state.activeThinking = null;
     const commentId = await resolveThinkingCommentId(thinking);
+    if (state.activeThinking !== thinking) return;
+    state.activeThinking = null;
     if (commentId) await editComment(commentId, buildThinkingComment(thinking, { final: true }));
 
     if (verbose) {

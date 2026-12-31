@@ -54,7 +54,7 @@ function fakeGitHub(initialIssues, { nextNumber = 300, listSubIssuesFails = fals
     calls.push([command, ...args]);
     const endpoint = String(args[1] || '');
     if (args[0] === 'api' && endpoint.includes('/issues?state=open')) {
-      return ok([...issues.values()].filter(issue => issue.state === 'open'));
+      return ok([[...issues.values()].filter(issue => issue.state === 'open')]);
     }
     if (args[0] === 'issue' && args[1] === 'create') {
       const number = next++;
@@ -68,6 +68,7 @@ function fakeGitHub(initialIssues, { nextNumber = 300, listSubIssuesFails = fals
       issue.body = await readFile(argAfter(args, '--body-file'), 'utf8');
       return ok('');
     }
+    if (/issues\/\d+$/.test(endpoint)) return ok(issues.get(Number(endpoint.split('/').pop())));
     const subIssues = endpoint.match(/issues\/(\d+)\/sub_issues/);
     if (args[0] === 'api' && subIssues && !args.includes('POST')) {
       if (listSubIssuesFails) return { code: 1, stdout: '', stderr: 'HTTP 502' };
@@ -293,4 +294,35 @@ test('--verbose traces the reuse decision of a --resume replay', async () => {
     quiet.some(message => message.includes('[VERBOSE]')),
     false
   );
+});
+
+test('incomplete issue pages cannot choose a target or create a combined issue', async () => {
+  for (const pages of [[], {}, [[openIssue(179)], [openIssue(179)]], [[openIssue(179)], { message: 'denied' }]]) {
+    let calls = 0;
+    const result = await resolveRepositoryModeTarget({
+      url: REPOSITORY_URL,
+      run: async () => {
+        calls++;
+        return { code: 0, stdout: JSON.stringify(pages) };
+      },
+    });
+    assert.match(result.error, /Could not list open issues/);
+    assert.equal(calls, 1);
+  }
+});
+
+test('an attachment must belong to the intended parent in the same repository', async () => {
+  for (const reply of [null, { number: 181, state: 'open', html_url: 'https://github.com/other/project/issues/181' }]) {
+    const result = await attachSubIssues({ parentIssue: { owner: OWNER, repo: REPO, number: 181 }, issues: [openIssue(179)], run: async (_, args) => ({ code: 0, stdout: JSON.stringify(args.includes('POST') ? {} : reply) }) });
+    assert.equal(result.attached.length, 0);
+    assert.equal(result.failed.length, 1);
+  }
+});
+
+test('an unconfirmed scope update stops before attaching any children', async () => {
+  const gh = fakeGitHub([openIssue(181), { ...openIssue(179), number: 195, id: 195000, html_url: REPOSITORY_URL + '/issues/195' }, openIssue(179)]);
+  const run = (cmd, args) => (args[1] === 'edit' ? { code: 0, stdout: '' } : gh.run(cmd, args));
+  const result = await resolveRepositoryModeTarget({ url: REPOSITORY_URL, run, attachOptions: NO_THROTTLE });
+  assert.match(result.error, /Could not update/);
+  assert.equal(gh.attachments().length, 0);
 });

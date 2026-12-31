@@ -177,7 +177,7 @@ export const runEnsureAllSubIssuesAddressed = async ({ issueUrl, owner, repo, is
   }
 
   await log('');
-  await log(`🧩 ENSURE-SUB-ISSUES: Verifying the pull request description closes every sub-issue of #${issueNumber} (limit: ${formatEnsureSubIssuesLimit(limit)} restart(s))`);
+  await log(`🧩 ENSURE-SUB-ISSUES: Checking closing references for every sub-issue of #${issueNumber} (limit: ${formatEnsureSubIssuesLimit(limit)} restart(s))`);
 
   let subIssues;
   try {
@@ -235,9 +235,9 @@ export const runEnsureAllSubIssuesAddressed = async ({ issueUrl, owner, repo, is
 
     if (missing.length === 0) {
       if (iteration === 0) {
-        await log(`✅ ENSURE-SUB-ISSUES: All ${total} sub-issue(s) are closed by the pull request description.`);
+        await log(`✅ ENSURE-SUB-ISSUES: Closing references present for all ${total} sub-issues.`);
       } else {
-        await log(`✅ ENSURE-SUB-ISSUES: All ${total} sub-issue(s) are closed by the pull request description after ${iteration} restart(s).`);
+        await log(`✅ ENSURE-SUB-ISSUES: Closing references present for all ${total} sub-issues after ${iteration} restart(s).`);
       }
       break;
     }

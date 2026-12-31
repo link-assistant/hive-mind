@@ -1,5 +1,9 @@
 #!/usr/bin/env node
 import { reportGitHubDelivery } from '../../sessions/delivery.mjs';
+import { hasNetworkEof } from '../../runtime/errors/transient-errors.mjs';
+import { retryNetwork } from '../../network/retry.mjs';
+import { quietProbe } from '../../runtime/quiet-probe.mjs';
+import { isCommentByCurrentIdentity, resolveCommentAuthorLogins } from '../auth/identity.mjs';
 import { conversationPath } from '../../git-hosting/context.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
 
@@ -158,6 +162,8 @@ export const LOG_UPLOAD_FAILED_MARKER = 'Log Upload Failed';
  * the constant and appending it here.
  */
 export const TOOL_GENERATED_COMMENT_MARKERS = [
+  '<!-- hive-mind:session-kill-notice -->',
+  '<!-- hive-mind:solution-draft-log -->',
   'Auto Resume (verified access)',
   'Auto Restart (verified access)',
   RECOVERY_LIFECYCLE_MARKER,
@@ -178,6 +184,7 @@ export const TOOL_GENERATED_COMMENT_MARKERS = [
   AUTO_MERGE_BLOCKED_MARKER,
   MAINTAINER_ACCESS_REQUEST_MARKER,
   LIVE_PROGRESS_SECTION_START_MARKER,
+  LIVE_PROGRESS_SECTION_END_MARKER,
   SESSION_FORCE_KILLED_MARKER,
   REPOSITORY_INITIALIZATION_REQUIRED_MARKER,
   INTERACTIVE_SESSION_STARTED_MARKER,
@@ -245,7 +252,7 @@ export const isAutomatedWorkingSessionSummaryComment = body => {
 
 export const isToolGeneratedComment = body => {
   if (!body || typeof body !== 'string') return false;
-  return isAutomatedWorkingSessionSummaryComment(body) || TOOL_GENERATED_COMMENT_MARKERS.some(marker => body.includes(marker));
+  return body.trimStart().startsWith('<!-- hive-mind:') || isAutomatedWorkingSessionSummaryComment(body) || TOOL_GENERATED_COMMENT_MARKERS.some(marker => body.includes(marker));
 };
 
 const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -403,24 +410,76 @@ const GH_COMMENT_TIMEOUT_MS = 120_000;
 /** gh's message when GitHub's response body was cut off mid-JSON. */
 const isTruncatedGhResponse = text => /unexpected end of JSON input/i.test(String(text || ''));
 
-/**
- * Find a comment with exactly `body` created since `since` (ms).
- * @returns {Promise<string|null|undefined>} its id, null when absent, undefined when unknown
- */
-const findPostedComment = async ({ $, apiPath, body, since }) => {
-  // One minute of slack for clock skew between this host and GitHub.
-  const sinceIso = new Date(since - 60_000).toISOString();
+// gh and the hosting adapters both wrap each page with --slurp. Only [[]] proves an empty single page.
+export const readCommentPages = ($, run, submitted = false) =>
+  retryNetwork(
+    async remaining => {
+      const result = await run(quietProbe($, { signal: AbortSignal.timeout(remaining) }));
+      if (result.code !== 0) throw Object.assign(new Error('Comment read failed'), { cause: result, exit: result.code });
+      return result;
+    },
+    {
+      maxAttempts: 3,
+      timeoutMs: 10000,
+      read: result => {
+        let pages;
+        try {
+          pages = JSON.parse(result.stdout.toString());
+        } catch {
+          throw new SyntaxError('Invalid comment response');
+        }
+        if (!Array.isArray(pages) || !pages.length || !pages.every(Array.isArray)) throw new SyntaxError('Incomplete comment pages');
+        const entries = pages.flat();
+        // A successful command can still return an error envelope or
+        // an incomplete page. Only a pending review legitimately has
+        // no submission timestamp.
+        for (const entry of entries) {
+          if (submitted && entry?.state === 'PENDING' && entry.submitted_at == null) continue;
+          const timestamp = submitted ? entry?.submitted_at : entry?.created_at;
+          if (typeof entry?.user?.login !== 'string' || !entry.user.login.trim() || typeof timestamp !== 'string' || !Number.isFinite(Date.parse(timestamp))) throw new SyntaxError('Incomplete comment record');
+        }
+        return entries;
+      },
+    }
+  );
+
+const validCommentId = id => (typeof id === 'number' ? Number.isSafeInteger(id) && id > 0 : typeof id === 'string' && /^[1-9]\d*$/.test(id));
+export const matchesReceipt = (row, body) => validCommentId(row?.id) && !row.errors && !row.error && !row.message && typeof row.body === 'string' && row.body.trim() === body.trim();
+
+// Null permits a single retry of an absent, non-summary POST. Undefined
+// means the readback is inconclusive and must never authorize a mutation.
+const findPostedComment = async ({ $, apiPath, body, since, existingCommentId }) => {
   try {
-    const listed = await $({ mirror: false, signal: AbortSignal.timeout(GH_COMMENT_TIMEOUT_MS) })`gh api ${`${apiPath}?since=${sinceIso}&per_page=100`}`;
-    if (listed.code !== 0) return undefined;
-    const comments = JSON.parse(listed.stdout?.toString() || '');
-    if (!Array.isArray(comments)) return undefined;
-    const match = comments.find(comment => String(comment?.body ?? '').trim() === body.trim());
-    return match ? String(match.id) : null;
+    if (existingCommentId) {
+      const read = await $({ mirror: false, signal: AbortSignal.timeout(GH_COMMENT_TIMEOUT_MS) })`gh api ${apiPath}`;
+      if (read.code !== 0) return undefined;
+      const row = JSON.parse(read.stdout.toString());
+      return matchesReceipt(row, body) && String(row.id) === String(existingCommentId) ? String(row.id) : undefined;
+    }
+    const sinceIso = new Date(since - 60_000).toISOString();
+    const comments = await readCommentPages($, probe => probe`gh api ${`${apiPath}?since=${sinceIso}&per_page=100`} --paginate --slurp`);
+    if (comments.some(row => !validCommentId(row.id) || typeof row.body !== 'string' || row.errors || row.message)) return undefined;
+    const matches = comments.filter(row => matchesReceipt(row, body));
+    if (!matches.length) return null;
+    const identity = await resolveCommentAuthorLogins({ $ });
+    const current = matches.filter(row => isCommentByCurrentIdentity(row, identity) && Date.parse(row.created_at) >= since - 60_000 && Date.parse(row.created_at) <= Date.now() + 60_000);
+    return current.length === 1 ? String(current[0].id) : undefined;
   } catch {
     return undefined;
   }
 };
+
+// A subsequent progress event can reconcile a lost creation receipt without
+// replaying the mutation or selecting an unrelated comment by marker.
+export async function recoverTrackedComment({ $, owner, repo, targetNumber, body, since }) {
+  const { sanitizeForPublication } = await import('../../logging/sanitize/token-sanitization.mjs');
+  const sanitizedBody = await sanitizeForPublication(body);
+  const commentId = await findPostedComment({ $, apiPath: conversationPath(owner, repo, targetNumber), body: sanitizedBody, since });
+  if (!commentId) return null;
+  trackToolCommentId(commentId);
+  recordToolCommentPosted({ owner, repo, targetNumber, body: sanitizedBody, commentId });
+  return commentId;
+}
 
 /**
  * Post a GitHub comment on a PR or issue via `gh api` and return the
@@ -454,7 +513,7 @@ export const postTrackedComment = async options => {
     if (process.env.HIVE_MIND_PARENT_SESSION_ID) reportGitHubDelivery(posted?.ok);
   }
 };
-const sendTrackedComment = async ({ $, owner, repo, targetNumber, targetType = 'pull', body, commentId: existingCommentId = null, sanitizationOptions: _sanitizationOptions }) => {
+const sendTrackedComment = async ({ $, owner, repo, targetNumber, targetType = 'pull', body, commentId: existingCommentId = null, verifyReceipt = false, sanitizationOptions: _sanitizationOptions }) => {
   if (!$) {
     throw new Error('postTrackedComment requires a command-stream $ helper');
   }
@@ -478,11 +537,34 @@ const sendTrackedComment = async ({ $, owner, repo, targetNumber, targetType = '
   // replied with HTTP 400 "Whoa there!" *before* the API layer ran. See
   // issue #1631.
   const startedAt = Date.now();
+  const requireReceipt = verifyReceipt || (!updating && sanitizedBody.includes(WORKING_SESSION_SUMMARY_AUTOMATION_MARKER));
   let result;
   try {
     result = await $({ stdin: payload, mirror: false, signal: AbortSignal.timeout(GH_COMMENT_TIMEOUT_MS) })`gh api ${apiPath} -X ${method} --input -`;
   } catch (err) {
-    return { ok: false, commentId: null, stderr: err && err.message ? err.message : String(err) };
+    if (!requireReceipt) return { ok: false, commentId: null, stderr: err && err.message ? err.message : String(err) };
+    result = { code: 1, stderr: err?.message };
+  }
+
+  // A lost acknowledgement is not authorization for a second POST.
+  if (requireReceipt) {
+    let id;
+    if (result.code === 0) {
+      try {
+        const row = JSON.parse(result.stdout.toString());
+        if (matchesReceipt(row, sanitizedBody) && (!updating || String(row.id) === String(existingCommentId))) id = row.id;
+      } catch {
+        /* verify below */
+      }
+    }
+    if (!validCommentId(id)) {
+      id = await findPostedComment({ $, apiPath, body: sanitizedBody, since: startedAt, existingCommentId: updating ? existingCommentId : null });
+      if (!id) {
+        const eof = hasNetworkEof(result.stderr?.toString() || '');
+        return { ok: false, commentId: null, uncertain: true, stderr: verifyReceipt ? 'Comment receipt could not be verified' + (eof ? ' (EOF)' : '') : 'Summary receipt could not be verified' };
+      }
+      result = { code: 0, stdout: JSON.stringify({ id }) };
+    }
   }
 
   if (result.code !== 0) {
@@ -491,7 +573,7 @@ const sendTrackedComment = async ({ $, owner, repo, targetNumber, targetType = '
     // Issue #2571: gh printed "unexpected end of JSON input" — GitHub's reply was
     // cut off, so the comment may or may not exist. Look before posting again,
     // so a lost reply neither drops the log link nor duplicates it.
-    const existing = await findPostedComment({ $, apiPath, body: sanitizedBody, since: startedAt });
+    const existing = await findPostedComment({ $, apiPath, body: sanitizedBody, since: startedAt, existingCommentId: updating ? existingCommentId : null });
     if (existing === undefined) return { ok: false, commentId: null, stderr };
     if (existing === null) {
       try {
@@ -544,7 +626,7 @@ const sendTrackedComment = async ({ $, owner, repo, targetNumber, targetType = '
  * @param {string} options.bodyFile - absolute path to the comment body file
  * @returns {Promise<{ok: boolean, commentId: string|null, stderr?: string}>}
  */
-export const postTrackedCommentFromFile = async ({ $, owner, repo, targetNumber, targetType = 'pull', bodyFile }) => {
+export const postTrackedCommentFromFile = async ({ $, owner, repo, targetNumber, targetType = 'pull', bodyFile, verifyReceipt = false }) => {
   if (!$) {
     throw new Error('postTrackedCommentFromFile requires a command-stream $ helper');
   }
@@ -558,7 +640,7 @@ export const postTrackedCommentFromFile = async ({ $, owner, repo, targetNumber,
   } catch (err) {
     return { ok: false, commentId: null, stderr: err && err.message ? err.message : String(err) };
   }
-  return postTrackedComment({ $, owner, repo, targetNumber, targetType, body });
+  return postTrackedComment({ $, owner, repo, targetNumber, targetType, body, verifyReceipt });
 };
 
 /**

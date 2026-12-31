@@ -13,6 +13,7 @@
  * @hive-mind-test-suite default
  */
 
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import assert from 'assert/strict';
 import { fixProgressLogLine, formatFixProgressMessage, formatLaunchedFixMessage, reportFixProgress } from '../src/lib/cli/fix/progress.mjs';
 import { buildExecuteAndUpdateMessage } from '../src/lib/telegram/messages/telegram-command-execution.mjs';
@@ -55,7 +56,7 @@ const assertValidMarkdown = (message, label) => assert.deepEqual(validateTelegra
 
 function createMockBot() {
   const edits = [];
-  return { edits, telegram: { editMessageText: async (chatId, messageId, inlineId, text) => edits.push(text) } };
+  return { edits, telegram: { editMessageText: withEditReceipt(async (chatId, messageId, inlineId, text) => edits.push(text)) } };
 }
 
 /** Feed the markers one monitor tick at a time, like the session monitor does. */
@@ -120,7 +121,7 @@ await test('no CI/CD outcome line stays in the reply once the task runs or finis
 
 await test('executeAndUpdateMessage keeps a launched /fix on Starting (with the session ids) instead of Executing', async () => {
   const edits = [];
-  const telegram = { editMessageText: async (chatId, messageId, inlineId, text) => edits.push(text) };
+  const telegram = { editMessageText: withEditReceipt(async (chatId, messageId, inlineId, text) => edits.push(text)) };
   const tracked = new Map();
   const run = buildExecuteAndUpdateMessage({
     resolveIsolation: async () => ({ backend: 'docker', runner: { generateSessionId: () => SESSION, executeWithIsolation: async () => ({ success: true, output: 'ok', executionUuid: EXECUTION }) } }),
@@ -136,11 +137,14 @@ await test('executeAndUpdateMessage keeps a launched /fix on Starting (with the 
     formatExecutingWorkSessionMessage,
     formatStartingWorkSessionMessage,
   });
-  const ctx = { from: { id: 7 }, chat: { id: 42 }, message: {}, telegram };
+  const ctx = { from: { id: 7 }, chat: { id: 42 }, message: { message_id: 99, business_connection_id: 'desk' }, telegram };
   await run(ctx, { chat: { id: 42 }, message_id: 100 }, 'fix', ['https://github.com/konard/voice-simulator', '--ci-cd'], INFO_BLOCK, 'docker', 'claude');
   assert.deepEqual(edits.map(header), ['🔄 Starting...', '🔄 Starting...']);
   assert.match(edits.at(-1), new RegExp(`🆔 Execution: \`${EXECUTION}\``), 'the launched reply names the execution');
   assertValidMarkdown(edits.at(-1), 'launched /fix reply');
+
+  assert.equal(tracked.get(SESSION).replyToMessageId, 99);
+  assert.equal(tracked.get(SESSION).businessConnectionId, 'desk');
 
   // /solve still switches to Executing right after the launch.
   edits.length = 0;

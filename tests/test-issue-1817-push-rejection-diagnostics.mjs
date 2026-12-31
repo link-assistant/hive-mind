@@ -137,16 +137,11 @@ await test('rejected push handler recovers when the remote branch already equals
     if (command.startsWith('git fetch origin refs/heads/issue-2746-7b9af1dbec7d:refs/remotes/origin/issue-2746-7b9af1dbec7d')) {
       return result();
     }
-    if (command.startsWith('git rev-list --count origin/issue-2746-7b9af1dbec7d..HEAD')) {
-      return result({ stdout: '0\n' });
-    }
-    if (command.startsWith('git rev-list --count HEAD..origin/issue-2746-7b9af1dbec7d')) {
-      return result({ stdout: '0\n' });
-    }
+    if (command === 'git rev-list --count 198c75161c3b3cbd8cadf6834d60c3f444996220..198c75161c3b3cbd8cadf6834d60c3f444996220') return result({ stdout: '0\n' });
     if (command.startsWith('git rev-parse HEAD')) {
       return result({ stdout: '198c75161c3b3cbd8cadf6834d60c3f444996220\n' });
     }
-    if (command.startsWith('git rev-parse origin/issue-2746-7b9af1dbec7d')) {
+    if (command.startsWith('git rev-parse refs/remotes/origin/issue-2746-7b9af1dbec7d')) {
       return result({ stdout: '198c75161c3b3cbd8cadf6834d60c3f444996220\n' });
     }
     return result({ code: 1, stderr: `unexpected command: ${command}` });

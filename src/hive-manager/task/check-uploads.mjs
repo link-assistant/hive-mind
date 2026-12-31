@@ -42,10 +42,12 @@ function sample(pid) {
 }
 
 export function classifyUpload(before, after, { ticksPerSecond, seconds, uptime, minutes, percent }) {
-  if (!after || before.started !== after.started || before.command !== after.command || after.ticks < before.ticks) return null;
+  if (![seconds, ticksPerSecond, uptime, minutes, percent].every(value => Number.isFinite(value) && value > 0)) return null;
+  if (!after || before.pid !== after.pid || before.started !== after.started || before.command !== after.command || after.ticks < before.ticks) return null;
   const ageSeconds = Math.floor(uptime - after.started / ticksPerSecond);
   const cpu = ((after.ticks - before.ticks) * 100) / (ticksPerSecond * seconds);
-  const progress = before.io && after.io ? before.io.read !== after.io.read || before.io.written !== after.io.written : null;
+  const readable = [before.io, after.io].every(io => typeof io?.read === 'bigint' && typeof io.written === 'bigint' && io.read >= 0n && io.written >= 0n);
+  const progress = readable ? before.io.read !== after.io.read || before.io.written !== after.io.written : null;
   return {
     pid: after.pid,
     command: after.command,

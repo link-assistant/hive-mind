@@ -17,17 +17,17 @@ export function sessionEvidence(info) {
   const pull = taskLink(info.resolvedPullRequestUrl || info.prUrl || info.livePullRequest?.url || info.url);
   if (issue?.type === 'issue') record.issueUrl = issue.normalized;
   if (pull?.type === 'pull') record.prUrl = pull.normalized;
-  if (taskUuidPattern.test(info.sessionId)) record.sessionId = info.sessionId;
-  if (/^[a-z0-9_]{1,80}$/.test(info.stopOutcome?.reason || '')) record.stopOutcome = { reason: info.stopOutcome.reason, ...mergeEvidence(info.stopOutcome) };
+  if (typeof info.sessionId === 'string' && taskUuidPattern.test(info.sessionId)) record.sessionId = info.sessionId;
+  if (typeof info.stopOutcome?.reason === 'string' && /^[a-z0-9_]{1,80}$/.test(info.stopOutcome?.reason || '')) record.stopOutcome = { reason: info.stopOutcome.reason, ...mergeEvidence(info.stopOutcome) };
   if (Array.isArray(info.memoryReports)) {
     record.memoryReports = info.memoryReports
-      .filter(item => Number.isSafeInteger(item?.number))
+      .filter(item => Number.isSafeInteger(item?.number) && item.number > 0)
       .map(item => {
         const result = {};
-        for (const key of ['number', 'kills', 'delta', 'limit', 'peak', 'exitCode']) if (Number.isSafeInteger(item[key])) result[key] = item[key];
+        for (const key of ['number', 'kills', 'delta', 'limit', 'peak', 'exitCode']) if (Number.isSafeInteger(item[key]) && (key === 'exitCode' || item[key] >= 0)) result[key] = item[key];
         for (const key of ['main', 'interrupted', 'running', 'pending']) if (typeof item[key] === 'boolean') result[key] = item[key];
-        for (const key of ['startedAt', 'observedAt']) if (Number.isFinite(Date.parse(item[key]))) result[key] = new Date(item[key]).toISOString();
-        if (/^(?:completed successfully|outcome unknown|ended with exit code \d{1,3}|tool completed successfully|tool attempt failed)$/.test(item.outcome)) result.outcome = item.outcome;
+        for (const key of ['startedAt', 'observedAt']) if (typeof item[key] === 'string' && Number.isFinite(Date.parse(item[key]))) result[key] = new Date(item[key]).toISOString();
+        if (typeof item.outcome === 'string' && /^(?:completed successfully|outcome unknown|ended with exit code \d{1,3}|tool completed successfully|tool attempt failed)$/.test(item.outcome)) result.outcome = item.outcome;
         if (['pending', 'published', 'unavailable'].includes(item.attachment)) result.attachment = item.attachment;
         for (const key of ['warningUrl', 'startUrl']) if (record.prUrl && commentIdFor(record.prUrl, item[key])) result[key] = item[key];
         return result;
@@ -37,9 +37,11 @@ export function sessionEvidence(info) {
 }
 
 export function recordSession(map, info, delivery = false) {
-  if (!taskUuidPattern.test(info.executionUuid)) return;
+  if (typeof info.executionUuid !== 'string' || !taskUuidPattern.test(info.executionUuid)) return;
   const record = sessionEvidence(info);
-  if (Object.keys(record).length) map.set(info.executionUuid, delivery ? { ...map.get(info.executionUuid), ...record } : record);
+  const current = map.get(info.executionUuid);
+  if (delivery && current?.sessionId && record.sessionId && current.sessionId !== record.sessionId) return;
+  if (Object.keys(record).length) map.set(info.executionUuid, delivery ? { ...current, ...record } : record);
 }
 
 export function linkedTaskList(output, records) {

@@ -50,6 +50,7 @@ const test = async (name, fn) => {
 const fakeSystem = ({ dirs = {}, cwds = {} }) => ({
   readdir: async dir => {
     if (dir === '/proc') return Object.keys(cwds);
+    if (dir.endsWith('/fd')) return [];
     if (Object.prototype.hasOwnProperty.call(dirs, dir)) return dirs[dir];
     throw new Error(`ENOENT: ${dir}`);
   },
@@ -57,6 +58,10 @@ const fakeSystem = ({ dirs = {}, cwds = {} }) => ({
     const pid = link.split('/')[2];
     if (cwds[pid]) return cwds[pid];
     throw new Error(`ENOENT: ${link}`);
+  },
+  lstat: async target => {
+    if (!target.endsWith('/.git')) return { dev: 1, ino: 1, ctimeMs: 0, isDirectory: () => false, isFile: () => true };
+    throw Object.assign(new Error('no Git metadata'), { code: 'ENOENT' });
   },
   stat: async () => ({ isDirectory: () => true, mtimeMs: 0 }),
 });
@@ -126,10 +131,7 @@ await test('cleanupTempDirectories no longer globs whole temp roots', () => {
   for (const command of commands) {
     assert.ok(!/rm -rf\s+\/(tmp|var)\b/.test(command), `deleting a whole temp root wipes concurrent runs: ${command}`);
   }
-  assert.ok(
-    commands.some(command => /sudo rm -rf \$\{remove\}/.test(command)),
-    'the cleanup must remove exactly the enumerated list of paths'
-  );
+  assert.match(source, /removeCleanableTempEntries\(plan\)/, 'the cleanup must recheck the enumerated list of paths');
   assert.match(source, /listCleanableTempEntries/, 'cleanup must go through the enumerating helper');
 });
 

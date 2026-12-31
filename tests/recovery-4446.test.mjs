@@ -1,4 +1,5 @@
 /** @hive-mind-test-suite default */
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
@@ -83,7 +84,7 @@ test('bounded audit separates warnings and missing evidence from execution outco
   assert.equal(attempts[0].coverage, 'missing or unreadable');
 });
 
-import { activeFollowers, isFollowed } from '../src/lib/docker/isolation/resume-watchers.mjs';
+import { activeFollowers, isFollowed, reconcileInstalled, reconcileWatchers } from '../src/lib/docker/isolation/resume-watchers.mjs';
 import { mkdir, symlink } from 'node:fs/promises';
 test('bot restart keeps an existing detached watcher with a matching task log', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'watcher-'));
@@ -148,10 +149,10 @@ test('two bot restarts edit all 14 original cards and skip a cancellation and a 
   const telegram = {
     restoreReceipt: id => receipts.restore(10, id),
     reconcileReceipts: tasks => receipts.reconcile(10, tasks),
-    editMessageText: async (chat, message, _, text) => {
+    editMessageText: withEditReceipt(async (chat, message, _, text) => {
       edits.push([chat, message]);
       cards.push(text);
-    },
+    }),
   };
   const original = new SolveQueue({ autoStart: false });
   for (let i = 0; i < 14; i++) {
@@ -280,12 +281,18 @@ test('manager ages quota data on read and keeps a bounded, redacted provider tim
   assert.doesNotMatch(JSON.stringify(probes), /SECRET/);
 });
 
-test('only the latest valid terminal assessment confirms a short success, including Docker log prefixes', () => {
+test('only the latest valid terminal assessment records a solver observation, including Docker log prefixes', () => {
   const at = '2026-12-25T22:02:35.741Z';
   const solve = event => at + ' [INFO] [HIVE-MIND SOLVE] ' + JSON.stringify(event);
   const success = { phase: 'finished', decision: 'success', reason: 'mergeable', at };
   const check = text => summarizeTaskEvidence({ available: true, text: '{"type":"turn.started"}\n' + text }, { exitCode: 0 });
-  assert.equal(check(solve(success)).confirmedSuccess, true);
+  for (const marker of [solve(success), solve({ phase: 'finished', decision: 'success', reason: 'merged' })]) {
+    const observation = check(marker);
+    assert.equal(observation.confirmedSuccess, undefined);
+    assert.equal(observation.solverSuccess, true);
+    assert.equal(observation.possibleFalseSuccess, false);
+    assert.equal(observation.incompleteEvidence, true);
+  }
   assert.equal(check(solve({ ...success, phase: 'watch' }).slice(at.length + 1)).possibleFalseSuccess, true);
   assert.equal(check(solve({ ...success, at: '2026-12-25T22:03:00Z', decision: 'held' }) + '\n' + solve(success)).possibleFalseSuccess, true);
   assert.equal(check('[HIVE-MIND SOLVE] {"decision":"success","reason":"mergeable"').possibleFalseSuccess, true);
@@ -355,4 +362,168 @@ test('expired successful and failed executions retain their outcomes and show in
     ]
   );
   assert.equal((await readLaunchFailedEvents({ dir })).length, 1);
+});
+
+test('rotated bot logs count a repeated follower warning only once in totals as well as per attempt', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'rotated-audit-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const line = '2026-12-26T02:00:00Z execution sendMessage failed SECRET';
+  await writeFile(join(dir, 'telegram-bot.log'), line);
+  await writeFile(join(dir, 'telegram-bot.log.1'), line + '\n2026-12-26T02:00:01Z execution sendMessage failed SECRET');
+  const { bot, attempts } = await auditAttempts([{ uuid: 'execution', exitCode: 0 }], dir);
+  const total = rows => rows.reduce((n, row) => n + (row.observations.delivery ?? 0), 0);
+  assert.equal(total(attempts[0].bot), 2);
+  assert.equal(total(bot), 2);
+  assert.equal(
+    bot.reduce((n, row) => n + row.repeated, 0),
+    1
+  );
+});
+
+test('a missing launch session cannot hide an earlier failure or duplicate the same expired attempt', async () => {
+  const event = { executionUuid: 'record', sessionName: 'previous', exitCode: 1, status: 'failed', ts: '2026-12-26T02:00:00Z' };
+  const { attempts } = await auditAttempts([{ uuid: 'record', exitCode: 0 }], '/nonexistent', 'available', [event, { ...event }]);
+  assert.equal(attempts.length, 2);
+  assert.equal(attempts[1].outcome, 'failed');
+  assert.equal(attempts[1].attempt, null);
+  assert.equal(attempts[1].possibleOverlap, true);
+  const expired = await auditAttempts([], '/nonexistent', 'available', [event, { ...event }, { ...event, sessionName: 'next', exitCode: 0, status: 'executed' }]);
+  assert.deepEqual(
+    expired.attempts.map(a => a.outcome),
+    ['failed', 'succeeded']
+  );
+});
+
+test('log preview keeps ambiguous matches apart from confirmed IDs, cancellations and unrelated commands', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'preview-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const target = 'https://github.com/org/repo';
+  const run = async (name, ...events) => {
+    const file = join(dir, name);
+    await writeFile(file, ['/queue: SolveQueue initialized with separate tool queues', ...events].map(event => '[VERBOSE] ' + event).join('\n'));
+    return file;
+  };
+  const queue = (id, url = target) => '/queue: Enqueued: [solve-' + id + '] ' + url + ' (queued) to codex queue';
+  const previous = await run('previous', queue('original'), queue('same'), queue('collision'), queue('ambiguous'), '/auth raw text: /auth ' + target + '3 sensitive-input', queue('local', target + '3'), '/queue: Cancelled queued item: ???');
+  const current = await run('current', queue('same'), queue('collision', target + '2'), queue('other', target + '3'), '/queue: Cancelled queued item: [solve-other] ' + target + '3 (cancelled) from codex queue', queue('maybe'));
+  const args = ['src/hive-manager/task/recover-queue.mjs', '--previous', previous, '--current', current];
+  const preview = JSON.parse(execFileSync(process.execPath, [...args, '--include-commands']));
+  assert.doesNotMatch(JSON.stringify(preview), /sensitive-input/);
+  assert.deepEqual(
+    preview.pending.map(entry => entry.id),
+    ['solve-local']
+  );
+  assert.deepEqual(
+    preview.unresolved.map(entry => entry.id),
+    ['solve-original', 'solve-collision', 'solve-ambiguous']
+  );
+  assert.match(preview.warnings.join(' '), /Unparsed queue event/);
+  assert.equal(preview.complete, false);
+  const safe = JSON.parse(execFileSync(process.execPath, args));
+  assert.ok([...safe.unresolved, ...safe.pending].every(entry => !('command' in entry)));
+});
+
+test('out-of-order cleanup joins the named execution even when the session name is reused', async () => {
+  const track = (executionUuid, completionExitCode) => ({ type: 'track', sessionName: 'same', sessionInfo: { executionUuid, completionExitCode, completionStatus: completionExitCode ? 'failed' : 'finished', queueItemId: executionUuid, resolvedPullRequestUrl: 'https://github.com/a/b/pull/' + (completionExitCode + 1) } });
+  const cleanup = executionUuid => ({ type: 'complete', sessionName: 'same', status: 'launch-failed', reason: 'retained-container-removed', executionUuid });
+  const rows = [track('prior', 1), track('current', 0), cleanup('prior'), cleanup('unknown'), cleanup('current')];
+  const readFile = async () => rows.map(row => JSON.stringify(row)).join('\n');
+  const events = await readLaunchFailedEvents({ fsImpl: { promises: { readFile } } });
+  assert.deepEqual(
+    events.map(row => [row.executionUuid, row.exitCode, row.status, row.queueItemId, row.resolvedPullRequestUrl]),
+    [
+      ['prior', 1, 'failed', 'prior', 'https://github.com/a/b/pull/2'],
+      ['unknown', null, 'unknown', undefined, undefined],
+    ]
+  );
+});
+test('structurally invalid journal rows make coverage partial without replacing valid tracking data', async () => {
+  const coverage = {};
+  const rows = [null, {}, { type: 'track', sessionName: 'one', sessionInfo: { executionUuid: 'prior' } }, { type: 'track', sessionName: 'one', sessionInfo: [] }, { type: 'complete', sessionName: 'one', status: 'launch-failed' }];
+  const readFile = async () => rows.map(row => JSON.stringify(row)).join('\n');
+  const [event] = await readLaunchFailedEvents({ coverage, fsImpl: { promises: { readFile } } });
+  assert.deepEqual(coverage, { state: 'partial', malformed: 3, omitted: 0 });
+  assert.equal(event.executionUuid, 'prior');
+});
+
+test('a Docker log pipe must feed the right launcher capture, log and attempt', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'follower-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const since = '2026-12-30T00:00:00Z';
+  const task = { options: { isolated: 'docker', sessionName: 'session' }, attempt: { number: 3, startedAt: since }, logPath: '/logs/work.log' };
+  const processEntry = async (pid, comm, args, fd, pipe) => {
+    const dir = join(root, pid);
+    await mkdir(join(dir, 'fd'), { recursive: true });
+    await writeFile(join(dir, 'comm'), comm + '\n');
+    await writeFile(join(dir, 'cmdline'), args.join('\0') + '\0');
+    await symlink(pipe, join(dir, 'fd', fd));
+  };
+  await processEntry('201', 'docker', ['docker', 'logs', '-f', '--timestamps', '--since', since, 'session'], '1', 'pipe:[11]');
+  assert.equal(isFollowed(task, await activeFollowers(root)), false);
+  const capture = ['node', '/opt/start-command/src/lib/detached-output.js', task.logPath, '3', since];
+  await processEntry('202', 'node', capture, '0', 'pipe:[12]');
+  assert.equal(isFollowed(task, await activeFollowers(root)), false);
+  await processEntry('203', 'node', capture, '0', 'pipe:[11]');
+  await processEntry('204', 'docker', ['docker', 'logs', '-f', 'session'], '1', '/logs/other.log');
+  const followers = await activeFollowers(root);
+  assert.equal(isFollowed(task, followers), true);
+  for (const change of [{ logPath: '/logs/other.log' }, { attempt: { number: 2, startedAt: since } }, { attempt: { number: 3, startedAt: '2026-12-29T00:00:00Z' } }]) {
+    assert.equal(isFollowed({ ...task, ...change }, followers), false);
+  }
+});
+
+test('an existing follower cannot hide a stopped task, a pause or an unconfirmed watcher spawn', () => {
+  const records = ['old', 'paused', 'active', 'other'].map(uuid => ({ uuid, options: { isolated: 'docker', sessionName: uuid }, logPath: '/logs/' + uuid }));
+  const followers = new Map(records.slice(0, 3).map(record => [record.uuid, [{ output: record.logPath }]]));
+  const launched = [];
+  const resume = (store, { startWatcher }) => {
+    const executions = store.getExecuting().map(({ uuid, logPath }) => {
+      if (uuid === 'old') return { uuid, state: 'exited', action: 'reconciled' };
+      if (uuid === 'paused') return { uuid, state: 'paused', action: 'paused' };
+      startWatcher(uuid, 'keep', logPath, uuid, {});
+      return { uuid, state: 'running', action: 'reattached' };
+    });
+    return { success: true, output: JSON.stringify({ count: executions.length, executions }) };
+  };
+  const result = reconcileWatchers({ getExecuting: () => records }, followers, resume, name => {
+    launched.push(name);
+    return false;
+  });
+  assert.deepEqual(launched, ['other']);
+  assert.deepEqual(
+    result.executions.map(item => item.action),
+    ['reconciled', 'paused', 'running', 'unknown']
+  );
+});
+
+test('the pinned launcher verifies watcher ownership even with a matching log reader', async () => {
+  const task = { uuid: 'task', options: { isolated: 'docker', sessionName: 'runner' }, logPath: '/logs/task' };
+  const store = { getExecuting: () => [task] };
+  const scan = () => new Map([['runner', [{ output: task.logPath }]]]);
+  const resume = (_, { startWatcher }) => {
+    const receipt = startWatcher('runner', 'keep', task.logPath, task.uuid, {});
+    return { success: true, output: JSON.stringify({ executions: [{ uuid: task.uuid, action: receipt ? 'reattached' : 'unknown' }] }) };
+  };
+  const start = () => false;
+  const run = version => reconcileInstalled({ name: 'start-command', version }, store, resume, start, scan);
+  assert.equal((await run('1.2.1')).executions[0].action, 'running');
+  assert.equal((await run('1.2.2')).executions[0].action, 'unknown');
+  assert.equal((await run('1.2.3')).executions[0].action, 'unknown');
+  assert.equal((await run('1.2.4')).executions[0].action, 'unknown');
+  await assert.rejects(reconcileInstalled({ name: 'other' }, store, resume, start, scan), /Unexpected launcher/);
+});
+
+test('startup reports unknown watcher outcomes without dropping the durable session replay', async () => {
+  const { resumeSessionsOnLaunch } = await import('../src/lib/telegram/state/lifecycle.mjs');
+  for (const result of [undefined, { success: false, error: 'store unavailable', executions: [{ action: 'reattached' }] }, { success: true, executions: [{ action: 'paused' }, { action: 'unknown' }] }]) {
+    const messages = [];
+    const state = await resumeSessionsOnLaunch({ botStartTime: 1, logger: { event() {}, error() {} }, reconcileIsolationSessions: async () => result, resumeTrackedSessions: async () => ({ resumed: [{ sessionName: 'session' }], skipped: [] }), consoleImpl: { log: () => {}, error: message => messages.push(message) } });
+    assert.equal(state.resumed.length, 1);
+    assert.equal(state.reconciliation.reattached, 0);
+    assert.equal(messages.length, 1);
+    if (result?.success) {
+      assert.equal(state.reconciliation.unknown, 1);
+      assert.equal(state.reconciliation.paused, 1);
+    } else assert.ok(state.reconciliation.error);
+  }
 });

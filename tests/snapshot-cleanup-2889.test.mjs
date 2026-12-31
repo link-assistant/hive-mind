@@ -4,6 +4,8 @@
  * snapshot images, and Telegram notices for every stage.
  * @hive-mind-test-suite default
  */
+import { buildDockerStartGatedCommand } from '../src/lib/docker/isolation/start-gate.mjs';
+import { snapshotDocker, imageId, originalId } from './helpers/snapshot-docker.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -122,54 +124,86 @@ test('the replaced original is removed only after the snapshot container started
 });
 
 test('removeReplacedResumeOriginal removes only the confirmed original, without force', async () => {
-  const calls = [];
-  const run = async (cmd, args) => calls.push([cmd, ...args]);
-  const result = { mode: 'docker-snapshot', sessionName: 'c1-resume-1', previousSessionName: 'c1', snapshotImage: 'start-command-resume/c1:1' };
-  assert.equal((await removeReplacedResumeOriginal(result, { originalName: 'c1', run })).removed, true);
-  assert.deepEqual(calls, [['docker', 'rm', 'c1']]);
+  const result = { uuid: 'exec', mode: 'docker-snapshot', sessionName: 'c1-resume-1', previousSessionName: 'c1', snapshotImage: 'start-command-resume/c1:1' };
+  const { run, actions } = snapshotDocker(result);
+  const options = { originalName: 'c1', originalId, executionUuid: 'exec', run };
+  for (const scenario of [{ changed: 'A /tmp/work/.git/refs/heads/task' }, { source: { id: 'f'.repeat(64) } }, { replacement: { uuid: 'other' } }, { replacement: { state: 'created' } }, { restarted: true }]) {
+    const docker = snapshotDocker(result, scenario);
+    assert.equal((await removeReplacedResumeOriginal(result, { ...options, run: docker.run })).removed, false);
+    assert.deepEqual(docker.actions, []);
+  }
+  assert.equal((await removeReplacedResumeOriginal(result, options)).removed, true);
+  assert.deepEqual(actions, [['rm', '--', originalId]]);
   for (const bad of [
     { ...result, mode: 'docker-start' },
     { ...result, previousSessionName: 'other' },
     { ...result, sessionName: 'c1' },
   ]) {
-    assert.equal((await removeReplacedResumeOriginal(bad, { originalName: 'c1', run })).removed, false);
+    assert.equal((await removeReplacedResumeOriginal(bad, options)).removed, false);
   }
-  assert.equal(calls.length, 1);
+  assert.equal(actions.length, 1);
 });
 
 test('snapshot images of a finished task are derived from the container chain and removed', async () => {
   assert.deepEqual(snapshotImagesForContainer('Abc-resume-1-resume-2'), ['start-command-resume/abc-resume-1:2', 'start-command-resume/abc:1']);
   assert.deepEqual(snapshotImagesForContainer('abc'), []);
   const calls = [];
-  const run = async (cmd, args) => {
+  const run = async (cmd, args, options) => {
+    assert.ok(options.timeout > 0 && options.timeout <= 10000);
+    if (args[1] === 'inspect') return { stdout: JSON.stringify([args.at(-1).endsWith(':1') ? 'sha256:' + originalId : imageId, [args.at(-1)], 'exec']) };
     calls.push(args.join(' '));
-    if (args[2] === 'start-command-resume/abc:1') throw Object.assign(new Error('conflict'), { stderr: 'image is being used by stopped container' });
+    if (args.at(-1) !== imageId) throw Object.assign(new Error('conflict'), { stderr: 'image is being used by stopped container' });
+    return { stdout: 'Deleted: ' + imageId };
   };
-  const removed = await removeSnapshotImages(['start-command-resume/abc-resume-1:2', 'start-command-resume/abc:1', 'konard/hive-mind:2.37.0', 'start-command-resume/abc:1'], { run });
-  assert.deepEqual(calls, ['image rm start-command-resume/abc-resume-1:2', 'image rm start-command-resume/abc:1']);
+  const removed = await removeSnapshotImages(['start-command-resume/abc-resume-1:2', 'start-command-resume/abc:1', 'konard/hive-mind:2.37.0', 'start-command-resume/abc:1'], { run, executionUuid: 'exec' });
+  assert.deepEqual(calls, ['image rm -- ' + imageId, 'image rm -- sha256:' + originalId]);
   assert.deepEqual(removed.removed, ['start-command-resume/abc-resume-1:2']);
   assert.equal(removed.retained[0].image, 'start-command-resume/abc:1');
 });
 
+test('image tag reuse, ambiguous ownership and lost deletion receipts leave cleanup unconfirmed', async () => {
+  const image = 'start-command-resume/abc:1';
+  for (const entry of [[imageId, [image], 'other'], [imageId, [image, 'keep:1'], 'exec'], [imageId, ['other'], 'exec'], ['sha256:abc', [image], 'exec'], null]) {
+    const removals = [];
+    const run = async (_, args) => {
+      if (args[1] !== 'inspect') removals.push(args);
+      return { stdout: JSON.stringify(entry) };
+    };
+    const result = await removeSnapshotImages([image], { run, executionUuid: 'exec' });
+    assert.deepEqual(removals, []);
+    assert.deepEqual(result.removed, []);
+    assert.equal(result.retained[0].image, image);
+  }
+  for (const receipt of [{ stdout: '' }, { stdout: 'Untagged: ' + image }, { stdout: 'Deleted: ' + imageId, stderr: 'failed' }]) {
+    const run = async (_, args) => (args[1] === 'inspect' ? { stdout: JSON.stringify([imageId, [image], 'exec']) } : receipt);
+    const result = await removeSnapshotImages([image], { run, executionUuid: 'exec' });
+    assert.deepEqual(result.removed, []);
+    assert.equal(result.retained[0].image, image);
+  }
+});
+
 test('the completion action lists the snapshot images to remove with the container', () => {
   const action = buildDockerTaskContainerCompletionAction({ sessionName: 'abc', sessionInfo: { isolationBackend: 'docker', sessionId: 'abc-resume-1', command: 'solve', killRecoverySnapshotImages: ['start-command-resume/old:1'] }, exitCode: 0, status: 'executed', env: {} });
-  assert.equal(action.shouldRemove, true);
+  assert.equal(action.shouldRemove, false, 'unverified snapshot chain');
   assert.deepEqual(action.snapshotImages, ['start-command-resume/abc:1', 'start-command-resume/old:1']);
 });
 
 test('the container is removed before its snapshot images, and never while its docker start recovery runs in it', async () => {
-  const action = buildDockerTaskContainerCompletionAction({ sessionName: 'abc', sessionInfo: { isolationBackend: 'docker', sessionId: 'abc-resume-1', command: 'solve' }, exitCode: 0, status: 'executed', env: {} });
+  const action = buildDockerTaskContainerCompletionAction({ sessionName: 'abc', sessionInfo: { isolationBackend: 'docker', sessionId: 'abc-resume-1', command: 'solve', executionUuid: 'exec' }, exitCode: 0, status: 'executed', dockerState: 'exited', preservation: { name: 'abc-resume-1', id: 'a'.repeat(64), uuid: 'exec', exitCode: 0, current: async () => true }, env: {} });
   const calls = [];
   const removeDockerContainer = async name => (calls.push(`rm ${name}`), { success: true });
-  const removeImages = async images => calls.push(`rmi ${images.join(' ')}`);
+  const removeImages = async (images, options) => {
+    assert.equal(options.executionUuid, 'exec');
+    calls.push(`rmi ${images.join(' ')}`);
+  };
   await applyDockerTaskContainerCompletionAction(action, { removeDockerContainer, removeImages });
-  assert.deepEqual(calls, ['rm abc-resume-1', 'rmi start-command-resume/abc:1']);
+  assert.deepEqual(calls, ['rm ' + 'a'.repeat(64), 'rmi start-command-resume/abc:1']);
   calls.length = 0;
   await applyDockerTaskContainerCompletionAction(action, { removeDockerContainer, removeImages, sessionInfo: { killRecoveryContainerName: 'abc-resume-1' } });
   assert.deepEqual(calls, []);
 });
 
-test('a container start-command already removed still has its snapshot images removed, unless the policy keeps it', async () => {
+test('retain snapshot images on missing exit evidence even if start-command already removed the container', async () => {
   const sessionInfo = { isolationBackend: 'docker', sessionId: 'abc-resume-1', command: 'solve' };
   const action = buildDockerTaskContainerCompletionAction({ sessionName: 'abc', sessionInfo, exitCode: null, status: 'executed', env: {}, containerRemoved: true });
   assert.equal(action.extraSection, '', 'a removed container is not advertised as kept');
@@ -177,7 +211,7 @@ test('a container start-command already removed still has its snapshot images re
   const removeDockerContainer = async name => (calls.push(`rm ${name}`), { success: true });
   const removeImages = async images => calls.push(`rmi ${images.join(' ')}`);
   await applyDockerTaskContainerCompletionAction(action, { removeDockerContainer, removeImages });
-  assert.deepEqual(calls, ['rmi start-command-resume/abc:1'], 'nothing to remove but the images');
+  assert.deepEqual(calls, [], 'snapshot may be the only remaining copy');
   calls.length = 0;
   const kept = buildDockerTaskContainerCompletionAction({ sessionName: 'abc', sessionInfo, exitCode: null, status: 'executed', env: { HIVE_MIND_KEEP_TASK_CONTAINER: 'always' }, containerRemoved: true });
   await applyDockerTaskContainerCompletionAction(kept, { removeDockerContainer, removeImages });
@@ -207,6 +241,8 @@ test('the prune script removes only tagged caches and node_modules/.cache, never
   write('ws/project/package.json');
   write('ws/web/node_modules/.cache/babel/x');
   write('ws/web/node_modules/left-pad/index.js');
+  execFileSync('git', ['init', '-q', path.join(root, 'ws')]);
+  write('ws/.gitignore', '/target/\n/web/node_modules/\n');
   write('ws/.git/target/CACHEDIR.TAG', `${CACHEDIR_TAG_SIGNATURE}\n`);
   const script = buildSnapshotCachePruneScript({ roots: [root], requireGate: false });
   const out = execFileSync('sh', ['-c', script], { encoding: 'utf8' });
@@ -221,14 +257,71 @@ test('the prune script removes only tagged caches and node_modules/.cache, never
   fs.rmSync(root, { recursive: true, force: true });
 });
 
-test('pruning holds the container in its closed gate, then kills it, even when the prune fails', async () => {
+test('partial gate text or a gate in task arguments never authorizes pruning', () => {
+  assert.equal(describeDockerTaskLaunch(['sh', '-c', buildDockerStartGatedCommand('solve', 'c1', { failClosed: true })]).startGate, 'fail-closed');
+  for (const argv of [
+    ['sh', '-c', buildDockerStartGatedCommand('solve', 'c1', { failClosed: true, token: 'once' })],
+    ['sh', '-c', FAIL_CLOSED_GATE.split(';')[0]],
+    ['sh', '-c', TIMED_GATE + ' || exit 124'],
+    ['echo', FAIL_CLOSED_GATE],
+    ['sh', '-c', 'exec solve', FAIL_CLOSED_GATE],
+  ])
+    assert.notEqual(describeDockerTaskLaunch(argv).startGate, 'fail-closed');
+});
+
+function pruneFixture({ source = {}, gateMissing = true, killLost = false, restarted = false } = {}) {
   const calls = [];
-  const run = async (cmd, args) => {
+  let status = 'exited',
+    start = '2026-12-30T01:00:01Z';
+  const run = async (cmd, args, options) => {
+    if (args[1] === 'inspect') {
+      const data = { id: originalId, name: '/c1', uuid: 'exec', status, start, end: status === 'exited' ? (calls.length ? '2026-12-30T01:01:05Z' : '2026-12-30T01:01:01Z') : '', entry: null, command: ['sh', '-c', FAIL_CLOSED_GATE], auto: false, policy: 'no', mounts: [], ...source };
+      if (restarted && status === 'running' && calls.includes('exec')) data.start = '2026-12-30T01:01:04Z';
+      return { stdout: JSON.stringify(Object.values(data)) };
+    }
+    if (args[0] === 'cp') {
+      if (!gateMissing) return { stdout: 'gate' };
+      throw Object.assign(new Error('absent'), { code: 1, stderr: 'Error response from daemon: Could not find the file /tmp/hive-mind-disk-baseline-c1 in container ' + originalId });
+    }
     calls.push(args[0]);
+    if (args[1] !== originalId || !options?.timeout) calls.push('unbound');
+    if (args[0] === 'start') {
+      status = 'running';
+      start = '2026-12-30T01:01:03Z';
+    }
     if (args[0] === 'exec') throw Object.assign(new Error('exit 3'), { stdout: 'gate-open\n' });
-    return { stdout: '' };
+    if (args[0] === 'kill' && !killLost) status = 'exited';
+    return { stdout: originalId + '\n' };
   };
-  const result = await pruneStoppedContainerCaches('c1', { launch: { commandHandoff: false, startGate: 'fail-closed' }, run });
+  return { calls, options: { run, launch: describeDockerTaskLaunch(['sh', '-c', FAIL_CLOSED_GATE]), originalId, executionUuid: 'exec' } };
+}
+
+test('pruning cannot start another execution, a released gate or an auto-removed container', async () => {
+  for (const scenario of [{ source: { uuid: 'other' } }, { source: { status: 'running' } }, { source: { id: 'f'.repeat(64) } }, { source: { auto: true } }, { source: { policy: 'always' } }, { source: { mounts: [{ Destination: '/tmp' }] } }, { gateMissing: false }]) {
+    const { calls, options } = pruneFixture(scenario);
+    await pruneStoppedContainerCaches('c1', options);
+    assert.deepEqual(calls, []);
+  }
+});
+
+test('unconfirmed stops after pruning block both snapshot and fresh fallback', async () => {
+  for (const scenario of [{ killLost: true }, { restarted: true }, { thrown: true }]) {
+    const { calls, options } = pruneFixture(scenario);
+    const runner = fakeRunner({ launch: options.launch });
+    runner.pruneStoppedContainerCaches = async () => {
+      if (scenario.thrown) throw new Error('socket reset');
+      return pruneStoppedContainerCaches('c1', options);
+    };
+    const result = await resumeKilledSessionInPlace({ sessionName: 'c1', sessionInfo: info('c1'), plan, runner, snapshotGuard: { queue: createSnapshotQueue() } });
+    assert.equal(result.reason, 'container-unverified');
+    assert.ok(!runner.calls.includes('resume c1-uuid'));
+    if (scenario.restarted) assert.ok(!calls.includes('kill'));
+  }
+});
+
+test('pruning holds the container in its closed gate, then kills it, even when the prune fails', async () => {
+  const { calls, options } = pruneFixture();
+  const result = await pruneStoppedContainerCaches('c1', options);
   assert.deepEqual(calls, ['start', 'exec', 'kill']);
   assert.equal(result.pruned, false);
   assert.match(result.reason, /gate/);
@@ -244,4 +337,35 @@ test('pruning holds the container in its closed gate, then kills it, even when t
     }
   })();
   assert.equal(parseSnapshotCachePruneOutput(refused).gateOpen, true);
+});
+
+test('cache discovery treats newline-containing paths as indivisible names', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cache-path-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, 'changes'));
+  fs.writeFileSync(path.join(root, 'changes', 'untracked'), 'local edits');
+  const cache = path.join(root, 'changes\nignored', 'node_modules', '.cache');
+  fs.mkdirSync(cache, { recursive: true });
+  const script = buildSnapshotCachePruneScript({ roots: [root], requireGate: false });
+  execFileSync('sh', ['-c', script], { cwd: root });
+  assert.ok(fs.existsSync(path.join(root, 'changes', 'untracked')));
+});
+
+test('prune checks the contents of stderr and rejects incomplete Docker receipts', async () => {
+  for (const [step, receipt, expected] of [
+    ['start', { stderr: Buffer.alloc(0) }, ['start', 'exec', 'kill']],
+    ['start', { stderr: Buffer.from('warning') }, ['start']],
+    ['start', { signal: 'SIGKILL' }, ['start']],
+    ['start', { code: null }, ['start']],
+    ['inspect', { code: 1 }, []],
+    ['inspect', { killed: true }, []],
+  ]) {
+    const { calls, options } = pruneFixture();
+    const run = async (file, args, opts) => {
+      const result = await options.run(file, args, opts);
+      return (args[0] === 'container' ? args[1] : args[0]) === step ? { ...result, ...receipt } : result;
+    };
+    await pruneStoppedContainerCaches('c1', { ...options, run });
+    assert.deepEqual(calls, expected);
+  }
 });

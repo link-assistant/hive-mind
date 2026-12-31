@@ -17,8 +17,9 @@ await writeFile(
 echo "$*" >> "${dir}/calls"
 case "$1 $2" in
   "issue list") echo '${JSON.stringify(issues)}' ;;
+  "issue view") echo '${JSON.stringify({ ...issues[0], state: 'OPEN' })}' ;;
   "api -X") echo '{"items":[],"total_count":0}' ;;
-  "api graphql") echo '{"data":{}}' ;;
+  "api graphql") echo '{"data":{"repo0":{"nameWithOwner":"example/project","isArchived":false}}}' ;;
   *) echo '[]' ;;
 esac
 `,
@@ -39,6 +40,9 @@ try {
   assert.equal(service.queue.queue.length, 1);
   assert.equal(service.queue.queue[0].tool, 'codex');
   assert.equal(service.queue.queue[0].url, issues[0].url);
+  const calls = await readFile(join(dir, 'calls'), 'utf8');
+  assert.match(calls, /^issue view 1 --repo example\/project --json url,number,state$/m);
+  assert.match(calls, /query CheckArchivedStatus/);
   const log = (await readdir(dir)).find(name => name.startsWith('hive-') && name.endsWith('.log'));
   const text = await readFile(join(dir, log), 'utf8');
   assert.match(text, /Submitted: 1/);

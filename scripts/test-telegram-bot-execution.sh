@@ -16,14 +16,20 @@
 set -euo pipefail
 
 echo "Testing telegram-bot.mjs basic execution..."
-timeout 10s ./src/cli/telegram-bot.mjs --help
+help=$(timeout 10s ./src/cli/telegram-bot.mjs --help)
+printf '%s\n' "$help"
+grep -Fq 'Usage: hive-telegram-bot' <<< "$help"
 echo "telegram-bot.mjs executes without critical errors"
 echo ""
 echo "Testing telegram-bot.mjs --dry-run with issue #487 command..."
-timeout 10s ./src/cli/telegram-bot.mjs \
+output=$(timeout 10s ./src/cli/telegram-bot.mjs \
   --token "test_token_123" \
   --allowed-chats "(-1002975819706 -1002861722681)" \
   --no-hive \
   --solve-overrides $'( \n  --auto-continue\n  --attach-logs\n  --verbose\n  --no-tool-check\n)' \
-  --dry-run
+  --dry-run)
+printf '%s\n' "$output"
+grep -Fq 'Dry-run mode: All validations passed successfully!' <<< "$output"
+grep -Fq 'Solve overrides: (--auto-continue --attach-logs --verbose --no-tool-check)' <<< "$output"
+grep -Fq 'hive: false' <<< "$output"
 echo "Issue #487 command passes with --dry-run"

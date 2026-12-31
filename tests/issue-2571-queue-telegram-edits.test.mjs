@@ -6,6 +6,7 @@
  * reason text. Telegram refused the 21st edit of every burst (86 429s) and 38% of
  * all edits re-sent text the message already showed.
  */
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -22,11 +23,11 @@ function recordingTelegram({ refuseAfter = Infinity } = {}) {
   const edits = [];
   return {
     edits,
-    editMessageText: async (chatId, messageId, _inline, text) => {
+    editMessageText: withEditReceipt(async (chatId, messageId, _inline, text) => {
       if (edits.length >= refuseAfter) throw createTelegramLocalThrottleError({ method: 'editMessageText', chatId, retryAfterMs: 30_000, reason: 'group_window' });
       edits.push({ chatId, messageId, text, priority: getTelegramRequestPriority() });
       return { chat: { id: chatId }, message_id: messageId };
-    },
+    }),
   };
 }
 
@@ -147,10 +148,10 @@ test('an edit acknowledged in another topic cannot suppress the next queue refre
   } = queueWithCards(1, telegram, () => 'waiting');
   t.after(() => queue.stop());
   item.messageInfo.messageThreadId = 4;
-  telegram.editMessageText = async () => ({ chat: { id: GROUP }, message_id: 100, message_thread_id: 9 });
+  telegram.editMessageText = async () => ({ chat: { id: GROUP }, message_id: 100, text: 'waiting', message_thread_id: 9 });
   assert.equal(await queue.updateItemMessage(item, 'waiting'), 'failed');
   assert.equal(item.lastRenderedText, null);
-  telegram.editMessageText = async () => ({ chat: { id: GROUP }, message_id: 100, message_thread_id: 4 });
+  telegram.editMessageText = async () => ({ chat: { id: GROUP }, message_id: 100, text: 'waiting', message_thread_id: 4 });
   assert.equal(await queue.updateItemMessage(item, 'waiting'), 'updated');
   assert.equal(item.lastRenderedText, 'waiting');
 });

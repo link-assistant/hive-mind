@@ -125,7 +125,7 @@ async function mergeDirectoryInto({ sourceDir, targetDir, fsImpl }) {
       kept += nested.kept;
       continue;
     }
-    if (!entry.isFile()) continue;
+    if (!entry.isFile()) throw new Error('Private Codex history contains a special file or link requiring offline migration.');
     if ((await publishCodexRollout({ source, target, fsImpl })).published) moved += 1;
     else kept += 1;
   }
@@ -134,7 +134,7 @@ async function mergeDirectoryInto({ sourceDir, targetDir, fsImpl }) {
 
 /** True when `link` is a symlink that resolves to `target`. */
 const linksTo = async (fsImpl, link, target) => {
-  const current = await fsImpl.readlink(link).catch(() => null);
+  const current = await fsImpl.readlink(link);
   return current !== null && path.resolve(path.dirname(link), current) === path.resolve(target);
 };
 
@@ -203,9 +203,16 @@ async function shareDirectory({ name, baseCodexHome, codexHome, fsImpl, now, res
     await fsImpl.symlink(path.relative(path.dirname(sessionsDir), target), sessionsDir, 'dir');
   } catch (error) {
     // Another solve of the same repository linked it first.
-    if (error?.code !== 'EEXIST' || !(await linksTo(fsImpl, sessionsDir, target))) throw error;
-    return 'already-shared';
+    if (
+      !(await linksTo(fsImpl, sessionsDir, target).catch(readError => {
+        if (readError.code === 'ENOENT') throw error;
+        throw readError;
+      }))
+    )
+      throw error;
+    return error?.code === 'EEXIST' ? 'already-shared' : 'shared';
   }
+  if (!(await linksTo(fsImpl, sessionsDir, target))) throw new Error('Scoped Codex history link could not be verified.');
   return 'shared';
 }
 

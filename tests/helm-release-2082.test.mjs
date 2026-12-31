@@ -18,6 +18,8 @@
  */
 
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { test } from 'node:test';
 
 import { CommandFailedError, runStrict } from '../src/lib/ci/run-command.mjs';
 import { parseChartName, releaseHelmChart, updateChartVersion } from '../scripts/lib/helm-release.mjs';
@@ -69,6 +71,10 @@ function createHarness({ fail = () => false, indexVersions = ['2.8.3'] } = {}) {
     },
     writeFileSync: (path, content) => files.set(path, content),
     existsSync: path => files.has(path),
+    lstatSync: path => {
+      if (!files.has(path)) throw Object.assign(new Error('missing'), { code: 'ENOENT' });
+      return { isFile: () => true };
+    },
     copyFileSync: (from, to) => files.set(to, files.get(from) ?? ''),
     mkdirSync: () => {},
     rmSync: () => {},
@@ -83,11 +89,15 @@ function createHarness({ fail = () => false, indexVersions = ['2.8.3'] } = {}) {
     if (command === 'helm' && args[0] === 'package') {
       files.set('.helm-packages/hive-mind-2.8.3.tgz', 'archive');
     }
-    // Reading the published index back out of git.
-    if (command === 'git' && args.includes('show') && args.some(a => String(a).endsWith(':index.yaml'))) {
-      const entries = indexVersions.map(v => `    - version: ${v}\n`).join('');
-      return { code: 0, stdout: `apiVersion: v1\nentries:\n  hive-mind:\n${entries}`, stderr: '' };
+    if (command === 'helm' && args[0] === 'repo') {
+      const digest = createHash('sha256').update('archive').digest('hex');
+      const entries = indexVersions.map(version => ({ version, digest, urls: ['https://link-assistant.github.io/hive-mind/hive-mind-' + version + '.tgz'] }));
+      files.set('.helm-gh-pages/index.yaml', JSON.stringify({ entries: { 'hive-mind': entries } }));
     }
+    if (args.includes('ls-remote')) return { code: 0, stdout: 'a'.repeat(40) + '\trefs/heads/gh-pages\n' };
+    if (args.includes('show')) return { code: 0, stdout: files.get('.helm-gh-pages/index.yaml') };
+    if (args.includes('rev-parse') || args.includes('hash-object')) return { code: 0, stdout: 'a'.repeat(40) };
+    if (args.includes('diff')) return { code: 1, stdout: '' };
     return { code: 0, stdout: '', stderr: '' };
   };
 
@@ -182,3 +192,104 @@ const release = (harness, overrides = {}) =>
 }
 
 console.log('helm-release-2082.test.mjs: all assertions passed');
+
+test('Helm release stops on ambiguous branch probes and never removes an unowned worktree', async () => {
+  for (const step of ['ls-remote', 'worktree', 'commit', 'remove']) {
+    const harness = createHarness({ fail: (cmd, args) => cmd === 'git' && args.includes(step) });
+    await assert.rejects(release(harness), CommandFailedError, step);
+    if (step === 'ls-remote' || step === 'worktree') assert.ok(!harness.calls.some(call => call.includes('worktree remove') || call.includes('commit-tree')));
+    if (step !== 'remove') assert.ok(!harness.calls.some(call => call.includes('push')));
+  }
+});
+
+test('Helm release refuses stale archives, mismatched chart identity, digest or remote commit', async () => {
+  for (const condition of ['symlink', 'stale', 'chart', 'digest', 'remote', 'partial']) {
+    const harness = createHarness();
+    if (condition === 'symlink') harness.fs.lstatSync = () => ({ isFile: () => false });
+    if (condition === 'stale') harness.files.set('.helm-packages/hive-mind-2.8.3.tgz', 'stale');
+    const run = harness.runner;
+    harness.runner = async (cmd, args) => {
+      const result = await run(cmd, args);
+      if (args.includes('show') && condition === 'chart') result.stdout = result.stdout.replace('hive-mind', 'another');
+      if (args.includes('show') && condition === 'digest') result.stdout = result.stdout.replace(/"digest":"/u, '"digest":"stale');
+      if (args.includes('rev-parse') && args.includes('FETCH_HEAD') && condition === 'remote') result.stdout = 'b'.repeat(40);
+      if (args.includes('ls-remote') && condition === 'partial') result.stdout = '';
+      return result;
+    };
+    await assert.rejects(release(harness), undefined, condition);
+  }
+});
+
+test('Helm chart metadata cannot consume another field as the name or skip a missing version key', () => {
+  for (const yaml of ['name:\nversion: 1.0.0', 'name: ../other', 'name: hive\nname: mind']) assert.throws(() => parseChartName(yaml));
+  for (const field of ['version', 'appVersion']) assert.throws(() => updateChartVersion(CHART_YAML.replace(field + ':', 'absent:'), '2.8.3'));
+  assert.throws(() => updateChartVersion(CHART_YAML, '../bad'));
+});
+
+test('local Helm publication creates a missing branch and verifies an unchanged second upload', { timeout: 15000 }, async t => {
+  const { execFile } = await import('node:child_process');
+  const { promisify } = await import('node:util');
+  const { mkdtemp, rm, writeFile, mkdir } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const cwd = await mkdtemp(join(tmpdir(), 'helm-4461-'));
+  t.after(() => rm(cwd, { force: true, recursive: true }));
+  const env = { ...process.env, HOME: cwd, GIT_CONFIG_NOSYSTEM: '1' };
+  for (const key of Object.keys(env)) if (key.startsWith('GIT_') && key !== 'GIT_CONFIG_NOSYSTEM') delete env[key];
+  const git = (...args) => promisify(execFile)('git', args, { cwd, env });
+  await git('init', '--initial-branch=main');
+  await git('init', '--bare', 'remote.git');
+  await git('remote', 'add', 'origin', join(cwd, 'remote.git'));
+  const chartDir = join(cwd, 'chart');
+  const packageDir = join(cwd, 'output');
+  const worktreeDir = join(cwd, 'site');
+  await mkdir(chartDir);
+  await writeFile(join(chartDir, 'Chart.yaml'), CHART_YAML);
+  const helmRepoUrl = 'https://example.invalid/charts';
+  const archive = 'hive-mind-2.8.3.tgz';
+  const digest = createHash('sha256').update('archive').digest('hex');
+  const runner = async (command, args) => {
+    if (command === 'git') {
+      try {
+        return { code: 0, ...(await git(...args)) };
+      } catch (error) {
+        return error;
+      }
+    }
+    assert.equal(command, 'helm');
+    if (args[0] === 'package') await writeFile(join(packageDir, archive), 'archive');
+    if (args[0] === 'repo') await writeFile(join(worktreeDir, 'index.yaml'), `entries:\n  hive-mind:\n  - version: 2.8.3\n    digest: ${digest}\n    urls: [${helmRepoUrl}/${archive}]\n`);
+    return { code: 0, stdout: '', stderr: '' };
+  };
+  let previous;
+  for (let i = 0; i < 2; i++) {
+    const result = await releaseHelmChart({ version: '2.8.3', githubActor: 'fixture', helmRepoUrl, chartDir, packageDir, worktreeDir, runner, logger: { log() {} } });
+    assert.equal(result.published, true);
+    const remote = await git('ls-remote', 'origin', 'refs/heads/gh-pages');
+    assert.match(remote.stdout, /refs\/heads\/gh-pages/u);
+    if (previous) assert.equal(remote.stdout, previous);
+    previous = remote.stdout;
+    await rm(join(packageDir, archive));
+  }
+});
+
+test('the chart structure check rejects duplicates, empty values and comments in place of values', async t => {
+  const { execFile } = await import('node:child_process');
+  const { promisify } = await import('node:util');
+  const { mkdtemp, rm, writeFile, mkdir } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join, resolve } = await import('node:path');
+  const cwd = await mkdtemp(join(tmpdir(), 'chart-4461-'));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const folder = join(cwd, 'helm', 'hive-mind');
+  await mkdir(folder, { recursive: true });
+  const run = async data => {
+    await writeFile(join(folder, 'Chart.yaml'), data);
+    return promisify(execFile)('bash', [resolve('scripts/verify-chart-yaml.sh')], { cwd });
+  };
+  await run(CHART_YAML);
+  for (const field of ['name', 'version', 'appVersion']) {
+    for (const bad of ['', '""', '# absent']) await assert.rejects(run(CHART_YAML.replace(new RegExp('^' + field + ':.*', 'm'), field + ': ' + bad)));
+    await assert.rejects(run(CHART_YAML + field + ': duplicate\n'));
+  }
+});

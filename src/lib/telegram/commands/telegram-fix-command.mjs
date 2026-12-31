@@ -7,7 +7,7 @@
  * handler only has to validate the request and start the session.
  */
 
-import { beginProgress } from '../progress.mjs';
+import { beginTaskProgress } from '../progress.mjs';
 import { buildUserMention } from '../buildUserMention.mjs';
 import { calculateLevenshteinDistance } from '../../cli/option-suggestions.mjs';
 import { getLinoYargsFactory } from '../../cli/arguments.mjs';
@@ -15,7 +15,7 @@ import { createYargsConfig as createSolveYargsConfig, detectMalformedFlags } fro
 import { normalizeRouting } from '../../../orchestrator/lib/options.mjs';
 import { parseArgsWithYargs } from '../solve/command.mjs';
 import { FIX_OWNED_BOOLEAN_FLAGS, FIX_OWNED_VALUE_FLAGS, partitionFixArgs } from '../../cli/fix/args.mjs';
-import { getCommandTool, validateRuntimeModelInArgs } from '../messages/telegram-command-args.mjs';
+import { getCommandTool, injectLanguageIfMissing, validateRuntimeModelInArgs } from '../messages/telegram-command-args.mjs';
 import { escapeMarkdown, escapeMarkdownKeepingCodeSpans } from '../messages/telegram-markdown.mjs';
 import { parseTelegramCommandPrefix } from '../messages/telegram-command-text.mjs';
 import { extractIsolationFromArgs, isValidPerCommandIsolation } from '../isolation.mjs';
@@ -84,18 +84,6 @@ export async function validateFixCommandOptions(args) {
     return error?.message || String(error);
   }
   return null;
-}
-
-// Issue #378: inject --language LOCALE into spawn args if no language flag is
-// already present, so spawned fix sessions inherit the user's effective locale.
-function injectLanguageIfMissing(args, locale) {
-  if (!locale || !args || !Array.isArray(args)) return args;
-  const langFlags = new Set(['--language', '--ui-language', '--work-language']);
-  for (const arg of args) {
-    const flag = arg.startsWith('--') ? arg.split('=')[0] : null;
-    if (flag && langFlags.has(flag)) return args;
-  }
-  return [...args, '--language', locale];
 }
 
 export function registerFixCommand(bot, options) {
@@ -190,7 +178,7 @@ export function registerFixCommand(bot, options) {
     const fixLocale = resolveLocale ? resolveLocale(ctx) : null;
     const argsForExec = injectLanguageIfMissing(mergedArgs, fixLocale);
     if (await options.delegation?.delegate('fix', argsForExec, text => safeReply(ctx, text, { reply_to_message_id: ctx.message.message_id }))) return;
-    const startingMessage = await beginProgress(ctx, formatStartingWorkSessionMessage({ infoBlock }), {}, safeReply);
+    const startingMessage = await beginTaskProgress(ctx, formatStartingWorkSessionMessage({ infoBlock }), {}, safeReply);
     await submitWork(ctx, startingMessage, 'fix', argsForExec, infoBlock, effectiveIsolation || null, getFixToolFromArgs(argsForExec), fixUrlContext);
   }
 

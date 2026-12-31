@@ -38,7 +38,7 @@ const CHANGE_SECTION_PATTERN = /^### (Major|Minor|Patch) Changes[ \t]*$/gm;
 // matches the same text but can backtrack exponentially (CodeQL, #3445).
 const GENERATED_FOOTER_PATTERN = /\n?^---[ \t]*\n\s*(?:\[!\[npm version\]\(https:\/\/img\.shields\.io\/badge\/npm-|📦)[\s\S]*$/m;
 const GENERATED_PR_LINE_PATTERN = /\n?^\*\*Related Pull Requests?:\*\*[^\n]*$/m;
-const GENERATED_BADGE_PATTERN = /\[!\[npm version\]\(https:\/\/img\.shields\.io\/badge\/npm-/;
+const GENERATED_BADGE_PATTERN = /^---[ \t]*\n\s*\[!\[npm version\]\(https:\/\/img\.shields\.io\/badge\/npm-/m;
 
 /**
  * Escape a string for use inside a RegExp.
@@ -53,7 +53,7 @@ export const escapeRegExp = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'
  * @param {string} body
  * @returns {boolean}
  */
-export const hasGeneratedFooter = body => GENERATED_BADGE_PATTERN.test(body || '');
+export const hasGeneratedFooter = body => GENERATED_BADGE_PATTERN.test(String(body || '').replace(/\r\n?/g, '\n'));
 
 /**
  * Extract the CHANGELOG.md section of one version, without its `## x.y.z`
@@ -67,7 +67,7 @@ export const hasGeneratedFooter = body => GENERATED_BADGE_PATTERN.test(body || '
 export function extractChangelogSection(changelog, version) {
   const bare = String(version || '').replace(/^v/, '');
   if (!bare) return '';
-  const lines = String(changelog || '').split('\n');
+  const lines = String(changelog || '').split(/\r?\n/);
   const heading = new RegExp(`^## ${escapeRegExp(bare)}[ \\t]*$`);
   const start = lines.findIndex(line => heading.test(line));
   if (start === -1) return '';

@@ -45,8 +45,8 @@ const HEADER_LINE = /^\s*"?([a-z0-9-]+)"?\s*:\s*"?([^",]*)"?,?\s*$/i;
  * shape `parseResetTime` understands. A weekly reset days away keeps its date.
  */
 export const formatEpochResetTimeUtc = epochSeconds => {
-  const seconds = Number(epochSeconds);
-  if (!Number.isFinite(seconds) || seconds <= 0) return null;
+  const seconds = typeof epochSeconds === 'string' && /^[0-9]{1,12}$/u.test(epochSeconds) ? Number(epochSeconds) : epochSeconds;
+  if (!Number.isSafeInteger(seconds) || seconds <= 0 || seconds > 253402300799) return null;
   const date = new Date(seconds * 1000);
   const hours = date.getUTCHours();
   const hour12 = hours % 12 === 0 ? 12 : hours % 12;
@@ -65,12 +65,12 @@ const describeWindow = type => RATE_LIMIT_WINDOW_LABELS[type] || type || 'usage'
  */
 export const classifyClaudeRateLimitEvent = info => {
   if (!info || typeof info !== 'object') return { isUsageLimit: false, reason: 'no rate_limit_event' };
-  const resetsAt = Number(info.resetsAt);
-  const hasReset = Number.isFinite(resetsAt) && resetsAt > 0;
-  const utilization = Number(info.utilization);
+  const resetsAt = info.resetsAt;
+  const hasReset = formatEpochResetTimeUtc(resetsAt) !== null;
+  const utilization = info.utilization;
   const overageUnavailable = info.isUsingOverage !== true && (info.overageStatus === undefined || info.overageStatus === 'rejected' || info.overageEnabled === false);
   const exhausted = Number.isFinite(utilization) && utilization >= 1 && overageUnavailable;
-  const base = { status: info.status ?? null, rateLimitType: info.rateLimitType ?? null, utilization: Number.isFinite(utilization) ? utilization : null, resetsAt: hasReset ? resetsAt : null };
+  const base = { status: info.status ?? null, rateLimitType: info.rateLimitType ?? null, utilization: Number.isFinite(utilization) ? utilization : null, resetsAt: hasReset ? Number(resetsAt) : null };
   if (!hasReset) return { ...base, isUsageLimit: false, reason: info.status === 'rejected' ? 'rejected without resetsAt (server throttle, issue #1924)' : `status ${info.status ?? 'unknown'}` };
   if (info.status === 'rejected' || exhausted) {
     return { ...base, isUsageLimit: true, reason: info.status === 'rejected' ? 'status rejected with resetsAt' : 'window utilization at 100% without overage', resetTime: formatEpochResetTimeUtc(resetsAt), timezone: 'UTC', windowLabel: describeWindow(info.rateLimitType) };
@@ -84,9 +84,9 @@ export const classifyAnthropicDebugRateLimit = block => {
   const headers = block.headers || {};
   const status = headers['anthropic-ratelimit-unified-status'] || null;
   const claim = headers['anthropic-ratelimit-unified-representative-claim'] || null;
-  const resetsAt = Number(headers['anthropic-ratelimit-unified-reset']);
-  const hasReset = Number.isFinite(resetsAt) && resetsAt > 0;
-  const base = { httpStatus: block.status ?? null, status, rateLimitType: claim, resetsAt: hasReset ? resetsAt : null, retryAfterSeconds: Number(headers['retry-after']) || null };
+  const resetsAt = headers['anthropic-ratelimit-unified-reset'];
+  const hasReset = formatEpochResetTimeUtc(resetsAt) !== null;
+  const base = { httpStatus: block.status ?? null, status, rateLimitType: claim, resetsAt: hasReset ? Number(resetsAt) : null, retryAfterSeconds: Number(headers['retry-after']) || null };
   if (block.status === 429 && status === 'rejected' && hasReset) {
     return { ...base, isUsageLimit: true, reason: '429 with anthropic-ratelimit-unified-status rejected', resetTime: formatEpochResetTimeUtc(resetsAt), timezone: 'UTC', windowLabel: describeWindow(claim) };
   }
@@ -104,7 +104,9 @@ export const createClaudeUsageLimitEvidence = () => {
   const observeEvent = data => {
     if (!data || typeof data !== 'object') return;
     // A later assistant turn supersedes an earlier refusal that the CLI recovered.
-    if ((data.type === 'assistant' && !data.is_api_error_message) || (data.type === 'result' && data.subtype === 'success' && !data.is_error)) state.debugApiError = null;
+    if ((data.type === 'assistant' && !data.is_api_error_message) || (data.type === 'result' && data.subtype === 'success' && !data.is_error)) {
+      Object.assign(state, { apiErrorText: null, apiErrorMetadata: null, debugApiError: null, rateLimitInfo: null, debugRateLimit: null });
+    }
     if (data.type === 'rate_limit_event' && data.rate_limit_info) {
       state.rateLimitInfo = data.rate_limit_info;
       state.rateLimitEventCount++;
@@ -116,7 +118,7 @@ export const createClaudeUsageLimitEvidence = () => {
         .filter(item => item?.type === 'text' && item.text)
         .map(item => item.text)
         .join('\n');
-      if (text) state.apiErrorText = text;
+      state.apiErrorText = text || null;
       state.apiErrorMetadata = getClaudeApiErrorMetadata(data);
     }
   };
@@ -182,6 +184,7 @@ export const createClaudeUsageLimitEvidence = () => {
 };
 
 const transcriptCandidates = ({ tempDir, sessionId, homeDir, env }) => {
+  if (typeof sessionId !== 'string' || !/^[a-zA-Z0-9_-]{1,256}$/u.test(sessionId)) return [];
   const roots = [];
   if (env?.CLAUDE_CONFIG_DIR) roots.push(path.join(env.CLAUDE_CONFIG_DIR, 'projects'));
   roots.push(path.join(homeDir, '.claude', 'projects'));
@@ -197,13 +200,16 @@ const transcriptCandidates = ({ tempDir, sessionId, homeDir, env }) => {
  */
 export const readClaudeTranscriptApiError = async ({ tempDir, sessionId, homeDir = os.homedir(), env = process.env, fsImpl = fsPromises, maxBytes = TRANSCRIPT_TAIL_BYTES } = {}) => {
   if (!tempDir || !sessionId) return { found: false, reason: 'no session id' };
-  for (const transcriptPath of transcriptCandidates({ tempDir, sessionId, homeDir, env })) {
-    const exists = await fsImpl.stat(transcriptPath).then(
-      () => true,
-      () => false
-    );
-    if (!exists) continue;
-    const lines = (await readLogTailText(transcriptPath, { fsImpl, maxBytes })).split('\n');
+  const candidates = transcriptCandidates({ tempDir, sessionId, homeDir, env });
+  if (!candidates.length) return { found: false, reason: 'invalid session id' };
+  for (const transcriptPath of candidates) {
+    let lines;
+    try {
+      lines = (await readLogTailText(transcriptPath, { fsImpl, maxBytes, strict: true })).split('\n');
+    } catch (error) {
+      if (error.code === 'ENOENT') continue;
+      throw error;
+    }
     for (let i = lines.length - 1; i >= 0; i--) {
       if (!lines[i].trim()) continue;
       let entry;
@@ -226,11 +232,20 @@ export const readClaudeTranscriptApiError = async ({ tempDir, sessionId, homeDir
   return { found: false, reason: 'transcript not found' };
 };
 
+const transcriptFailure = error => `transcript unavailable (${/^E[A-Z0-9_]{1,25}$/u.test(error?.code) ? error.code : 'unknown'})`;
+
 /** A session ID can be emitted before Claude writes any conversation history. */
-export const hasClaudeResumeState = async ({ tempDir, sessionId, env = process.env }) => {
+export const hasClaudeResumeState = async ({ tempDir, sessionId, env = process.env, homeDir = os.homedir(), fsImpl = fsPromises, log = async () => {} }) => {
   if (!tempDir || !sessionId) return false;
-  for (const transcriptPath of transcriptCandidates({ tempDir, sessionId, homeDir: os.homedir(), env })) {
-    const tail = await readLogTailText(transcriptPath, { maxBytes: TRANSCRIPT_TAIL_BYTES }).catch(() => '');
+  for (const transcriptPath of transcriptCandidates({ tempDir, sessionId, homeDir, env })) {
+    let tail;
+    try {
+      tail = await readLogTailText(transcriptPath, { maxBytes: TRANSCRIPT_TAIL_BYTES, fsImpl, strict: true });
+    } catch (error) {
+      if (error.code === 'ENOENT') continue;
+      await log(`Cannot verify Claude resume state. ${transcriptFailure(error)}`, { level: 'warning' });
+      return false;
+    }
     for (const line of tail.split('\n').reverse()) {
       if (!line.trim()) continue;
       try {
@@ -273,7 +288,7 @@ export const combineClaudeUsageLimitVerdicts = (verdicts, toolLabel = 'Claude') 
  */
 export const resolveClaudeUsageLimit = async ({ lastMessage, evidence, tempDir, sessionId, homeDir, env, fsImpl, log = async () => {} } = {}) => {
   const facts = evidence?.snapshot ? evidence.snapshot() : evidence || {};
-  const transcript = await readClaudeTranscriptApiError({ tempDir, sessionId, homeDir, env, fsImpl }).catch(error => ({ found: false, reason: error.message }));
+  const transcript = await readClaudeTranscriptApiError({ tempDir, sessionId, homeDir, env, fsImpl }).catch(error => ({ found: false, reason: transcriptFailure(error) }));
   const verdicts = [usageLimitTextVerdict('last message', lastMessage), usageLimitTextVerdict('stream API error message', facts.apiErrorText), transcript.found ? usageLimitTextVerdict('session transcript', transcript.text) : { source: 'session transcript', isUsageLimit: false, reason: transcript.reason }, { source: 'rate_limit_event', ...classifyClaudeRateLimitEvent(facts.rateLimitInfo) }, { source: 'debug 429 headers', ...classifyAnthropicDebugRateLimit(facts.debugRateLimit) }];
   const combined = combineClaudeUsageLimitVerdicts(verdicts);
   await log('🔍 Usage-limit cross-check (issue #3570):', { verbose: true });

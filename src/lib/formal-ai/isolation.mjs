@@ -1,3 +1,4 @@
+import { confirmedDockerResult } from '../docker/receipt.mjs';
 /**
  * Glue between the Docker isolation runner and the on-demand Formal AI sidecar
  * (issue #2146, PR #2147 review).
@@ -33,7 +34,9 @@ const logToConsole = message => console.log(message);
 export const acquireFormalAiSidecarForTask = async ({ backend, args = [], model = null, tool = null, sessionId, env = process.env, verbose = false, log = logToConsole, acquire = acquireFormalAiSidecar } = {}) => {
   if (backend !== 'docker' || !isFormalAiTask({ args, model }) || !isFormalAiSidecarEnabled(env)) return { sidecar: null, error: null };
   try {
-    return { sidecar: await acquire({ sessionId, tool, model, env, verbose, log }), error: null };
+    const sidecar = await acquire({ sessionId, tool, model, env, verbose, log });
+    if (!confirmedDockerResult(sidecar) || typeof sidecar.baseUrl !== 'string' || !sidecar.baseUrl.trim()) throw new Error('Formal AI did not confirm an endpoint');
+    return { sidecar, error: null };
   } catch (error) {
     const message = `Formal AI sidecar could not be started, so the task was not launched (issue #2146): ${error?.message || error}`;
     // Issue #2154: this used to be returned and nothing else. The reply went to
@@ -79,7 +82,7 @@ export const buildFormalAiTaskEnv = ({ sidecar, env = process.env } = {}) => {
 export const attachFormalAiTaskContainer = async ({ sidecar, sessionId, verbose = false, log = logToConsole, attach = attachTaskToFormalAiNetwork } = {}) => {
   if (!sidecar) return null;
   const result = await attach({ sessionId, verbose, log });
-  return result?.attached ? null : result?.error || 'unknown error';
+  return confirmedDockerResult(result) && result.attached === true ? null : result?.error || 'unknown error';
 };
 
 /** Give the lease back; never throws, because a failed release must not mask the launch error. */

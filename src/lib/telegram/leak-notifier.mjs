@@ -57,7 +57,8 @@ export const clearLeakNotifierForTests = () => {
 export const reportInteractiveLeak = async ({ owner, repo, prNumber, tokenHits = [], log } = {}) => {
   const fallbackLog = log || (async msg => console.warn(msg));
 
-  const summary = tokenHits.length ? tokenHits.map(h => `${h.name} (${h.source})`).join(', ') : 'unknown';
+  const identifiers = tokenHits.map(({ name, source }) => ({ name, source }));
+  const summary = identifiers.length ? identifiers.map(h => `${h.name} (${h.source})`).join(', ') : 'unknown';
 
   const where = prNumber ? `${owner}/${repo}#${prNumber}` : `${owner}/${repo}`;
 
@@ -65,9 +66,9 @@ export const reportInteractiveLeak = async ({ owner, repo, prNumber, tokenHits =
 
   if (registeredNotifier) {
     try {
-      await registeredNotifier({ owner, repo, prNumber, tokenHits });
-    } catch (err) {
-      await fallbackLog(`⚠️ Telegram leak notifier threw: ${err.message}`);
+      await registeredNotifier({ owner, repo, prNumber, tokenHits: identifiers });
+    } catch {
+      await fallbackLog('⚠️ Telegram leak notification failed.');
     }
   }
 };

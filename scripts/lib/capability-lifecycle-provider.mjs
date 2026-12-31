@@ -88,7 +88,8 @@ export async function startSyntheticVendorProvider({ root, forceAccountSync = tr
   // Tunnelled download hosts keep their real certificates, so clients that
   // replace (rather than extend) their roots get the system bundle plus ours.
   const bundle = path.join(root, 'ca-bundle.pem');
-  const system = await fs.readFile(systemBundle).catch(() => Buffer.alloc(0));
+  const system = tunnelHosts.length ? await fs.readFile(systemBundle) : Buffer.alloc(0);
+  if (tunnelHosts.length && !system.includes('-----BEGIN CERTIFICATE-----')) throw new Error('System bundle contains no certificates');
   await fs.writeFile(bundle, Buffer.concat([system, Buffer.from('\n'), caCert]));
   const skillZip = await syntheticSkillZip(root);
   const requests = [];
@@ -98,10 +99,11 @@ export async function startSyntheticVendorProvider({ root, forceAccountSync = tr
   // A held model response keeps the native process alive for a measured
   // window, which is when background catalog/account sync runs.
   let hold = null;
-  const server = http.createServer(async (request, response) => {
-    for await (const _ of request);
-    const endpoint = request.url.split('?')[0].replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/giu, ':uuid');
+  const maskedPath = request => request.url.split('?')[0].replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/giu, ':uuid');
+  const answer = async (request, response) => {
+    const endpoint = maskedPath(request);
     requests.push(`${request.method} ${request.socket.servername || 'plain'}${endpoint}`);
+    for await (const _ of request);
     const isClaudeModel = endpoint === '/v1/messages';
     const isCodexModel = /\/responses$/u.test(endpoint) && request.method === 'POST';
     if (isClaudeModel || isCodexModel) {
@@ -121,6 +123,9 @@ export async function startSyntheticVendorProvider({ root, forceAccountSync = tr
     }
     response.writeHead(forced ? 200 : 404, { 'Content-Type': 'application/json', Connection: 'close' });
     response.end(forced ? JSON.stringify(forced) : '{"error":"synthetic"}');
+  };
+  const server = http.createServer((request, response) => {
+    answer(request, response).catch(error => response.destroy(error));
   });
   server.on('connection', socket => {
     sockets.add(socket);
@@ -130,7 +135,11 @@ export async function startSyntheticVendorProvider({ root, forceAccountSync = tr
     sockets.add(socket);
     socket.once('close', () => sockets.delete(socket));
     socket.on('error', () => socket.destroy());
-    const [host, portText] = request.url.split(':');
+    const [host] = request.url.split(':');
+    if (request.url !== host && request.url !== `${host}:443`) {
+      socket.end('HTTP/1.1 502 Synthetic provider refuses port\r\n\r\n');
+      return;
+    }
     if (mitmHosts.includes(host)) {
       socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
       if (head?.length) socket.unshift(head);
@@ -140,7 +149,7 @@ export async function startSyntheticVendorProvider({ root, forceAccountSync = tr
       server.emit('connection', secure);
       return;
     }
-    if (!tunnelHosts.includes(host) || Number(portText || 443) !== 443) {
+    if (!tunnelHosts.includes(host)) {
       refused.add(host);
       socket.end('HTTP/1.1 502 Synthetic provider refuses origin\r\n\r\n');
       return;
@@ -154,16 +163,23 @@ export async function startSyntheticVendorProvider({ root, forceAccountSync = tr
     });
     sockets.add(upstream);
     upstream.once('close', () => sockets.delete(upstream));
+    socket.once('close', () => upstream.destroy());
     upstream.on('error', () => socket.destroy());
   });
   // Codex opens the Responses API as a WebSocket first; refusing the upgrade
   // makes it fall back to the HTTPS stream answered above.
   server.on('upgrade', (request, socket) => {
-    requests.push(`UPGRADE ${request.socket.servername || 'plain'}${request.url.split('?')[0]}`);
+    requests.push(`UPGRADE ${request.socket.servername || 'plain'}${maskedPath(request)}`);
     socket.end('HTTP/1.1 426 Upgrade Required\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
   });
   server.on('clientError', (_error, socket) => socket.destroy());
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      server.off('error', reject);
+      resolve();
+    });
+  });
   const proxy = `http://127.0.0.1:${server.address().port}`;
   return {
     proxy,
@@ -179,7 +195,7 @@ export async function startSyntheticVendorProvider({ root, forceAccountSync = tr
     close: async () => {
       hold = null;
       for (const socket of sockets) socket.destroy();
-      await new Promise(resolve => server.close(resolve));
+      await new Promise((resolve, reject) => server.close(error => (error ? reject(error) : resolve())));
     },
   };
 }

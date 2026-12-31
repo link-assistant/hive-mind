@@ -57,6 +57,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
+import { sanitizeTerminalText } from '../logging/sanitize/credential-sanitization-core.mjs';
 import { isFormalAiModel } from './model.mjs';
 
 const execFileAsync = promisify(execFile);
@@ -408,12 +409,7 @@ export const installAttributionHooks = async ({ hooksDir, stagingDir, evidencePa
     for (const entry of previousEntries) {
       if (entry.endsWith('.sample') || hooks[entry]) continue;
       const source = path.join(previousHooksDir, entry);
-      let executable = false;
-      try {
-        executable = Boolean((await fsp.stat(source)).mode & 0o111);
-      } catch {
-        executable = false;
-      }
+      const executable = Boolean((await fsp.stat(source)).mode & 0o111);
       if (!executable) continue;
       hooks[entry] = buildDelegatingHook({ previousHooksDir, hookName: entry });
     }
@@ -463,13 +459,12 @@ export const buildAttributionGitEnv = ({ env = {}, hooksPath }) => {
   return result;
 };
 
-// Issue #3278: only local plumbing (rev-parse, rev-list, show, commit-tree,
-// update-ref); a stuck git fails the step instead of hanging the session.
+// Issue #3278: cap local plumbing and give remote verification a shorter limit.
 const ATTRIBUTION_GIT_TIMEOUT_MS = 5 * 60 * 1000;
 
 const defaultRunGit = async (args, { cwd, env = process.env } = {}) => {
   try {
-    const { stdout, stderr } = await execFileAsync('git', args, { cwd, env, maxBuffer: 64 * 1024 * 1024, timeout: ATTRIBUTION_GIT_TIMEOUT_MS });
+    const { stdout, stderr } = await execFileAsync('git', args, { cwd, env, maxBuffer: 64 * 1024 * 1024, timeout: args[0] === 'ls-remote' ? 30_000 : ATTRIBUTION_GIT_TIMEOUT_MS });
     return { code: 0, stdout: String(stdout), stderr: String(stderr) };
   } catch (error) {
     return { code: error?.code ?? 1, stdout: String(error?.stdout ?? ''), stderr: String(error?.stderr ?? error?.message ?? '') };
@@ -533,11 +528,14 @@ export const createFormalAiAttributionSession = ({ repositoryPath, issueNumber =
     state.enabled = false;
     // Removing the session file is what actually stops the hooks: both of them
     // exit early without it, so no further commit can be attributed.
-    try {
-      if (state.stagingDir) await fsImpl.promises.rm(path.join(state.stagingDir, SESSION_ID_FILENAME), { force: true });
-      if (state.stagingDir) await fsImpl.promises.rm(path.join(state.stagingDir, TRAILERS_FILENAME), { force: true });
-    } catch {
-      // The hooks are fail-open anyway; nothing here is worth failing a run over.
+    if (state.stagingDir) {
+      for (const file of [SESSION_ID_FILENAME, TRAILERS_FILENAME]) {
+        try {
+          await fsImpl.promises.rm(path.join(state.stagingDir, file), { force: true });
+        } catch (error) {
+          await log(`⚠️ Could not disarm attribution hook file ${file} (${error.code || 'unknown'}). Inspect subsequent commits.`, { level: 'warning' });
+        }
+      }
     }
     await log(`🛑 Formal AI attribution disabled: ${reason}`, { level: 'warning' });
   };
@@ -574,7 +572,7 @@ export const createFormalAiAttributionSession = ({ repositoryPath, issueNumber =
       await fsImpl.promises.appendFile(state.streamPath, payload, 'utf8');
       state.written += batch.length;
     } catch (error) {
-      await log(`⚠️  Formal AI evidence: could not append to ${state.streamPath}: ${error?.message || error}`, { level: 'warning' });
+      await reject(`Formal AI evidence append unconfirmed (${error.code || 'unknown'}). Inspect the partial stream before publication.`);
     }
   };
 
@@ -636,8 +634,8 @@ export const createFormalAiAttributionSession = ({ repositoryPath, issueNumber =
       state.evidencePath = evidencePath;
 
       const gitDirResult = await git(['rev-parse', '--absolute-git-dir']);
-      if (gitDirResult.code !== 0) {
-        state.rejection = `not a git repository: ${repositoryPath}`;
+      if (gitDirResult.code !== 0 || !path.isAbsolute(gitDirResult.stdout.trim())) {
+        state.rejection = `could not verify Git directory (rev-parse ${gitDirResult.code})`;
         await log(`🛑 Formal AI attribution not enabled: ${state.rejection}`, { level: 'warning' });
         return { enabled: false, reason: state.rejection, env: {} };
       }
@@ -645,7 +643,11 @@ export const createFormalAiAttributionSession = ({ repositoryPath, issueNumber =
 
       const hooksPathResult = await git(['rev-parse', '--git-path', 'hooks']);
       const rawHooksPath = hooksPathResult.code === 0 ? hooksPathResult.stdout.trim() : '';
-      const previousHooksDir = rawHooksPath ? path.resolve(repositoryPath, rawHooksPath) : null;
+      if (!rawHooksPath) {
+        await reject(`could not verify existing hooks (rev-parse ${hooksPathResult.code})`);
+        return { enabled: false, reason: state.rejection, env: {} };
+      }
+      const previousHooksDir = path.resolve(repositoryPath, rawHooksPath);
 
       state.stagingDir = path.join(gitDir, ATTRIBUTION_STAGING_DIRNAME);
       state.hooksDir = path.join(state.stagingDir, 'hooks');
@@ -745,7 +747,8 @@ export const createFormalAiAttributionSession = ({ repositoryPath, issueNumber =
     async verify({ branchName = 'HEAD', baseRef = null } = {}) {
       const range = baseRef ? `${baseRef}..${branchName}` : branchName;
       const listed = await git(['rev-list', '--no-merges', range]);
-      if (listed.code !== 0) return { attributed: [], malformed: [], checked: 0 };
+      if (listed.code !== 0) return { attributed: [], malformed: [], checked: null, complete: false, reason: `rev-list failed (${listed.code}): ${sanitizeTerminalText(listed.stderr)}` };
+      const unreadable = new Set();
 
       const commits = listed.stdout.split('\n').filter(Boolean);
       const attributed = [];
@@ -753,7 +756,10 @@ export const createFormalAiAttributionSession = ({ repositoryPath, issueNumber =
 
       for (const commit of commits) {
         const body = await git(['show', '-s', '--format=%B', commit]);
-        if (body.code !== 0) continue;
+        if (body.code !== 0) {
+          unreadable.add(commit);
+          continue;
+        }
         const trailers = parseCommitTrailers(body.stdout);
         const sessions = trailers[FORMAL_AI_TRAILER_KEYS.session.toLowerCase()] || [];
         const evidencePaths = trailers[FORMAL_AI_TRAILER_KEYS.evidence.toLowerCase()] || [];
@@ -773,7 +779,12 @@ export const createFormalAiAttributionSession = ({ repositoryPath, issueNumber =
             break;
           }
           const files = await git(['ls-tree', '-r', '--name-only', commit, '--', evidence]);
-          const names = files.code === 0 ? files.stdout.split('\n').filter(Boolean) : [];
+          if (files.code !== 0) {
+            unreadable.add(commit);
+            ok = false;
+            break;
+          }
+          const names = files.stdout.split('\n').filter(Boolean);
           if (names.length === 0) {
             malformed.push({ commit, reason: `evidence ${evidence} is not present in the commit` });
             ok = false;
@@ -783,10 +794,15 @@ export const createFormalAiAttributionSession = ({ repositoryPath, issueNumber =
           let recordsSession = false;
           for (const name of names) {
             const content = await git(['show', `${commit}:${name}`]);
-            if (content.code !== 0) continue;
+            if (content.code !== 0) {
+              unreadable.add(commit);
+              ok = false;
+              break;
+            }
             if (content.stdout.toLowerCase().includes('formal-ai')) identifies = true;
             if (sessions.every(session => content.stdout.includes(session))) recordsSession = true;
           }
+          if (!ok) break;
           if (!identifies) {
             malformed.push({ commit, reason: `evidence ${evidence} does not identify formal-ai` });
             ok = false;
@@ -809,7 +825,7 @@ export const createFormalAiAttributionSession = ({ repositoryPath, issueNumber =
         });
       }
 
-      return { attributed, malformed, checked: commits.length };
+      return { attributed, malformed, checked: commits.length - unreadable.size, complete: unreadable.size === 0, reason: unreadable.size ? `Git could not read evidence for ${unreadable.size} commit(s)` : null };
     },
 
     /**
@@ -827,10 +843,20 @@ export const createFormalAiAttributionSession = ({ repositoryPath, issueNumber =
       if (!state.enabled || !state.prUrl || !branchName) return { rewritten: 0, reason: 'nothing to backfill' };
 
       const upstream = `refs/remotes/${remote}/${branchName}`;
-      const hasUpstream = await git(['rev-parse', '--verify', '--quiet', upstream]);
-      if (hasUpstream.code !== 0) return { rewritten: 0, reason: `${upstream} does not exist, so the unpushed range is unknown` };
+      const branch = `refs/heads/${branchName}`;
+      // Pin both refs before inspecting any messages. Use the original local tip
+      // as the update-ref lease, including when another writer advances mid-scan.
+      const resolveCommit = async ref => {
+        if ((await git(['check-ref-format', ref])).code !== 0) return null;
+        const result = await git(['rev-parse', '--verify', '--quiet', ref]);
+        const id = result.stdout.trim();
+        return result.code === 0 && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u.test(id) ? id : null;
+      };
+      const remoteTip = await resolveCommit(upstream);
+      const oldTip = await resolveCommit(branch);
+      if (!remoteTip || !oldTip) return { rewritten: 0, reason: 'could not verify the unpushed range' };
 
-      const listed = await git(['rev-list', '--reverse', `${upstream}..${branchName}`]);
+      const listed = await git(['rev-list', '--reverse', `${remoteTip}..${oldTip}`]);
       if (listed.code !== 0) return { rewritten: 0, reason: 'could not list unpushed commits' };
       const commits = listed.stdout.split('\n').filter(Boolean);
       if (commits.length === 0) return { rewritten: 0, reason: 'no unpushed commits' };
@@ -838,6 +864,7 @@ export const createFormalAiAttributionSession = ({ repositoryPath, issueNumber =
       const needed = [];
       for (const commit of commits) {
         const body = await git(['show', '-s', '--format=%B', commit]);
+        if (body.code !== 0) return { rewritten: 0, reason: 'could not read commit trailers' };
         const trailers = parseCommitTrailers(body.stdout);
         const hasSession = (trailers[FORMAL_AI_TRAILER_KEYS.session.toLowerCase()] || []).length > 0;
         const hasPullRequest = (trailers[FORMAL_AI_TRAILER_KEYS.pullRequest.toLowerCase()] || []).length > 0;
@@ -845,20 +872,21 @@ export const createFormalAiAttributionSession = ({ repositoryPath, issueNumber =
       }
       if (needed.length === 0) return { rewritten: 0, reason: 'every attributed commit already records its pull request' };
 
+      let expectedParent = remoteTip;
       for (const commit of commits) {
         const shape = await git(['show', '-s', '--format=%P%x09%G?', commit]);
         const [parents, signature] = shape.stdout.trim().split('\t');
-        if ((parents || '').trim().split(/\s+/).filter(Boolean).length > 1) return { rewritten: 0, reason: `the unpushed range contains merge commit ${commit}` };
-        if (signature && signature !== 'N') return { rewritten: 0, reason: `the unpushed range contains signed commit ${commit}` };
+        if (shape.code !== 0 || parents !== expectedParent || signature !== 'N') return { rewritten: 0, reason: `cannot prove an unsigned linear history at ${commit}` };
+        expectedParent = commit;
       }
+      if (expectedParent !== oldTip) return { rewritten: 0, reason: 'incomplete unpushed range' };
 
-      const oldTip = (await git(['rev-parse', branchName])).stdout.trim();
-      let parent = (await git(['rev-parse', upstream])).stdout.trim();
-
+      let parent = remoteTip;
       for (const commit of commits) {
         const details = await git(['show', '-s', '--format=%an%x09%ae%x09%aI%x09%cn%x09%ce%x09%cI', commit]);
         const [authorName, authorEmail, authorDate, committerName, committerEmail, committerDate] = details.stdout.trim().split('\t');
         const body = await git(['show', '-s', '--format=%B', commit]);
+        if (details.code !== 0 || body.code !== 0 || !committerDate) return { rewritten: 0, reason: 'could not read original metadata' };
         let message = body.stdout;
         if (needed.includes(commit)) {
           // Through a file rather than stdin, so that an injected `runGit` only
@@ -870,7 +898,9 @@ export const createFormalAiAttributionSession = ({ repositoryPath, issueNumber =
           message = await fsImpl.promises.readFile(scratch, 'utf8');
           await fsImpl.promises.rm(scratch, { force: true });
         }
-        const tree = (await git(['rev-parse', `${commit}^{tree}`])).stdout.trim();
+        const treeResult = await git(['rev-parse', `${commit}^{tree}`]);
+        if (treeResult.code !== 0) return { rewritten: 0, reason: 'could not read original tree' };
+        const tree = treeResult.stdout.trim();
         const created = await runGit(['commit-tree', tree, '-p', parent, '-m', message], {
           cwd: repositoryPath,
           env: {
@@ -883,12 +913,17 @@ export const createFormalAiAttributionSession = ({ repositoryPath, issueNumber =
             GIT_COMMITTER_DATE: committerDate,
           },
         });
-        if (created.code !== 0) return { rewritten: 0, reason: `git commit-tree failed for ${commit}: ${created.stderr.trim()}` };
+        if (created.code !== 0) return { rewritten: 0, reason: `git commit-tree failed for ${commit}: ${sanitizeTerminalText(created.stderr.trim())}` };
         parent = created.stdout.trim();
       }
 
-      const updated = await git(['update-ref', `refs/heads/${branchName}`, parent, oldTip]);
-      if (updated.code !== 0) return { rewritten: 0, reason: `git update-ref refused the rewrite: ${updated.stderr.trim()}` };
+      // A tracking ref may be stale after a push by another process.
+      const { retryGitHubOperation } = await import('../github/operation-retry.mjs');
+      const advertised = await retryGitHubOperation(() => runGit(['ls-remote', '--refs', '--', remote, branch], { cwd: repositoryPath, env: { ...env, GIT_TERMINAL_PROMPT: '0' } }), { label: 'Formal AI backfill ls-remote', maxAttempts: 2, log: (text, opts) => log(sanitizeTerminalText(text), opts) });
+      if (advertised.code !== 0 || advertised.stdout.trim() !== remoteTip + '\t' + branch) return { rewritten: 0, reason: `remote branch unconfirmed or changed (ls-remote ${advertised.code})` };
+      if ((await resolveCommit(upstream)) !== remoteTip) return { rewritten: 0, reason: 'upstream changed during backfill' };
+      const updated = await git(['update-ref', branch, parent, oldTip]);
+      if (updated.code !== 0) return { rewritten: 0, reason: `git update-ref refused the rewrite: ${sanitizeTerminalText(updated.stderr.trim())}` };
 
       await log(`🧾 Recorded ${FORMAL_AI_TRAILER_KEYS.pullRequest} on ${needed.length} unpushed commit(s)`);
       return { rewritten: needed.length, reason: null };
@@ -899,21 +934,26 @@ export const createFormalAiAttributionSession = ({ repositoryPath, issueNumber =
       if (!state.enabled) return { enabled: false, reason: state.rejection, attributed: [], malformed: [] };
 
       await flush();
+      if (!state.enabled) return { enabled: false, reason: state.rejection, attributed: [], malformed: [] };
 
       if (!state.sessionId) {
         await log(`⚠️  Formal AI attribution: ${client.label} never reported a session id, so no commit could be attributed`, { level: 'warning' });
         return { enabled: true, reason: 'no session id', attributed: [], malformed: [] };
       }
 
-      if (branchName) await this.backfillPullRequestTrailer({ branchName, remote });
+      if (branchName && state.prUrl) {
+        const result = await this.backfillPullRequestTrailer({ branchName, remote });
+        if (!result.rewritten && !['no unpushed commits', 'every attributed commit already records its pull request'].includes(result.reason)) await log(`⚠️ Formal AI PR trailer skipped: ${result.reason}`, { level: 'warning' });
+      }
 
       const report = await this.verify({ branchName: branchName || 'HEAD', baseRef });
+      if (!report.complete) await log(`⚠️ Formal AI attribution incomplete: ${report.reason}`, { level: 'warning' });
       if (report.attributed.length > 0) {
         await log(`🧾 Formal AI attributed ${report.attributed.length} commit(s) to ${buildModelTrailerValue(version)} (session ${state.sessionId})`);
         for (const entry of report.attributed) {
           await log(`   ${entry.commit.slice(0, 8)} → ${entry.evidence}${entry.pullRequest ? '' : ' (no pull request trailer)'}`, { verbose: true });
         }
-      } else {
+      } else if (report.complete) {
         await log('ℹ️  Formal AI attribution: no commit carried the evidence bundle (the model may not have committed anything)');
       }
       for (const entry of report.malformed) {

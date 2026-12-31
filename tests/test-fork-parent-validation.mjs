@@ -204,7 +204,7 @@ runTest('retry logic for network errors (Issue #1311)', () => {
 
   // The shared driver applies backoff once, including to resolved failures.
   const validation = content.slice(content.indexOf('export const validateForkParent'), content.indexOf('export const setupTempDirectory'));
-  if (!content.includes('const $ = wrapDollarWithGhRetry(') || !validation.includes('await quietProbe($)`gh api') || !validation.includes('describeTransientError(forkInfoResult')) {
+  if (!content.includes('const $ = wrapDollarWithGhRetry(') || !validation.includes('run = $') || !validation.includes('await quietProbe(run, { signal: AbortSignal.timeout(60000) })`gh api') || !validation.includes('describeTransientError(forkInfoResult')) {
     throw new Error('Fork validation must use the shared network retry driver and recognize exhausted transfers');
   }
 });

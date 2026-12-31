@@ -14,7 +14,7 @@ function startAgentExecutableName() {
 async function canExecute(filePath) {
   try {
     await fs.access(filePath, fsConstants.X_OK);
-    return true;
+    return (await fs.stat(filePath)).isFile();
   } catch {
     return false;
   }
@@ -41,14 +41,13 @@ export async function resolveStartAgentCommand(options = {}) {
 
   const lookupCommand = process.platform === 'win32' ? 'where' : 'which';
   const result = await runCommand(lookupCommand, ['start-agent']);
-  if (result.code !== 0) return null;
+  if (result?.code !== 0 || result.signal) return null;
 
-  return (
-    (result.stdout?.toString() || '')
-      .split(/\r?\n/)
-      .map(line => line.trim())
-      .find(Boolean) || null
-  );
+  const candidate = (result.stdout?.toString() || '')
+    .split(/\r?\n/)
+    .map(line => line.trim())
+    .find(Boolean);
+  return candidate && path.isAbsolute(candidate) && (await canExecute(candidate)) ? candidate : null;
 }
 
 export function buildStartAgentArgs(options) {

@@ -23,10 +23,10 @@ for (const guidePath of guidePaths) {
   assert.match(publish, /165,142,849/, `${guidePath} quotes the largest accepted size`);
   assert.match(publish, /npm pack --dry-run --json \| node scripts\/check-npm-tarball-size\.mjs --stdin/, `${guidePath} says how to measure`);
   assert.match(publish, /optionalDependencies/, `${guidePath} names the fix`);
-  assert.match(publish, /src\/native-codex\/PACKAGES\.md/, `${guidePath} links the design`);
+  assert.match(publish, /docs\/upstream-agents\.md/, `${guidePath} links the design`);
 }
 
-for (const file of ['scripts/check-npm-tarball-size.mjs', 'scripts/native-codex-packages.mjs', 'src/native-codex/PACKAGES.md', 'tests/native-codex-packages-4050.test.mjs']) {
+for (const file of ['scripts/check-npm-tarball-size.mjs', 'docs/upstream-agents.md', 'tests/native-codex-packages-4050.test.mjs']) {
   assert.ok(existsSync(file), `${file} pins the fix the guide describes`);
 }
 

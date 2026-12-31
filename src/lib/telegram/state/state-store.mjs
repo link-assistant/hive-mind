@@ -66,13 +66,20 @@ export function stringTreeToState(tree, key = null) {
 
 /** Fill defaults so readers never deal with missing sections. */
 export function normalizeBotState(state = {}) {
-  const intake = isPlainObject(state.intake) ? state.intake : {};
+  // Omitted sections are allowed in older documents. A malformed section
+  // must never be silently replaced by an accepting or empty snapshot.
+  for (const key of ['instance', 'intake', 'tasks', 'subscribers']) {
+    if (state[key] !== undefined && !isPlainObject(state[key])) throw new Error('Invalid bot state section ' + key);
+  }
+  if (Object.values(state.tasks ?? {}).some(task => !isPlainObject(task))) throw new Error('Invalid bot task record');
+  const intake = state.intake ?? {};
+  if (intake.state !== undefined && !INTAKE_STATES.includes(intake.state)) throw new Error('Invalid bot intake state');
   return {
     ...state,
-    instance: isPlainObject(state.instance) ? state.instance : {},
-    intake: { ...intake, state: INTAKE_STATES.includes(intake.state) ? intake.state : 'accepting' },
-    tasks: isPlainObject(state.tasks) ? state.tasks : {},
-    subscribers: isPlainObject(state.subscribers) ? state.subscribers : {},
+    instance: state.instance ?? {},
+    intake: { ...intake, state: intake.state ?? 'accepting' },
+    tasks: state.tasks ?? {},
+    subscribers: state.subscribers ?? {},
   };
 }
 
@@ -98,12 +105,13 @@ export function createBotStateStore({ env = process.env, dir = resolveBotStateDi
   const links = linksStore ?? createLinksStore({ env, fsImpl, dbPath: path.join(dir, `${BOT_STATE_BASENAME}.links`), log: trace });
   const lockPath = path.join(dir, `${BOT_STATE_LOCK_NAME}.lock`);
 
-  async function readLino() {
+  async function readLino(onReadError) {
     let text;
     try {
       text = await fsp.readFile(linoPath, 'utf8');
     } catch (error) {
       if (error.code === 'ENOENT') return null;
+      onReadError?.(error);
       throw error;
     }
     const { rootKey, tree } = await parseLinoTree(text, { parser });
@@ -125,12 +133,18 @@ export function createBotStateStore({ env = process.env, dir = resolveBotStateDi
     let linksResult = await readLinks();
     let linoTree = null;
     let linoError = null;
+    let readFailure;
     try {
-      linoTree = await readLino();
+      linoTree = await readLino(error => {
+        readFailure = error;
+      });
     } catch (error) {
       linoError = error;
       trace(`.lino read failed: ${error.message}`);
     }
+    // A failed filesystem read may hide a newer commit than the mirror.
+    // Only absence or a confirmed parse failure permits text reconstruction.
+    if (repair && readFailure) throw readFailure;
     // Only the writer can replay the journal. If text is unreadable, the
     // journal may contain a committed update absent from the plain export.
     if (repair && !linoTree && linksResult.available) linksResult = await readLinks({ replayJournal: true });
@@ -185,7 +199,7 @@ export function createBotStateStore({ env = process.env, dir = resolveBotStateDi
       await fsp.writeFile(temporary, text, { mode: 0o600 });
       await fsp.rename(temporary, linoPath);
     } finally {
-      await fsp.rm(temporary, { force: true }).catch(() => {});
+      await fsp.rm(temporary, { force: true }).catch(error => trace(`Temporary state cleanup failed (${error.code || error.name})`));
     }
     trace(`Wrote ${linoPath} (${text.length} bytes)`);
     let binary = false;

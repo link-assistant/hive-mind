@@ -372,8 +372,8 @@ export const setupStdioLogInterceptor = ({ observe } = {}) => {
     if (logFile && sanitizedChunk.trim()) {
       try {
         const logMessage = `[${new Date().toISOString()}] [${streamName.toUpperCase()}] ${sanitizedChunk}`;
-        fsModule.appendFileSync(logFile, logMessage + (sanitizedChunk.endsWith('\n') ? '' : '\n'), { mode: 0o600 }); // hive-sync-ok: exit handler, no later event-loop turn
-        fsModule.chmodSync(logFile, 0o600); // hive-sync-ok: exit handler, no later event-loop turn
+        fsModule.appendFileSync(logFile, logMessage + (sanitizedChunk.endsWith('\n') ? '' : '\n'), { mode: 0o600 });
+        fsModule.chmodSync(logFile, 0o600);
       } catch {
         // Exit-time logging cannot safely report another error.
       }
@@ -636,15 +636,7 @@ export const isENOSPC = error => {
   if (!error) return false;
   const message = error?.message || (typeof error === 'string' ? error : '');
   const lowerMessage = message.toLowerCase();
-  return (
-    error?.code === 'ENOSPC' ||
-    message.includes('ENOSPC') ||
-    lowerMessage.includes('no space left on device') ||
-    // Issue #1211: git clone ENOSPC patterns — "unable to write file" and
-    // "cannot create directory" occur when disk fills during checkout
-    (lowerMessage.includes('unable to write file') && lowerMessage.includes('error')) ||
-    (lowerMessage.includes('cannot create directory') && lowerMessage.includes('no space left'))
-  );
+  return error?.code === 'ENOSPC' || message.includes('ENOSPC') || lowerMessage.includes('no space left on device') || lowerMessage.includes('errno -28') || (lowerMessage.includes('cannot create directory') && lowerMessage.includes('no space left'));
 };
 
 /**
@@ -898,46 +890,27 @@ export const cleanupTempDirectories = async argv => {
     return;
   }
 
-  const use = globalThis.use ?? (await ensureUseM());
-  const { $ } = await use('command-stream');
-  const { listCleanableTempEntries } = await import('./lib/resources/disk-guard.mjs');
+  const { listCleanableTempEntries, removeCleanableTempEntries } = await import('./lib/resources/disk-guard.mjs');
 
   try {
     await log('\n🧹 Auto-cleanup enabled, removing temporary directories...');
     const protectedPaths = new Set(argv.protectedTempPaths || []);
     const currentLogFile = getLogFile();
     if (currentLogFile) protectedPaths.add(path.resolve(currentLogFile));
-    const { remove, keep } = await listCleanableTempEntries({ protectedPaths });
-    for (const kept of keep) {
-      await log(`   🔒 Keeping ${kept.path} (${kept.reason === 'process_cwd' ? 'a live process is using it' : 'needed by this run'})`, { verbose: true });
+    const plan = await listCleanableTempEntries({ protectedPaths });
+    for (const kept of plan.keep) {
+      await log(`   🔒 Keeping ${kept.path} (${kept.reason})`, { verbose: true });
     }
-    if (remove.length === 0) {
-      await log('   ✅ Nothing to clean: every temporary entry is still in use');
+    if (plan.incomplete.length) await log('   ⚠️  Temporary directory or process inventory incomplete. Unverified entries will be kept.', { level: 'warn' });
+    if (plan.remove.length === 0) {
+      await log('   No temporary entries selected for removal.');
       return;
     }
-    await log(`   ⚠️  Executing: sudo rm -rf on ${remove.length} temporary entr${remove.length === 1 ? 'y' : 'ies'} (${keep.length} kept)`, { verbose: true });
-
-    // Execute cleanup command using command-stream
-    const cleanupCommand = $`sudo rm -rf ${remove}`;
-
-    let exitCode = 0;
-    for await (const chunk of cleanupCommand.stream()) {
-      if (chunk.type === 'stderr') {
-        const error = chunk.data.toString().trim();
-        if (error && !error.includes('cannot remove')) {
-          // Ignore "cannot remove" warnings for files in use
-          await log(`   [cleanup WARNING] ${error}`, { level: 'warn', verbose: true });
-        }
-      } else if (chunk.type === 'exit') {
-        exitCode = chunk.code;
-      }
-    }
-
-    if (exitCode === 0) {
-      await log('   ✅ Temporary directories cleaned successfully');
-    } else {
-      await log(`   ⚠️  Cleanup completed with warnings (exit code: ${exitCode})`, { level: 'warn' });
-    }
+    const { removed, skipped, failed, commandFailed } = await removeCleanableTempEntries(plan);
+    for (const target of [...skipped, ...failed]) await log(`   Keeping or unable to verify removal of ${target}`, { verbose: true });
+    const summary = `Confirmed removal of ${removed.length} temporary entries. Skipped ${skipped.length}. Unconfirmed ${failed.length}.`;
+    if (commandFailed || failed.length || skipped.length) await log('   ⚠️  ' + summary + (commandFailed ? ' The cleanup command reported a problem.' : ''), { level: 'warn' });
+    else await log('   ✅ ' + summary);
   } catch (error) {
     reportError(error, {
       context: 'cleanup_temp_directories',
@@ -990,21 +963,20 @@ export const logSolveStartup = async versionInfo => {
  * Get version information for logging
  * @returns {Promise<string>} Version string
  */
-export const getVersionInfo = async () => {
+export const getVersionInfo = async (packagePath = new globalThis.URL('../package.json', import.meta.url)) => {
   const use = globalThis.use ?? (await ensureUseM());
   const $ = (await use('zx')).$;
   const { getGitVersionAsync } = await import('./lib/git/index.mjs');
 
   try {
-    const packagePath = path.join(path.dirname(path.dirname(new globalThis.URL(import.meta.url).pathname)), 'package.json');
     const packageJson = JSON.parse(await fs.readFile(packagePath, 'utf8'));
     const currentVersion = packageJson.version;
 
     // Use lib/git/index.mjs to get version with proper git error handling
     return await getGitVersionAsync($, currentVersion);
-  } catch {
-    // Fallback to hardcoded version if all else fails
-    return '0.10.4';
+  } catch (error) {
+    const cause = ['ENOENT', 'EACCES', 'EPERM', 'EISDIR'].includes(error.code) ? error.code : error instanceof SyntaxError ? 'invalid metadata' : 'version lookup failed';
+    return `unknown (${cause})`;
   }
 };
 

@@ -19,6 +19,15 @@
 
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { isSessionFileId } from './log-path.mjs';
+
+async function report(log, ...args) {
+  try {
+    await log?.(...args);
+  } catch {
+    // The diagnostic sink can be the file being moved. Preserve the operation result.
+  }
+}
 
 /**
  * Rename the current log file to `<sessionId>.log`.
@@ -35,29 +44,45 @@ import path from 'node:path';
  */
 export const renameLogToSessionId = async ({ sessionId, getLogFile, setLogFile, log, fileSystem = fs }) => {
   if (!sessionId) return { ok: false, reason: 'missing_session_id' };
+  if (!isSessionFileId(sessionId)) return { ok: false, reason: 'invalid_session_id' };
   if (typeof getLogFile !== 'function' || typeof setLogFile !== 'function') {
     // Issue #2160: a caller that forgot to forward the accessors. Report it as a real defect
     // instead of surfacing "getLogFile is not a function" as a mysterious warning.
-    if (log) await log('⚠️ Could not rename log file: log file accessors were not provided by the caller', { verbose: true });
+    await report(log, '⚠️ Could not rename log file: log file accessors were not provided by the caller', { verbose: true });
     return { ok: false, reason: 'missing_log_file_accessors' };
   }
 
-  const currentLogFile = getLogFile();
-  if (!currentLogFile) {
-    if (log) await log('⚠️ Could not rename log file: no current log file is configured', { verbose: true });
-    return { ok: false, reason: 'no_current_log_file' };
-  }
-
-  const sessionLogFile = path.join(path.dirname(currentLogFile), `${sessionId}.log`);
-  if (sessionLogFile === currentLogFile) return { ok: true, reason: 'already_named', sessionLogFile };
-
+  let sessionLogFile;
   try {
-    await fileSystem.rename(currentLogFile, sessionLogFile);
-    setLogFile(sessionLogFile);
-    if (log) await log(`📁 Log renamed to: ${sessionLogFile}`);
+    const currentLogFile = getLogFile();
+    if (!currentLogFile) {
+      await report(log, '⚠️ Could not rename log file: no current log file is configured', { verbose: true });
+      return { ok: false, reason: 'no_current_log_file' };
+    }
+
+    const original = await fileSystem.lstat(currentLogFile);
+    if (!original.isFile()) throw new Error('Expected a regular session log');
+    sessionLogFile = path.join(path.dirname(currentLogFile), `${sessionId}.log`);
+    if (sessionLogFile === currentLogFile) return { ok: true, reason: 'already_named', sessionLogFile };
+
+    // A resumed session can have an older log. link() fails on collision and
+    // keeps the active name usable until the accessor has accepted the new one.
+    await fileSystem.link(currentLogFile, sessionLogFile);
+    const verify = async file => {
+      const stat = await fileSystem.lstat(file);
+      if (stat.dev !== original.dev || stat.ino !== original.ino) throw new Error('Session log changed during rename');
+    };
+    await verify(sessionLogFile);
+    if (getLogFile() !== currentLogFile) throw new Error('Active log changed during rename');
+    await setLogFile(sessionLogFile);
+    await verify(currentLogFile);
+    await verify(sessionLogFile);
+    if (getLogFile() !== sessionLogFile) throw new Error('Session log accessor update was not confirmed');
+    await fileSystem.unlink(currentLogFile);
+    await report(log, `📁 Log renamed to: ${sessionLogFile}`);
     return { ok: true, sessionLogFile };
   } catch (error) {
-    if (log) await log(`⚠️ Could not rename log file: ${error.message}`, { verbose: true });
+    await report(log, `⚠️ Could not rename log file: ${error.message}`, { verbose: true });
     return { ok: false, reason: 'rename_failed', error, sessionLogFile };
   }
 };

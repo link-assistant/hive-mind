@@ -103,19 +103,12 @@ export async function relaunchDiskRefusedRecovery({ sessionName, sessionInfo, ru
   if (sessionInfo.stopRequestedByUser) return giveUp('stopped-by-user', 'Recovery cancelled.');
   if (!headroom.ok) return giveUp('disk-still-full', `Disk space did not free up within ${Math.round(waitMs / 60000)} minutes (${formatGiB(headroom.evaluation.availableBytes)} free, ${formatGiB(required)} needed); the recovery session was not relaunched (issue #2888).`);
 
-  // Same attempt: the refused run did no work. The counter is put back on the
-  // new session by startKillRecoverySession(), or restored here on failure.
-  sessionInfo.killRecoveryAttempts = attempt - 1;
-  sessionInfo[KILL_RECOVERY_DISK_DEFERRALS_FIELD] = deferrals + 1;
-  // A fresh run that was refused wrote no tool session id; it is in its own args.
+  // Only the planner may discount this failed launch. The live snapshot
+  // must keep its counter during admission, lifecycle updates and crashes.
   const ownResumeId = readResumeId(sessionInfo?.args);
   // readLastSessionIdFromLog is async (#3278): await it, or `||` sees a Promise and never falls back.
   const readId = async (logPath, readOptions) => (await readLastSessionId(logPath, readOptions)) || ownResumeId;
   if (verbose) console.log(`[VERBOSE] Session ${sessionName} exited ${EXIT_CODE_INSUFFICIENT_DISK_SPACE} (not enough disk); relaunching recovery attempt ${attempt} (disk deferral ${deferrals + 1}/${MAX_DISK_DEFERRALS})`);
-  const result = await recover({ ...options, sessionName, sessionInfo, runner, onLifecycle, killed: true, readLastSessionId: readId, verbose });
-  if (!result?.resumed) {
-    sessionInfo.killRecoveryAttempts = attempt;
-    sessionInfo[KILL_RECOVERY_DISK_DEFERRALS_FIELD] = deferrals;
-  }
+  const result = await recover({ ...options, sessionName, sessionInfo, runner, onLifecycle, killed: true, reuseAttempt: attempt, diskDeferrals: deferrals + 1, readLastSessionId: readId, verbose });
   return { ...result, diskDeferrals: deferrals + 1 };
 }

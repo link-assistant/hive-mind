@@ -26,10 +26,11 @@ const stubDocker = containers => {
     const container = containers[args[1]];
     if (!container) {
       const error = new Error(`Command failed: docker inspect ${args[1]}`);
+      error.code = 1;
       error.stderr = `Error: No such object: ${args[1]}`;
       throw error;
     }
-    const format = args[3];
+    const format = args[args.indexOf('--format') + 1];
     // Answer only the fields asked for, so the stub works with any format.
     const fields = { '{{.State.Running}}': String(container.status === 'running'), '{{.Config.Image}}': 'img', '{{.Image}}': 'sha256:abc', '{{.State.Status}}': container.status };
     return { stdout: `${format.replace(/\{\{[^}]+\}\}/g, field => fields[field] ?? '')}\n` };

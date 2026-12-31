@@ -1,3 +1,6 @@
+import { actionObservations } from './action-evidence.mjs';
+import { reconnectEvent, reconnectMessage } from '../../../recovery/event-index.mjs';
+import { checkoutPhases } from '../../../lib/cli/solve/checkout-progress.mjs';
 import { latestWorker } from '../../../lib/sessions/worker-progress.mjs';
 import { readAgentLimit } from '../../../lib/agents/codex/agent-limit-log.mjs';
 import { sessionEvidence } from './session-evidence.mjs';
@@ -35,7 +38,11 @@ export async function readAttemptEvidence(file, start, end, maxBytes = evidenceB
       const read = await handle.read(prefix, 0, prefix.length, start);
       for (const line of prefix.toString('utf8', 0, read.bytesRead).split('\n').slice(0, -1)) initialLimit = readAgentLimit(stripSessionLogPrefix(line)) ?? initialLimit;
     }
-    return { available: true, bounded: offset > start || (Number.isFinite(end) && end > info.size), text, ...(initialLimit && { initialLimit }) };
+    const short = Number.isFinite(end) && end > info.size;
+    const unterminated = buffer.at(-1) !== 10;
+    const from = offset === start ? offset : firstNewline < 0 ? stop : offset + buffer.indexOf(10) + 1;
+    const bounds = { from, to: stop, partial: offset > start || short || unterminated, short, unterminated, file: info.dev + '/' + info.ino };
+    return { available: true, bounded: offset > start || short, bounds, text, ...(initialLimit && { initialLimit }) };
   } catch {
     return { available: false };
   } finally {
@@ -65,25 +72,23 @@ function streamActivity(lines) {
   const provider = providerObservations();
   let turns = 0;
   let reconnects = 0;
-  let failedCommands = 0;
-  let failedTools = 0;
+  const actions = actionObservations();
   let splitEvents = 0;
   let incompleteEvents = 0;
-  const unresolved = new Set();
-  let recoveredActions = 0;
-  let turnOpen = false;
+  const openTurns = new Set();
   let assistantMessages = 0;
   let reportedTurns = 0;
   const legacy = [];
-  const pending = new Set();
+  const pending = new Map();
   const commands = new Map();
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index];
     const message = line.replace(/^\[STDOUT\]\s*/i, '');
     if (!message.startsWith('{')) {
-      provider.diagnostic(line);
+      provider.diagnostic(line, index + 1);
       continue;
     }
+    const recordLine = index + 1;
     let event;
     try {
       event = JSON.parse(message);
@@ -104,30 +109,23 @@ function streamActivity(lines) {
         continue;
       }
     }
-    provider.stream(event);
+    const thread = provider.stream(event, recordLine);
     if (!(typeof event.type === 'string' && event.type.startsWith('item.')) && /"(?:command|cmd)"\s*:/.test(message)) legacy.push(message);
-    if (event.type === 'error' && /^Reconnecting\.{3}\s+\d+\/\d+/.test(event.message)) reconnects++;
+    if (reconnectEvent(event)) reconnects++;
     if (event.type === 'item.completed' && ['command_execution', 'mcp_tool_call'].includes(event.item?.type)) {
-      const item = event.item;
-      const key = item.command ? JSON.stringify(item.command) : item.tool ? JSON.stringify([item.server, item.tool, item.arguments]) : null;
-      if (item.status === 'failed' || (Number.isInteger(item.exit_code) && item.exit_code !== 0)) {
-        if (item.type === 'command_execution') failedCommands++;
-        else failedTools++;
-        if (key && unresolved.size < 4096) unresolved.add(key);
-      } else if (key && (item.exit_code === 0 || item.status === 'completed') && unresolved.delete(key)) recoveredActions++;
+      actions.observe(event.item, recordLine, thread);
     }
     if (event.type === 'assistant') assistantMessages++;
     if (Number.isSafeInteger(event.num_turns)) reportedTurns = Math.max(reportedTurns, event.num_turns);
     if (event.type === 'thread.started') {
-      turnOpen = false;
-      pending.clear();
+      openTurns.delete(thread);
+      pending.delete(thread);
     } else if (event.type === 'turn.started') {
       turns++;
-      turnOpen = true;
+      openTurns.add(thread);
     } else if (event.type === 'turn.completed' || event.type === 'turn.failed') {
       // The excerpt may start halfway through a turn.
-      if (!turnOpen) turns++;
-      turnOpen = false;
+      if (!openTurns.delete(thread)) turns++;
     }
     if (event.type !== 'item.started' && event.type !== 'item.completed') continue;
     const { command, id, type } = event.item || {};
@@ -136,16 +134,19 @@ function streamActivity(lines) {
     // A killed command can have only a start. Without an ID, count the
     // completion so a start/completion pair still counts just once.
     if (event.type === 'item.started') {
-      if (!id || pending.has(id)) continue;
-      pending.add(id);
-    } else if (pending.delete(id)) continue;
+      if (!id || pending.get(thread)?.has(id)) continue;
+      if (!pending.has(thread)) pending.set(thread, new Set());
+      pending.get(thread).add(id);
+    } else if (pending.get(thread)?.delete(id)) continue;
+    // Frequency spans the whole attempt. Only recovery requires a matching thread.
     const key = JSON.stringify(command);
     if (commands.size < 4096 || commands.has(key)) commands.set(key, (commands.get(key) || 0) + 1);
   }
   // Other tools emit unpaired commands. Keep their existing threshold.
   const unpaired = repeatedCount(legacy.join('\n'), /"(?:command|cmd)"\s*:\s*("(?:[^"\\\n]|\\.){1,500}"|\[[^\n]{1,500}?\])/g, 20);
   const repeatedCommands = [...mostRepeated(commands, 2), ...unpaired].sort((a, b) => b - a).slice(0, 3);
-  return { provider: provider.summary(), turns: Math.max(turns, assistantMessages, reportedTurns), repeatedCommands, reconnects, failedCommands, diagnostics: { failedTools, splitEvents, incompleteEvents, recoveredActions, unconfirmedActions: unresolved.size } };
+  const { diagnostics, ...observations } = actions.summary();
+  return { provider: provider.summary(), droppedItems: provider.droppedItems(), turns: Math.max(turns, assistantMessages, reportedTurns), repeatedCommands, reconnects, ...observations, diagnostics: { ...diagnostics, splitEvents, incompleteEvents } };
 }
 
 export function summarizeTaskEvidence({ available, bounded, text = '', initialLimit }, attempt) {
@@ -176,6 +177,8 @@ export function summarizeTaskEvidence({ available, bounded, text = '', initialLi
     if (limit) launch.codexAgentLimit = limit;
   }
   const activity = streamActivity(lines);
+  if (activity.actionEvidence) launch.actionEvidence = activity.actionEvidence;
+  if (activity.droppedItems.length) launch.droppedItems = activity.droppedItems;
   if (Object.keys(activity.provider).length) launch.providerEvidence = activity.provider;
   const output = lines.filter(line => !/^\s*(?:[[{}"\]]|[-+]\s)|"\w+"\s*:/.test(line));
   const plainTurns = output.reduce((maximum, line) => Math.max(maximum, Number(/Session num_turns:\s*(\d{1,8})\b/.exec(line)?.[1] ?? 0)), 0);
@@ -187,21 +190,28 @@ export function summarizeTaskEvidence({ available, bounded, text = '', initialLi
   }
   const noChanges = output.some(line => /^(?:\S+Z\s+)?\s*(?:💬 Posted:\s*)?No changes were produced\b/.test(line));
   const event = parseSolveProgressEvent(text);
+  if (checkoutPhases.includes(event?.phase)) {
+    launch.checkout = { phase: event.phase };
+    for (const key of ['attempt', 'percent', 'objects', 'total', 'cloneMs']) if (Number.isSafeInteger(event[key]) && event[key] >= 0) launch.checkout[key] = event[key];
+  }
   const reason = stopCode(text);
   if (attempt.stopOutcome || reason) launch.stopOutcome = attempt.stopOutcome || { reason };
 
-  const confirmed = attempt.exitCode === 0 && event?.phase === 'finished' && event.decision === 'success' && ['auto-merged', 'merged', 'mergeable'].includes(event.reason);
+  // A stream marker describes the solver's decision. Only inspection can
+  // correlate the separate receipt with this attempt, PR and checked head.
+  const solverSuccess = attempt.exitCode === 0 && event?.phase === 'finished' && event.decision === 'success' && ['auto-merged', 'merged', 'mergeable'].includes(event.reason);
   const providerRetries = new Set(lines.filter(line => /^(?:\[STDERR\]\s*)?[^{}"\n]{0,300}responses_retry: retrying response stream/.test(line))).size;
   const retries = output.filter(line => /Retry \d+ in .{1,240}\((?:session preserved|resume requested)\b/.test(line)).length;
-  const reconnects = activity.reconnects + output.filter(line => line.includes('Reconnecting... waiting for network')).length;
+  const reconnects = activity.reconnects + output.filter(reconnectMessage).length;
   const { repeatedCommands, failedCommands } = activity;
   const counts = Object.fromEntries(Object.entries(activity.diagnostics).filter(([, n]) => n));
   if (Object.keys(counts).length) launch.toolEvidence = counts;
   const githubRetryExhaustions = output.filter(line => /\b(?:gh )?pr diff\b.{0,300}exhausted|exhausted.{0,200}\b(?:gh )?pr diff\b/i.test(line)).length;
   const githubRetries = output.filter(line => /\bgh (?:pr|issue|api|run)\b.{0,300}retrying/i.test(line)).length;
   const httpFallbacks = output.filter(line => /falling back to (?:http|https)/i.test(line)).length;
-  const progressIncomplete = !confirmed && lines.some(line => line.startsWith('[HIVE-MIND SOLVE]'));
+  const progressIncomplete = !solverSuccess && lines.some(line => line.startsWith('[HIVE-MIND SOLVE]'));
+  if (attempt.exitCode === 0 && progressIncomplete) launch.incompleteEvidence = true;
   const repeatedToolCalls = repeatedCount(text, /"type"\s*:\s*"mcp_tool_call"[^\n]{0,200}?("server"\s*:\s*"[^"\n]{1,100}"[^\n]{0,100}?"tool"\s*:\s*"[^"\n]{1,200}"[^\n]{0,100}?"arguments"\s*:\s*\{[^{}\n]{0,300}\})/g, 20);
   const repeatedMessages = repeatedCount(text, /"type"\s*:\s*"(?:agent_message|text)"[^\n]{0,200}?"text"\s*:\s*"((?:[^"\\\n]|\\.){1,300})"/g, 10);
-  return { available, bounded, signature, ...launch, ...(child && { child }), ...(hasCodexUpdateFailure(text) && { codexUpdateFailed: true }), turns, noChanges, ...(providerRetries && { providerRetries }), ...(confirmed && { confirmedSuccess: true }), ...(failedCommands && { failedCommands }), ...(githubRetryExhaustions && { githubRetryExhaustions }), ...(githubRetries && { githubRetries }), ...(httpFallbacks && { httpFallbacks }), possibleFalseSuccess: attempt.exitCode === 0 && !confirmed && (noChanges || progressIncomplete), retries, reconnects, repeatedCommands, repeatedToolCalls, repeatedMessages };
+  return { available, bounded, signature, ...launch, ...(child && { child }), ...(hasCodexUpdateFailure(text) && { codexUpdateFailed: true }), turns, noChanges, ...(providerRetries && { providerRetries }), ...(solverSuccess && { solverSuccess, incompleteEvidence: true }), ...(failedCommands && { failedCommands }), ...(githubRetryExhaustions && { githubRetryExhaustions }), ...(githubRetries && { githubRetries }), ...(httpFallbacks && { httpFallbacks }), possibleFalseSuccess: attempt.exitCode === 0 && (noChanges || progressIncomplete), retries, reconnects, repeatedCommands, repeatedToolCalls, repeatedMessages };
 }

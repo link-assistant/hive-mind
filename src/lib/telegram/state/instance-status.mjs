@@ -35,17 +35,21 @@ const ageMs = (at, now) => (at ? now - new Date(at).getTime() : Infinity);
  */
 export function describeInstanceState(state, { now = Date.now(), self = currentLockOwner(), isAlive = processIsAlive } = {}) {
   const instance = state.instance || {};
-  const heartbeatMs = Number(instance.heartbeatMs) || DEFAULT_STATE_HEARTBEAT_MS;
+  const heartbeatMs = Number(instance.heartbeatMs ?? DEFAULT_STATE_HEARTBEAT_MS);
+  const { launching = 0 } = instance;
+  const validCount = Number.isSafeInteger(launching) && launching >= 0;
   const heartbeatAge = ageMs(instance.heartbeatAt, now);
+  const invalidTiming = !Number.isSafeInteger(heartbeatMs) || heartbeatMs <= 0 || heartbeatAge < 0;
   let alive = true;
   let reason = 'heartbeat is fresh';
   if (!instance.startedAt) [alive, reason] = [false, 'no instance has published state yet'];
   else if (instance.stoppedAt) [alive, reason] = [false, `stopped at ${instance.stoppedAt}`];
+  else if (invalidTiming) [alive, reason] = [false, 'invalid heartbeat timing'];
   else if (!Number.isFinite(heartbeatAge)) [alive, reason] = [false, 'no valid heartbeat'];
   else if (heartbeatAge > heartbeatMs * 3) [alive, reason] = [false, `no heartbeat for ${Math.round(heartbeatAge / 1000)}s`];
   else if (instance.hostname === self.hostname && (instance.pidNamespace ?? '') === (self.pidNamespace ?? '') && instance.pid && !isAlive(Number(instance.pid))) [alive, reason] = [false, `process ${instance.pid} is gone`];
   const tasks = Object.entries(state.tasks || {}).map(([id, task]) => ({ id, ...task }));
-  const counts = { running: 0, starting: 0, queued: 0, other: 0, launching: Number(instance.launching) || 0, isolated: 0 };
+  const counts = { running: 0, starting: 0, queued: 0, other: 0, launching: validCount ? launching : null, isolated: 0 };
   for (const task of tasks) {
     if (RUNNING_STATUSES.has(task.status)) counts.running++;
     else if (STARTING_STATUSES.has(task.status)) counts.starting++;
@@ -55,14 +59,14 @@ export function describeInstanceState(state, { now = Date.now(), self = currentL
   }
   const intake = state.intake || { state: 'accepting' };
   const drainAcknowledged = intake.state === 'draining' && Boolean(instance.id && intake.acknowledgedAt) && intake.acknowledgedBy === instance.id && new Date(intake.acknowledgedAt) >= new Date(intake.requestedAt || 0);
-  const busy = counts.running + counts.starting + counts.launching;
+  const busy = validCount ? counts.running + counts.starting + launching : null;
   return {
-    instance: { ...instance, alive, reason, heartbeatAgeSeconds: Number.isFinite(heartbeatAge) ? Math.round(heartbeatAge / 1000) : null },
+    instance: { ...instance, alive, reason, invalidTiming, heartbeatAgeSeconds: Number.isFinite(heartbeatAge) ? Math.round(heartbeatAge / 1000) : null },
     intake: { ...intake, acknowledged: drainAcknowledged },
     counts,
     busy,
     idle: busy === 0,
-    drained: drainAcknowledged && busy === 0 && new Date(instance.updatedAt || 0) >= new Date(intake.acknowledgedAt || 0),
+    drained: alive && drainAcknowledged && busy === 0 && new Date(instance.updatedAt || 0) >= new Date(intake.acknowledgedAt || 0),
     tasks,
   };
 }
@@ -84,9 +88,9 @@ export function formatStatusText(description, { paths } = {}) {
   let intakeLine = `Intake: ${intake.state}`;
   if (intake.state === 'draining') intakeLine += `${intake.reason ? ` (${intake.reason})` : ''}, requested ${intake.requestedAt}${intake.requestedBy ? ` by ${intake.requestedBy}` : ''}, ${intake.acknowledged ? `acknowledged ${intake.acknowledgedAt}` : 'not acknowledged yet'}`;
   lines.push(intakeLine);
-  lines.push(`Tasks: ${counts.running} running (${counts.isolated} isolated), ${counts.starting} starting, ${counts.launching} launching, ${counts.queued} queued or waiting`);
+  lines.push(`Tasks: ${counts.running} running (${counts.isolated} isolated), ${counts.starting} starting, ${counts.launching ?? 'unknown'} launching, ${counts.queued} queued or waiting`);
   for (const task of description.tasks) lines.push(taskLine(task));
-  lines.push(description.idle ? 'Idle: no running or starting tasks' : `Busy: ${description.busy} task(s) running or starting`);
+  lines.push(description.busy === null ? 'Unknown launch count. Cannot confirm idle.' : description.idle ? 'Idle: no running or starting tasks' : `Busy: ${description.busy} task(s) running or starting`);
   if (paths) lines.push(`State: ${paths.lino}`);
   return lines.join('\n');
 }
@@ -104,7 +108,8 @@ export async function runInstanceStateCommand(config, { store, env = process.env
     const targetVersion = parseBotStateVersion(config.stateMigrate);
     const result = await stateStore.update(
       (_, current) => {
-        if (describe(current.state, { now: now() }).instance.alive) throw new Error('Stop the bot before manually migrating its state');
+        const { instance } = describe(current.state, { now: now() });
+        if (instance.alive || (instance.startedAt && !instance.stoppedAt && instance.invalidTiming)) throw new Error('Stop the bot before manually migrating its state');
         return false;
       },
       { targetVersion }
@@ -164,7 +169,7 @@ export async function runInstanceStateCommand(config, { store, env = process.env
         print(description, { waited: 'idle' });
         return 0;
       }
-      const progress = verified ? (description.intake.acknowledged ? `${description.busy} task(s) still running or starting` : 'waiting for the instance to acknowledge the drain') : 'waiting for a verified state snapshot';
+      const progress = verified && description.busy !== null ? (description.intake.acknowledged ? `${description.busy} task(s) still running or starting` : 'waiting for the instance to acknowledge the drain') : 'waiting for a verified state snapshot';
       if (progress !== last && !config.json) err(progress);
       last = progress;
       if (now() >= deadline) {

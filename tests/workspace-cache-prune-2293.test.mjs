@@ -105,3 +105,36 @@ test('the kept-workspace step passes the run state to the prune, and a failing p
   });
   assert.deepEqual(seen, { dir: '/w', argv: { autoCleanup: false }, limitReached: true });
 });
+
+test('cache labels cannot authorize deleting tracked files or nested worktrees', async t => {
+  const clone = await workspace(t);
+  const tracked = 'target/debug/big.rlib';
+  git(clone, 'add', '-f', tracked);
+  git(clone, 'commit', '-q', '-m', 'publish fixture');
+  git(clone, 'push', '-q');
+  const nested = join(clone, 'node_modules/.cache/work');
+  mkdirSync(nested);
+  writeFileSync(join(nested, '.git'), 'gitdir: ../local-checkout');
+  writeFileSync(join(nested, 'pending'), 'new work');
+  const result = await pruneKeptWorkspaceCaches(clone, { env: CONTAINER });
+  assert.deepEqual(result.paths, []);
+  assert.ok(existsSync(join(clone, tracked)));
+  assert.ok(existsSync(join(nested, 'pending')));
+});
+
+test('unknown Git output cannot prove publication or a clean checkout', async () => {
+  for (const [upstream, count] of [
+    ['', '0'],
+    ['origin/main', ''],
+    ['origin/main', '0.0'],
+  ]) {
+    const calls = [];
+    const run = async (program, args) => {
+      calls.push(program);
+      return { stdout: args.includes('rev-parse') ? upstream : args.includes('rev-list') ? count : '' };
+    };
+    const result = await pruneKeptWorkspaceCaches('/workspace', { env: CONTAINER, run });
+    assert.ok(result.reason);
+    assert.ok(!calls.includes('sh'));
+  }
+});

@@ -1,3 +1,4 @@
+import { confirmedCommand } from '../../runtime/exec-receipt.mjs';
 import { getProvider } from '../../git-hosting/index.mjs';
 import { currentHost } from '../../git-hosting/context.mjs';
 import { contentEdits } from '../../git-hosting/reviews.mjs';
@@ -118,10 +119,10 @@ export const summarizeBodyDiff = (before, after, maxExcerpt = 120) => {
 const isBotActor = actor => Boolean(actor) && (actor.__typename === 'Bot' || /\[bot\]$/i.test(actor.login || ''));
 
 const EDIT_FIELDS = `createdAt
-        userContentEdits(first: 50) { nodes { editedAt editor { __typename login } diff } }
-        timelineItems(last: 50, itemTypes: [RENAMED_TITLE_EVENT]) { nodes { ... on RenamedTitleEvent { createdAt actor { __typename login } previousTitle currentTitle } } }`;
+        userContentEdits(first: 50, after: $body) { pageInfo { hasNextPage endCursor } nodes { editedAt editor { __typename login } diff } }
+        timelineItems(first: 50, after: $title, itemTypes: [RENAMED_TITLE_EVENT]) { pageInfo { hasNextPage endCursor } nodes { ... on RenamedTitleEvent { createdAt actor { __typename login } previousTitle currentTitle } } }`;
 
-export const CONTENT_EDITS_QUERY = `query($owner: String!, $repo: String!, $number: Int!) {
+export const CONTENT_EDITS_QUERY = `query($owner: String!, $repo: String!, $number: Int!, $body: String, $title: String) {
   repository(owner: $owner, name: $repo) {
     issueOrPullRequest(number: $number) {
       __typename
@@ -165,12 +166,35 @@ export const parseContentEdits = node => {
 export const fetchContentEdits = async ({ owner, repo, number, $, type = 'issue', provider }) => {
   try {
     if (currentHost().name !== 'github') return await contentEdits(provider ?? getProvider(), { owner, repo, number, type });
-    // hive-exec-timeout-ok: runs in the solve process (feedback detection), not in a bot handler; like the baselined solve-side gh calls (#3278).
-    const result = await ghWithRateLimitRetry(() => quietProbe($)`gh api graphql -f query=${CONTENT_EDITS_QUERY} -f owner=${owner} -f repo=${repo} -F number=${number}`, { label: 'fetchContentEdits', retryTruncatedReply: true });
-    if (result.code !== 0) return { ok: false, edits: [], error: (result.stderr?.toString() || '').trim() || `exit code ${result.code}` };
-    const node = JSON.parse(result.stdout?.toString() || '{}')?.data?.repository?.issueOrPullRequest;
-    if (!node) return { ok: false, edits: [], error: 'no issueOrPullRequest in GraphQL response' };
-    return { ok: true, createdAt: node.createdAt || null, edits: parseContentEdits(node) };
+    const fields = { userContentEdits: 'editedAt', timelineItems: 'createdAt' };
+    const history = { userContentEdits: { nodes: [] }, timelineItems: { nodes: [] } };
+    const cursors = { userContentEdits: null, timelineItems: null };
+    const seen = { userContentEdits: new Set(), timelineItems: new Set() };
+    const done = new Set();
+    while (done.size < 2) {
+      // hive-exec-timeout-ok: runs in the solve process (feedback detection), not in a bot handler (#3278).
+      const result = await ghWithRateLimitRetry(() => quietProbe($)`gh api graphql -f query=${CONTENT_EDITS_QUERY} -f owner=${owner} -f repo=${repo} -F body=${cursors.userContentEdits ?? 'null'} -F title=${cursors.timelineItems ?? 'null'} -F number=${number}`, { label: 'fetchContentEdits', retryTruncatedReply: true });
+      if (!confirmedCommand(result)) return { ok: false, edits: [], error: (result.stderr?.toString() || '').trim() || `exit code ${result.code}` };
+      const payload = JSON.parse(result.stdout.toString());
+      const node = payload?.data?.repository?.issueOrPullRequest;
+      if ((payload?.errors && !(Array.isArray(payload.errors) && !payload.errors.length)) || toTime(node?.createdAt) === null || (history.createdAt && history.createdAt !== node.createdAt)) throw new Error('Incomplete GraphQL edit history');
+      history.createdAt = node.createdAt;
+      for (const [key, time] of Object.entries(fields)) {
+        if (done.has(key)) continue;
+        const { nodes, pageInfo } = node[key] ?? {};
+        if (!Array.isArray(nodes) || nodes.some(item => toTime(item?.[time]) === null) || typeof pageInfo?.hasNextPage !== 'boolean') throw new Error(`Invalid ${key} page`);
+        history[key].nodes.push(...nodes);
+        if (!pageInfo.hasNextPage) {
+          done.add(key);
+          continue;
+        }
+        const cursor = pageInfo.endCursor;
+        if (!nodes.length || typeof cursor !== 'string' || !cursor || seen[key].has(cursor)) throw new Error(`Invalid ${key} continuation`);
+        seen[key].add(cursor);
+        cursors[key] = cursor;
+      }
+    }
+    return { ok: true, createdAt: history.createdAt, edits: parseContentEdits(history) };
   } catch (error) {
     return { ok: false, edits: [], error: error?.message || String(error) };
   }

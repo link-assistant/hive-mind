@@ -10,13 +10,13 @@
  */
 
 import { fetchJsonWithRetry } from '../network/retry.mjs';
-import { resolveClaudeAuthorityCredentialsPath } from '../agents/claude/auth/authority.mjs';
+import { resolveClaudeAuthorityCredentialsPath, unavailableClaudeStorage } from '../agents/claude/auth/authority.mjs';
 import { resolveCodexLimitsAuthPath, unavailableCodexStorage } from '../agents/codex/canonical-auth.mjs';
 import { CACHE_TTL, claudeLimitsAuthAdmission, codexLimitsAuthAdmission, decodeJwtPayload, getLimitCache, readCodexAuth, readCredentials, resolveLimitsCredentialPaths } from './index.mjs';
 import { formatLocalizedRelativeTime, formatLocalizedResetTime, formatSubscriptionEnds, formatSubscriptionStatus, formatTrialEnds, lt, resolveLimitLocale } from './i18n.mjs';
 import { captureLimitsAuthentication, changedLimitsAuthentication, getCachedUsageLimits } from './usage-limits-cache.mjs';
 import { getSelectedRouterLimits } from './router.mjs';
-import { isTemporaryLimitsHttpStatus, limitsFetchErrorCause, temporaryLimitsFailure } from './unavailable.mjs';
+import { limitsPayloadFailure, isTemporaryLimitsHttpStatus, limitsFetchErrorCause, temporaryLimitsFailure } from './unavailable.mjs';
 
 const PROFILE_API_ENDPOINT = 'https://api.anthropic.com/api/oauth/profile';
 
@@ -113,7 +113,11 @@ export function formatSubscriptionHeading(provider, subscription, options = {}) 
 export async function getClaudeSubscriptionInfo({ verbose = false, credentialsPath } = {}) {
   const routed = await getSelectedRouterLimits('claude', { verbose });
   if (routed) return routed;
-  credentialsPath ??= await resolveClaudeAuthorityCredentialsPath();
+  try {
+    credentialsPath ??= await resolveClaudeAuthorityCredentialsPath();
+  } catch (error) {
+    return unavailableClaudeStorage(error);
+  }
   try {
     const authenticationUnchanged = await captureLimitsAuthentication(credentialsPath, claudeLimitsAuthAdmission(credentialsPath, verbose));
     const credentials = await readCredentials(credentialsPath, verbose);
@@ -163,6 +167,10 @@ export async function getClaudeSubscriptionInfo({ verbose = false, credentialsPa
     }
 
     if (!(await authenticationUnchanged())) return changedLimitsAuthentication();
+    const rejected = limitsPayloadFailure(data, 'claude');
+    if (rejected) return rejected;
+    const hasProfile = [data.account, data.organization].some(value => value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length);
+    if (!hasProfile) return { success: false, failureKind: 'metadata', error: 'Claude returned no account or organization profile.' };
     const organization = data?.organization || {};
     const account = data?.account || {};
     // Entitlements from an authenticated profile take precedence over a label
@@ -262,7 +270,11 @@ export async function getCodexSubscriptionInfo({ verbose = false, authPath = res
 export async function getCachedClaudeSubscription(verbose = false, { credentialsPath } = {}) {
   const routed = await getSelectedRouterLimits('claude', { verbose });
   if (routed) return routed;
-  credentialsPath ??= await resolveClaudeAuthorityCredentialsPath();
+  try {
+    credentialsPath ??= await resolveClaudeAuthorityCredentialsPath();
+  } catch (error) {
+    return unavailableClaudeStorage(error);
+  }
   return getCachedUsageLimits({ key: 'claude-subscription', credentialsPath, verbose, cache: getLimitCache(), ttlMs: CACHE_TTL.USAGE_API, validateCredentials: claudeLimitsAuthAdmission(credentialsPath, verbose), fetchLimits: () => getClaudeSubscriptionInfo({ verbose, credentialsPath }) });
 }
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { ensureUseM } from '../src/lib/runtime/modules/use-m-bootstrap.mjs';
-import { pinnedVariantSpecs, waitUntilInstallable } from './lib/npm-installable.mjs';
+import { pinnedVariantSpecs, readOptionalDependencies, waitUntilInstallable } from './lib/npm-installable.mjs';
 import { runCommand, sleep } from './publish-to-npm.mjs';
 
 /**
@@ -71,14 +71,8 @@ console.log(`Package ${PACKAGE_NAME}@${version} is now available on NPM!`);
 // Issue #4055 (F9): npm and Bun silently skip an optional dependency they cannot
 // resolve yet, so the image would install without its native Codex variant and
 // fail in install-native-codex.mjs. Wait for every variant this version pins.
-const pinned = await runCommand('npm', ['view', `${PACKAGE_NAME}@${version}`, 'optionalDependencies', '--json'], { quiet });
-let optionalDependencies = {};
-try {
-  optionalDependencies = pinned.code === 0 && pinned.stdout.trim() ? JSON.parse(pinned.stdout) : {};
-} catch {
-  console.error(`Could not read the optional dependencies of ${PACKAGE_NAME}@${version}: ${pinned.stdout}`);
-  process.exit(1);
-}
+const pinned = await runCommand('npm', ['view', `${PACKAGE_NAME}@${version}`, 'version', 'optionalDependencies', '--json'], { quiet });
+const optionalDependencies = readOptionalDependencies(pinned, version);
 const variants = pinnedVariantSpecs(PACKAGE_NAME, optionalDependencies);
 if (variants.length) {
   console.log(`Waiting for the ${variants.length} native variant versions ${PACKAGE_NAME}@${version} pins: ${variants.join(', ')}`);

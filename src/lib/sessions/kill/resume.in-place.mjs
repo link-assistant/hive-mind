@@ -174,7 +174,7 @@ export function planSameContainerResume({ sessionName = null, sessionInfo = {}, 
  * @param {boolean} [options.verbose]
  * @returns {Promise<{resumed: boolean, reason: string, sessionId: string|null, executionUuid: string|null, mode: string|null, snapshotImage: string|null, containerName?: string|null, originalRemoved?: boolean, containerFilesystemInheritedBytes: number|null, resourceLimitReapplyError: string|null}>}
  */
-export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, plan, runner, notify = async () => {}, snapshotGuard = {}, requireRetained = false, verbose = false } = {}) {
+export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, plan, runner, notify = async () => {}, snapshotGuard = {}, signal, requireRetained = false, verbose = false } = {}) {
   const limited = hasSessionContainerResourceLimits(sessionInfo);
   let startCommandVersion = null;
   if (limited && typeof runner?.getStartCommandVersion === 'function') {
@@ -190,6 +190,8 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
   if (verbose && limited) {
     console.log(`[VERBOSE] In-place resume of ${sessionName}: resource-limited session, $ version ${startCommandVersion || '(unknown)'} → ${decision.eligible ? 'eligible' : `skipped (${decision.reason})`}`);
   }
+  const cancelled = () => signal?.aborted || !!sessionInfo?.stopPending || (!requireRetained && !!sessionInfo?.stopRequestedByUser);
+  if (cancelled()) return miss('stopped-by-user');
   if (!decision.eligible) return miss(decision.reason);
   if (typeof runner?.resumeIsolatedSession !== 'function' || typeof runner?.checkDockerContainerExists !== 'function') {
     return miss(IN_PLACE_SKIP_REASONS.NO_RESUME_SUPPORT);
@@ -206,8 +208,8 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
   // string may contain Telegram syntax or shell substitutions (#2630).
   let replacement = plan?.command;
   const preserve = Boolean(sessionInfo.retainedHead || sessionInfo.worker?.ahead > 0);
-  if (preserve && !requireRetained && (!replacement || !sessionInfo.logPath || (sessionInfo.command || 'solve') !== 'solve')) return miss('workspace-unverified');
-  if (replacement && sessionInfo?.logPath && (sessionInfo.command || 'solve') === 'solve' && !requireRetained) {
+  if (preserve && !replacement?.retainedFix && !requireRetained && (!replacement || !sessionInfo.logPath || (replacement?.binary || sessionInfo.command || 'solve') !== 'solve')) return miss('workspace-unverified');
+  if (replacement && sessionInfo?.logPath && (replacement?.binary || sessionInfo.command || 'solve') === 'solve' && !requireRetained) {
     const { extractPauseWorkingDirectory, buildPausedTaskCommand } = await import('../pause.mjs');
     const { readLogMarkerLines } = await import('../../logging/bounded-read.mjs');
     const markers = await readLogMarkerLines(sessionInfo.logPath, /Creating temporary directory|Working directory:|Repository dir:/);
@@ -236,27 +238,38 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
   const resume = () => {
     // A stop may arrive while waiting for the snapshot guard. An explicit
     // operator resume intentionally re-enters a stopped retained container.
-    if (!requireRetained && sessionInfo?.stopRequestedByUser) return { success: false };
-    return runner.resumeIsolatedSession(decision.identifier, { command, verbose, ...(requireRetained || preserve ? { requireRetained: true } : {}) });
+    if (cancelled()) return { success: false, cancelled: true };
+    return runner.resumeIsolatedSession(decision.identifier, { command, verbose, executionUuid: sessionInfo.executionUuid, containerName: decision.containerName, ...(requireRetained || preserve || replacement?.retainedFix ? { requireRetained: true } : {}) });
   };
   // Issue #2889: a replacement command makes `$ --resume` commit the whole
   // writable layer. Several commits after one host-wide kill filled the disk,
   // so snapshots run one at a time and only with enough free disk. Containers
   // launched by start-command >= 0.37.0 carry a command handoff instead, and
   // `$` restarts them with `docker start`: nothing is copied, nothing waits.
-  const launch = command && typeof runner?.inspectDockerTaskLaunch === 'function' ? await Promise.resolve(runner.inspectDockerTaskLaunch(decision.containerName, { verbose })).catch(() => null) : null;
+  const launch =
+    command && typeof runner?.inspectDockerTaskLaunch === 'function'
+      ? await Promise.resolve()
+          .then(() => runner.inspectDockerTaskLaunch(decision.containerName, { verbose }))
+          .catch(() => null)
+      : null;
   let guarded;
   if (!command || launch?.commandHandoff) {
-    if (command) await Promise.resolve(notify({ phase: 'launching', attempt: plan?.attempt ?? null, reason: `Requesting resume of ${decision.containerName}. Waiting for launch confirmation.` })).catch(() => {});
+    if (command)
+      await Promise.resolve()
+        .then(() => notify({ phase: 'launching', attempt: plan?.attempt ?? null, reason: `Requesting resume of ${decision.containerName}. Waiting for launch confirmation.` }))
+        .catch(() => {});
     guarded = { skipped: false, result: await resume() };
   } else {
     // Legacy containers behind a fail-closed start gate shed their build
     // caches first, so the commit copies less.
-    const prune = !requireRetained && canPruneStoppedContainer(launch) && typeof runner?.pruneStoppedContainerCaches === 'function' ? () => runner.pruneStoppedContainerCaches(decision.containerName, { launch, verbose }) : null;
-    guarded = await runGuardedSnapshotResume({ sessionName, sessionInfo, containerName: decision.containerName, runner, notify, attempt: plan?.attempt ?? null, prune, verbose, ...snapshotGuard }, resume);
+    const prune = !requireRetained && canPruneStoppedContainer(launch) && typeof runner?.pruneStoppedContainerCaches === 'function' ? () => runner.pruneStoppedContainerCaches(decision.containerName, { launch, verbose, originalId: sessionInfo.observedContainerId, executionUuid: sessionInfo.executionUuid, cancelled }) : null;
+    guarded = await runGuardedSnapshotResume({ sessionName, sessionInfo, containerName: decision.containerName, runner, notify, attempt: plan?.attempt ?? null, prune, verbose, ...snapshotGuard, cancelled }, resume);
   }
+  if (guarded.cancelled || guarded.result?.cancelled) return miss('stopped-by-user');
+  if (guarded.uncertain) return { ...miss('container-unverified'), error: guarded.detail };
   if (guarded.skipped) return { ...miss(IN_PLACE_SKIP_REASONS.INSUFFICIENT_DISK), error: guarded.detail, unverifiedDisk: !guarded.evaluation.known };
   const result = guarded.result;
+  if (result?.uncertain) return { ...miss('resume-unconfirmed'), error: 'The previous resume may have started. Check the execution before retrying.' };
   if (!result?.success) {
     const reason = result?.unsupported ? IN_PLACE_SKIP_REASONS.UNSUPPORTED : IN_PLACE_SKIP_REASONS.REFUSED;
     if (verbose) console.log(`[VERBOSE] In-place resume of ${sessionName} was not possible (${reason}): ${result?.error || 'no reason given'}`);
@@ -279,6 +292,7 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
   // unbounded. A `docker-start` resume restarts the same container, whose
   // HostConfig (with the `docker update` limits) Docker keeps.
   let resourceLimitReapplyError = null;
+  const cleanupOptions = { originalName: decision.containerName, originalId: sessionInfo.observedContainerId, executionUuid: sessionInfo.executionUuid, verbose };
   const resumedContainer = result.sessionName || decision.containerName;
   if (limited && result.mode !== RESUME_MODES.DOCKER_START && resumedContainer && typeof runner?.applyDockerContainerResourceLimits === 'function') {
     const requested = sessionInfo?.containerResourceLimits?.requested || {};
@@ -293,12 +307,14 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
   // A successful `$ --resume` means launch accepted; the shell can still die
   // immediately. Inspect the replacement, never the killed original's state.
   if (resumedContainer && typeof runner?.checkResumedDockerStartup === 'function') {
-    const startup = await runner.checkResumedDockerStartup(resumedContainer, { verbose });
+    const expectedId = result.mode === RESUME_MODES.DOCKER_START ? sessionInfo.observedContainerId : undefined;
+    const startup = await runner.checkResumedDockerStartup(resumedContainer, { verbose, expectedId, executionUuid: sessionInfo.executionUuid || result.uuid });
+    if (startup?.uncertain) console.warn(`[session-kill-resume] Could not confirm startup of ${resumedContainer}. Tracking the accepted launch without starting a second task.`);
     if (startup?.failed) {
       let cleanup = { success: false, error: `Retained resume container ${resumedContainer} and snapshot image ${result.snapshotImage || '(none reported)'}.` };
       if (result.mode === RESUME_MODES.DOCKER_SNAPSHOT && typeof runner?.cleanupFailedResumeSnapshot === 'function') {
         try {
-          cleanup = await runner.cleanupFailedResumeSnapshot(result, { verbose });
+          cleanup = await runner.cleanupFailedResumeSnapshot(result, cleanupOptions);
         } catch (error) {
           cleanup.error += ` Cleanup failed: ${error?.message || error}`;
         }
@@ -312,7 +328,9 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
   // file of the stopped original; keeping the original doubles the disk used.
   let originalRemoved = false;
   if (result.mode === RESUME_MODES.DOCKER_SNAPSHOT && typeof runner?.removeReplacedResumeOriginal === 'function') {
-    const removal = await Promise.resolve(runner.removeReplacedResumeOriginal(result, { originalName: decision.containerName, verbose })).catch(error => ({ removed: false, error: error?.message || String(error) }));
+    const removal = await Promise.resolve()
+      .then(() => runner.removeReplacedResumeOriginal(result, cleanupOptions))
+      .catch(error => ({ removed: false, error: error?.message || String(error) }));
     originalRemoved = removal?.removed === true;
     if (originalRemoved) console.log(`[session-kill-resume] Removed ${decision.containerName}: its files continue in ${resumedContainer} (image ${result.snapshotImage || 'unknown'})`);
     else console.warn(`[session-kill-resume] ${removal?.error || `Kept ${decision.containerName}.`}`);

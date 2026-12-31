@@ -49,6 +49,9 @@ function createHarness({ respond = () => null, status = ' M package.json\n', ver
   const runner = async (command, args = []) => {
     const key = [command, ...args].join(' ');
     calls.push(key);
+    if (key.startsWith('git ls-remote ')) return { code: 0, stdout: 'a'.repeat(40) + '\trefs/heads/main\n' };
+    if (key === 'git show HEAD:package.json') return { code: 0, stdout: JSON.stringify({ version: version }) };
+    if (key.startsWith('git diff-tree')) return { code: 0, stdout: 'package.json\n' };
     const override = respond(command, args, index++);
     if (override) {
       return { stdout: '', stderr: '', ...override };
@@ -57,7 +60,7 @@ function createHarness({ respond = () => null, status = ' M package.json\n', ver
       return { code: 0, stdout: status, stderr: '' };
     }
     if (key.startsWith('git rev-parse')) {
-      return { code: 0, stdout: 'abc123\n', stderr: '' };
+      return { code: 0, stdout: 'a'.repeat(40), stderr: '' };
     }
     return { code: 0, stdout: '', stderr: '' };
   };
@@ -69,7 +72,7 @@ function createHarness({ respond = () => null, status = ' M package.json\n', ver
     output: (key, value) => {
       outputs[key] = value;
     },
-    readVersion: () => version,
+    readVersion: () => (calls.some(call => call.includes('changeset:version')) ? version : '1.0.0'),
     logger: { log() {}, error() {} },
   };
 }

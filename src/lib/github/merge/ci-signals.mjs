@@ -11,7 +11,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/1690
  */
 
-import { promisify } from 'util';
+import { promisify, TextDecoder } from 'util';
 import { exec as execCallback } from 'child_process';
 import { ghWithRateLimitRetry, isReadOnlyGhCommand } from '../rate-limit.mjs';
 import { currentHost } from '../../git-hosting/context.mjs';
@@ -19,6 +19,8 @@ import { getProvider } from '../../git-hosting/index.mjs';
 import { pipelineWorkflows } from '../../git-hosting/checks.mjs';
 import { runShell } from '../../git-hosting/routing.mjs';
 import { githubLimits } from '../../config/config.mjs';
+import { workflowRunsForRef } from '../../../ci-state/lib/provider.mjs';
+import { sanitizeCredentialText } from '../../logging/sanitize/credential-sanitization-core.mjs';
 import { analyzeWorkflowFiles, parseWorkflowTriggers, prTriggerKinds } from '../../../ci-state/lib/workflow-triggers.mjs';
 
 const execRaw = promisify(execCallback);
@@ -48,6 +50,7 @@ export async function getCommitDate(owner, repo, sha, verbose = false) {
       return { date: null, ageSeconds: null };
     }
     const commitDate = new Date(dateStr);
+    if (!Number.isFinite(commitDate.getTime())) return { date: null, ageSeconds: null };
     const ageSeconds = Math.floor((Date.now() - commitDate.getTime()) / 1000);
     if (verbose) {
       console.log(`[VERBOSE] /merge: Commit ${sha.substring(0, 7)} date: ${dateStr} (${ageSeconds}s ago)`);
@@ -55,7 +58,7 @@ export async function getCommitDate(owner, repo, sha, verbose = false) {
     return { date: commitDate, ageSeconds };
   } catch (error) {
     if (verbose) {
-      console.log(`[VERBOSE] /merge: Error fetching commit date for ${sha}: ${error.message}`);
+      console.log(`[VERBOSE] /merge: Error fetching commit date for ${sha}: ${summarizeLookupError(error)}`);
     }
     return { date: null, ageSeconds: null };
   }
@@ -73,11 +76,13 @@ export async function getCommitDate(owner, repo, sha, verbose = false) {
  * @param {boolean} verbose - Whether to log verbose output
  * @returns {Promise<{hadPreviousCI: boolean, previousCommitsWithCI: number, totalPreviousCommits: number}>}
  */
-export async function checkPreviousPRCommitsHadCI(owner, repo, prNumber, headSha, verbose = false) {
+export async function checkPreviousPRCommitsHadCI(owner, repo, prNumber, headSha, verbose = false, read = exec) {
   try {
-    // Get all commits in the PR
-    const { stdout: commitsJson } = await exec(`gh api "repos/${owner}/${repo}/pulls/${prNumber}/commits" --paginate --jq '[.[].sha]'`);
-    const allShas = JSON.parse(commitsJson.trim() || '[]');
+    // The PR endpoint can return just the last 250 commits. We need the
+    // immediate predecessors, so require the requested head at the end.
+    const { stdout: commits } = await read(`gh api "repos/${owner}/${repo}/pulls/${prNumber}/commits?per_page=100" --paginate --jq '.[].sha'`);
+    const allShas = commits.trim().split(/\r?\n/);
+    if (allShas.at(-1) !== headSha || new Set(allShas).size !== allShas.length || allShas.some(item => typeof item !== 'string' || !/^[a-f0-9]{7,64}$/i.test(item))) throw new Error('Incomplete commit history');
 
     // Exclude the current HEAD SHA
     const previousShas = allShas.filter(sha => sha !== headSha);
@@ -92,50 +97,34 @@ export async function checkPreviousPRCommitsHadCI(owner, repo, prNumber, headSha
     // Check the most recent previous commits (limit to last 3 to avoid excessive API calls)
     const commitsToCheck = previousShas.slice(-3);
     let commitsWithCI = 0;
+    let lookupFailed = false;
 
     for (const sha of commitsToCheck) {
       try {
-        const { stdout } = await exec(`gh api "repos/${owner}/${repo}/actions/runs?head_sha=${sha}&per_page=100" --paginate --slurp`);
-        const count = JSON.parse(stdout.trim() || '[]').reduce((sum, page) => sum + (page.workflow_runs?.length || 0), 0);
+        const { stdout } = await read(`gh api "repos/${owner}/${repo}/actions/runs?head_sha=${sha}&per_page=100" --paginate --slurp`);
+        const count = workflowRunsForRef(JSON.parse(stdout), { sha }).length;
         if (count > 0) {
           commitsWithCI++;
         }
       } catch {
-        // Skip errors for individual commits
+        lookupFailed = true;
       }
     }
 
     const hadPreviousCI = commitsWithCI > 0;
 
     if (verbose) {
-      console.log(`[VERBOSE] /merge: PR #${prNumber} previous CI history: ${commitsWithCI}/${commitsToCheck.length} checked commits had workflow runs (total PR commits: ${allShas.length})`);
+      console.log(`[VERBOSE] /merge: PR #${prNumber} previous CI history: ${commitsWithCI}/${commitsToCheck.length} checked commits had workflow runs (sampled PR commits: ${allShas.length})`);
     }
 
-    return { hadPreviousCI, previousCommitsWithCI: commitsWithCI, totalPreviousCommits: previousShas.length };
+    return { hadPreviousCI, previousCommitsWithCI: commitsWithCI, totalPreviousCommits: allShas.length >= 250 ? null : previousShas.length, ...(lookupFailed ? { lookupFailed } : {}) };
   } catch (error) {
     if (verbose) {
-      console.log(`[VERBOSE] /merge: Error checking previous PR commits CI history: ${error.message}`);
+      console.log(`[VERBOSE] /merge: Error checking previous PR commits CI history: ${summarizeLookupError(error)}`);
     }
-    return { hadPreviousCI: false, previousCommitsWithCI: 0, totalPreviousCommits: 0 };
+    return { hadPreviousCI: false, previousCommitsWithCI: 0, totalPreviousCommits: 0, lookupFailed: true };
   }
 }
-
-const REGEX_PR_TRIGGERS = [/\bon:\s*\n\s+pull_request/m, /\bon:\s*\[.*pull_request.*\]/m, /\bon:\s*pull_request\b/m, /\bpull_request_target\b/m];
-const REGEX_PUSH_TRIGGERS = [/\bon:\s*\n\s+push/m, /\bon:\s*\[.*push.*\]/m, /\bon:\s*push\b/m];
-
-/**
- * Trigger kinds (`pull_request`, `push`) of one workflow file. Issue #4258: read
- * with a YAML parser, so a commented-out `# pull_request:` is not a trigger;
- * the older regex scan is kept only for files the parser rejects.
- */
-const workflowTriggerKinds = content => {
-  const parsed = parseWorkflowTriggers(content);
-  if (parsed.ok) return { kinds: prTriggerKinds(parsed.events), nonPrEvents: Object.keys(parsed.events).filter(event => !['pull_request', 'pull_request_target', 'push'].includes(event)) };
-  const kinds = [];
-  if (REGEX_PR_TRIGGERS.some(pattern => pattern.test(content))) kinds.push('pull_request');
-  if (REGEX_PUSH_TRIGGERS.some(pattern => pattern.test(content))) kinds.push('push');
-  return { kinds, nonPrEvents: [], parseError: parsed.error };
-};
 
 /**
  * Check if any workflow files in the repository have PR-related triggers
@@ -153,7 +142,7 @@ const workflowTriggerKinds = content => {
  *   the others with the reason, and `analysis` the full analyzeWorkflowFiles result.
  * @returns {Promise<{hasPRTriggers: boolean, hasWorkflowFiles: boolean, workflows: Array<{name: string, triggers: string[]}>, skippedWorkflows?: Array<{name: string, reasons: string[]}>, analysis?: Object, lookupFailed?: boolean, lookupError?: string, ref?: string|null}>}
  */
-export async function checkWorkflowsHavePRTriggers(owner, repo, verbose = false, ref = null, prContext = null) {
+export async function checkWorkflowsHavePRTriggers(owner, repo, verbose = false, ref = null, prContext = null, read = exec) {
   try {
     if (currentHost().name !== 'github') {
       // A GitHub trigger parser cannot safely rule out a native pipeline
@@ -165,8 +154,9 @@ export async function checkWorkflowsHavePRTriggers(owner, repo, verbose = false,
     // Issue #1503: Support querying workflow files from a specific branch (ref)
     const refParam = ref ? `?ref=${encodeURIComponent(ref)}` : '';
     // List workflow files in .github/workflows/ (uses ref if provided, otherwise default branch)
-    const { stdout: listJson } = await exec(`gh api "repos/${owner}/${repo}/contents/.github/workflows${refParam}" --paginate --jq '[.[] | select(.name | test("\\\\.(yml|yaml)$")) | {name: .name, download_url: .download_url, path: .path}]'`);
-    const files = JSON.parse(listJson.trim() || '[]');
+    const { stdout: listJson } = await read(`gh api "repos/${owner}/${repo}/contents/.github/workflows${refParam}" --paginate --jq 'if type=="array" and length<1000 then [.[] | select(.name | test("\\\\.(yml|yaml)$")) | {name: .name, path: .path}] else error("incomplete directory") end'`);
+    const files = JSON.parse(listJson);
+    if (!Array.isArray(files) || files.some(file => typeof file?.name !== 'string' || !/^[^/]+\.ya?ml$/.test(file.name) || file.path !== '.github/workflows/' + file.name) || new Set(files.map(file => file.name)).size !== files.length) throw new Error('Invalid workflow directory inventory');
 
     if (files.length === 0) {
       if (verbose) console.log(`[VERBOSE] /merge: No workflow files in ${owner}/${repo}/.github/workflows/`);
@@ -177,25 +167,23 @@ export async function checkWorkflowsHavePRTriggers(owner, repo, verbose = false,
     const contents = [];
 
     for (const file of files) {
+      const endpoint = '.github/workflows/' + encodeURIComponent(file.name);
+      let content;
       try {
-        // Issue #1503: Fetch file content using same ref parameter for branch-specific workflows
-        const { stdout: contentJson } = await exec(`gh api "repos/${owner}/${repo}/contents/${file.path}${refParam}" --jq '.content'`);
-        const content = Buffer.from(contentJson.trim().replace(/"/g, ''), 'base64').toString('utf-8');
-        contents.push({ name: file.name, path: file.path, content });
-
-        const { kinds: triggers, nonPrEvents, parseError } = workflowTriggerKinds(content);
-        if (triggers.length > 0) {
-          results.push({ name: file.name, triggers });
-        }
-
-        if (verbose) {
-          console.log(`[VERBOSE] /merge: Workflow ${file.name}: pr_triggers=[${triggers.join(', ')}], non_pr_triggers=[${nonPrEvents.join(', ')}]${parseError ? ` (YAML error, regex fallback: ${parseError})` : ''}`);
-        }
-      } catch (fileError) {
-        if (verbose) {
-          console.log(`[VERBOSE] /merge: Error reading workflow file ${file.name}: ${fileError.message}`);
-        }
+        const { stdout } = await read(`gh api "repos/${owner}/${repo}/contents/${endpoint}${refParam}" --jq '.content'`);
+        const encoded = stdout.trim().replace(/^"|"$/g, '').replace(/\s/g, '');
+        const bytes = Buffer.from(encoded, 'base64');
+        if (!encoded || bytes.toString('base64') !== encoded) throw new Error();
+        content = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      } catch {
+        throw new Error('Workflow content unavailable. Verify read permissions and the selected revision.');
       }
+      const parsed = parseWorkflowTriggers(content);
+      if (!parsed.ok) throw new Error('Invalid workflow YAML. Check workflow events and filters.');
+      contents.push({ name: file.name, path: file.path, content });
+      const triggers = prTriggerKinds(parsed.events);
+      if (triggers.length) results.push({ name: file.name, triggers });
+      if (verbose) console.log(`[VERBOSE] /merge: Workflow ${file.name}: pr_triggers=[${triggers.join(', ')}]`);
     }
 
     if (prContext) {
@@ -219,7 +207,7 @@ export async function checkWorkflowsHavePRTriggers(owner, repo, verbose = false,
     return { hasPRTriggers, hasWorkflowFiles: true, workflows: results };
   } catch (error) {
     if (verbose) {
-      console.log(`[VERBOSE] /merge: Error checking workflow PR triggers: ${error.message}`);
+      console.log(`[VERBOSE] /merge: Error checking workflow PR triggers: ${summarizeLookupError(error)}`);
     }
     // On error, assume workflows might have PR triggers (safer: avoids false positives).
     // Issue #3922: say so — callers printed an empty "()" trigger list for this fallback.
@@ -234,26 +222,27 @@ export async function checkWorkflowsHavePRTriggers(owner, repo, verbose = false,
  * truncates the list, so path filters are then assumed to match).
  * @returns {Promise<{baseRef: string|null, headRef: string|null, isFork: boolean, changedFiles: string[]|null, headSha: string|null}|null>} null when the PR cannot be read
  */
-export async function getPullRequestTriggerContext(owner, repo, prNumber, verbose = false) {
+export async function getPullRequestTriggerContext(owner, repo, prNumber, verbose = false, read = exec) {
   try {
-    const { stdout } = await exec(`gh api repos/${owner}/${repo}/pulls/${prNumber} --jq '{baseRef: .base.ref, headRef: .head.ref, headRepo: .head.repo.full_name, baseRepo: .base.repo.full_name, changedFiles: .changed_files, headSha: .head.sha}'`);
-    const pr = JSON.parse(stdout.trim());
+    const readPr = async () => JSON.parse((await read(`gh api repos/${owner}/${repo}/pulls/${prNumber} --jq '{baseRef: .base.ref, headRef: .head.ref, headRepo: .head.repo.full_name, baseRepo: .base.repo.full_name, changedFiles: .changed_files, headSha: .head.sha}'`)).stdout);
+    const pr = await readPr();
     let changedFiles = null;
     try {
-      const { stdout: filesOut } = await exec(`gh api "repos/${owner}/${repo}/pulls/${prNumber}/files?per_page=100" --paginate --jq '.[].filename'`);
+      const { stdout: filesOut } = await read(`gh api "repos/${owner}/${repo}/pulls/${prNumber}/files?per_page=100" --paginate --jq '.[].filename | @json'`);
       const names = filesOut
         .split('\n')
-        .map(line => line.trim())
-        .filter(Boolean);
-      // The files endpoint stops at 3000 entries; a shorter list than changed_files is incomplete.
-      changedFiles = typeof pr.changedFiles === 'number' && names.length < pr.changedFiles ? null : names;
-    } catch (filesError) {
-      if (verbose) console.log(`[VERBOSE] /merge: Could not list files of PR #${prNumber}: ${filesError.message}`);
+        .filter(Boolean)
+        .map(line => JSON.parse(line));
+      const current = await readPr();
+      if (!pr.headSha || ['headSha', 'headRepo', 'baseRepo', 'baseRef', 'headRef', 'changedFiles'].some(key => pr[key] !== current[key])) return null;
+      if (names.length === pr.changedFiles && new Set(names).size === names.length && names.every(name => typeof name === 'string' && name.length)) changedFiles = names;
+    } catch {
+      if (verbose) console.log(`[VERBOSE] /merge: Changed files unavailable for PR #${prNumber}. Assuming path filters match.`);
     }
     const isFork = Boolean(pr.headRepo && pr.baseRepo && pr.headRepo.toLowerCase() !== pr.baseRepo.toLowerCase());
     return { baseRef: pr.baseRef || null, headRef: pr.headRef || null, isFork, changedFiles, headSha: pr.headSha || null };
   } catch (error) {
-    if (verbose) console.log(`[VERBOSE] /merge: Could not read PR #${prNumber} for trigger matching: ${error.message}`);
+    if (verbose) console.log(`[VERBOSE] /merge: Could not read PR #${prNumber} for trigger matching: ${summarizeLookupError(error)}`);
     return null;
   }
 }
@@ -263,7 +252,7 @@ const summarizeLookupError = error => {
     .split('\n')
     .map(line => line.replace(/^gh:\s*/, '').trim())
     .filter(line => line && !/^Command failed:/.test(line));
-  const line = lines[0] || 'unknown error';
+  const line = sanitizeCredentialText(lines[0] || 'unknown error');
   return line.length > 200 ? `${line.slice(0, 199)}…` : line;
 };
 

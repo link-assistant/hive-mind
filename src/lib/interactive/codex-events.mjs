@@ -52,7 +52,7 @@ ${createRawJsonSection(data)}`;
     const item = data.item || {};
     const command = item.command || '';
     const output = item.aggregated_output || '';
-    const status = item.status || (data.type === 'item.completed' ? 'completed' : data.type === 'item.updated' ? 'updated' : 'started');
+    const status = item.error || item.signal || (Number.isInteger(item.exit_code) && item.exit_code !== 0) ? 'failed' : item.status || (data.type === 'item.completed' ? 'completed' : data.type === 'item.updated' ? 'updated' : 'started');
     const body = `## 💻 Codex command execution
 
 **Status:** \`${status}\`
@@ -67,13 +67,13 @@ ${createRawJsonSection(data)}`;
 
   const handleCodexMcpToolCall = async data => {
     const item = data.item || {};
-    const summary = [`**Server:** \`${item.server || 'unknown'}\``, `**Tool:** \`${item.tool || 'unknown'}\``, `**Status:** \`${item.status || 'unknown'}\``].join('\n');
-    const details = item.arguments != null ? createCollapsible('📥 Arguments', '```json\n' + safeJsonStringify(item.arguments, 2) + '\n```', true) : '';
+    const summary = [`**Server:** \`${item.server || 'unknown'}\``, `**Tool:** \`${item.tool || 'unknown'}\``, `**Status:** \`${item.error || item.result?.isError === true ? 'failed' : item.status || 'unknown'}\``].join('\n');
+    const details = item.arguments != null ? createCollapsible('📥 Arguments', '```json\n' + safeJsonStringify(redactImageData(item.arguments), 2) + '\n```', true) : '';
     // Issue #1843: render MCP-result images inline; base64 is redacted from JSON below.
     const imagesSection = await imageRenderer.section([item.result], `${item.tool || 'mcp'} image`);
     const imagesBlock = imagesSection ? '\n\n' + imagesSection : '';
     const resultSection = item.result != null ? '\n\n' + createCollapsible('📤 Result', '```json\n' + safeJsonStringify(redactImageData(item.result), 2) + '\n```', false) : '';
-    const errorSection = item.error != null ? '\n\n' + createCollapsible('❌ Error', '```json\n' + safeJsonStringify(item.error, 2) + '\n```', true) : '';
+    const errorSection = item.error != null ? '\n\n' + createCollapsible('❌ Error', '```json\n' + safeJsonStringify(redactImageData(item.error), 2) + '\n```', true) : '';
 
     await postComment(`## 🔌 Codex MCP tool call
 

@@ -94,7 +94,7 @@ const stubApi = async ({ totalCount = 0, status = 200, body = null, workflowRuns
   const server = createServer((req, res) => {
     requests.push(req.url);
     res.writeHead(status, { 'content-type': 'application/json' });
-    const jobs = [{ conclusion: 'success', steps: [{ name: `Detect changes (base: ${testedBase})`, conclusion: 'success' }] }];
+    const jobs = [{ run_id: 123, head_sha: workflowRuns[0]?.head_sha, conclusion: 'success', steps: [{ name: `Detect changes (base: ${testedBase})`, conclusion: 'success' }] }];
     res.end(body ?? JSON.stringify(req.url.startsWith('/repos/link-assistant/hive-mind/actions/runs/123/jobs?') ? { jobs } : { total_count: totalCount, workflow_runs: workflowRuns }));
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -114,6 +114,8 @@ const CI_ENV = {
 };
 const successfulRun = (head, base) => ({
   id: 123,
+  status: 'completed',
+  conclusion: 'success',
   event: 'pull_request',
   head_sha: head,
   pull_requests: [{ head: { sha: head }, base: { sha: base } }],

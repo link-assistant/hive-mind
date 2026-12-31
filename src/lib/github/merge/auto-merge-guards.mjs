@@ -165,8 +165,9 @@ export const resolveDraftBlocker = async ({ owner, repo, prNumber, $, log, forma
 
   await log(formatAligned('📝', 'PR is a draft:', 'no AI session is running - restoring "ready for review"', 2), { level: 'warning' });
 
-  if (state.draftSelfHealCount >= MAX_DRAFT_SELF_HEALS) {
-    const message = `Pull request #${prNumber} keeps returning to draft state (${state.draftSelfHealCount} restore attempts). A draft pull request cannot be merged.`;
+  const attempts = state.draftSelfHealCount + (state.failedDraftAttempts ?? 0);
+  if (attempts >= MAX_DRAFT_SELF_HEALS) {
+    const message = `Pull request #${prNumber} keeps returning to draft state (${attempts} restore attempts). A draft pull request cannot be merged.`;
     await log(formatAligned('❌', 'DRAFT STATE UNRECOVERABLE:', message, 2), { level: 'error' });
     await reportAutomationStop({ $, owner, repo, targetNumber: prNumber, reason: 'draft_pull_request', mode: 'auto-restart-until-mergeable', message, details: ['Mark the pull request as ready for review manually (gh pr ready), then rerun.'], verbose, log });
     return { action: 'stop', reason: 'draft_pull_request' };
@@ -184,6 +185,7 @@ export const resolveDraftBlocker = async ({ owner, repo, prNumber, $, log, forma
     return { action: 'restart', reason: leftOnPurpose.kind, deliberate: leftOnPurpose };
   }
 
+  state.failedDraftAttempts = (state.failedDraftAttempts ?? 0) + 1;
   await log(formatAligned('⚠️', 'Draft restore failed:', readyResult?.error || readyResult?.reason || 'unknown error', 2), { level: 'warning' });
   return { action: 'continue' };
 };
@@ -208,11 +210,11 @@ export const resolveMergeFailure = async ({ error, owner, repo, prNumber, $, log
     await log(formatAligned('', 'Resolution:', classification.resolution, 2), { level: 'warning' });
   }
 
-  if (classification.recoverable && classification.category === 'draft' && state.draftSelfHealCount < MAX_DRAFT_SELF_HEALS) {
+  if (classification.recoverable && classification.category === 'draft' && state.draftSelfHealCount + (state.failedDraftAttempts ?? 0) < MAX_DRAFT_SELF_HEALS) {
     state.draftSelfHealCount++;
     await log(formatAligned('🔧', 'Self-healing:', `marking PR #${prNumber} as ready for review (attempt ${state.draftSelfHealCount}/${MAX_DRAFT_SELF_HEALS})`, 2));
     const readyResult = await ensurePullRequestIsReady({ owner, repo, prNumber, $, log, formatAligned, reason: 'auto-merge: GitHub rejected the merge because the PR is a draft', reportError });
-    if (readyResult?.ok) return { action: 'retry' };
+    if (readyResult?.ok && (readyResult.changed || readyResult.reason === 'already_in_target_state')) return { action: 'retry' };
   }
 
   if (classification.terminal || state.consecutiveMergeFailures >= MAX_CONSECUTIVE_MERGE_FAILURES) {

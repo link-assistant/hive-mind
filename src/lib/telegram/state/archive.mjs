@@ -3,7 +3,7 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { open, constants, lstat, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { matchesMessage, receiptRequest } from './receipt-proof.mjs';
+import { matchesMessage, renderedPayload, receiptRequest } from './receipt-proof.mjs';
 
 async function privateFile(path, limit) {
   const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
@@ -17,6 +17,19 @@ async function privateFile(path, limit) {
   } finally {
     await handle.close();
   }
+}
+
+// Apply the producer's route and ordering rules to independently produced pages too.
+function archiveValidator(chat, topic, after, checked) {
+  let last = after;
+  const ids = new Set();
+  return update => {
+    const m = update?.message;
+    if (!Number.isSafeInteger(update?.update_id) || Object.keys(update).length !== 2 || m?.chat?.id !== chat || (m.message_thread_id ?? 0) !== topic || m.edit_date || !Number.isSafeInteger(m.date) || m.date < 0 || m.date * 1000 > checked || !Number.isSafeInteger(m.message_id) || m.message_id <= last) throw new Error('Invalid archive scope or revision');
+    if (ids.has(update.update_id)) throw new Error('Archive identity changed');
+    ids.add(update.update_id);
+    last = m.message_id;
+  };
 }
 
 export function trustedArchive(env = process.env, now = Date.now) {
@@ -47,9 +60,11 @@ export function trustedArchive(env = process.env, now = Date.now) {
     const { bot, chat, topic, after, limit } = query;
     const page = await signedPage(query, [bot, chat, topic, after].join('_'));
     if (!page) return [];
-    if (page.after !== after || !Array.isArray(page.records) || page.records.length > limit) throw new Error('Invalid archive scope or review time');
+    if (page.after !== after || !Array.isArray(page.records) || page.records.length > 100 || page.records.length > limit) throw new Error('Invalid archive scope or review time');
+    const validate = archiveValidator(chat, topic, after, page.checked);
     return page.records.map(({ update, current, authorized, priorEffect }) => {
-      if (current !== true || authorized !== true || priorEffect !== 'absent' || !Number.isSafeInteger(update.update_id) || !update.message || Object.keys(update).length !== 2 || update.message.edit_date || update.message.date * 1000 > page.checked) throw new Error('Archive replay unsafe');
+      if (current !== true || authorized !== true || priorEffect !== 'absent') throw new Error('Archive replay unsafe');
+      validate(update);
       return update;
     });
   }
@@ -96,19 +111,14 @@ export function trustedArchive(env = process.env, now = Date.now) {
     const scope = scopeOf({ bot, chat, topic });
     if (!Number.isSafeInteger(after) || after < 0 || !Array.isArray(updates) || updates.length > 100 || typeof review !== 'function') throw new Error('Invalid archive page');
     const checked = now();
-    let last = after;
+    const validate = archiveValidator(chat, topic, after, checked);
     const records = [];
-    const ids = new Set();
     for (const update of JSON.parse(JSON.stringify(updates))) {
-      const m = update.message;
-      if (!Number.isSafeInteger(update.update_id) || Object.keys(update).length !== 2 || m?.chat?.id !== chat || (m.message_thread_id ?? 0) !== topic || m.edit_date || !Number.isSafeInteger(m.date) || m.date * 1000 > checked || !Number.isSafeInteger(m.message_id) || m.message_id <= last) throw new Error('Invalid archive scope or revision');
-      if (ids.has(update.update_id)) throw new Error('Archive identity changed');
-      ids.add(update.update_id);
+      validate(update);
       // eslint-disable-next-line no-await-in-loop -- bounded ordered reviews respect the archive request budget
       const { authorized, current, priorEffect } = await review({ bot, update: globalThis.structuredClone(update) });
       if (authorized !== true || current !== true || priorEffect !== 'absent') throw new Error('Archive replay unsafe');
       records.push({ authorized, current, priorEffect, update });
-      last = m.message_id;
     }
     await publish(scope + '_' + after, { bot, chat, topic, after, checked, records });
   };
@@ -122,9 +132,9 @@ export function trustedArchive(env = process.env, now = Date.now) {
     const payload = globalThis.structuredClone(query.intent.payload ?? query.intent);
     const proof = await verify(globalThis.structuredClone(query));
     if (proof?.unique !== true || proof.key !== key || !Array.isArray(proof.messages) || proof.messages.length !== count) throw new Error('Unverified receipt');
-    const messages = proof.messages.map(m => {
+    const messages = proof.messages.map((m, index) => {
       // Independent evidence must include the full route even for copyMessage.
-      if (!matchesMessage(m, payload, false, 'sendMessage', bot, { independent: true })) throw new Error('Invalid receipt route');
+      if (!matchesMessage(m, renderedPayload(payload, query.checkpoint), false, method === 'copyMessage' ? 'sendMessage' : method, bot, { independent: true, index })) throw new Error('Invalid receipt route');
       return m.message_id;
     });
     if (new Set(messages).size !== count) throw new Error('Duplicate receipt');

@@ -309,12 +309,16 @@ export function describeSupersession(dependencies) {
   return [...new Set(parts)].join('; ');
 }
 
-/** Read a file of `repository` at `ref`; null when it does not exist (HTTP 404). Throws on other errors. */
+/** Read a file of `repository` at `ref`; require an untruncated base tree to confirm absence. */
 async function readFileAtRef(repository, path, ref, run) {
   try {
     return await commandOutput(run, 'gh', ['api', `repos/${repository.fullName}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(ref)}`, '-H', 'Accept: application/vnd.github.raw']);
   } catch (error) {
-    if (/HTTP 404|Not Found/i.test(String(error.message))) return null;
+    if (/HTTP 404\b/i.test(String(error.message))) {
+      // Contents can return 404 for missing permissions or a vanished ref.
+      const snapshot = JSON.parse(await commandOutput(run, 'gh', ['api', `repos/${repository.fullName}/git/trees/${encodeURIComponent(ref)}?recursive=1`]));
+      if (!snapshot.error && !snapshot.errors && snapshot.truncated === false && /^[0-9a-f]{40}$/.test(snapshot.sha) && Array.isArray(snapshot.tree) && snapshot.tree.every(row => typeof row?.path === 'string' && row.path && row.path !== path)) return null;
+    }
     throw error;
   }
 }
@@ -328,7 +332,7 @@ export async function checkSupersededByBase({ repository, pullRequest, run }) {
     const diff = await commandOutput(run, 'gh', ['pr', 'diff', String(pullRequest.number), '--repo', repository.fullName]);
     const files = parseUnifiedDiff(diff);
     const baseRef = pullRequest.baseRefName || 'HEAD';
-    const baseContents = {};
+    const baseContents = Object.create(null);
     for (const file of files) {
       if (!file.deleted && !LOCKFILE_PATTERN.test(file.path) && file.added.some(line => parseDependencyLine(line, { path: file.path }))) baseContents[file.path] = await readFileAtRef(repository, file.path, baseRef, run);
     }

@@ -107,3 +107,16 @@ test('hive-runners#23 reports four segments for three boundaries shared by rollo
   assert.match(report, /Auto-compaction at 150k tokens\n\n\(4 sub-sessions\)/);
   assert.match(report, /1\. 138\.5K .*4\. 121\.8K .*538\.6K .*20\.3M cached.*104\.5K output/s);
 });
+
+test('a missing cumulative counter cannot verify a zero delta', async t => {
+  const codexHome = await mkdtemp(join(tmpdir(), 'rollout-4461-'));
+  t.after(() => rm(codexHome, { recursive: true, force: true }));
+  const threadId = 'abcdefgh';
+  await mkdir(join(codexHome, 'sessions'));
+  const count = (timestamp, input) => ({ timestamp, type: 'event_msg', payload: { type: 'token_count', info: { total_token_usage: { input_tokens: input, cached_input_tokens: null, output_tokens: 0 } } } });
+  const rows = [count(new Date(1000), 1), { timestamp: new Date(2000), type: 'compacted' }, count(new Date(3000), 2)];
+  await writeFile(join(codexHome, 'sessions', 'rollout-test-' + threadId + '.jsonl'), rows.map(row => JSON.stringify(row)).join('\n'));
+  const usage = { inputTokens: 2, cacheReadTokens: 0, outputTokens: 0, compactifications: [] };
+  await collectCodexBoundaries(usage, { codexHome, threadId, since: 500 });
+  assert.match(usage.subSessionEvidence, /Estimated/);
+});

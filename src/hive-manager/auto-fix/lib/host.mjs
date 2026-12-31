@@ -1,7 +1,8 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { absolute, containerId, localDocker } from '../../storage/lib/docker.mjs';
+import { absolute, containerId, executionId, localDocker } from '../../storage/lib/docker.mjs';
 import { output, run } from '../../storage/lib/process.mjs';
+import { digestPattern } from './policy.mjs';
 import { memoryAvailable, storageAvailable } from './resources.mjs';
 
 export const bootId = () => readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim();
@@ -29,8 +30,8 @@ export function hostDocker(policy) {
 
 export async function daemonFacts(docker) {
   const text = await docker(['info', '--format', '{"id":{{json .ID}},"version":{{json .ServerVersion}},"root":{{json .DockerRootDir}},"liveRestore":{{json .LiveRestoreEnabled}}}']);
-  const { id, version, root, liveRestore } = JSON.parse(text);
-  if (typeof id !== 'string' || !id || typeof version !== 'string' || !absolute(root) || root === '/') throw new Error('Docker daemon identity or local storage is unavailable.');
+  const { id, version, root, liveRestore, error } = JSON.parse(text);
+  if (error || typeof id !== 'string' || !id.trim() || typeof version !== 'string' || !version.trim() || typeof liveRestore !== 'boolean' || !absolute(root) || root === '/') throw new Error('Docker daemon identity or local storage is unavailable.');
   return { id, version, root, liveRestore };
 }
 
@@ -46,8 +47,8 @@ export async function mayStartHostDocker(endpoint) {
 
 export async function instanceFacts(docker, name) {
   const text = await docker(['container', 'inspect', '--format', '{"id":{{json .Id}},"name":{{json .Name}},"status":{{json .State.Status}},"startedAt":{{json .State.StartedAt}},"pid":{{json .State.Pid}},"health":{{if .State.Health}}{{json .State.Health.Status}}{{else}}null{{end}},"task":{{with .Config.Labels}}{{json (index . "start-command.uuid")}}{{else}}null{{end}}}', '--', name]);
-  const { id, name: actual, status, startedAt, pid, health, task } = JSON.parse(text);
-  if (!containerId.test(id) || actual !== `/${name}` || task || typeof startedAt !== 'string' || !Number.isInteger(pid)) throw new Error('Could not verify the selected deployment container.');
+  const { id, name: actual, status, startedAt, pid, health, task, error } = JSON.parse(text);
+  if (error || !containerId.test(id) || actual !== `/${name}` || task || !['created', 'running', 'restarting', 'paused', 'exited', 'dead', 'removing'].includes(status) || typeof startedAt !== 'string' || !Number.isFinite(Date.parse(startedAt)) || !Number.isSafeInteger(pid) || pid < 0 || (health != null && !['starting', 'healthy', 'unhealthy'].includes(health))) throw new Error('Could not verify the selected deployment container.');
   return { id, status, startedAt, pid, health };
 }
 
@@ -80,8 +81,34 @@ export function preflight(policy, daemon, receiptRoot) {
   return { storage, availableMemoryMiB, blockers };
 }
 
+function validPreview(result, policy) {
+  const { inventory, availableMemoryMiB, repairs, recovery } = result;
+  if (!inventory || !Array.isArray(inventory.protectedTasks) || !Array.isArray(inventory.unrecordedContainers) || !Number.isSafeInteger(availableMemoryMiB) || availableMemoryMiB < 0 || !Array.isArray(repairs) || !Array.isArray(recovery)) return false;
+  if (policy.inventoryOnly || availableMemoryMiB < policy.minMemoryMiB) return !repairs.length && !recovery.length;
+  if (repairs.length !== policy.repairRecords.length || recovery.length > (policy.recovery?.limit ?? 0)) return false;
+  if (!repairs.every((item, i) => item?.uuid === policy.repairRecords[i] && ['ineligible', 'ambiguous', 'watcher-present', 'eligible'].includes(item.state) && (item.state !== 'eligible' || (digestPattern.test(item.target?.id) && item.target?.name && Number.isFinite(Date.parse(item.target.startedAt)))))) return false;
+  if (new Set(recovery.map(item => item?.id)).size !== recovery.length) return false;
+  return recovery.every(item => {
+    if (!executionId.test(item?.id) || !Number.isSafeInteger(item.attempt) || item.attempt < 1 || item.nextAttempt !== item.attempt + 1 || !item.snapshot?.state) return false;
+    if (policy.recovery.execution && (policy.recovery.execution !== item.id || policy.recovery.attempt !== item.attempt)) return false;
+    return item.approval === undefined || (!item.blocked && item.snapshot.state === 'ready' && digestPattern.test(item.snapshot.containerId) && digestPattern.test(item.approval));
+  });
+}
+
 export async function instanceTasks(docker, instance, action, policy, candidate) {
   const seconds = action === 'recover' ? 210 : action === 'preview' ? 360 : 90;
   const result = await docker(['exec', '--user', 'box', instance.id, 'timeout', '--signal=KILL', String(seconds), 'hive-manager', 'tasks', 'lifecycle', action, JSON.stringify({ policy, candidate })], { ms: (seconds + 5) * 1000 });
-  return JSON.parse(result);
+  let value;
+  try {
+    value = JSON.parse(result);
+  } catch {
+    throw new Error('Invalid task lifecycle receipt.');
+  }
+  if (!value || value.error || value.success === false) throw new Error('Failed task lifecycle receipt.');
+  if (action === 'preview') {
+    if (!validPreview(value, policy)) throw new Error('Incomplete deployment inventory receipt.');
+  } else if (action === 'repair') {
+    if (!['changed', 'ambiguous', 'watcher-unconfirmed', 'repaired'].includes(value.state) || value.uuid !== candidate.uuid || (value.state === 'repaired' && value.container !== candidate.target.name)) throw new Error('Mismatched repair receipt.');
+  } else if (action !== 'recover' || !['resumed', 'changed', 'resume-unconfirmed'].includes(value.state) || value.id !== candidate.id || value.attempt !== candidate.attempt || (value.state === 'resumed' && value.nextAttempt !== candidate.nextAttempt)) throw new Error('Mismatched recovery receipt.');
+  return value;
 }

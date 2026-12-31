@@ -1,4 +1,4 @@
-import { commandOutput } from '../runtime/errors/transient-errors.mjs';
+import { commandOutput, isTransientNetworkError } from '../runtime/errors/transient-errors.mjs';
 import { retryNetwork } from '../network/retry.mjs';
 import { execFile } from 'node:child_process';
 import { homedir } from 'node:os';
@@ -80,17 +80,17 @@ export async function getAntigravityLimits({ env, cache, ttlMs, verbose, run = e
         return { success: true, usage: { groups, report, ...activeQuotaWindows(groups) } };
       }
     } catch (error) {
-      if (error.code === 'ENOENT') {
+      if (error?.code === 'ENOENT') {
         cache.delete(key);
         return { success: false, unavailable: true, error: 'Install the Antigravity CLI to view account quota.' };
       }
       output = error;
-      timedOut = error.killed && error.signal === 'SIGTERM';
+      timedOut = error?.killed && error.signal === 'SIGTERM';
     }
     const detail = stripVTControlCharacters(commandOutput(output)).trim();
     const statusMatch = detail.match(/\b(?:HTTP(?: status)?|status(?: code)?)\s*[:=]?\s*(\d{3})\b/i);
     const status = Number(statusMatch?.[1]);
-    const temporary = timedOut || status === 429 || isTemporaryLimitsHttpStatus(status);
+    const temporary = timedOut || status === 429 || isTemporaryLimitsHttpStatus(status) || (!status && isTransientNetworkError(output));
     // The CLI has no separate auth status command. A recent successful quota
     // lookup is evidence of sign-in, and every new command checks for logout.
     const authFailure = /\b(?:signed[ -]?in|sign[ -]?in|log[ -]?in|unauthenticated|unauthorized|invalid_grant)\b/i.test(detail) || status === 401 || status === 403;

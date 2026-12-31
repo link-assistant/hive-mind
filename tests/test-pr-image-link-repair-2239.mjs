@@ -78,11 +78,7 @@ const makeFakeDollar = scripted => {
   return $;
 };
 
-const prPayload = {
-  body: brokenBody,
-  head: { ref: BRANCH, sha: 'a'.repeat(40), repo: { full_name: HEAD_REPO } },
-  base: { ref: 'main' },
-};
+const prPayload = { number: 2, body: brokenBody, head: { ref: BRANCH, sha: 'a'.repeat(40), repo: { full_name: HEAD_REPO } }, base: { ref: 'main' } };
 
 await run('splitRefAndPath keeps multi-segment refs together', async () => {
   assert(splitRefAndPath(`${BRANCH}/docs/screenshots/a.png?raw=true`, [BRANCH]).path === 'docs/screenshots/a.png');
@@ -163,9 +159,9 @@ await run('planLinkRepairs repairs raw.githubusercontent.com links', async () =>
 await run('repairPullRequestBodyLinks PATCHes the description with the repaired body', async () => {
   const $ = makeFakeDollar([
     { match: /repos\/Godmy\/frontend\/pulls\/2$/, respond: { code: 0, stdout: JSON.stringify(prPayload), stderr: '' } },
-    { match: /repos\/konard\/Godmy-frontend\/contents\/docs\/screenshots\/[\w.-]+\?ref=/, respond: { code: 0, stdout: 'abc123\n', stderr: '' } },
-    { match: /repos\/Godmy\/frontend\/contents\/README\.md\?ref=main/, respond: { code: 0, stdout: 'def456\n', stderr: '' } },
-    { match: /pulls\/2 -X PATCH --input -/, respond: { code: 0, stdout: '{}', stderr: '' } },
+    { match: /repos\/konard\/Godmy-frontend\/contents\/docs\/screenshots\/[\w.-]+\?ref=/, respond: { code: 0, stdout: 'a'.repeat(40), stderr: '' } },
+    { match: /repos\/Godmy\/frontend\/contents\/README\.md\?ref=main/, respond: { code: 0, stdout: 'b'.repeat(40), stderr: '' } },
+    { match: /pulls\/2 -X PATCH --input -/, respond: ({ options }) => ({ code: 0, stdout: JSON.stringify({ number: 2, id: 11, ...JSON.parse(options.stdin) }) }) },
   ]);
   const stats = await repairPullRequestBodyLinks({ $, owner: 'Godmy', repo: 'frontend', prNumber: 2 });
   assert(stats.errors === 0, `unexpected errors: ${stats.errors}`);
@@ -181,9 +177,9 @@ await run('repairPullRequestBodyLinks PATCHes the description with the repaired 
 await run('repairPullRequestBodyLinks probes each distinct path once', async () => {
   const $ = makeFakeDollar([
     { match: /repos\/Godmy\/frontend\/pulls\/2$/, respond: { code: 0, stdout: JSON.stringify(prPayload), stderr: '' } },
-    { match: /repos\/konard\/Godmy-frontend\/contents\/docs\/screenshots\/[\w.-]+\?ref=/, respond: { code: 0, stdout: 'abc123\n', stderr: '' } },
-    { match: /repos\/Godmy\/frontend\/contents\/README\.md\?ref=main/, respond: { code: 0, stdout: 'def456\n', stderr: '' } },
-    { match: /pulls\/2 -X PATCH --input -/, respond: { code: 0, stdout: '{}', stderr: '' } },
+    { match: /repos\/konard\/Godmy-frontend\/contents\/docs\/screenshots\/[\w.-]+\?ref=/, respond: { code: 0, stdout: 'a'.repeat(40), stderr: '' } },
+    { match: /repos\/Godmy\/frontend\/contents\/README\.md\?ref=main/, respond: { code: 0, stdout: 'b'.repeat(40), stderr: '' } },
+    { match: /pulls\/2 -X PATCH --input -/, respond: ({ options }) => ({ code: 0, stdout: JSON.stringify({ number: 2, id: 11, ...JSON.parse(options.stdin) }) }) },
   ]);
   await repairPullRequestBodyLinks({ $, owner: 'Godmy', repo: 'frontend', prNumber: 2 });
   const contentCalls = $.calls.filter(c => /\/contents\//.test(c.raw));
@@ -196,8 +192,8 @@ await run('repairPullRequestBodyLinks probes each distinct path once', async () 
 await run('repairPullRequestBodyLinks does not edit in dryRun mode', async () => {
   const $ = makeFakeDollar([
     { match: /repos\/Godmy\/frontend\/pulls\/2$/, respond: { code: 0, stdout: JSON.stringify(prPayload), stderr: '' } },
-    { match: /repos\/konard\/Godmy-frontend\/contents\//, respond: { code: 0, stdout: 'abc123\n', stderr: '' } },
-    { match: /repos\/Godmy\/frontend\/contents\/README\.md\?ref=main/, respond: { code: 0, stdout: 'def456\n', stderr: '' } },
+    { match: /repos\/konard\/Godmy-frontend\/contents\//, respond: { code: 0, stdout: 'a'.repeat(40), stderr: '' } },
+    { match: /repos\/Godmy\/frontend\/contents\/README\.md\?ref=main/, respond: { code: 0, stdout: 'b'.repeat(40), stderr: '' } },
   ]);
   const stats = await repairPullRequestBodyLinks({ $, owner: 'Godmy', repo: 'frontend', prNumber: 2, dryRun: true });
   assert(stats.repairs.length === 3);
@@ -212,9 +208,9 @@ await run('repairPullRequestCommentLinks only edits comments the bot authored', 
   ];
   const $ = makeFakeDollar([
     { match: /repos\/Godmy\/frontend\/pulls\/2$/, respond: { code: 0, stdout: JSON.stringify(prPayload), stderr: '' } },
-    { match: /issues\/2\/comments --paginate/, respond: { code: 0, stdout: JSON.stringify(comments), stderr: '' } },
-    { match: /repos\/konard\/Godmy-frontend\/contents\//, respond: { code: 0, stdout: 'abc123\n', stderr: '' } },
-    { match: /issues\/comments\/11 -X PATCH --input -/, respond: { code: 0, stdout: '{}', stderr: '' } },
+    { match: /issues\/2\/comments --paginate/, respond: { code: 0, stdout: JSON.stringify([comments]), stderr: '' } },
+    { match: /repos\/konard\/Godmy-frontend\/contents\//, respond: { code: 0, stdout: 'a'.repeat(40), stderr: '' } },
+    { match: /issues\/comments\/11 -X PATCH --input -/, respond: ({ options }) => ({ code: 0, stdout: JSON.stringify({ number: 2, id: 11, ...JSON.parse(options.stdin) }) }) },
   ]);
   const stats = await repairPullRequestCommentLinks({ $, owner: 'Godmy', repo: 'frontend', prNumber: 2, botLogin: 'bot-user' });
   assert(stats.edited === 1, `expected exactly one edited comment, got ${stats.edited}`);
@@ -228,10 +224,10 @@ await run('runPullRequestLinkRepair reports the combined totals', async () => {
   const $ = makeFakeDollar([
     { match: /repos\/Godmy\/frontend\/pulls\/2$/, respond: { code: 0, stdout: JSON.stringify(prPayload), stderr: '' } },
     { match: /gh api user --jq \.login/, respond: { code: 0, stdout: 'bot-user\n', stderr: '' } },
-    { match: /issues\/2\/comments --paginate/, respond: { code: 0, stdout: JSON.stringify(comments), stderr: '' } },
-    { match: /repos\/konard\/Godmy-frontend\/contents\//, respond: { code: 0, stdout: 'abc123\n', stderr: '' } },
-    { match: /repos\/Godmy\/frontend\/contents\/README\.md\?ref=main/, respond: { code: 0, stdout: 'def456\n', stderr: '' } },
-    { match: /-X PATCH --input -/, respond: { code: 0, stdout: '{}', stderr: '' } },
+    { match: /issues\/2\/comments --paginate/, respond: { code: 0, stdout: JSON.stringify([comments]), stderr: '' } },
+    { match: /repos\/konard\/Godmy-frontend\/contents\//, respond: { code: 0, stdout: 'a'.repeat(40), stderr: '' } },
+    { match: /repos\/Godmy\/frontend\/contents\/README\.md\?ref=main/, respond: { code: 0, stdout: 'b'.repeat(40), stderr: '' } },
+    { match: /-X PATCH --input -/, respond: ({ options }) => ({ code: 0, stdout: JSON.stringify({ number: 2, id: 11, ...JSON.parse(options.stdin) }) }) },
   ]);
   const result = await runPullRequestLinkRepair({ $, owner: 'Godmy', repo: 'frontend', prNumber: 2 });
   assert(result.totalRepaired === 5, `expected 4 body + 1 comment occurrences, got ${result.totalRepaired}`);
@@ -262,10 +258,10 @@ await run('reportPullRequestLinkRepair logs every link it rewrote', async () => 
   const $ = makeFakeDollar([
     { match: /repos\/Godmy\/frontend\/pulls\/2$/, respond: { code: 0, stdout: JSON.stringify(prPayload), stderr: '' } },
     { match: /gh api user --jq \.login/, respond: { code: 0, stdout: 'bot-user\n', stderr: '' } },
-    { match: /issues\/2\/comments --paginate/, respond: { code: 0, stdout: '[]', stderr: '' } },
-    { match: /repos\/konard\/Godmy-frontend\/contents\//, respond: { code: 0, stdout: 'abc123\n', stderr: '' } },
-    { match: /repos\/Godmy\/frontend\/contents\/README\.md\?ref=main/, respond: { code: 0, stdout: 'def456\n', stderr: '' } },
-    { match: /-X PATCH --input -/, respond: { code: 0, stdout: '{}', stderr: '' } },
+    { match: /issues\/2\/comments --paginate/, respond: { code: 0, stdout: '[[]]', stderr: '' } },
+    { match: /repos\/konard\/Godmy-frontend\/contents\//, respond: { code: 0, stdout: 'a'.repeat(40), stderr: '' } },
+    { match: /repos\/Godmy\/frontend\/contents\/README\.md\?ref=main/, respond: { code: 0, stdout: 'b'.repeat(40), stderr: '' } },
+    { match: /-X PATCH --input -/, respond: ({ options }) => ({ code: 0, stdout: JSON.stringify({ number: 2, id: 11, ...JSON.parse(options.stdin) }) }) },
   ]);
   const lines = [];
   const result = await reportPullRequestLinkRepair({ $, owner: 'Godmy', repo: 'frontend', prNumber: 2, log: async line => lines.push(String(line)) });

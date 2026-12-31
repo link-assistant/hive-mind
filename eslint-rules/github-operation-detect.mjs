@@ -32,6 +32,7 @@
  *      single-shot calls, where the reason documents why.
  */
 
+import { hasReasonedMarker } from './hive-rule-support.mjs';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 
@@ -323,10 +324,7 @@ export const createGitHubOperationAnalyser = context => {
     return false;
   };
 
-  const hasEscapeComment = node => {
-    const line = node.loc.start.line;
-    return sourceCode.getAllComments().some(comment => comment.value.includes(ESCAPE_COMMENT) && (comment.loc.end.line === line || comment.loc.end.line === line - 1 || (comment.loc.start.line <= line && comment.loc.end.line >= line)));
-  };
+  const hasEscapeComment = node => hasReasonedMarker(sourceCode, node, ESCAPE_COMMENT.slice(0, -1));
 
   /**
    * The GitHub operation a call/tagged template starts, or null.

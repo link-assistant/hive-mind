@@ -239,7 +239,7 @@ await test('the existing pull request URL is recovered after a retried create', 
   const execGh = async command => {
     assert.match(command, /gh pr list/);
     assert.match(command, /--head feature/);
-    return { stdout: JSON.stringify([{ url: 'https://github.com/owner/repo/pull/7', number: 7, state: 'OPEN' }]), stderr: '' };
+    return { stdout: JSON.stringify([{ url: 'https://github.com/owner/repo/pull/7', number: 7, state: 'OPEN', headRefName: 'feature', headRepository: { nameWithOwner: 'owner/repo' } }]), stderr: '' };
   };
   const url = await findExistingPullRequestUrl({ owner: 'owner', repo: 'repo', headRef: 'feature', execGh, log: noop });
   assert.equal(url, 'https://github.com/owner/repo/pull/7');

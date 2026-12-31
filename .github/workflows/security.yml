@@ -153,8 +153,9 @@ jobs:
       # and on an accepted one whose vulnerable range changed (a fix shipped).
       - name: Audit current lock
         run: |
-          npm audit --package-lock-only --audit-level=high --json > npm-audit.json || true
-          node scripts/check-npm-audit.mjs npm-audit.json
+          audit_status=0
+          npm audit --package-lock-only --audit-level=high --json > npm-audit.json || audit_status=$?
+          NPM_AUDIT_STATUS=$audit_status node scripts/check-npm-audit.mjs npm-audit.json
 
       # The exceptions file belongs to the root lockfile: an advisory accepted
       # there would read as stale here, so these lockfiles accept none.
@@ -173,8 +174,9 @@ jobs:
             fi
             dir=${lockfile%/*}
             printf '::group::npm audit %q\n' "$dir"
-            (cd -- "$dir" && npm audit --package-lock-only --audit-level=high --json) > "$RUNNER_TEMP/npm-audit.json" || true
-            node scripts/check-npm-audit.mjs "$RUNNER_TEMP/npm-audit.json" "$RUNNER_TEMP/no-npm-audit-exceptions.json" || status=1
+            audit_status=0
+            (cd -- "$dir" && npm audit --package-lock-only --audit-level=high --json) > "$RUNNER_TEMP/npm-audit.json" || audit_status=$?
+            NPM_AUDIT_STATUS=$audit_status node scripts/check-npm-audit.mjs "$RUNNER_TEMP/npm-audit.json" "$RUNNER_TEMP/no-npm-audit-exceptions.json" || status=1
             echo "::endgroup::"
           done < "$RUNNER_TEMP/locks"
           exit "$status"

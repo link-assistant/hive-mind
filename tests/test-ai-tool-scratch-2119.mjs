@@ -109,15 +109,17 @@ try {
 // --- every tool integration must use it --------------------------------------
 // Issue #2119 asks to "fully apply requirements to entire codebase"; there are
 // eight tool integrations call checkForUncommittedChanges and fixing one would fix nothing.
-const toolLibs = ['lib/agents/tools/qwen.mjs', 'lib/agents/tools/agent.mjs', 'lib/agents/tools/gemini.mjs', 'lib/agents/tools/opencode.mjs', 'lib/agents/tools/claude.mjs', 'lib/agents/tools/codex.mjs', 'lib/agents/tools/agent-commander.mjs', 'lib/github/solve/restart-shared.mjs'];
+const toolLibs = ['lib/agents/tools/antigravity.mjs', 'lib/agents/tools/qwen.mjs', 'lib/agents/tools/agent.mjs', 'lib/agents/tools/gemini.mjs', 'lib/agents/tools/opencode.mjs', 'lib/agents/tools/claude.mjs', 'lib/agents/tools/codex.mjs', 'lib/agents/tools/agent-commander.mjs', 'lib/github/solve/restart-shared.mjs'];
 for (const file of toolLibs) {
   const source = await readFile(path.join(repoRoot, 'src', file), 'utf8');
   assert.ok(source.includes('checkForUncommittedChanges'), `${file} still defines the check`);
   const implementation = file === 'lib/agents/tools/claude.mjs' ? await readFile(path.join(repoRoot, 'src', 'lib/agents/claude/runtime/uncommitted-changes.mjs'), 'utf8') : source;
   if (file === 'lib/agents/tools/claude.mjs') assert.ok(source.includes("from '../claude/runtime/uncommitted-changes.mjs'"), 'Claude imports its extracted uncommitted-work check');
-  assert.ok(implementation.includes('ensureAiToolScratchIgnored'), `${file} excludes AI tool scratch state before reading git status`);
-  assert.ok(implementation.includes('filterAiToolScratchFromStatus'), `${file} filters scratch state out of the status it acts on`);
+  assert.ok(implementation.includes(file.endsWith('restart-shared.mjs') ? 'inspectAgentWork' : 'createUncommittedChangesCheck'), file + ' uses the shared workspace check');
 }
+const shared = await readFile(path.join(repoRoot, 'src/lib/agents/tools/runtime/uncommitted-changes.mjs'), 'utf8');
+assert.ok(shared.includes('ensureAiToolScratchIgnored'));
+assert.ok(shared.includes('filterAiToolScratchFromStatus'));
 
 // The workspace is set up once at clone time so the very first check is clean.
 const repositorySource = await readFile(path.join(repoRoot, 'src', 'lib/github/repositories/repository.mjs'), 'utf8');

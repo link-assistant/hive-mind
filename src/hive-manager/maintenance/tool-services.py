@@ -92,8 +92,17 @@ def task_tool(command):
 
 def running_containers(call=docker):
     ids = call('ps', '--quiet', '--no-trunc').split()
+    if len(set(ids)) != len(ids) or any(not re.fullmatch(r'[a-f0-9]{64}', cid) for cid in ids):
+        raise ValueError('Invalid running container list.')
     for index in range(0, len(ids), 100):
-        yield from json.loads(call('container', 'inspect', *ids[index:index + 100]))
+        batch = ids[index:index + 100]
+        rows = json.loads(call('container', 'inspect', *batch))
+        if (not isinstance(rows, list) or len(rows) != len(batch)
+                or any(not isinstance(row, dict) or not isinstance(row.get('Config'), dict)
+                       or not isinstance(row.get('Name'), str) for row in rows)
+                or {row.get('Id') for row in rows} != set(batch)):
+            raise ValueError('Running container inspection did not match the requested IDs.')
+        yield from rows
 
 
 def current_records(root_id):

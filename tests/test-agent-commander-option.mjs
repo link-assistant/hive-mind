@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { stdout } from 'node:process';
 
+import { withTaskMemory } from '../src/lib/prompts/task-memory.mjs';
 import { buildCodexGeolocationConfigArgs, withGeolocationPolicy } from '../src/lib/prompts/geolocation-policy.mjs';
 import { SOLVE_OPTION_DEFINITIONS } from '../src/lib/cli/solve/config.mjs';
 import { getSolvePassthroughOptionNames } from '../src/lib/cli/hive/config.mjs';
@@ -19,7 +20,7 @@ const log = async message => {
   logs.push(String(message));
 };
 
-assert.deepEqual([...AGENT_COMMANDER_TOOLS].sort(), ['agent', 'claude', 'codex', 'gemini', 'opencode', 'qwen']);
+assert.deepEqual([...AGENT_COMMANDER_TOOLS].sort(), ['agent', 'antigravity', 'claude', 'codex', 'gemini', 'opencode', 'qwen']);
 
 const actualAgentCommanderModule = await import('agent-commander');
 for (const toolName of AGENT_COMMANDER_TOOLS) {
@@ -246,12 +247,15 @@ const result = await executeWithAgentCommander({
 assert.equal(executionCapture.options.tool, 'codex');
 assert.equal(executionCapture.options.workingDirectory, '/tmp/repo');
 assert.equal(executionCapture.options.prompt, 'issue 1043 in /tmp/repo/tmp');
-assert.equal(executionCapture.options.systemPrompt, withGeolocationPolicy('system for codex'));
+// Available memory can change between launch and assertion. Keep the full
+// managed instruction and privacy policy under test except that one sample.
+const stablePrompt = text => text.replace(/Current headroom (?:[0-9]+\.[0-9]{2} GiB|unknown)\./, 'Current headroom <sample>.');
+assert.equal(stablePrompt(executionCapture.options.systemPrompt), stablePrompt(withTaskMemory(withGeolocationPolicy('system for codex'))));
 assert.equal(executionCapture.options.model, 'gpt-5.5');
 assert.equal(executionCapture.options.resume, 'codex-session-1');
 assert.equal(executionCapture.options.json, true);
 assert.equal(executionCapture.start.dryRun, false);
-assert.equal(executionCapture.start.attached, true);
+assert.equal(executionCapture.start.attached, false);
 assert.equal(typeof executionCapture.start.onOutput, 'function');
 assert.equal(result.success, true);
 assert.equal(result.sessionId, 'codex-session-from-metadata');

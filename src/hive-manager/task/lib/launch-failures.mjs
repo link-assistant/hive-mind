@@ -30,20 +30,31 @@ export function mergeLaunchFailures(tasks) {
     const warning = persistenceWarning(failure.exitReason);
     const session = failure.session ?? failure.uuid;
     const startup = startupFromJournal({ ...failure, reason: failure.exitReason });
-    const index = warning?.uuid ? ids.get(warning.uuid) : (ids.get(failure.uuid) ?? ids.get(session) ?? sessions.get(session));
+    // Only legacy session-only entries may fall back to a reusable name.
+    const execution = warning?.uuid ?? (failure.uuid !== session ? failure.uuid : undefined);
+    const index = execution ? ids.get(execution) : (ids.get(session) ?? sessions.get(session));
     if (index == null) {
-      unmatched.set(session, { ...failure, launchSession: session, ...(startup.stage && { startup }) });
+      unmatched.set(execution ?? session, { ...failure, launchSession: session, ...(startup.stage && { startup }) });
       continue;
     }
     if (!warning && !gatedStartup(startup)) continue;
     const task = records[index];
     const fields = { ...(warning ? { exitReason: JSON.stringify(warning) } : { startup }), launchSession: session };
     const history = task.attemptHistory ?? [];
-    const historical = history.findLast(a => a.sessionName === session && !(Date.parse(a.startedAt) > Date.parse(failure.endTime)));
-    const resumedAfterFailure = Date.parse(task.attempt?.startedAt ?? task.options?.resumedAt) > Date.parse(failure.endTime);
+    const failedAt = Date.parse(failure.endTime);
+    const currentStart = Date.parse(task.attempt?.startedAt ?? task.options?.resumedAt);
+    const resumed = history.length || task.attempt?.number > 1 || task.options?.resumeCount > 0;
+    if (resumed && (!Number.isFinite(failedAt) || !Number.isFinite(currentStart))) {
+      records[index] = { ...task, launchAttribution: 'unconfirmed' };
+      continue;
+    }
+    const historical = history.findLast(a => a.sessionName === session && !(Date.parse(a.startedAt) > failedAt));
+    const resumedAfterFailure = currentStart > failedAt;
     if (historical && (resumedAfterFailure || task.options?.sessionName !== session)) {
       records[index] = { ...task, attemptHistory: history.map(a => (a === historical ? { ...a, ...fields } : a)) };
-    } else if (!resumedAfterFailure) {
+    } else if (resumedAfterFailure) {
+      records[index] = { ...task, launchAttribution: 'unconfirmed' };
+    } else {
       // The stop succeeded even if the second store write also failed.
       const stopped = task.status === 'executing' && task.options?.launchPending && warning?.running === false;
       records[index] = { ...task, ...fields, ...(stopped && { status: 'failed', endTime: task.endTime ?? failure.endTime, exitCode: task.exitCode ?? null }) };

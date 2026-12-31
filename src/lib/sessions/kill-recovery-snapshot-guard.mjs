@@ -75,18 +75,23 @@ export function formatSnapshotPrune(pruned, containerName) {
   return `Removed ${formatGiB(pruned.freedBytes)} of regenerable build caches (${count} director${count === 1 ? 'y' : 'ies'}) from ${containerName} before snapshotting it.`;
 }
 
-/**
- * The writable layer to snapshot and the free space for it. The monitor's
- * last measurement is used first: `docker inspect --size` walks the whole
- * layer, which takes minutes for tens of gigabytes.
- */
-export async function measureSnapshotDisk({ sessionInfo, containerName, runner, prunedBytes = 0, verbose = false }) {
-  // The monitor measured before the kill, so subtract what a prune removed since.
-  let writableBytes = Number.isFinite(sessionInfo?.containerFilesystemLastBytes) ? Math.max(0, sessionInfo.containerFilesystemLastBytes - (Number.isFinite(prunedBytes) ? prunedBytes : 0)) : null;
-  if (writableBytes === null && typeof runner?.getDockerContainerWritableLayerSize === 'function') {
-    writableBytes = await Promise.resolve(runner.getDockerContainerWritableLayerSize(containerName, verbose)).catch(() => null);
+// Measurements are read-only. Treat a synchronous adapter failure just like
+// a rejected promise and leave the value unknown until the next poll.
+async function sample(read, verbose) {
+  try {
+    return await read();
+  } catch (error) {
+    if (verbose) console.warn('[session-kill-resume] Snapshot disk probe unavailable', error?.code || error?.name);
+    return null;
   }
-  const disk = typeof runner?.checkDockerDiskSpace === 'function' ? await Promise.resolve(runner.checkDockerDiskSpace(verbose, { requireRoot: true })).catch(() => null) : null;
+}
+
+export async function measureSnapshotDisk({ sessionInfo, containerName, runner, prunedBytes = 0, verbose = false }) {
+  // A running task can write more after the last monitor sample. du also
+  // measures different bytes than SizeRw. Prefer a fresh post-prune reading.
+  const last = sessionInfo?.containerFilesystemLastBytes;
+  const writableBytes = typeof runner?.getDockerContainerWritableLayerSize === 'function' ? await sample(() => runner.getDockerContainerWritableLayerSize(containerName, verbose), verbose) : Number.isFinite(last) && last >= 0 && last <= Number.MAX_SAFE_INTEGER && prunedBytes >= 0 && prunedBytes <= last ? Math.ceil(last - prunedBytes) : null;
+  const disk = typeof runner?.checkDockerDiskSpace === 'function' ? await sample(() => runner.checkDockerDiskSpace(verbose, { requireRoot: true }), verbose) : null;
   return { writableBytes: Number.isFinite(writableBytes) ? writableBytes : null, availableBytes: Number.isFinite(disk?.availableGiB) ? disk.availableGiB * GIB : null };
 }
 
@@ -103,6 +108,7 @@ export async function waitForSnapshotDiskHeadroom({ requireKnown = false, cancel
     if (evaluation.ok && (!requireKnown || evaluation.known)) return { ok: true, waitedMs, evaluation };
     if (waitedMs >= waitMs) return { ok: false, waitedMs, evaluation };
     await onWaiting(evaluation);
+    if (cancelled()) return { ok: false, waitedMs, evaluation };
     await sleep(Math.max(1, Math.min(pollMs, waitMs - waitedMs)));
   }
 }
@@ -120,7 +126,10 @@ export function createSnapshotQueue() {
         release = resolve;
       });
       try {
-        if (ahead > 0 && typeof onQueued === 'function') await Promise.resolve(onQueued(ahead)).catch(() => {});
+        if (ahead > 0 && typeof onQueued === 'function')
+          await Promise.resolve()
+            .then(() => onQueued(ahead))
+            .catch(error => console.warn('[session-kill-resume] Queue notice failed', error?.code || error?.name));
         await previous;
         return await task();
       } finally {
@@ -139,19 +148,30 @@ export const snapshotQueue = createSnapshotQueue();
  * Run `resume` (the `$ --resume` call) under both rules.
  * @returns {Promise<{skipped: true, evaluation: Object, detail: string}|{skipped: false, result: any}>}
  */
-export async function runGuardedSnapshotResume({ sessionName, sessionInfo, containerName, runner, notify = async () => {}, attempt = null, queue = snapshotQueue, prune = null, sleep, now, waitMs, pollMs, verbose = false }, resume) {
-  const say = reason => Promise.resolve(notify({ phase: 'launching', attempt, reason })).catch(() => {});
+export async function runGuardedSnapshotResume({ sessionName, sessionInfo, containerName, runner, notify = async () => {}, attempt = null, queue = snapshotQueue, prune = null, cancelled = () => !!sessionInfo?.stopPending || (!!sessionInfo?.stopRequestedByUser && !sessionInfo?.explicitResumePending), sleep, now, waitMs, pollMs, verbose = false }, resume) {
+  const stopped = () => ({ skipped: true, cancelled: true, detail: 'Snapshot cancelled by stop request.' });
+  const say = reason =>
+    Promise.resolve()
+      .then(() => notify({ phase: 'launching', attempt, reason }))
+      .catch(error => console.warn('[session-kill-resume] Snapshot notice failed', error?.code || error?.name));
   return queue.run(
     async () => {
+      if (cancelled()) return stopped();
       let told = false;
       // Inside the queue: only one container is ever started for pruning.
-      const pruned = typeof prune === 'function' ? await Promise.resolve(prune()).catch(error => ({ pruned: false, freedBytes: 0, reason: error?.message || String(error) })) : null;
+      const pruned =
+        typeof prune === 'function'
+          ? await Promise.resolve()
+              .then(prune)
+              .catch(error => ({ uncertain: true, reason: error?.code || error?.name }))
+          : null;
+      if (prune && (!pruned || pruned.uncertain)) return { skipped: true, uncertain: true, detail: 'Cache cleanup did not confirm a stopped container. Verify Docker before restarting.' };
       const prunedBytes = pruned?.pruned && Number.isFinite(pruned.freedBytes) ? pruned.freedBytes : 0;
       if (prunedBytes > 0) await say(formatSnapshotPrune(pruned, containerName));
       else if (pruned?.reason && verbose) console.log(`[VERBOSE] In-place resume of ${sessionName}: caches not pruned: ${pruned.reason}`);
       const headroom = await waitForSnapshotDiskHeadroom({
         requireKnown: typeof runner?.checkDockerDiskSpace === 'function',
-        cancelled: () => !!sessionInfo?.stopRequestedByUser && !sessionInfo?.explicitResumePending,
+        cancelled,
         measure: () => measureSnapshotDisk({ sessionInfo, containerName, runner, prunedBytes, verbose }),
         onWaiting: async evaluation => {
           const detail = formatSnapshotDiskWait(evaluation);
@@ -164,6 +184,7 @@ export async function runGuardedSnapshotResume({ sessionName, sessionInfo, conta
         ...(Number.isFinite(waitMs) ? { waitMs } : {}),
         ...(Number.isFinite(pollMs) ? { pollMs } : {}),
       });
+      if (cancelled()) return stopped();
       const { evaluation } = headroom;
       if (!headroom.ok) {
         const detail = `Not snapshotting ${containerName}: ${formatSnapshotDiskWait(evaluation)}`;
@@ -173,6 +194,7 @@ export async function runGuardedSnapshotResume({ sessionName, sessionInfo, conta
       const started = formatSnapshotStart(evaluation, containerName);
       if (verbose) console.log(`[VERBOSE] In-place resume of ${sessionName}: ${started}`);
       await say(started);
+      if (cancelled()) return stopped();
       const startedAt = Date.now();
       const result = await resume();
       console.log(`[session-kill-resume] Snapshot resume of ${containerName} returned after ${Math.round((Date.now() - startedAt) / 1000)}s`);

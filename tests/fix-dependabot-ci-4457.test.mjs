@@ -13,7 +13,7 @@ const workflow = (number, id, extra = {}) => ({ id, workflow_id: 123, head_sha: 
 const ok = value => ({ code: 0, stdout: JSON.stringify(value) });
 const failure = { code: 1, stderr: 'HTTP 403' };
 
-function fixture(prs, { fail = [], view, list = number => [workflow(number, number)], cancel, rerun, read, mergeInfo } = {}) {
+function fixture(prs, { fail = [], view, list = number => [workflow(number, number)], cancel, rerun, read, mergeInfo, protection = false } = {}) {
   const identities = new Map();
   const events = [];
   const warnings = [];
@@ -28,6 +28,7 @@ function fixture(prs, { fail = [], view, list = number => [workflow(number, numb
       if (action === 'view' && view && !args.includes('comments')) return ok(view(Number(number)));
       return { code: 0, stdout: '' };
     }
+    if (action.includes('/branches/')) return protection === null ? failure : ok({ name: decodeURIComponent(action.split('/branches/')[1]), protected: protection });
     const pull = action.match(/\/pulls\/(\d+)$/);
     if (pull) {
       const n = Number(pull[1]);
@@ -256,4 +257,81 @@ test('an empty later pass reopens owned obligations after rate limits but never 
   await next.merge({ ciJournal });
   assert.deepEqual(next.events, ['rerun 1']);
   assert.match(next.warnings.join(' '), /unconfirmed/i);
+});
+
+import { DatabaseSync } from 'node:sqlite';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { cancellationJournal } from '../src/lib/github/fix/dependabot-journal.mjs';
+
+test('a contested cancellation receipt cannot stall polling or permit two owners', { timeout: 15000 }, async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'ci-journal-'));
+  const path = join(dir, 'requests.sqlite');
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const journal = await cancellationJournal(repository.fullName, path);
+  t.after(() => journal.close());
+  const writer = new DatabaseSync(path);
+  writer.exec('BEGIN IMMEDIATE');
+  const entry = { ...pr(1), mergeCi: { sha: sha(1) } };
+  const item = { id: 41, attempt: 1 };
+  let released = false;
+  const release = setTimeout(() => {
+    writer.exec('ROLLBACK');
+    released = true;
+  }, 100);
+  try {
+    assert.equal(await journal.reserve(entry, item), 1);
+    assert.ok(released);
+    assert.equal(await journal.reserve(entry, item), 0);
+  } finally {
+    clearTimeout(release);
+    writer.close();
+  }
+});
+
+test('protected or inaccessible bases cannot authorize cancellation', async () => {
+  for (const protection of [true, null]) {
+    const gh = fixture([pr(1), pr(2)], { protection });
+    await gh.merge();
+    assert.deepEqual(gh.events, ['merge 1', 'merge 2']);
+    assert.match(gh.warnings.join(' '), /protected|protection/);
+  }
+});
+
+test('a queued merge remains observable and is never submitted twice', async () => {
+  let merged = false;
+  const gh = fixture([pr(1), pr(2)], { mergeInfo: n => ({ merged: n === 1 || merged }), view: n => ({ ...pr(n), state: merged ? 'MERGED' : 'OPEN', isDraft: false, mergeStateStatus: 'CLEAN', statusCheckRollup: [] }) });
+  const result = await gh.merge();
+  await reconcileDependabot({ ...gh.options, result });
+  merged = true;
+  await reconcileDependabot({ ...gh.options, result });
+  assert.equal(result.pullRequests[1].outcome, 'merged');
+  assert.equal(gh.events.filter(event => event === 'merge 2').length, 1);
+});
+
+import { settleDependabotCi } from '../src/lib/github/fix/dependabot-ci.mjs';
+
+test('a late cancellation settles before solve without a later dependency pass', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'ci-final-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  let visible = false;
+  let passed = false;
+  const gh = fixture([pr(1), pr(2, { baseRefName: 'stable' }), pr(3)], {
+    fail: [3],
+    read: () => (visible ? null : { status: 'in_progress', run_attempt: 1 }),
+    list: n => [workflow(n, n, { head_branch: n === 2 ? 'stable' : 'main', status: n === 2 || passed ? 'completed' : 'in_progress', conclusion: n === 2 || passed ? 'success' : null, run_attempt: n === 1 && passed ? 2 : 1 })],
+  });
+  const result = await gh.merge({ ciJournal: join(dir, 'requests.sqlite') });
+  assert.ok(!gh.events.includes('rerun 1'));
+  visible = true;
+  const verify = async () => (await settleDependabotCi({ ...gh.options, result, log: () => {} })).map(item => [item.branch, item.status]);
+  assert.deepEqual(await verify(), [
+    ['main', 'pending'],
+    ['stable', 'success'],
+  ]);
+  passed = true;
+  assert.deepEqual(await verify(), [
+    ['main', 'success'],
+    ['stable', 'success'],
+  ]);
+  assert.equal(gh.events.filter(event => event === 'rerun 1').length, 1);
 });

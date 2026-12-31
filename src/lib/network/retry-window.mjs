@@ -8,18 +8,29 @@ export const networkRetryBudgetMs = () => Math.max(0, parseIntegerEnv('HIVE_MIND
 // when a custom sleeper returns early. Never schedule beyond a task deadline.
 export function createNetworkRetryWindow({ networkRetryBudgetMs: budget = networkRetryBudgetMs(), now = Date.now, signal } = {}) {
   const started = now();
-  const deadline = Math.min(started + budget, parseIntegerEnv('HIVE_MIND_DEADLINE_AT_MS', Infinity));
+  const valid = Number.isSafeInteger(started) && Number.isSafeInteger(budget) && budget > 0 && Number.isSafeInteger(started + budget);
+  const deadline = valid ? Math.min(started + budget, parseIntegerEnv('HIVE_MIND_DEADLINE_AT_MS', Infinity)) : 0;
   const cap = networkMaxDelayMs();
-  let scheduled = 0;
-  const remaining = () => Math.max(0, deadline - Math.max(now(), started + scheduled));
+  // Carry forward the latest observed or scheduled time. Clock rollback and
+  // custom sleepers must never refund transfer time or a previously spent wait.
+  let cursor = valid ? started : deadline;
+  const remaining = () => {
+    const current = now();
+    cursor = signal?.aborted || !Number.isFinite(current) ? deadline : Math.max(cursor, current);
+    return Math.max(0, deadline - cursor);
+  };
+  const reserve = delay => {
+    if (!Number.isFinite(delay) || delay < 0 || delay >= remaining()) return null;
+    cursor += delay;
+    return delay;
+  };
   return {
+    reserve,
     remaining,
-    expired: () => signal?.aborted || now() >= deadline,
+    expired: () => remaining() === 0,
     next(attempt, initial = 2000, multiplier = 2) {
       const delay = Math.min(cap, Math.max(1, initial * Math.max(1, multiplier) ** (attempt - 1)));
-      if (signal?.aborted || !Number.isFinite(delay) || delay >= remaining()) return null;
-      scheduled += delay;
-      return delay;
+      return reserve(delay);
     },
   };
 }

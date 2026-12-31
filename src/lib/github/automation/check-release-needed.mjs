@@ -43,7 +43,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 export function countChangesets({ dir = '.changeset', reader = readdirSync } = {}) {
   try {
     return reader(dir).filter(name => name.endsWith('.md') && name !== 'README.md').length;
-  } catch {
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
     return 0;
   }
 }
@@ -67,11 +68,11 @@ export async function githubReleaseExists({ runner, repository, version, require
   if (!repository) return null;
   const query = requiredAsset ? '{assets: [.assets[] | {name, state}]}' : '.id';
   const result = await runner('gh', ['api', `repos/${repository}/releases/tags/v${version}`, '--jq', query]);
-  if (result.code !== 0) return /HTTP 404|Not Found/i.test(`${result.stderr?.toString() ?? ''}${result.stdout?.toString() ?? ''}`) ? false : null;
-  if (!requiredAsset) return true;
+  if (result.code !== 0) return /\bHTTP 404\b/iu.test(result.stderr) ? false : null;
+  if (!requiredAsset) return /^[1-9]\d*$/u.test(result.stdout?.trim()) ? true : null;
   try {
     const { assets } = JSON.parse(result.stdout);
-    return Array.isArray(assets) ? assets.some(asset => asset.name === requiredAsset && asset.state === 'uploaded') : null;
+    return Array.isArray(assets) && assets.every(asset => typeof asset?.name === 'string' && asset.name && typeof asset.state === 'string' && asset.state) ? assets.some(asset => asset.name === requiredAsset && asset.state === 'uploaded') : null;
   } catch {
     return null;
   }
@@ -100,6 +101,7 @@ export async function decideRelease({ changesetCount, version, isPublished, hasG
 
   logger.log(`No changesets. Checking whether ${version} is already on npm...`);
   const published = await isPublished(version);
+  if (typeof published !== 'boolean') throw new Error('Could not verify npm registry state');
   if (published) {
     const released = await hasGithubRelease(version);
     if (released === false) {
@@ -108,7 +110,7 @@ export async function decideRelease({ changesetCount, version, isPublished, hasG
       logger.log(`Version ${version} is on npm but GitHub release v${version} is incomplete. Releasing it without a version bump (self-healing release).`);
       return { hasChangesets, changesetCount, shouldRelease: true, skipBump: true, version };
     }
-    if (released === null) throw new Error(`Could not check GitHub release v${version} and its assets. Re-run the release check once GitHub is reachable.`);
+    if (released !== true) throw new Error(`Could not check GitHub release v${version} and its assets. Re-run the release check once GitHub is reachable.`);
     logger.log(`Version ${version} is already published. Nothing to release.`);
     return { hasChangesets, changesetCount, shouldRelease: false, skipBump: false, version };
   }

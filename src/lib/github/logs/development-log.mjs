@@ -1,4 +1,6 @@
-import { preparePublication } from './publication-policy.mjs';
+import { isSessionFileId } from '../../sessions/log-path.mjs';
+import { reservePublication } from './retention.mjs';
+import { preparePublication, verifyPublicationCommit } from './publication-policy.mjs';
 import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
 import { isRecoveryWorkspaceBlocked } from '../../../recovery/workspace.mjs';
 import { promptText } from '../../prompts/prompt-text.mjs';
@@ -8,7 +10,7 @@ import path from 'node:path';
 import { sanitizeForPublication } from '../../logging/sanitize/token-sanitization.mjs';
 import { findResidualCredentialBlock } from '../../logging/sanitize-stream.mjs';
 import { sanitizeLogFileToFileBounded } from '../../logging/sanitize-worker.mjs';
-import { quietProbe } from '../../runtime/quiet-probe.mjs'; // issue #4221: keep read-only probe answers out of the attached log
+import { QUIET_PROBE, quietProbe } from '../../runtime/quiet-probe.mjs'; // issue #4221: keep read-only probe answers out of the attached log
 
 const sanitizePathSegment = (value, fallback) => {
   const raw = value === null || value === undefined || value === '' ? fallback : String(value);
@@ -83,21 +85,26 @@ export const fetchIssueType = async ({ owner, repo, issueNumber, $, log }) => {
   }
 };
 
+const regularLog = async filePath => {
+  const stat = await fs.lstat(filePath);
+  if (!stat.isFile()) throw new Error('Expected a regular development-log source');
+  return stat;
+};
+
 const fileExists = async filePath => {
   try {
-    const stat = await fs.stat(filePath);
-    return stat.isFile();
-  } catch {
+    await regularLog(filePath);
+    return true;
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
     return false;
   }
 };
 
 const writePrivatePublicationFile = async (destinationPath, content) => {
   const sanitized = await sanitizeForPublication(content);
-  await fs.writeFile(destinationPath, sanitized, { encoding: 'utf8', mode: 0o600 });
-  // writeFile preserves the mode of an existing file, so enforce it after
-  // every write as well.
-  await fs.chmod(destinationPath, 0o600);
+  await fs.rm(destinationPath, { force: true });
+  await fs.writeFile(destinationPath, sanitized, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
 };
 
 // Issue #2189: `sanitizeLogFileToFileBounded` creates its destination exclusively
@@ -139,7 +146,8 @@ const findCodexSessionFile = async ({ sessionId, homeDir }) => {
     const entries = await fs.readdir(sessionsRoot, { recursive: true });
     const match = entries.find(entry => typeof entry === 'string' && entry.includes('rollout-') && entry.endsWith(`-${sessionId}.jsonl`));
     return match ? path.join(sessionsRoot, match) : null;
-  } catch {
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
     return null;
   }
 };
@@ -150,7 +158,7 @@ const findCodexSessionFile = async ({ sessionId, homeDir }) => {
 // directories is the complete log instead of N truncated copies of the same
 // prefix. Returns the byte offset right after the copied slice.
 const copyLogSlice = async ({ logFile, destinationPath, logStartByte = 0 }) => {
-  const stat = await fs.stat(logFile);
+  const stat = await regularLog(logFile);
   await fs.chmod(logFile, 0o600);
   // The log was rotated/truncated since the previous collection: copy it whole.
   const start = Number.isFinite(logStartByte) && logStartByte > 0 && logStartByte <= stat.size ? logStartByte : 0;
@@ -218,7 +226,24 @@ const copyKnownSessionFiles = async ({ repositoryPath, sessionDirectory, session
   return copied;
 };
 
+const ensureSessionDirectory = async (root, relative) => {
+  await fs.mkdir(root, { recursive: true });
+  if (!(await fs.lstat(root)).isDirectory()) throw new Error('Expected a regular development-log root');
+  let sessionDirectory = root;
+  for (const segment of relative.split('/')) {
+    sessionDirectory = path.join(sessionDirectory, segment);
+    await fs.mkdir(sessionDirectory).catch(error => {
+      if (error.code !== 'EEXIST') throw error;
+    });
+    if (!(await fs.lstat(sessionDirectory)).isDirectory()) {
+      throw new Error(`Expected a regular directory in development-log session path ${relative}`);
+    }
+  }
+  return sessionDirectory;
+};
+
 export const writeDevelopmentLogArtifacts = async ({ repositoryPath, artifactRoot = repositoryPath, logFile, issueNumber, prNumber, tool, sessionId, branchName, rawCommand, logStartByte = 0, now = new Date(), homeDir = os.homedir() }) => {
+  if (sessionId != null && sessionId !== '' && !isSessionFileId(sessionId)) throw new Error('Invalid development-log session ID');
   if (!repositoryPath) {
     throw new Error('repositoryPath is required to write development-log artifacts');
   }
@@ -229,9 +254,7 @@ export const writeDevelopmentLogArtifacts = async ({ repositoryPath, artifactRoo
   const timestamp = now.toISOString().replace(/[:.]/g, '-');
   const sessionDirectoryName = safeFileName(sessionId || `run-${timestamp}`);
   const sessionRelativeDirectory = `${relativeDirectory}/sessions/${sessionDirectoryName}`;
-  const sessionDirectory = path.join(artifactRoot, sessionRelativeDirectory);
-
-  await fs.mkdir(sessionDirectory, { recursive: true });
+  const sessionDirectory = await ensureSessionDirectory(artifactRoot, sessionRelativeDirectory);
 
   let copiedLogRelativePath = null;
   let logSlice = { logStartByte: 0, logEndByte: 0 };
@@ -355,6 +378,9 @@ export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, reposit
   let artifacts = null;
   let artifactRoot;
   let publicationPaths = [];
+  let hashes;
+  let reservation;
+  let verifying = false;
   const installedFiles = [];
   let sessionPrepared = false;
   let stagingAttempted = false;
@@ -403,19 +429,10 @@ export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, reposit
       await verifyDevelopmentLogFile(path.join(artifactRoot, relativePath), relativePath);
     }
 
-    let sessionDirectory = repositoryPath;
-    for (const segment of artifacts.sessionRelativeDirectory.split('/')) {
-      sessionDirectory = path.join(sessionDirectory, segment);
-      await fs.mkdir(sessionDirectory).catch(error => {
-        if (error.code !== 'EEXIST') throw error;
-      });
-      if (!(await fs.lstat(sessionDirectory)).isDirectory()) {
-        throw new Error(`Expected a regular directory in development-log session path ${artifacts.sessionRelativeDirectory}`);
-      }
-    }
+    await ensureSessionDirectory(repositoryPath, artifacts.sessionRelativeDirectory);
     sessionPrepared = true;
     if ($) {
-      publicationPaths = await preparePublication(repositoryPath, $({ cwd: repositoryPath, signal: AbortSignal.timeout(30000) }), artifactRoot, artifacts);
+      publicationPaths = await preparePublication(repositoryPath, $({ ...QUIET_PROBE, cwd: repositoryPath, signal: AbortSignal.timeout(30000) }), artifactRoot, artifacts);
       if (!publicationPaths.length) {
         await log?.('Development log skipped by target ignore policy');
         await discardArtifacts();
@@ -423,6 +440,10 @@ export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, reposit
       }
       for (const warning of artifacts.hookWarnings || []) await log?.(warning.message, { level: 'warning' });
       await verifyDevelopmentLogFile(path.join(artifactRoot, artifacts.metadataRelativePath), artifacts.metadataRelativePath);
+      reservation = await reservePublication($({ ...QUIET_PROBE, cwd: repositoryPath, signal: AbortSignal.timeout(30000) }));
+      const files = publicationPaths.map(file => path.join(artifactRoot, file));
+      hashes = await $({ ...QUIET_PROBE, cwd: repositoryPath, signal: AbortSignal.timeout(30000) })`git hash-object --no-filters -- ${files}`;
+      if (hashes.code !== 0) return await rejected('Development log fingerprinting', hashes);
       if (artifacts.omitted.length) await log?.('Development log evidence pending retrieval. Keep the workspace and verify the manifest objects before cleanup.', { level: 'warning' });
     }
 
@@ -454,43 +475,55 @@ export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, reposit
     if (addResult.code !== 0) return await rejected('Development log staging', addResult);
 
     const diffResult = await $({ cwd: repositoryPath })`git diff --cached --quiet -- ${publicationPaths}`;
-    if (diffResult.code === 0) {
-      await log?.('ℹ️  Development log artifacts already committed');
-      return { ...artifacts, committed: false, pushed: false };
+    if (diffResult.code === 0 && !diffResult.signal && !diffResult.killed && !diffResult.error) {
+      const git = $({ ...QUIET_PROBE, cwd: repositoryPath, signal: AbortSignal.timeout(30000) });
+      const ref = 'refs/heads/' + branchName;
+      const target = branchName ? await git`git ls-remote --exit-code --refs origin ${ref}` : await git`git rev-parse HEAD`;
+      const [sha, remoteRef, ...extra] = String(target.stdout).trim().split('\t');
+      if (target.code !== 0 || target.error || target.signal || target.killed || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(sha) || extra.length || (branchName && remoteRef !== ref)) return await rejected('Development log existing publication verification', target);
+      await verifyPublicationCommit(git, sha, publicationPaths, hashes, { existing: true });
+      await log?.('ℹ️  Development log artifacts already committed and verified');
+      return { ...artifacts, committed: false, pushed: false, alreadyPublished: true };
     }
     if (diffResult.code !== 1) return await rejected('Development log staged comparison', diffResult);
 
-    const checked = await $({ cwd: repositoryPath, signal: AbortSignal.timeout(30000) })`git diff --cached --check -- ${publicationPaths}`;
+    const checked = await $({ ...QUIET_PROBE, cwd: repositoryPath, signal: AbortSignal.timeout(30000) })`git diff --cached --check -- ${publicationPaths}`;
     if (checked.code !== 0) return await rejected('Development log staged whitespace validation', checked);
     const commitMessage = prNumber ? `Add development log for issue #${issueNumber} PR #${prNumber}` : `Add development log for issue #${issueNumber}`;
+    verifying = true;
     const commitResult = await $({ cwd: repositoryPath })`git commit -m ${commitMessage} -- ${publicationPaths}`;
-    if (commitResult.code !== 0) return await rejected('Development log commit', commitResult);
+    if (commitResult.code !== 0) {
+      verifying = false;
+      return await rejected('Development log commit', commitResult);
+    }
 
     // Preserve the files if later logging or pushing fails after the commit.
     installedFiles.length = 0;
     sessionPrepared = false;
     stagingAttempted = false;
     committed = true;
+    const git = $({ ...QUIET_PROBE, cwd: repositoryPath, signal: AbortSignal.timeout(30000) });
+    const head = await git`git rev-parse HEAD`;
+    const sha = head.stdout?.toString().trim() || '';
+    if (head.code !== 0 || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(sha)) throw new Error('Cannot verify the development log commit. Push skipped.');
+    await verifyPublicationCommit(git, sha, publicationPaths, hashes);
+    verifying = false;
     await log?.('✅ Development log committed');
 
     if (!branchName) {
       await log?.('ℹ️  Development log committed locally; no branch name available for push');
       return { ...artifacts, committed: true, pushed: false };
     }
-
-    const git = $({ cwd: repositoryPath, signal: AbortSignal.timeout(30000) });
     const ref = 'refs/heads/' + branchName;
     const branch = await git`git symbolic-ref HEAD`;
-    const head = await git`git rev-parse HEAD`;
-    const sha = head.stdout?.toString().trim() || '';
-    if (branch.code !== 0 || String(branch.stdout).trim() !== ref || head.code !== 0 || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(sha)) {
+    if (branch.code !== 0 || String(branch.stdout).trim() !== ref) {
       await log?.('Development log committed locally. Could not verify the checked-out branch. Push skipped.', { level: 'warning' });
       return { ...artifacts, committed, pushed: false };
     }
     const push = await git`git push origin ${sha + ':' + ref}`;
     // A lost transport reply can still mean the remote accepted the commit.
     const remote = await git`git ls-remote --exit-code --refs origin ${ref}`;
-    const pushed = remote.code === 0 && String(remote.stdout).trim() === sha + '\t' + ref;
+    const pushed = remote.code === 0 && !remote.error && !remote.signal && !remote.killed && String(remote.stdout).trim() === sha + '\t' + ref;
     if (!pushed) {
       const diagnosis = diagnoseFailure('Development log remote verification', push.code !== 0 ? push : remote.code !== 0 ? remote : 'Remote branch has a different head');
       await log?.('⚠️  ' + diagnosis.message, { level: 'warning' });
@@ -506,6 +539,7 @@ export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, reposit
     diagnosis.secondary.push(...(cleanup.secondary || []));
     return { skipped: 'error', error, diagnosis, discarded: cleanup.discarded };
   } finally {
+    if (reservation && !verifying) await fs.rmdir(reservation).catch(error => log?.(diagnoseFailure('Development log verification cleanup', error).message, { level: 'warning' }));
     if (artifactRoot && !keepPreparation) await fs.rm(artifactRoot, { recursive: true, force: true }).catch(error => log?.(diagnoseFailure('Temporary artifact cleanup', error).message, { level: 'warning' }));
   }
 };

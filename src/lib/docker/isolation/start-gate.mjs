@@ -1,5 +1,5 @@
 import { sqliteCode } from '../../runtime/sqlite-code.mjs';
-import { startupCode, startupSyscall } from '../../cli/tasks/launch-failure.mjs';
+import { historyEvidence, startupCode, startupSyscall } from '../../cli/tasks/launch-failure.mjs';
 import { performance } from 'node:perf_hooks';
 import { shellQuote } from '../../runtime/shell-command.mjs';
 import { CONTAINER_LEGACY_GIT_CONFIG } from './git-config.mjs';
@@ -9,13 +9,15 @@ const DOCKER_START_GATE_WAIT_TENTHS = 3000;
 export function buildDockerStartGatePath(sessionId) {
   return sessionId ? `/tmp/hive-mind-disk-baseline-${sessionId}` : null;
 }
-export function buildDockerStartGatedCommand(taskCommand, sessionId, { failClosed = false, globalGitConfig = null } = {}) {
+export function buildDockerStartGatedCommand(taskCommand, sessionId, { failClosed = false, token = null, globalGitConfig = null } = {}) {
   const gitStartup = globalGitConfig ? `rm -f -- ${shellQuote(CONTAINER_LEGACY_GIT_CONFIG)} && (test -e ${shellQuote(globalGitConfig)} || (umask 077 && touch ${shellQuote(globalGitConfig)})) && ` : '';
   const launch = `${gitStartup}exec ${taskCommand}`;
   const gatePath = buildDockerStartGatePath(sessionId);
   if (!gatePath) return launch;
-  const requireGate = failClosed ? '[ -e "$gate" ] || exit 124; ' : '';
-  return `gate=${shellQuote(gatePath)}; trap 'exit 143' TERM HUP; trap 'exit 130' INT; i=0; while [ ! -e "$gate" ] && [ "$i" -lt ${DOCKER_START_GATE_WAIT_TENTHS} ]; do i=$((i+1)); sleep 0.1; done; ${requireGate}rm -f "$gate"; ${launch}`;
+  const handshake = token ? `gate="$gate".${shellQuote(token)}; (set -C; : > "$gate.ready") || exit 124; ` : '';
+  const receipt = token ? 'mv "$gate" "$gate.accepted" || exit 124; ' : 'rm -f "$gate"; ';
+  const requireGate = failClosed ? (token ? '[ -e "$gate" ] || { : > "$gate.expired"; exit 124; }; ' : '[ -e "$gate" ] || exit 124; ') : '';
+  return `gate=${shellQuote(gatePath)}; trap 'exit 143' TERM HUP; trap 'exit 130' INT; ${handshake}i=0; while [ ! -e "$gate" ] && [ "$i" -lt ${DOCKER_START_GATE_WAIT_TENTHS} ]; do i=$((i+1)); sleep 0.1; done; ${requireGate}${receipt}${launch}`;
 }
 
 // The parent starts its clock before detached launch. Reserve the final
@@ -41,7 +43,7 @@ export function preparationFailure(stage, error, reconciled) {
   const changedLink = stage === 'operator-auth' && error?.syscall === 'readlink' && safe === 'EINVAL';
   const retryable = cleaned && (changedLink || ['EAGAIN', 'EBUSY', 'EIO', 'ESTALE', 'ETIMEDOUT', 'SQLITE_BUSY', 'SQLITE_LOCKED'].includes(safe));
   const syscall = startupSyscall(error?.cause?.syscall ?? error?.syscall);
-  return { stage, code: safe, retryable, cleanup: cleaned ? 'verified' : 'unconfirmed', ...(syscall && { syscall }) };
+  return { stage, code: safe, ...(stage === 'sqlite-fork' && historyEvidence(error)), retryable, cleanup: cleaned ? 'verified' : 'unconfirmed', ...(syscall && { syscall }) };
 }
 
 // Exit 124 confirms the unreleased wrapper timed out. It cannot turn a

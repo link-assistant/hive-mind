@@ -17,6 +17,8 @@ if (scenario === 'empty') {
 } else if (scenario === 'quota-text') {
   process.stdout.write(quotaError);
   process.exitCode = 1;
+} else if (scenario === 'quota-no-reset' && format === 'stream-json' && !flags.includes('--input-format')) {
+  send({ event: 'result', result: { status: 'ERROR', error: 'Individual quota reached.', conversation_id: id } });
 } else if (format === 'stream-json' && flags.includes('--input-format')) {
   send({ event: 'init', conversation_id: id, init: { model: option('--model'), permission_mode: 'always-proceed' } });
   let turn = 0;

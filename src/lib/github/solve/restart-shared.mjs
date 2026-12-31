@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { inspectAgentWork } from '../../agents/tools/runtime/uncommitted-changes.mjs';
 import { codacyFeedback } from '../../../ci-state/lib/provider.mjs';
 import { pullUrlFor as hostingPullUrl } from '../../git-hosting/context.mjs';
 import { withForkSecurityNote, recheckForkSession } from '../repositories/fork-access.mjs';
@@ -40,7 +41,6 @@ const lib = await import('../../../lib.mjs');
 // ("⚠️ Could not rename log file: getLogFile is not a function").
 const { log, formatAligned, extractToolErrorCore, getLogFile, setLogFile } = lib;
 import { ensurePullRequestBaseBranch } from '../pulls/pr-base-guard.mjs';
-const { ensureAiToolScratchIgnored, filterAiToolScratchFromStatus } = await import('../../agents/ai-tool-scratch.mjs');
 const { RESOURCE_PHASE_RESTART_AFTER, RESOURCE_PHASE_RESTART_BEFORE, recordResourceSnapshot } = await import('../../cli/solve/resource-diagnostics.mjs');
 const { classifySessionResult } = await import('../../sessions/result.mjs'); // Issue #2316
 const { takeRepeatedToolCallFeedback } = await import('../../agents/tools/runtime/call-loop-guard.mjs');
@@ -143,51 +143,10 @@ export const cleanupPlaywrightMcpFolder = async (tempDir, argv = {}) => {
 export const checkForUncommittedChanges = async (tempDir, argv = {}) => {
   // First, clean up .playwright-mcp/ folder to prevent false positives (Issue #1124)
   await cleanupPlaywrightMcpFolder(tempDir, argv);
-  // Issue #2119: the same false positive, generalized - `.formal-ai/` and any
-  // other AI tool scratch directory must not read as the AI's uncommitted work.
-  await ensureAiToolScratchIgnored(tempDir, log);
-
-  try {
-    const gitStatusResult = await $({ cwd: tempDir })`git status --porcelain 2>&1`;
-    if (gitStatusResult.code === 0) {
-      const statusOutput = filterAiToolScratchFromStatus(gitStatusResult.stdout.toString().trim());
-      return statusOutput.length > 0;
-    }
-  } catch (error) {
-    reportError(error, {
-      context: 'check_uncommitted_changes',
-      tempDir,
-      operation: 'git_status',
-    });
-    // If we can't check, assume no uncommitted changes
-  }
-  return false;
+  return (await getUncommittedChangesDetails(tempDir)).length > 0;
 };
 
-/**
- * Get uncommitted changes details for display
- * @param {string} tempDir - Temporary directory path
- * @returns {Promise<string[]>}
- */
-export const getUncommittedChangesDetails = async tempDir => {
-  const changes = [];
-  try {
-    const gitStatusResult = await $({ cwd: tempDir })`git status --porcelain 2>&1`;
-    if (gitStatusResult.code === 0) {
-      const statusOutput = filterAiToolScratchFromStatus(gitStatusResult.stdout.toString().trim());
-      if (statusOutput) {
-        changes.push(...statusOutput.split('\n'));
-      }
-    }
-  } catch (error) {
-    reportError(error, {
-      context: 'get_uncommitted_changes_details',
-      tempDir,
-      operation: 'git_status',
-    });
-  }
-  return changes;
-};
+export const getUncommittedChangesDetails = async tempDir => (await inspectAgentWork({ tempDir, $, log })).changes;
 
 /**
  * Execute the AI tool (Claude, OpenCode, Codex, Agent, Gemini, Qwen) for a restart iteration
@@ -267,7 +226,7 @@ const executeToolIterationNow = async params => {
   await changes.beginRestartChanges();
   let toolResult = null;
   try {
-    if (argv.useAgentCommander && argv.tool !== 'antigravity') {
+    if (argv.useAgentCommander) {
       const agentCommanderLib = await import('../../agents/tools/agent-commander.mjs');
       await agentCommanderLib.resolvePlaywrightMcpForAgentCommander({ argv, log, tool: argv.tool || 'claude' });
 

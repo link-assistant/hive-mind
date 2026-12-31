@@ -35,12 +35,13 @@ async function readToolVersion() {
  * can pass the result as `dependabot` instead. `dependabotWaitTimeoutMs`
  * bounds the wait for Dependabot rebases and required checks (issue #4061).
  */
-export async function prepareUpdateDependenciesIssue({ repository, run = runCommand, warn = message => console.warn(message), log = null, reportDependenciesIssues = true, mergeDependabotPrs = true, dependabotWaitTimeoutMs = DEPENDABOT_WAIT_TIMEOUT_MS, dryRun = false, verbose = false, dependabot = null }) {
+export async function prepareUpdateDependenciesIssue({ repository, run = runCommand, warn = message => console.warn(message), log = null, reportDependenciesIssues = true, mergeDependabotPrs = true, dependabotWaitTimeoutMs = DEPENDABOT_WAIT_TIMEOUT_MS, dryRun = false, verbose = false, onDependabot = null, dependabot = null }) {
   // Issue #3413: merge before reading the default branch, so the latest commit
   // and the manifest inventory already include Dependabot's updates.
   const onProgress = event => log?.(fixProgressLogLine(event));
   if (mergeDependabotPrs && !dependabot) onProgress({ phase: 'dependabot-discovery' });
   const dependabotResult = dependabot || (mergeDependabotPrs ? await mergeDependabotPullRequests({ onProgress, repository, run, warn, log, dryRun, verbose, waitTimeoutMs: dependabotWaitTimeoutMs }) : { enabled: false, dryRun: Boolean(dryRun), method: null, listingError: null, pullRequests: [] });
+  if (!dependabot) await onDependabot?.(dependabotResult);
   onProgress({ phase: 'dependency-scan', remaining: dependabotResult.pullRequests.filter(pr => pr.outcome?.endsWith('requested') || pr.outcome === 'waiting-for-checks').length });
   const [languages, defaultBranch] = await Promise.all([detectLanguages(repository, run, warn), getDefaultBranch(repository, run, warn)]);
   const commit = await getLatestCommit(repository, defaultBranch, run, warn);

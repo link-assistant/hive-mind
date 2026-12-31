@@ -23,6 +23,6 @@ ENV PATH="/home/gitpod/.elan/bin:${PATH}"
 # Install Opam and Rocq (Coq theorem prover)
 RUN brew install opam
 RUN opam init --disable-sandboxing --auto-setup -y
-RUN opam repo add rocq-released https://rocq-prover.org/opam/released || true
-RUN eval $(opam env) && opam install rocq-prover -y || opam install coq -y || true
+RUN opam repo add rocq-released https://rocq-prover.org/opam/released
+RUN if opam install rocq-prover -y; then opam exec -- rocq --version; else echo "Warning: Rocq install failed, checking Coq instead" >&2; opam install coq -y && opam exec -- coqc --version; fi
 ENV PATH="/home/gitpod/.opam/default/bin:${PATH}"

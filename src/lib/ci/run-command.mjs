@@ -16,6 +16,7 @@
  * Uses only Node built-ins so it has no dependency on node_modules state.
  */
 
+import { confirmedCommand } from '../runtime/exec-receipt.mjs';
 import { spawn } from 'node:child_process';
 
 /** Error thrown by {@link runStrict} when a command exits non-zero. */
@@ -28,6 +29,8 @@ export class CommandFailedError extends Error {
     this.code = result.code;
     this.stdout = result.stdout;
     this.stderr = result.stderr;
+    this.signal = result.signal;
+    this.diagnostic = result.message;
   }
 }
 
@@ -61,33 +64,40 @@ export function isVerbose(env = process.env) {
  *
  * @param {string} command
  * @param {string[]} args
- * @param {{spawner?: typeof spawn, cwd?: string, env?: object, verbose?: boolean, logger?: Console}} [opts]
+ * @param {{spawner?: typeof spawn, cwd?: string, env?: object, verbose?: boolean, stream?: boolean, logger?: Console}} [opts]
  * @returns {Promise<{code:number, stdout:string, stderr:string, message:string}>}
  */
-export const runCommand = (command, args = [], { spawner = spawn, cwd, env, verbose = isVerbose(), logger = console } = {}) =>
+export const runCommand = (command, args = [], { spawner = spawn, cwd, env, verbose = isVerbose(), stream = true, logger = console } = {}) =>
   new Promise(resolve => {
     if (verbose) {
       logger.log(`[run] ${formatCommand(command, args)}${cwd ? ` (cwd: ${cwd})` : ''}`);
     }
-    const child = spawner(command, args, { stdio: ['inherit', 'pipe', 'pipe'], ...(cwd ? { cwd } : {}), ...(env ? { env } : {}) });
+    let settled = false;
+    const finish = result => {
+      if (settled) return;
+      settled = true;
+      if (verbose) logger.log(`[run] exit ${result.code}: ${formatCommand(command, args)}`);
+      resolve(result);
+    };
+    let child;
+    try {
+      child = spawner(command, args, { stdio: ['inherit', 'pipe', 'pipe'], ...(cwd ? { cwd } : {}), ...(env ? { env } : {}) });
+    } catch (error) {
+      finish({ code: 1, stdout: '', stderr: '', message: error.message });
+      return;
+    }
     let stdout = '';
     let stderr = '';
     child.stdout?.on('data', chunk => {
       stdout += chunk.toString();
-      process.stdout.write(chunk);
+      if (stream) process.stdout.write(chunk);
     });
     child.stderr?.on('data', chunk => {
       stderr += chunk.toString();
-      process.stderr.write(chunk);
+      if (stream) process.stderr.write(chunk);
     });
-    const finish = result => {
-      if (verbose) {
-        logger.log(`[run] exit ${result.code}: ${formatCommand(command, args)}`);
-      }
-      resolve(result);
-    };
     child.on('error', error => finish({ code: 1, stdout, stderr, message: error.message }));
-    child.on('close', code => finish({ code: code ?? 1, stdout, stderr, message: '' }));
+    child.on('close', (code, signal) => finish({ code: signal ? 1 : (code ?? 1), stdout, stderr, ...(signal ? { signal } : {}), message: signal ? `Terminated by ${signal}` : '' }));
   });
 
 /**
@@ -102,8 +112,8 @@ export const runCommand = (command, args = [], { spawner = spawn, cwd, env, verb
  */
 export async function runStrict(command, args = [], { runner = runCommand, ...opts } = {}) {
   const result = await runner(command, args, opts);
-  if (result.code !== 0) {
-    throw new CommandFailedError(command, args, result);
+  if (!confirmedCommand(result)) {
+    throw new CommandFailedError(command, args, { ...result, code: result?.code || result?.exitCode || 1 });
   }
   return result;
 }

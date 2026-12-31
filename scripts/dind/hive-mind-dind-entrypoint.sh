@@ -7,11 +7,19 @@
 
 cleanup=/usr/local/sbin/hive-mind-dind-clear-stale-pids
 
-if [ "${DIND_SKIP_DAEMON:-0}" != "1" ] && [ -x "$cleanup" ]; then
-  if [ "$(id -u)" -eq 0 ]; then
-    "$cleanup" || true
+warn_cleanup() {
+  echo "[hive-mind-dind] WARN: PID cleanup unconfirmed. Verify the nested daemon before launching tasks." >&2
+}
+
+if [ "${DIND_SKIP_DAEMON:-0}" != "1" ]; then
+  if [ ! -x "$cleanup" ]; then
+    warn_cleanup
+  elif [ "$(id -u)" -eq 0 ]; then
+    "$cleanup" || warn_cleanup
   elif command -v sudo >/dev/null 2>&1; then
-    sudo -n "$cleanup" || true
+    sudo -n "$cleanup" || warn_cleanup
+  else
+    warn_cleanup
   fi
 fi
 

@@ -33,10 +33,10 @@ export function getBackgroundTaskStats() {
 export function runInBackground(task, { label = 'background task', onError = null, logger = console } = {}) {
   stats.started += 1;
   stats.running += 1;
-  const report = error => {
+  const report = async error => {
     stats.failed += 1;
     try {
-      if (typeof onError === 'function') onError(error);
+      if (typeof onError === 'function') await onError(error);
       else logger.error(`[telegram-bot] ${label} failed:`, deliveryCode(error));
     } catch (reportError) {
       logger.error(`[telegram-bot] ${label} failed and reporting the failure failed too:`, deliveryCode(reportError), deliveryCode(error));

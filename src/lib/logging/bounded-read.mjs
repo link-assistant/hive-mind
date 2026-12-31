@@ -26,7 +26,7 @@
  *     one line at a time, so peak residency is one line instead of the file plus
  *     the array of its lines.
  *
- * All readers are non-throwing: a missing or unreadable log yields the caller's
+ * By default readers are non-throwing: a missing or unreadable log yields the caller's
  * empty value, exactly like the `readFile`-based code they replace.
  *
  * @see https://github.com/link-assistant/hive-mind/issues/2189
@@ -35,6 +35,7 @@
 import fsPromises from 'node:fs/promises';
 import { createReadStream as fsCreateReadStream } from 'node:fs';
 import readline from 'node:readline';
+import { StringDecoder } from 'node:string_decoder';
 
 /** Default ceiling for "read the log as text" helpers (head + tail combined). */
 export const DEFAULT_BOUNDED_LOG_BYTES = 4 * 1024 * 1024;
@@ -67,8 +68,13 @@ async function readRangeText(fsImpl, logPath, position, length) {
   const handle = await fsImpl.open(logPath, 'r');
   try {
     const buffer = Buffer.alloc(length);
-    const { bytesRead } = await handle.read(buffer, 0, length, position);
-    return buffer.subarray(0, bytesRead).toString('utf8');
+    let offset = 0;
+    while (offset < length) {
+      const { bytesRead } = await handle.read(buffer, offset, length - offset, position + offset);
+      if (!Number.isSafeInteger(bytesRead) || bytesRead <= 0 || bytesRead > length - offset) throw Object.assign(new Error('Log range incomplete'), { code: 'EIO' });
+      offset += bytesRead;
+    }
+    return buffer.toString('utf8');
   } finally {
     await handle.close();
   }
@@ -95,7 +101,8 @@ export async function readLogHeadText(logPath, { fsImpl = fsPromises, maxBytes =
 
 /**
  * Read at most `maxBytes` from the END of a log file. The excerpt is aligned to
- * the first newline inside the window so a caller never sees half a line.
+ * the first newline inside the window when available. Use strict mode to
+ * distinguish unavailable evidence from an empty log.
  *
  * @param {string} logPath
  * @param {object} [options]
@@ -103,7 +110,7 @@ export async function readLogHeadText(logPath, { fsImpl = fsPromises, maxBytes =
  * @param {number} [options.maxBytes=DEFAULT_BOUNDED_LOG_BYTES]
  * @returns {Promise<string>} Text (empty when the log cannot be read)
  */
-export async function readLogTailText(logPath, { fsImpl = fsPromises, maxBytes = DEFAULT_BOUNDED_LOG_BYTES, minByteOffset = 0 } = {}) {
+export async function readLogTailText(logPath, { fsImpl = fsPromises, maxBytes = DEFAULT_BOUNDED_LOG_BYTES, minByteOffset = 0, strict = false } = {}) {
   if (!logPath) return '';
   try {
     const { size } = await fsImpl.stat(logPath);
@@ -113,7 +120,8 @@ export async function readLogTailText(logPath, { fsImpl = fsPromises, maxBytes =
     if (start === 0 || start === minByteOffset) return text;
     const firstNewline = text.indexOf('\n');
     return firstNewline >= 0 ? text.slice(firstNewline + 1) : text;
-  } catch {
+  } catch (error) {
+    if (strict) throw error;
     return '';
   }
 }
@@ -185,26 +193,27 @@ export async function readLogTextBounded(logPath, { fsImpl = fsPromises, readFil
  * @param {boolean} [options.verbose=false]
  * @returns {Promise<any|null>} The first non-nullish result, or null
  */
-export async function scanLogChunks(logPath, onChunk, { fsImpl = fsPromises, chunkBytes = DEFAULT_LOG_CHUNK_BYTES, overlapBytes = LOG_CHUNK_OVERLAP_BYTES, verbose = false } = {}) {
+export async function scanLogChunks(logPath, onChunk, { minByteOffset = 0, fsImpl = fsPromises, chunkBytes = DEFAULT_LOG_CHUNK_BYTES, overlapBytes = LOG_CHUNK_OVERLAP_BYTES, verbose = false } = {}) {
   if (!logPath || typeof onChunk !== 'function') return null;
   const step = toPositiveInt(chunkBytes, DEFAULT_LOG_CHUNK_BYTES);
-  const overlap = Math.min(toPositiveInt(overlapBytes, LOG_CHUNK_OVERLAP_BYTES), step - 1);
+  const overlap = overlapBytes === 0 ? 0 : Math.min(toPositiveInt(overlapBytes, LOG_CHUNK_OVERLAP_BYTES), step - 1);
   let handle = null;
   try {
     const { size } = await fsImpl.stat(logPath);
     if (!size) return null;
     handle = await fsImpl.open(logPath, 'r');
     const buffer = Buffer.alloc(step);
-    let position = 0;
+    const decoder = new StringDecoder('utf8');
+    let position = minByteOffset;
     let carry = '';
     let chunks = 0;
     while (position < size) {
       const { bytesRead } = await handle.read(buffer, 0, step, position);
       if (!bytesRead) break;
-      const text = carry + buffer.subarray(0, bytesRead).toString('utf8');
+      const text = carry + decoder.write(buffer.subarray(0, bytesRead)) + (position + bytesRead >= size ? decoder.end() : '');
       chunks += 1;
       const isLast = position + bytesRead >= size;
-      const result = onChunk(text, { offset: position, isFirst: position === 0, isLast });
+      const result = onChunk(text, { offset: position, isFirst: position === minByteOffset, isLast });
       if (result !== undefined && result !== null) {
         if (verbose) console.log(`[VERBOSE] log-bounded-read: ${logPath} answered after ${chunks} chunk(s)`);
         return result;
@@ -236,35 +245,38 @@ export async function scanLogChunks(logPath, onChunk, { fsImpl = fsPromises, chu
  * @param {boolean} [options.verbose=false]
  * @returns {Promise<string>} Matching lines joined by newlines
  */
-export async function collectLogLinesMatching(logPath, pattern, { fsImpl = fsPromises, maxBytes = 65536, chunkBytes = DEFAULT_LOG_CHUNK_BYTES, verbose = false } = {}) {
+export async function collectLogLinesMatching(logPath, pattern, { minByteOffset = 0, fsImpl = fsPromises, maxBytes = 65536, chunkBytes = DEFAULT_LOG_CHUNK_BYTES, verbose = false } = {}) {
   if (!logPath || !(pattern instanceof RegExp)) return '';
   const limit = toPositiveInt(maxBytes, 65536);
   const collected = [];
   let collectedBytes = 0;
   let residual = '';
+  let oversized = false;
   await scanLogChunks(
     logPath,
     (text, { isLast }) => {
-      // `overlapBytes: 0` below means chunks never repeat content, so the only
-      // state to carry forward is the trailing partial line.
-      const source = residual ? residual + text : text;
-      const lines = source.split('\n');
-      residual = isLast ? '' : (lines.pop() ?? '');
-      for (const line of lines) {
+      const lines = text.split('\n');
+      for (const [index, part] of lines.entries()) {
+        // Never buffer an unbounded line or treat its suffix as a marker.
+        if (!oversized) {
+          residual += part;
+          oversized = Buffer.byteLength(residual) > limit;
+        }
+        if (!isLast && index === lines.length - 1) break;
         pattern.lastIndex = 0;
-        if (!pattern.test(line)) continue;
-        if (collectedBytes + line.length > limit) continue;
-        collected.push(line);
-        collectedBytes += line.length + 1;
+        if (!oversized && pattern.test(residual)) {
+          const bytes = Buffer.byteLength(residual) + (collected.length ? 1 : 0);
+          if (collectedBytes + bytes <= limit) {
+            collected.push(residual);
+            collectedBytes += bytes;
+          }
+        }
+        residual = '';
+        oversized = false;
       }
-      return undefined;
     },
-    { fsImpl, chunkBytes, overlapBytes: 0, verbose }
+    { fsImpl, chunkBytes, minByteOffset, overlapBytes: 0, verbose }
   );
-  if (residual) {
-    pattern.lastIndex = 0;
-    if (pattern.test(residual) && collectedBytes + residual.length <= limit) collected.push(residual);
-  }
   return collected.join('\n');
 }
 
@@ -323,7 +335,7 @@ export async function scanLogTextChunks(logPath, onText, { fsImpl = fsPromises, 
  * @param {object} [options] - As {@link collectLogLinesMatching}, plus `readFile`
  * @returns {Promise<string>}
  */
-export async function readLogMarkerLines(logPath, pattern, { fsImpl = fsPromises, readFile = null, maxBytes = 65536, chunkBytes = DEFAULT_LOG_CHUNK_BYTES, verbose = false } = {}) {
+export async function readLogMarkerLines(logPath, pattern, { minByteOffset = 0, fsImpl = fsPromises, readFile = null, maxBytes = 65536, chunkBytes = DEFAULT_LOG_CHUNK_BYTES, verbose = false } = {}) {
   if (!logPath || !(pattern instanceof RegExp)) return '';
   let statable = true;
   try {
@@ -331,19 +343,22 @@ export async function readLogMarkerLines(logPath, pattern, { fsImpl = fsPromises
   } catch {
     statable = false;
   }
-  if (statable) return collectLogLinesMatching(logPath, pattern, { fsImpl, maxBytes, chunkBytes, verbose });
+  if (statable) return collectLogLinesMatching(logPath, pattern, { fsImpl, minByteOffset, maxBytes, chunkBytes, verbose });
   const read = readFile || fsImpl.readFile.bind(fsImpl);
   try {
-    const text = String(await read(logPath, 'utf8'));
+    const text = Buffer.from(await read(logPath, 'utf8'))
+      .subarray(minByteOffset)
+      .toString('utf8');
     const limit = toPositiveInt(maxBytes, 65536);
     const collected = [];
     let collectedBytes = 0;
     for (const line of text.split('\n')) {
       pattern.lastIndex = 0;
       if (!pattern.test(line)) continue;
-      if (collectedBytes + line.length > limit) continue;
+      const bytes = Buffer.byteLength(line) + (collected.length ? 1 : 0);
+      if (collectedBytes + bytes > limit) continue;
       collected.push(line);
-      collectedBytes += line.length + 1;
+      collectedBytes += bytes;
     }
     return collected.join('\n');
   } catch (error) {
@@ -399,15 +414,17 @@ export async function forEachLogLine(logPath, onLine, { createReadStream = fsCre
  * @param {string} filePath
  * @param {object} [options]
  * @param {object} [options.fsImpl=fsPromises]
+ * @param {boolean} [options.strict=false] Propagate read failures before rewriting the source.
  * @returns {Promise<boolean>}
  */
-export async function fileEndsWithNewline(filePath, { fsImpl = fsPromises } = {}) {
+export async function fileEndsWithNewline(filePath, { fsImpl = fsPromises, strict = false } = {}) {
   try {
     const { size } = await fsImpl.stat(filePath);
     if (!size) return false;
     const text = await readRangeText(fsImpl, filePath, size - 1, 1);
     return text === '\n' || text === '\r';
-  } catch {
+  } catch (error) {
+    if (strict) throw error;
     return false;
   }
 }

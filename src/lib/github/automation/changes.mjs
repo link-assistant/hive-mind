@@ -1,4 +1,12 @@
+import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
 import { fetchJsonWithRetry } from '../../network/retry.mjs';
+
+// Filters on the request do not establish the identity of the response.
+const greenRuns = body => {
+  if (body?.message || body?.errors || !Array.isArray(body?.workflow_runs) || !Number.isSafeInteger(body.total_count) || body.total_count < body.workflow_runs.length) return [];
+  return body.workflow_runs.filter(run => Number.isSafeInteger(run?.id) && run.id > 0 && run.status === 'completed' && run.conclusion === 'success');
+};
+const greenPush = (run, branch) => Boolean(branch) && run.event === 'push' && run.head_branch === branch;
 
 /**
  * Ask whether a previous PR head already has a successful run of *this*
@@ -67,23 +75,24 @@ export async function previousHeadWasTested(sha, baseSha) {
     // unasked question read the same in the log, which cost a round of CI to
     // tell apart.
     console.log(`Successful runs of ${workflowFile} at ${sha}: ${count} (asked ${endpoint})`);
-    if (!baseSha) return count > 0;
-    if (!Array.isArray(body?.workflow_runs)) return false;
+    const matching = greenRuns(body).filter(run => run.head_sha === sha);
+    if (!baseSha) return process.env.GITHUB_EVENT_NAME === 'push' && matching.some(run => greenPush(run, process.env.GITHUB_REF_NAME));
     // The run's pull_requests field reflects the current PR, including refs
     // updated after testing. The detection step name is recorded at execution.
     const stepName = `Detect changes (base: ${baseSha})`;
-    const candidates = body.workflow_runs.filter(run => run.event === 'pull_request' && run.head_sha === sha && Number.isSafeInteger(run.id));
+    const candidates = matching.filter(run => run.event === 'pull_request').slice(0, 5);
     const results = await Promise.allSettled(
       candidates.map(async run => {
         const { response: jobsResponse, data } = await fetchJsonWithRetry(`${actionsUrl}/runs/${run.id}/jobs?filter=latest&per_page=100`, options);
         if (!jobsResponse.ok) return false;
         const { jobs } = data;
-        return Array.isArray(jobs) && jobs.some(job => job.conclusion === 'success' && job.steps?.some(step => step.name === stepName && step.conclusion === 'success'));
+        return !data.message && !data.errors && Array.isArray(jobs) && jobs.some(job => job.run_id === run.id && job.head_sha === sha && job.conclusion === 'success' && job.steps?.some(step => step.name === stepName && step.conclusion === 'success'));
       })
     );
+    if (results.some(result => result.status === 'rejected')) console.log('Failed to read one or more jobs for the previous PR head');
     return results.some(result => result.status === 'fulfilled' && result.value);
   } catch (error) {
-    console.log(`Run lookup for ${sha} failed (${error.message}); widening the comparison`);
+    console.log(`Run lookup for ${sha} failed (${diagnoseFailure('Actions run lookup', error).message}); widening the comparison`);
     return false;
   }
 }
@@ -104,7 +113,7 @@ export async function previousHeadWasTested(sha, baseSha) {
  */
 export async function lastGreenPushAncestor(afterSha, isUsable) {
   const branch = process.env.GITHUB_REF_NAME;
-  const workflowFile = process.env.GITHUB_WORKFLOW_REF.split('@')[0].split('/').pop();
+  const workflowFile = (process.env.CI_CALLER_WORKFLOW_REF || process.env.GITHUB_WORKFLOW_REF || '').split('@')[0].split('/').pop();
   if (!branch || !workflowFile) {
     console.log(`Cannot look up the last green head (missing ${!branch ? 'GITHUB_REF_NAME' : 'a workflow file name'})`);
     return null;
@@ -113,6 +122,7 @@ export async function lastGreenPushAncestor(afterSha, isUsable) {
   const endpoint = `${apiUrl}/repos/${process.env.GITHUB_REPOSITORY}/actions/workflows/${workflowFile}/runs?branch=${encodeURIComponent(branch)}&event=push&status=success&per_page=30`;
   try {
     const { response, data: body } = await fetchJsonWithRetry(endpoint, {
+      signal: AbortSignal.timeout(10_000),
       headers: {
         accept: 'application/vnd.github+json',
         authorization: `Bearer ${process.env.GITHUB_TOKEN || process.env.GH_TOKEN}`,
@@ -123,10 +133,9 @@ export async function lastGreenPushAncestor(afterSha, isUsable) {
       console.log(`Last green head lookup answered HTTP ${response.status} (asked ${endpoint})`);
       return null;
     }
-    const runs = body?.workflow_runs;
-    for (const run of Array.isArray(runs) ? runs : []) {
+    for (const run of greenRuns(body).filter(run => greenPush(run, branch))) {
       const sha = run?.head_sha;
-      if (isUsable(sha, afterSha)) {
+      if (sha !== afterSha && isUsable(sha, afterSha)) {
         console.log(`Last green ${branch} head with a successful ${workflowFile} push run: ${sha} (asked ${endpoint})`);
         return sha;
       }
@@ -134,7 +143,7 @@ export async function lastGreenPushAncestor(afterSha, isUsable) {
     console.log(`No successful ${workflowFile} push run on ${branch} is an ancestor of ${afterSha} (asked ${endpoint})`);
     return null;
   } catch (error) {
-    console.log(`Last green head lookup failed (${error.message})`);
+    console.log(`Last green head lookup failed (${diagnoseFailure('Actions run lookup', error).message})`);
     return null;
   }
 }

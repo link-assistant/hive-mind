@@ -6,6 +6,7 @@
 // model start. The global baseline therefore also pins `features.plugins`,
 // reports the synced catalog as a checkout (never as an enabled plugin), and
 // only a task scope that selected plugins re-enables the loader privately.
+import { cleanup } from './fixtures/dispose-before-removal.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -22,7 +23,7 @@ const cleanCodex = '[features]\nremote_plugin = false\nplugins = false\napps = f
 
 async function home(t, codexConfig = cleanCodex) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-3785-curated-'));
-  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  cleanup(t, () => fs.rm(root, { recursive: true, force: true }));
   await fs.mkdir(path.join(root, '.codex'), { recursive: true });
   await fs.mkdir(path.join(root, '.claude'), { recursive: true });
   await fs.writeFile(path.join(root, '.claude/settings.json'), JSON.stringify(claudeBaseline));
@@ -121,7 +122,7 @@ test('a synced curated catalog is a checkout to remove, never an enabled plugin,
 test('managed configuration cannot force the curated loader on', async t => {
   const root = await home(t);
   const managed = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-3785-curated-managed-'));
-  t.after(() => fs.rm(managed, { recursive: true, force: true }));
+  cleanup(t, () => fs.rm(managed, { recursive: true, force: true }));
   const target = path.join(managed, 'requirements.toml');
   await fs.writeFile(target, '[features]\nplugins = true\n');
   await assert.rejects(runAgentConfigAudit({ homeDir: root, requireClean: true, systemRoots: { claude: path.join(managed, 'claude'), codex: managed } }), /managed.*not clean/iu);
@@ -130,7 +131,7 @@ test('managed configuration cannot force the curated loader on', async t => {
 
 async function preflight(t, { requiredPlugins = [] } = {}) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-3785-curated-scope-'));
-  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  cleanup(t, () => fs.rm(root, { recursive: true, force: true }));
   const baseCodexHome = path.join(root, 'operator');
   const projectDir = path.join(root, 'checkout');
   await fs.mkdir(baseCodexHome);
@@ -153,7 +154,7 @@ async function preflight(t, { requiredPlugins = [] } = {}) {
 test('a task without plugin requirements keeps the scoped loader off', async t => {
   const f = await preflight(t);
   const result = await f.run();
-  t.after(() => result.dispose?.());
+  cleanup(t, () => result.dispose?.());
   assert.ok(f.seen.length > 0);
   assert.ok(f.seen.every(call => call.plugins === false && call.remote === false && call.apps === false));
   assert.equal(await fs.readFile(path.join(f.baseCodexHome, 'config.toml'), 'utf8'), cleanCodex);

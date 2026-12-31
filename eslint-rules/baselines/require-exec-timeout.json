@@ -1,28 +1,4 @@
 {
-  "src/lib/agents/tools/agent-commander.mjs": {
-    "count": 4,
-    "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
-  },
-  "src/lib/agents/tools/agent.mjs": {
-    "count": 4,
-    "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
-  },
-  "src/lib/agents/agents-md-claude-support.mjs": {
-    "count": 5,
-    "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
-  },
-  "src/lib/github/comments/bidirectional-interactive.mjs": {
-    "count": 4,
-    "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
-  },
-  "src/lib/agents/claude/runtime/uncommitted-changes.mjs": {
-    "count": 4,
-    "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
-  },
-  "src/lib/agents/tools/codex.mjs": {
-    "count": 4,
-    "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
-  },
   "src/lib/github/repositories/contributing-guidelines.mjs": {
     "count": 2,
     "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure. Issue #4221: `$(QUIET_PROBE)` calls were invisible to the rule until then and are counted too."
@@ -31,39 +7,15 @@
     "count": 5,
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
-  "src/lib/agents/tools/gemini.mjs": {
-    "count": 4,
-    "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
-  },
-  "src/lib/git/index.mjs": {
-    "count": 6,
-    "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
-  },
-  "src/lib/github/error-reporter.mjs": {
-    "count": 5,
-    "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure. Issue #4221: `$(QUIET_PROBE)` calls were invisible to the rule until then and are counted too."
-  },
   "src/lib/github/index.mjs": {
-    "count": 8,
+    "count": 7,
     "reason": "checkFileInBranch, checkGitHubPermissions, checkRepositoryWritePermission, checkMaintainerCanModifyPR, attachLogToGitHubOnce and fetchProjectIssues run only in solve/hive; the bot imports this module for parseGitHubUrl, validateGitHubEntityExistence (ghPrView, ghIssueView) and detectRepositoryVisibility, whose calls carry a signal (issue #4221)."
-  },
-  "src/lib/prompts/handoff-skill.mjs": {
-    "count": 2,
-    "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
   "src/lib/github/hive/search.mjs": {
     "count": 1,
     "reason": "Runs only in the hive CLI process, never inside a Telegram bot handler."
   },
   "src/lib/github/logs/log-upload.mjs": {
-    "count": 2,
-    "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
-  },
-  "src/lib/agents/tools/opencode.mjs": {
-    "count": 4,
-    "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
-  },
-  "src/lib/playwright/skill.mjs": {
     "count": 2,
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
@@ -79,21 +31,9 @@
     "count": 6,
     "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure."
   },
-  "src/lib/github/cli/protect-branch.mjs": {
-    "count": 5,
-    "reason": "Standalone protect-branch CLI script, never loaded by the Telegram bot."
-  },
   "src/lib/github/pulls/pull-request-changes.mjs": {
     "count": 1,
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
-  },
-  "src/lib/agents/tools/qwen.mjs": {
-    "count": 4,
-    "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
-  },
-  "src/lib/github/cli/reviewers-hive.mjs": {
-    "count": 1,
-    "reason": "Runs only in the review CLI process, never inside a Telegram bot handler."
   },
   "src/lib/github/solve/auto-continue.mjs": {
     "count": 5,
@@ -111,10 +51,6 @@
     "count": 1,
     "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure."
   },
-  "src/lib/github/pulls/auto-pr-fork-diagnostic.mjs": {
-    "count": 1,
-    "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure."
-  },
   "src/lib/github/pulls/auto-pr-placeholder.mjs": {
     "count": 7,
     "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure."
@@ -124,48 +60,24 @@
     "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure."
   },
   "src/lib/github/pulls/auto-pr.mjs": {
-    "count": 22,
+    "count": 21,
     "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure."
-  },
-  "src/lib/github/repositories/branch-divergence.mjs": {
-    "count": 13,
-    "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
-  },
-  "src/lib/github/repositories/branch-errors.mjs": {
-    "count": 6,
-    "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
-  },
-  "src/lib/github/repositories/branch.mjs": {
-    "count": 9,
-    "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
   "src/lib/github/solve/ensure-sub-issues.mjs": {
     "count": 5,
     "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure. Issue #4221: `$(QUIET_PROBE)` calls were invisible to the rule until then and are counted too."
-  },
-  "src/lib/github/solve/error-handlers.mjs": {
-    "count": 1,
-    "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure."
   },
   "src/lib/github/solve/escalate.mjs": {
     "count": 2,
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
   "src/lib/github/solve/execution.mjs": {
-    "count": 6,
+    "count": 5,
     "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure. Issue #4221: `$(QUIET_PROBE)` calls were invisible to the rule until then and are counted too."
   },
   "src/lib/github/solve/feedback.mjs": {
     "count": 8,
     "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure."
-  },
-  "src/lib/github/repositories/fork-detection.mjs": {
-    "count": 2,
-    "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure."
-  },
-  "src/lib/github/repositories/fork-sync.mjs": {
-    "count": 14,
-    "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler. Issue #4221: `$(QUIET_PROBE)` calls were invisible to the rule until then and are counted too."
   },
   "src/lib/github/solve/keep-working.mjs": {
     "count": 4,
@@ -187,10 +99,6 @@
     "count": 5,
     "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure."
   },
-  "src/lib/github/solve/progress-monitoring.mjs": {
-    "count": 4,
-    "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
-  },
   "src/lib/github/repositories/repo-setup.mjs": {
     "count": 8,
     "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure."
@@ -200,20 +108,16 @@
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
   "src/lib/github/repositories/repository.mjs": {
-    "count": 35,
+    "count": 34,
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler. Issue #4221: `$(QUIET_PROBE)` calls were invisible to the rule until then and are counted too."
   },
   "src/lib/github/solve/restart-shared.mjs": {
-    "count": 4,
+    "count": 2,
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
   "src/lib/github/solve/results.mjs": {
-    "count": 37,
+    "count": 36,
     "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure. Issue #4221: `$(QUIET_PROBE)` calls were invisible to the rule until then and are counted too."
-  },
-  "src/lib/github/solve/session-comments.mjs": {
-    "count": 6,
-    "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure."
   },
   "src/lib/github/solve/watch.mjs": {
     "count": 2,

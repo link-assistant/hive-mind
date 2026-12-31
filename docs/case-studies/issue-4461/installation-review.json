@@ -1,0 +1,41 @@
+{
+  "@sentry/node-cpu-profiler@2.5.0": {
+    "integrity": "sha512-meePImElzf1YOde/zItq4DrJonj8ewUJv2Ixof9pwoG9dCz9/jxYQTEy8tAjF6aaOwx8DRtzfA6xsecdCzJPtg==",
+    "script": true
+  },
+  "node-pty@1.1.0": {
+    "integrity": "sha512-20JqtutY6JPXTUnL0ij1uad7Qe1baT46lyolh2sSENDd4sTzKZ4nmAFkeAARDKwmlLjPx6XKRlwRUxwjOy+lUg==",
+    "script": true
+  },
+  "@qwen-code/audio-capture@0.26.1": {
+    "integrity": "sha512-MRI/JW31UMUjwJJO4Vd7zNQvGpUklBre5lEuNIAbVtq/60FNr8NDIlwB//VMT04WgYrXru9ndDHsEaZAE7bMlA==",
+    "script": true
+  },
+  "@github/keytar@7.10.6": {
+    "integrity": "sha512-mRW6cUsSG+nj4jp5gp8e91zPySaT73r+2JM6VyMZfrEgksjPmjSMr+tPGNOK3HUHV+GUU9B1LAiiYy/wmAnIxA==",
+    "script": true
+  },
+  "node-pty@1.0.0": {
+    "integrity": "sha512-wtBMWWS7dFZm/VgqElrTvtfMq4GzJ6+edFI0Y0zyzygUSZMgZdraDUMUhCIvkjhJjme15qWmbyJbtAx4ot4uZA==",
+    "script": true
+  },
+  "@openai/codex@0.164.0-linux-x64": {
+    "integrity": "sha512-XLAoaWsGOT2khzl+P4FYDPTkzAr9W0VFXFaVkqlFdkM0soa1gH/4S0wSD57Ek3HHwkirAEGz2/Mwehseh+l5Mg=="
+  },
+  "@google/gemini-cli@0.65.0": {
+    "integrity": "sha512-B+flaYBNqX2zO71I5/gu7ZsnI38NlpOl654HWz+bK8I/P5sGILQsbkTOQ5a9V+w1Q6QO3wf9PlqtuMsl7XxpNQ=="
+  },
+  "@qwen-code/qwen-code@0.26.1": {
+    "integrity": "sha512-4kpIzrlrgmawivim0yCZjr1AP5cfHTanyL7eL1g2R8WYU6QDBq7j9fiAye7REXL4EEXkRIq45D7+ngTw5n3GqQ=="
+  },
+  "@openai/codex@0.180.0-linux-x64": {
+    "integrity": "sha512-J4NDVus5omTCK+onN+a8KFUcXmP2ddc3FB/FPikrGQfIU5eJyMZ/5gu5bvp49+9pbbvx2YwO6VDMqmT+arcyQg=="
+  },
+  "agent-commander@0.30.0": {
+    "integrity": "sha512-adFJfngJyHLdYn4Ad2czy5l5OSjpflwM3mibbS6FHx90dQ0tiVk2wfRq6XIojw63tlneevEnn5/tRac5fsWWUQ=="
+  },
+  "lino-objects-codec@0.7.0": {
+    "integrity": "sha512-S+dhCEsw5UkcTvW5G5keM9g3+JbKuEL3W9ayE9rmlh/8/qYa1SRKCt2b+2Kt3WIgxbVWpYD6RjH1DD1wOxRnJg==",
+    "alias": "conversation-lino-codec"
+  }
+}

@@ -1,4 +1,8 @@
 #!/usr/bin/env node
+import { completeGitOutput } from '../../git/verified-output.mjs';
+import { validPath } from '../../git-hosting/hosts.mjs';
+import { checkoutProgress } from '../../cli/solve/checkout-progress.mjs';
+import { emitSolveProgress } from '../../cli/solve/progress.mjs';
 import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { currentHost, repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
@@ -15,6 +19,7 @@ if (typeof globalThis.use === 'undefined') {
 const use = globalThis.use;
 
 // Use command-stream for consistent $ behavior; wrap with rate-limit retry (#1726)
+import { cloneTransfer } from './clone-transfer.mjs';
 import { wrapDollarWithGhRetry } from '../rate-limit.mjs';
 const { QUIET_PROBE } = await import('../../runtime/quiet-probe.mjs'); // issue #2130: keep read-only probe payloads out of the attached log
 const $ = wrapDollarWithGhRetry((await use('command-stream')).$);
@@ -31,7 +36,7 @@ const { log, formatAligned } = lib;
 // Import exit handler
 import { safeExit } from '../../runtime/exit-handler.mjs';
 import { ensureAiToolScratchIgnored } from '../../agents/ai-tool-scratch.mjs';
-import { forkDestination, forkRepositoryName, namespaceOf, parseForkFullNameFromGhOutput } from './repository-names.mjs';
+import { forkDestination, sameRepositoryPath, forkRepositoryName, namespaceOf, parseForkFullNameFromGhOutput } from './repository-names.mjs';
 import { checkReplacementRepositoryBranchSafety } from '../../cli/solve/repository-safety.mjs';
 import { buildForkReplacementBlockedReason, buildForkReplacementSafetyCheckDescription } from '../../cli/solve/repository-recovery-message.mjs';
 // Issue #2192: GitHub throttles *anonymous* git downloads; a token must be sent
@@ -97,19 +102,22 @@ export const checkExistingForkOfRoot = async rootRepo => {
  * @param {string} expectedUpstream - The expected upstream repository (e.g., "owner/repo")
  * @returns {Promise<{isValid: boolean, isFork: boolean, parent: string|null, source: string|null, error: string|null, isNetworkError?: boolean}>}
  */
-export const validateForkParent = async (forkRepo, expectedUpstream) => {
+export const validateForkParent = async (forkRepo, expectedUpstream, run = $) => {
   // The wrapped gh executor owns the entire network window (#1311, #4419).
-  const networkErr = msg => ({ isValid: false, isFork: false, parent: null, source: null, error: msg, isNetworkError: true });
+  const unknown = error => ({ isValid: false, unverified: true, isFork: null, parent: null, source: null, error, isNetworkError: false });
+  const networkErr = msg => ({ ...unknown(msg), isNetworkError: true });
 
   try {
-    const forkInfoResult = await quietProbe($)`gh api repos/${forkRepo} --jq '{fork: .fork, parent: .parent.full_name, source: .source.full_name}'`;
+    const forkInfoResult = await quietProbe(run, { signal: AbortSignal.timeout(60000) })`gh api repos/${forkRepo} --jq '{name: .full_name, fork: .fork, parent: .parent.full_name, source: .source.full_name}'`;
     // Check for network errors in non-zero exit code
-    if (forkInfoResult.code !== 0) {
+    if (!completeGitOutput(forkInfoResult)) {
       if (describeTransientError(forkInfoResult, { truncatedReplyIsTransient: true }).transient) return networkErr(setupDiagnostic(forkInfoResult));
-      return { isValid: false, isFork: false, parent: null, source: null, error: `Failed to get fork info for ${forkRepo}` };
+      return unknown(`Failed to get fork info for ${forkRepo}`);
     }
 
     const forkInfo = JSON.parse(forkInfoResult.stdout.toString().trim());
+    const validProject = path => validPath(path) && path.includes('/') && (currentHost().name === 'gitlab' || path.split('/').length === 2);
+    if (!sameRepositoryPath(forkInfo?.name, forkRepo) || typeof forkInfo?.fork !== 'boolean' || forkInfo.error != null || forkInfo.errors != null || (forkInfo.fork ? !validProject(forkInfo.parent) : forkInfo.parent != null || forkInfo.source != null) || (forkInfo.source != null && !validProject(forkInfo.source))) return unknown('Incomplete fork identity');
     const isFork = forkInfo.fork === true;
     const parent = forkInfo.parent || null;
     const source = forkInfo.source || null;
@@ -120,8 +128,8 @@ export const validateForkParent = async (forkRepo, expectedUpstream) => {
 
     // The fork's PARENT (immediate upstream) should match expectedUpstream
     // The SOURCE (ultimate root) is also acceptable as it indicates the fork is part of the correct hierarchy
-    const parentMatches = parent === expectedUpstream;
-    const sourceMatches = source === expectedUpstream;
+    const parentMatches = sameRepositoryPath(parent, expectedUpstream);
+    const sourceMatches = sameRepositoryPath(source, expectedUpstream);
     if (parentMatches) {
       return { isValid: true, isFork: true, parent, source, error: null };
     }
@@ -136,7 +144,7 @@ export const validateForkParent = async (forkRepo, expectedUpstream) => {
   } catch (error) {
     if (describeTransientError(error).transient) return networkErr(setupDiagnostic(error));
     reportError(error, { context: 'validate_fork_parent', forkRepo, expectedUpstream, operation: 'check_fork_hierarchy' });
-    return { isValid: false, isFork: false, parent: null, source: null, error: `Error validating fork parent: ${error.message}` };
+    return unknown('Error validating fork parent');
   }
 };
 /**
@@ -321,22 +329,22 @@ export const setupRepository = async (argv, owner, repo, forkOwner = null, issue
 
     // Get current user (issue #1536: retry on transient network errors)
     const userResult = await $(QUIET_PROBE)`gh api user --jq .login`;
-    if (userResult.code !== 0) {
+    const currentUser = completeGitOutput(userResult) ? forkDestination(userResult.stdout.toString().trim()) : null;
+    if (!validPath(currentUser) || currentUser.includes('/')) {
       await log(`${formatAligned('❌', 'Error:', 'Failed to get current user')}`);
-      await safeExit(1, repositoryFailure('user lookup', userResult));
+      return safeExit(1, repositoryFailure('user lookup', userResult));
     }
-    const currentUser = forkDestination(userResult.stdout.toString().trim());
     // Check if user owns the repository (Issue #1206)
     // GitHub doesn't allow forking your own repositories and returns HTTP 403
     // When --fork is explicitly used, fail with a clear error and suggest --auto-fork
-    if (prepareOnly && currentUser === owner) return { repoToClone, forkedRepo, upstreamRemote, prForkOwner: forkOwner };
+    if (prepareOnly && sameRepositoryPath(currentUser, owner)) return { repoToClone, forkedRepo, upstreamRemote, prForkOwner: forkOwner };
     if (currentHost().name !== 'github') {
       if (currentUser === owner && !argv.prefixForkNameWithOwnerName) {
         const reason = `The fork destination matches ${owner}/${repo}. Choose another namespace, use --prefix-fork-name-with-owner-name or use --auto-fork.`;
         await log(reason, { level: 'error' });
         return safeExit(1, reason);
       }
-    } else if (currentUser === owner) {
+    } else if (sameRepositoryPath(currentUser, owner)) {
       await log('');
       await log(`${formatAligned('❌', 'CANNOT FORK OWN REPOSITORY', '')}`, { level: 'error' });
       await log('');
@@ -354,7 +362,7 @@ export const setupRepository = async (argv, owner, repo, forkOwner = null, issue
       await log('     Option 2: Work directly on the repository without forking');
       await log(`        Example: solve "${issueUrl || `${hostingRepositoryUrl(owner, repo)}/issues/<number>`}"`);
       await log('');
-      await safeExit(1, 'Cannot fork own repository - use --auto-fork or remove --fork flag');
+      return safeExit(1, 'Cannot fork own repository - use --auto-fork or remove --fork flag');
     }
 
     // Check for fork conflicts (Issue #344)
@@ -473,7 +481,9 @@ export const setupRepository = async (argv, owner, repo, forkOwner = null, issue
         await log('');
         await log('     Or use --no-fork to skip fork validation if you have write access.');
         await log('');
-        await safeExit(1, repositoryFailure('fork validation', forkValidation.error, true));
+        return safeExit(1, repositoryFailure('fork validation', forkValidation.error, true));
+      } else if (forkValidation.unverified) {
+        return safeExit(1, 'Cannot verify fork metadata. Check repository access before attempting replacement.');
       } else if (currentHost().name !== 'github') {
         // A shared workspace can contain an unrelated project with this
         // slug. GitHub's detached-fork recovery cannot establish ownership.
@@ -559,7 +569,7 @@ export const setupRepository = async (argv, owner, repo, forkOwner = null, issue
             await log(`  💡 Manual fix required: back up work, then: gh repo delete ${existingForkName} --yes`);
             await log(`     Then run this command again to create a proper fork of ${owner}/${repo}`);
             await log(`  🔧 Or force deletion (DANGEROUS): solve ${argv.url || argv['issue-url'] || argv._[0] || '<issue-url>'} --allow-force-non-fork-repository-deletion`);
-            await safeExit(
+            return safeExit(
               1,
               buildForkReplacementBlockedReason({
                 existingRepository: existingForkName,
@@ -573,14 +583,14 @@ export const setupRepository = async (argv, owner, repo, forkOwner = null, issue
         }
         await log(`${formatAligned('🔄', 'Auto-recovery:', 'Deleting non-fork repository and creating fresh fork...')}`);
         const deleteResult = await $`gh repo delete ${existingForkName} --yes 2>&1`;
-        if (deleteResult.code !== 0) {
+        if (!completeGitOutput(deleteResult)) {
           const delOut = (deleteResult.stderr?.toString() || '') + (deleteResult.stdout?.toString() || '');
           await log(`${formatAligned('❌', 'Delete failed:', delOut.split('\n')[0])}`, { level: 'error' });
           await log(/delete_repo/i.test(delOut) || (/HTTP 403/.test(delOut) && /admin rights/i.test(delOut)) ? `  💡 Token missing "delete_repo" scope. Hive Mind does not request it by default. Admin fix: gh auth refresh -h github.com -s delete_repo\n  🔧 Or no-scope alternative: gh repo rename ${existingForkName} ${existingForkName.split('/')[1]}-old (or gh repo archive ${existingForkName} --yes), then re-run with --prefix-fork-name-with-owner-name` : `  💡 Manual fix: gh repo delete ${existingForkName} --yes, then re-run`); // Issue #1651
           if (argv.verbose) await log(`${formatAligned('🔧', 'Full delete output:', delOut.trim())}`);
-          await safeExit(1, `Auto-recovery failed - ask the fork owner or Hive Mind administrator to delete, rename, or archive ${existingForkName}`);
+          return safeExit(1, `Auto-recovery failed - ask the fork owner or Hive Mind administrator to delete, rename, or archive ${existingForkName}`);
         }
-        await log(`${formatAligned('✅', 'Deleted:', existingForkName)}`);
+        await log(`${formatAligned('ℹ️', 'Deletion acknowledged:', existingForkName)}`);
         existingForkName = null; // Fall through to fork creation below
       }
     }
@@ -616,7 +626,7 @@ export const setupRepository = async (argv, owner, repo, forkOwner = null, issue
         // Parse actual fork name from output (e.g., "konard/netkeep80-jsonRVM already exists")
         // Issue #1819: repository names can contain dots, such as "*.github.io".
         const parsedForkName = parseForkFullNameFromGhOutput(forkOutput);
-        if (parsedForkName) {
+        if (parsedForkName && sameRepositoryPath(namespaceOf(parsedForkName), currentUser)) {
           actualForkName = parsedForkName;
         }
         if (forkResult.code === 0) {
@@ -822,7 +832,7 @@ Thank you!`;
         const pcv = await validateForkParent(actualForkName, `${owner}/${repo}`);
         if (pcv.isValid) {
           await log(`${formatAligned('✅', 'Fork parent validated:', `${pcv.parent}`)}`);
-        } else if (currentHost().name !== 'github') {
+        } else if (pcv.unverified || currentHost().name !== 'github' || !pcv.isFork || !sameRepositoryPath(pcv.source, `${owner}/${repo}`)) {
           return safeExit(1, `Cannot verify the newly created fork ${actualForkName} of ${owner}/${repo}.`);
         } else if (!pcv.isNetworkError) {
           await log(`${formatAligned('⚠️', 'WARNING:', `Fork failed validation (possible gh CLI bug, see issue #1518): ${pcv.error}`)}`, { level: 'warning' });
@@ -879,10 +889,9 @@ Thank you!`;
           await log(`     Error: ${forkValidation.error}`);
           await log('');
           await log('  💡 This is likely a temporary network issue.');
-          await log('     Continuing with the fork, but validation was skipped.');
-          await log('');
-          // Note: We continue here since this is someone else's fork and we can't verify it
+          return safeExit(1, repositoryFailure('fork validation', forkValidation.error, true));
         } else {
+          if (forkValidation.unverified) return safeExit(1, 'Cannot verify the source repository of this pull request.');
           // Fork parent mismatch detected
           await log('');
           await log(`${formatAligned('⚠️', 'FORK PARENT MISMATCH WARNING', '')}`, { level: 'warning' });
@@ -929,7 +938,7 @@ Thank you!`;
 // Re-exported so importers keep working.
 import { createNetworkRetryWindow } from '../../network/retry-window.mjs';
 import { checkSetupTransfer, checkSetupFetch, repositoryFailure, setupDiagnostic, RepositorySetupError } from '../../runtime/errors/repository-setup-failure.mjs';
-import { assertEmptyCloneTarget, preservePartialClone } from '../../git/fresh-clone.mjs';
+import { preservePartialClone } from '../../git/fresh-clone.mjs';
 const wait = interruptibleDelay;
 import { commandOutput, describeTransientError } from '../../runtime/errors/transient-errors.mjs';
 import { sanitizeCredentialText } from '../../logging/sanitize/credential-sanitization-core.mjs';
@@ -946,25 +955,35 @@ export const cloneRepository = async (repoToClone, tempDir, argv, owner, repo, o
   };
   // Only this loop may retry a broken transfer. A rate limit may also
   // interrupt a checkout, so its independent wait uses the same safeguard.
-  const clone = options.clone ?? wrapDollarWithGhRetry($.raw, { log, transientMaxAttempts: 1, beforeRateLimitRetry: preserve });
+  const progress = checkoutProgress({ repository: /^[\w.-]+(?:\/[\w.-]+)+$/u.test(repoToClone) ? repoToClone : owner + '/' + repo, emit: options.progress || emitSolveProgress });
+  const transfer = cloneTransfer({ $, progress, signal: options.signal, tempDir, log, preserve });
+  const clone = options.clone ?? transfer.clone;
   const window = createNetworkRetryWindow(options);
   const details = [];
-  await log(`\n${formatAligned('📥', 'Cloning repository:', repoToClone)}`);
+  const categories = new Set();
+  await log(`\n${formatAligned('📥', 'Cloning repository:', sanitizeCredentialText(repoToClone))}`);
   for (let attempt = 1; ; attempt++) {
-    await assertEmptyCloneTarget(tempDir);
     if (attempt > 1) await log(formatAligned('⏳', 'Clone attempt:', String(attempt)));
+    await transfer.begin();
     let cloneResult;
     try {
       // network-retry-ok: cloneRepository validates and preserves partial work. github-retry-ok: cloneRepository owns retries.
-      cloneResult = await clone`gh repo clone ${repoToClone} ${tempDir} 2>&1`;
+      cloneResult = await clone`gh repo clone ${repoToClone} ${tempDir} -- --progress 2>&1`;
     } catch (error) {
       // Some runners reject instead of resolving a non-zero command result.
       const failure = describeTransientError(error, { truncatedReplyIsTransient: true });
-      if (error?.name === 'AbortError') {
-        await preserve();
+      if (error?.name === 'AbortError' || options.signal?.aborted) {
+        progress.failed('CANCELLED');
+        if (!transfer.betweenTransfers) await preserve();
         throw error;
       }
+      if (transfer.betweenTransfers) throw error;
       cloneResult = { code: 1, stderr: failure.text };
+    }
+    if (options.signal?.aborted) {
+      progress.failed('CANCELLED');
+      await preserve();
+      options.signal.throwIfAborted();
     }
     // Issue #1957: `gh repo clone` (and the `git clone` it wraps) can exit 0 even when
     // the underlying transfer was interrupted — e.g. "fetch-pack: unexpected disconnect
@@ -987,6 +1006,8 @@ export const cloneRepository = async (repoToClone, tempDir, argv, owner, repo, o
 
     // Verify clone was successful (exit code 0 AND a valid working tree exists)
     if (cloneResult.code === 0 && repoIsValid) {
+      progress.verified();
+      if (categories.size) await log('[clone] recovered after ' + attempt + ' attempts (' + [...categories].join(', ') + '). First failure: ' + details[0]);
       await log(`${formatAligned('✅', 'Cloned to:', tempDir)}`);
       // Issue #2119: AI tools drop scratch state (`.formal-ai/`, `.playwright-mcp/`)
       // into the workspace. Exclude it here, once, so every later `git status` and
@@ -1014,11 +1035,13 @@ export const cloneRepository = async (repoToClone, tempDir, argv, owner, repo, o
       details.push(diagnostic);
     }
     const errorClassification = classifyCloneError(errorOutput);
+    categories.add(errorClassification.type);
     const network = errorClassification.type === 'NETWORK';
     const delay = network ? window.next(attempt) : attempt < 3 && errorClassification.retryable ? 2000 * 2 ** (attempt - 1) : null;
     try {
       await preserve();
     } catch (error) {
+      progress.failed('PRESERVATION_FAILED');
       return exit(1, repositoryFailure('clone - could not move partial checkout, inspect the working directory', diagnostic + '\n' + sanitizeCredentialText(error.message), false));
     }
     if (argv.verbose) await log(`[clone] attempt=${attempt} type=${errorClassification.type} remainingMs=${window.remaining()} partial=${partial} ${diagnostic}`, { verbose: true });
@@ -1028,15 +1051,22 @@ export const cloneRepository = async (repoToClone, tempDir, argv, owner, repo, o
         await ensureAuthenticatedGitTransport({ $, log, repair: true, reason: 'GitHub rejected the clone as unauthenticated' });
       }
       await log(formatAligned('⏳', 'Retrying:', `Waiting ${delay / 1000}s before attempt ${attempt + 1} (network budget ${Math.ceil(window.remaining() / 1000)}s remaining)`));
-      await sleep(delay);
+      progress.retry(errorClassification.type, delay);
+      try {
+        await sleep(delay, { signal: options.signal });
+      } catch (error) {
+        progress.failed('CANCELLED');
+        throw error;
+      }
       if (!network || !window.expired()) continue;
     }
+    progress.failed(errorClassification.type);
     // Non-retryable error or max retries reached - fail with detailed error
     await log('');
     await log(`${formatAligned('❌', 'CLONE FAILED', '')}`, { level: 'error' });
     await log('');
     await log('  🔍 What happened:');
-    await log(`     Failed to clone repository ${repoToClone}`);
+    await log(`     Failed to clone repository ${sanitizeCredentialText(repoToClone)}`);
     if (!errorClassification.retryable) {
       await log(`     Error type: ${errorClassification.description} (not retryable)`);
     } else {
@@ -1080,7 +1110,7 @@ export const cloneRepository = async (repoToClone, tempDir, argv, owner, repo, o
       await log('     1. Check authentication: gh auth status');
       await log('     2. Login if needed: gh auth login');
       await log(`     3. Verify access: gh repo view ${owner}/${repo}`);
-      if (argv.fork) await log(`     4. Check fork: gh repo view ${repoToClone}`);
+      if (argv.fork) await log(`     4. Check fork: gh repo view ${sanitizeCredentialText(repoToClone)}`);
       if (errorClassification.type === 'TRANSIENT') await log('     5. Wait and retry / check: https://www.githubstatus.com');
       if (errorClassification.type === 'RATE_LIMIT') await log('     5. Wait for rate limit to reset or use --token with different token');
       if (errorClassification.type === 'ANONYMOUS_RATE_LIMIT') {
@@ -1223,7 +1253,9 @@ export const checkoutPrBranch = async (tempDir, branchName, prForkRemote, prFork
   // First fetch all branches from remote (if not already fetched from pr-fork)
   if (!prForkRemote) {
     await log(`${formatAligned('📥', 'Fetching branches:', 'From remote...')}`);
+    emitSolveProgress({ phase: 'fetching' });
     const fetchResult = await $({ cwd: tempDir })`git fetch origin`;
+    emitSolveProgress({ phase: 'checkout' });
     checkSetupFetch(fetchResult, 'origin');
 
     if (fetchResult.code !== 0) {

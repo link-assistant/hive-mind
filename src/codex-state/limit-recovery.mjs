@@ -29,13 +29,32 @@ async function generation(directory) {
   }
 }
 
+// The shared volume is also writable by task processes. Never expose a
+// stored provider response or arbitrary diagnostic text through manager or IPC.
+function publicSample(sample) {
+  if (!sample) return;
+  const category = ['usable', 'quota', 'auth', 'storage', 'temporary', 'rate_limited', 'unknown'].includes(sample.category) ? sample.category : 'unknown';
+  const windows = [0, 1].map(index => {
+    const value = sample.windows?.[index];
+    return Number.isFinite(value) && value >= 0 && value <= 100 ? value : null;
+  });
+  return { verified: sample.verified === true && category === 'usable', category, windows };
+}
+
 async function readState(directory) {
   let input;
   try {
     input = await fs.open(join(directory, file), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     const stat = await input.stat();
     if (!stat.isFile() || stat.nlink !== 1 || stat.uid !== process.getuid() || (stat.mode & 0o077) !== 0 || stat.size > 4 * 1024 * 1024) throw new Error('Invalid Codex wait state');
-    return JSON.parse(await input.readFile('utf8'));
+    const state = JSON.parse(await input.readFile('utf8'));
+    if (!Number.isSafeInteger(state?.generation) || state.generation < 0 || !state.tasks || typeof state.tasks !== 'object' || Array.isArray(state.tasks)) throw new Error('Invalid Codex wait state');
+    for (const key of ['checkedAt', 'sharedCheckedAt', 'nextCheck', 'leaseUntil', 'lastSuccessfulProbe']) if (state[key] != null && !Number.isFinite(state[key])) throw new Error('Invalid Codex wait time');
+    for (const task of Object.values(state.tasks)) {
+      if (!Number.isFinite(task?.deadline) || (task.ready != null && !Number.isFinite(task.ready)) || (task.claimed != null && !Number.isFinite(task.claimed))) throw new Error('Invalid Codex wait task');
+    }
+    state.sample = publicSample(state.sample);
+    return state;
   } catch (error) {
     if (error.code === 'ENOENT') return { generation: 0, tasks: {} };
     // eslint-disable-next-line preserve-caught-error -- JSON parse errors may quote untrusted file contents
@@ -64,9 +83,23 @@ async function update(directory, operation) {
 export function quotaUsable(response) {
   if (response?.success !== true) return false;
   const primary = response.raw?.rate_limit;
-  const windows = [response.usage, ...(response.additionalRateLimits || [])];
-  const percentages = windows.flatMap(limit => [limit?.currentSession?.percentage, limit?.allModels?.percentage]).filter(Number.isFinite);
-  return primary?.allowed !== false && !primary?.limit_reached && !windows.some(limit => limit?.allowed === false || limit?.limitReached) && (primary?.allowed === true || percentages.length > 0) && percentages.every(value => value >= 0 && value < 100);
+  if (response.raw?.additional_rate_limits != null && !Array.isArray(response.raw.additional_rate_limits)) return false;
+  const extra = response.additionalRateLimits ?? [];
+  if (!Array.isArray(extra)) return false;
+  let verified = primary?.allowed === true;
+  const permits = (allowed, reached) => (allowed == null || allowed === true) && (reached == null || reached === false);
+  if (!permits(primary?.allowed, primary?.limit_reached)) return false;
+  for (const limit of [...(response.usage == null ? [] : [response.usage]), ...extra]) {
+    if (!limit || typeof limit !== 'object' || Array.isArray(limit) || !permits(limit.allowed, limit.limitReached)) return false;
+    for (const window of [limit.currentSession, limit.allModels]) {
+      const value = window?.percentage;
+      if (value == null) continue;
+      if (typeof value !== 'number' && !(typeof value === 'string' && /^\d+(?:\.\d+)?$/u.test(value.trim()))) return false;
+      if (!Number.isFinite(Number(value)) || Number(value) < 0 || Number(value) >= 100) return false;
+      verified = true;
+    }
+  }
+  return verified;
 }
 
 export async function freshUsage(directory = recoveryDirectory()) {
@@ -82,7 +115,7 @@ export async function signalAuthReady(directory = recoveryDirectory()) {
 }
 
 function needsCheck(state, marker, now) {
-  return state.changed || state.marker !== marker || ((state.leaseUntil || 0) <= now && (state.lease || now >= state.nextCheck || Object.values(state.tasks).some(task => !task.claimed && task.deadline > state.checkedAt && task.deadline <= now)));
+  return state.changed || state.marker !== marker || ((state.leaseUntil || 0) <= now && (state.lease || now >= state.nextCheck || Object.values(state.tasks).some(task => !task.claimed && task.deadline > (state.sharedCheckedAt ?? state.checkedAt) && task.deadline <= now)));
 }
 
 export async function registerWait(directory, id, deadline, now = Date.now(), resetAt = deadline) {
@@ -110,7 +143,7 @@ export async function checkWait(directory, id, { verify = freshUsage, now = Date
     const targeted = current.recheck && !needsCheck(state, marker, now());
     if (targeted && state.leaseUntil > now()) return 'waiting';
     if (targeted || needsCheck(state, marker, now())) {
-      delete current.recheck;
+      if (!targeted) delete current.recheck;
       state.target = targeted ? id : null;
       state.lease = lease;
       state.leaseUntil = now() + 10000;
@@ -136,16 +169,30 @@ export async function checkWait(directory, id, { verify = freshUsage, now = Date
   }
   const event = await update(directory, async state => {
     if (state.lease !== lease) return null;
+    const expired = now() >= state.leaseUntil;
     state.leaseUntil = 0;
     delete state.lease;
     if (state.changed || (await generation(directory)) !== marker) {
       state.changed = true;
       return null;
     }
+    if (expired) {
+      // A targeted request remains pending. A late shared answer must
+      // trigger fresh evidence for every waiting session.
+      if (!state.target) state.changed = true;
+      return null;
+    }
+    if (state.target) delete state.tasks[id].recheck;
     state.sample = { verified, category: verified ? 'usable' : response?.success ? 'quota' : ['auth', 'storage', 'temporary', 'rate_limited'].includes(response?.failureKind) ? response.failureKind : 'unknown', windows: ['currentSession', 'allModels'].map(name => response?.usage?.[name]?.percentage).map(value => (Number.isFinite(value) ? value : null)) };
+    // Targeted checks have a separate audience. Preserve both the next
+    // shared poll and deadlines that became due while this call was in flight.
+    state.sharedCheckedAt ??= state.checkedAt;
     state.checkedAt = now();
     if (response?.success) state.lastSuccessfulProbe = state.checkedAt;
-    state.nextCheck = now() + recheckMs;
+    if (!state.target) {
+      state.sharedCheckedAt = state.checkedAt;
+      state.nextCheck = state.checkedAt + recheckMs;
+    }
     state.generation++;
     const pending = Object.keys(state.tasks)
       .filter(key => !state.tasks[key].claimed && (!state.target || key === state.target))

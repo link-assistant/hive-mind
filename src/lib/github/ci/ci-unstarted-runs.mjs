@@ -86,6 +86,8 @@ export const classifyIncompleteRuns = async (runs = [], { getJobsCount, now = Da
   return classified;
 };
 
+const awaitingStart = run => UNSTARTED_KINDS.includes(run.kind) || (run.kind === RUN_KINDS.WAITING_FOR_RUNNER && run.jobs > 0);
+
 const KIND_TEXT = {
   [RUN_KINDS.CONCURRENCY_QUEUE]: 'not started: held by a concurrency queue (pending)',
   [RUN_KINDS.APPROVAL]: 'not started: approval needed',
@@ -115,10 +117,10 @@ export const describeIncompleteRun = run => {
 
 /** Short text for status lines (Telegram, phase markers). */
 export const summarizeUnstartedRuns = runs => {
-  const blocking = (runs || []).filter(run => UNSTARTED_KINDS.includes(run.kind));
+  const blocking = (runs || []).filter(awaitingStart);
   if (blocking.length === 0) return '';
   const first = blocking[0];
-  const what = first.kind === RUN_KINDS.APPROVAL ? `approval needed (${first.status})` : 'pending, concurrency queue';
+  const what = first.kind === RUN_KINDS.APPROVAL ? `approval needed (${first.status})` : first.kind === RUN_KINDS.WAITING_FOR_RUNNER ? 'queued, waiting for a runner' : 'pending, concurrency queue';
   const more = blocking.length > 1 ? ` (+${blocking.length - 1} more)` : '';
   return `${first.name || `run ${first.id}`} ${what}, ${jobsText(first.jobs)}, for ${formatDuration(first.ageMs || 0)}${more}`;
 };
@@ -127,8 +129,8 @@ export const summarizeUnstartedRuns = runs => {
  * Decide what the loop does about runs that have not started. Pure.
  *
  * The bounded wait applies only when every non-completed HEAD run is one that
- * has not started (concurrency queue or approval): while any run is running,
- * waiting for a runner, or is a ghost `queued` run (#4048 recovers those), the
+ * has not started (concurrency queue, runner wait or approval): while any run is running,
+ * of unknown job count, or is a ghost `queued` run (#4048 recovers those), the
  * loop keeps waiting as before.
  *
  * @param {Object} options
@@ -139,12 +141,13 @@ export const summarizeUnstartedRuns = runs => {
  * @returns {{ action: 'none'|'wait'|'notice'|'stop', runs: Array, kind?: string, reason?: string, ageMs?: number, stopAt?: number|null, message?: string, details?: string[] }}
  */
 export const decideUnstartedRunWait = ({ runs = [], noticePostedAt = null, config = {}, now = Date.now() } = {}) => {
-  const unstarted = runs.filter(run => UNSTARTED_KINDS.includes(run.kind));
+  const unstarted = runs.filter(awaitingStart);
   if (unstarted.length === 0 || unstarted.length !== runs.length) return { action: 'none', runs: unstarted };
   // The youngest run decides: every blocking run must be older than a threshold.
   const ageMs = Math.min(...unstarted.map(run => run.ageMs || 0));
   const approval = unstarted.some(run => run.kind === RUN_KINDS.APPROVAL);
-  const kind = approval ? RUN_KINDS.APPROVAL : RUN_KINDS.CONCURRENCY_QUEUE;
+  const runner = unstarted.some(run => run.kind === RUN_KINDS.WAITING_FOR_RUNNER);
+  const kind = approval ? RUN_KINDS.APPROVAL : runner ? RUN_KINDS.WAITING_FOR_RUNNER : RUN_KINDS.CONCURRENCY_QUEUE;
   const minute = 60 * 1000;
   const noticeMs = Math.max(0, Number(config.pendingNoticeMinutes) || 0) * minute;
   const stopMinutes = Number(config.pendingStopMinutes) || 0;
@@ -155,7 +158,7 @@ export const decideUnstartedRunWait = ({ runs = [], noticePostedAt = null, confi
   if (noticePostedAt == null) return { ...base, action: ageMs >= noticeMs || (stopByAge != null && stopByAge <= now) ? 'notice' : 'wait' };
   if (stopAt == null || now < stopAt) return { ...base, action: 'wait' };
   const reason = approval ? 'ci_approval_required' : 'ci_not_started';
-  const message = approval ? `Approval needed: ${unstarted.length} workflow run(s) on the HEAD commit have waited ${formatDuration(ageMs)} for a maintainer or environment approval and never started.` : `${unstarted.length} workflow run(s) on the HEAD commit have waited ${formatDuration(ageMs)} in a concurrency queue (status \`pending\`, no jobs) and never started.`;
+  const message = approval ? `Approval needed: ${unstarted.length} workflow run(s) on the HEAD commit have waited ${formatDuration(ageMs)} for a maintainer or environment approval and never started.` : runner ? `Workflow runs have waited at least ${formatDuration(ageMs)}, including queued jobs waiting for a runner.` : `${unstarted.length} workflow run(s) on the HEAD commit have waited ${formatDuration(ageMs)} in a concurrency queue (status \`pending\`, no jobs) and never started.`;
   return { ...base, action: 'stop', reason, message, details: unstarted.map(describeIncompleteRun) };
 };
 
@@ -200,7 +203,9 @@ export const buildUnstartedRunNoticeComment = ({ sha, runs = [], kind, ageMs = 0
   const short = String(sha || '').substring(0, 7) || 'HEAD';
   const approval = kind === RUN_KINDS.APPROVAL;
   const lines = [`## ⚠️ ${CI_WAIT_STUCK_MARKER}`, ''];
-  if (approval) {
+  if (runs.some(run => run.kind === RUN_KINDS.WAITING_FOR_RUNNER)) {
+    lines.push(`Workflow runs on \`${short}\` have waited at least ${formatDuration(ageMs)}. Some jobs are queued for a runner.`);
+  } else if (approval) {
     lines.push(`**Approval needed.** Every check run on \`${short}\` passed, but workflow runs on this commit are waiting for an approval and have not started for ${formatDuration(ageMs)}:`);
   } else {
     lines.push(`Every check run on \`${short}\` passed, but workflow runs on this commit have not started for ${formatDuration(ageMs)}. They are held by a \`concurrency\` group (status \`pending\`, no jobs): other runs of the same group are ahead of them.`);

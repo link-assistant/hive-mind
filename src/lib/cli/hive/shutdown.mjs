@@ -39,14 +39,14 @@ export const createShutdownManager = ({ log, safeExit, reportError, cleanErrorMe
   // This implements "send CTRL+C to solve command also" while still letting the AI session finish.
   async function forwardShutdownToActiveSolveChildren() {
     for (const child of activeSolveChildren) {
-      if (!child || child.pid == null) {
+      if (!Number.isSafeInteger(child?.pid) || child.pid <= 0 || child.exitCode != null || child.signalCode) {
         continue;
       }
       try {
         process.kill(child.pid, 'SIGTERM'); // positive pid → just the solve process, not its group
       } catch (signalError) {
         await log(`   ⚠️  Could not forward SIGTERM to solve (pid ${child.pid}): ${signalError.message}`, {
-          verbose: true,
+          level: 'warning',
         });
       }
     }
@@ -58,7 +58,7 @@ export const createShutdownManager = ({ log, safeExit, reportError, cleanErrorMe
   // so this also terminates codex and any grandchildren spawned by solve.
   async function forceKillActiveSolveChildren(signalName = 'SIGTERM') {
     for (const child of activeSolveChildren) {
-      if (!child || child.pid == null) {
+      if (!Number.isSafeInteger(child?.pid) || child.pid <= 0 || child.exitCode != null || child.signalCode) {
         continue;
       }
       try {
@@ -66,12 +66,12 @@ export const createShutdownManager = ({ log, safeExit, reportError, cleanErrorMe
       } catch (killError) {
         // The group may already be gone; fall back to signalling just the child.
         try {
-          child.kill(signalName);
-        } catch {
-          // Child already exited — nothing to do.
+          if (!child.kill(signalName)) await log(`   ⚠️ Could not confirm delivery of ${signalName} to solve (pid ${child.pid})`, { level: 'warning' });
+        } catch (error) {
+          await log(`   ⚠️ Could not signal solve (pid ${child.pid}): ${cleanErrorMessage(error)}`, { level: 'warning' });
         }
         await log(`   ⚠️  Could not signal solve process group (pid ${child.pid}): ${killError.message}`, {
-          verbose: true,
+          level: 'warning',
         });
       }
     }
@@ -113,7 +113,7 @@ export const createShutdownManager = ({ log, safeExit, reportError, cleanErrorMe
       // do NOT cap this wait — the issue requires that CTRL+C / `$ --stop` fully waits for each
       // running /solve to complete before shutting down. Because solve runs in its own detached
       // process group, the interrupt did not reach it, so it keeps running until done.
-      // Promise.all(issueQueue.workers) is the authoritative wait; a periodic progress line
+      // Promise.allSettled(issueQueue.workers) is the authoritative wait; a periodic progress line
       // makes it clear hive is still waiting (and is unref'd so it never blocks exit itself).
       const stats = issueQueue.getStats();
       let progressTimer = null;
@@ -124,7 +124,7 @@ export const createShutdownManager = ({ log, safeExit, reportError, cleanErrorMe
           const current = issueQueue.getStats();
           if (current.processing > 0) {
             const elapsed = Math.round((Date.now() - waitStart) / 1000);
-            log(`   ⏳ Still waiting for ${current.processing} solve worker(s) to finish (${elapsed}s elapsed)...`).catch(() => {});
+            log(`   ⏳ Still waiting for ${current.processing} solve worker(s) to finish (${elapsed}s elapsed)...`).catch(error => reportError(error, { context: 'monitor_issues_shutdown', operation: 'progress' }));
           }
         }, 15000);
         if (typeof progressTimer.unref === 'function') {
@@ -132,9 +132,16 @@ export const createShutdownManager = ({ log, safeExit, reportError, cleanErrorMe
         }
       }
 
-      await Promise.all(issueQueue.workers);
-      if (progressTimer) {
-        clearInterval(progressTimer);
+      try {
+        const results = await Promise.allSettled(issueQueue.workers);
+        const failed = results.filter(result => result.status === 'rejected');
+        if (failed.length)
+          throw new AggregateError(
+            failed.map(result => result.reason),
+            `${failed.length} worker(s) failed during shutdown`
+          );
+      } finally {
+        if (progressTimer) clearInterval(progressTimer);
       }
 
       // Perform cleanup if enabled and there were successful completions
@@ -152,6 +159,7 @@ export const createShutdownManager = ({ log, safeExit, reportError, cleanErrorMe
       });
       await log(`   ⚠️  Error during shutdown: ${cleanErrorMessage(error)}`, { level: 'error' });
       await log(`   📁 Full log file: ${absoluteLogPath}`);
+      return safeExit(1, 'Error during shutdown');
     }
 
     await safeExit(0, 'Process completed');

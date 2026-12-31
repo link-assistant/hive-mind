@@ -19,6 +19,12 @@ export function createOperations({ db, transaction, now = Date.now, random = Mat
  CREATE TABLE IF NOT EXISTS network_failures(
  service TEXT,owner TEXT,operation TEXT,part INTEGER,original TEXT,latest TEXT,
  PRIMARY KEY(service,owner,operation,part));
+ CREATE TABLE IF NOT EXISTS network_outcomes(
+ service TEXT,owner TEXT,operation TEXT,part INTEGER,summary TEXT,
+ PRIMARY KEY(service,owner,operation,part));
+ CREATE TRIGGER IF NOT EXISTS forget_network_outcomes AFTER DELETE ON network_operations BEGIN
+ DELETE FROM network_outcomes WHERE service=old.service AND owner=old.owner AND operation=old.operation AND part=old.part;
+ END;
  CREATE TRIGGER IF NOT EXISTS forget_network_failures AFTER DELETE ON network_operations BEGIN
  DELETE FROM network_failures WHERE service=old.service AND owner=old.owner AND operation=old.operation AND part=old.part;
  END;
@@ -26,6 +32,16 @@ export function createOperations({ db, transaction, now = Date.now, random = Mat
   const key = row => [row.service, String(row.owner), String(row.operation), row.part];
   const where = 'service=? AND owner=? AND operation=? AND part=?';
   const get = row => db.prepare('SELECT * FROM network_operations WHERE ' + where).get(...key(row));
+  // Keep one bounded summary per operation. Never store a payload, receipt
+  // or adapter error text here. Existing rows predate these observations.
+  function outcome(row) {
+    const record = db.prepare('SELECT summary FROM network_outcomes WHERE ' + where).get(...key(row));
+    if (record) return JSON.parse(record.summary);
+  }
+  function recordOutcome(row, detail) {
+    const summary = encode({ provider: row.service, ...detail });
+    db.prepare('INSERT INTO network_outcomes VALUES(?,?,?,?,?) ON CONFLICT(service,owner,operation,part) DO UPDATE SET summary=excluded.summary').run(...key(row), summary);
+  }
   // Only the private database reader can access excerpts. Do not include
   // them in health reports, public notifications, trace logs or replay data.
   function failures(row) {
@@ -49,7 +65,12 @@ export function createOperations({ db, transaction, now = Date.now, random = Mat
   function cancel(row) {
     return transaction(() => {
       const changed = db.prepare("UPDATE network_operations SET status='cancelled',reason='operator',generation=generation+1 WHERE " + where + " AND status IN ('ready','verify') AND lease<=?").run(...key(row), now()).changes;
-      if (changed) onChange(get(row));
+      if (changed) {
+        const current = get(row);
+        const prior = outcome(row);
+        recordOutcome(row, { phase: 'cancel', cause: 'operator', status: 'cancelled', effect: prior?.effect ?? 'unknown', attempt: prior?.attempt ?? current.attempts, deadline: prior?.deadline ?? null, cancellation: 'operator', retryable: false, next: 'none' });
+        onChange(current);
+      }
       return Boolean(changed);
     });
   }
@@ -60,8 +81,12 @@ export function createOperations({ db, transaction, now = Date.now, random = Mat
     const claim = transaction(() => {
       const prior = get(row);
       if (!prior || terminal.has(prior.status)) return;
-      const acquired = db.prepare("UPDATE network_operations AS n SET generation=generation+1,lease=?,status='verify' WHERE " + where + ' AND ready<=? AND lease<=? AND ' + ordered).run(now() + attemptMs + 5000, ...key(row), now(), now());
-      if (acquired.changes) return { ...prior, generation: prior.generation + 1 };
+      const expires = now() + attemptMs;
+      const acquired = db.prepare("UPDATE network_operations AS n SET generation=generation+1,lease=?,status='verify' WHERE " + where + ' AND ready<=? AND lease<=? AND ' + ordered).run(expires + 5000, ...key(row), now(), now());
+      if (!acquired.changes) return;
+      const observation = { attempt: prior.attempts + 1, generation: prior.generation + 1, deadline: expires };
+      recordOutcome(row, { ...observation, phase: 'claim', status: 'verify', cause: null, cancellation: null, effect: 'unknown', retryable: false, next: 'verify' });
+      return { ...prior, generation: observation.generation, observation };
     });
     if (!claim) return;
     const deadline = AbortSignal.timeout(attemptMs);
@@ -73,28 +98,35 @@ export function createOperations({ db, transaction, now = Date.now, random = Mat
     let fault;
     let evidence;
     try {
-      verdict = await withNetworkSlot(row.service, signal, async () => {
-        const prior = verifying ? await boundedProbe('verify effect', () => adapter.verify(entry), signal) : { status: 'absent' };
-        // A failed probe or an indeterminate read can never authorize a write.
-        if (!['absent', 'replayable'].includes(prior?.status)) return prior;
-        signal.throwIfAborted();
-        // A slot or an absence check can outlive this owner. Fence the
-        // actual write, including replay after another replica took over.
-        const at = now();
-        const renewed = db.prepare('UPDATE network_operations SET lease=? WHERE ' + where + " AND generation=? AND lease>? AND status='verify'").run(at + attemptMs + 5000, ...key(row), claim.generation, at);
-        if (!renewed.changes) return lostLease;
-        verifying = false;
-        dispatched = true;
-        const reply = await boundedProbe('apply effect', () => adapter.apply(entry), signal);
-        verifying = true;
-        return boundedProbe('verify receipt', () => adapter.verify(entry, reply), signal);
-      });
+      const request = () =>
+        withNetworkSlot(row.service, signal, async () => {
+          const prior = verifying ? await boundedProbe('verify effect', () => adapter.verify(entry), signal) : { status: 'absent' };
+          // A failed probe or an indeterminate read can never authorize a write.
+          if (!['absent', 'replayable'].includes(prior?.status)) return prior;
+          signal.throwIfAborted();
+          // A slot or an absence check can outlive this owner. Fence the
+          // actual write, including replay after another replica took over.
+          const at = now();
+          const renewed = db.prepare('UPDATE network_operations SET lease=? WHERE ' + where + " AND generation=? AND lease>? AND status='verify'").run(at + attemptMs + 5000, ...key(row), claim.generation, at);
+          if (!renewed.changes) return lostLease;
+          verifying = false;
+          dispatched = true;
+          const reply = await boundedProbe('apply effect', () => adapter.apply(entry), signal);
+          verifying = true;
+          return boundedProbe('verify receipt', () => adapter.verify(entry, reply), signal);
+        });
+      // Admit paced destinations before taking a shared service slot. Waiting
+      // on one chat must leave capacity for other chats and control messages.
+      const destination = adapter.destination?.(entry);
+      verdict = destination == null ? await request() : await withNetworkSlot(JSON.stringify([row.service, String(row.owner), String(destination)]), signal, request, 2);
     } catch (error) {
       fault = networkFailure(error, { write: !verifying, stage: verifying ? 'verify' : 'apply' });
       evidence = encode({ ...fault, ...diagnoseFailure('Network ' + fault.stage, error, { attempt: entry.attempt, at: new Date(now()).toISOString() }) });
       const retryAfter = retryFloor(error, now());
       if (!verifying && fault.certainty === 'refused' && !fault.transient) verdict = { status: 'blocked', code: fault.code };
-      else if (fault.code === 'certificate') verdict = { status: 'blocked', code: 'certificate' };
+      // Permission to check a receipt can be denied after a successful
+      // write. Stop automatic retries without asserting the write failed.
+      else if (['certificate', 'authentication', 'permission', 'proxy-authentication'].includes(fault.code)) verdict = { status: 'blocked', code: fault.code };
       else verdict = { status: !verifying && (!dispatched || fault.retry) ? 'absent' : 'unknown', offline: true, retryAfter };
     }
     if (verdict === lostLease) return;
@@ -111,6 +143,12 @@ export function createOperations({ db, transaction, now = Date.now, random = Mat
       const ready = terminal.has(status) ? 0 : Math.max(floor, now() + (partial ? 0 : backoff(claim.attempts + 1, { base: 3000, random })));
       const reason = confirmed ? null : verdict?.offline ? 'offline' : status === 'verify' ? 'reconcile' : status === 'blocked' ? (verdict.code ?? 'refused') : partial ? 'partial' : 'absent';
       db.prepare('UPDATE network_operations SET status=?,reason=?,lease=0,attempts=attempts+1,ready=?,floor=?,checkpoint=?,receipt=? WHERE ' + where).run(status, reason, ready, floor, partial ? encode(verdict.checkpoint) : claim.checkpoint, confirmed ? encode(verdict.receipt) : null, ...key(row));
+      const phase = verifying ? (dispatched ? 'receipt' : 'verify') : dispatched ? 'apply' : 'admission';
+      const effect = confirmed ? 'confirmed' : partial ? 'partial' : verifying && fault ? 'unknown' : !verifying && !dispatched ? 'unsent' : (fault?.certainty ?? (verdict?.status === 'absent' ? 'absent' : 'unknown'));
+      const next = { ready: partial ? 'continue' : 'apply', blocked: 'inspect', verify: 'verify', confirmed: 'none' }[status];
+      const cancellation = deadline.aborted && signal.reason === deadline.reason ? 'deadline' : parent?.aborted ? 'parent' : null;
+      const cause = fault?.code ?? (confirmed ? null : status === 'blocked' ? 'adapter-refusal' : reason);
+      recordOutcome(row, { ...claim.observation, phase, effect, next, cause, cancellation, retryable: status === 'ready', status });
       const result = get(row);
       onChange(result);
       return status;
@@ -121,5 +159,5 @@ export function createOperations({ db, transaction, now = Date.now, random = Mat
     }
     return state;
   }
-  return { enqueue, get, due, wake, cancel, run, failures };
+  return { enqueue, get, due, wake, cancel, run, failures, outcome };
 }

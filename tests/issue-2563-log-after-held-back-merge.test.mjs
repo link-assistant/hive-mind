@@ -104,10 +104,25 @@ test('the held-back notice and new AI work are published as one comment', async 
   const globalState = {};
   recordAiSessionFinished(sessionResult, globalState);
   const notices = [];
-  const result = await reportAutoMergeBlockedByIssue({ owner: 'link-foundation', repo: 'command-stream', prNumber: 206, issueNumber: '205', mergeBlockers: blockers, globalState, commandRunner: () => assert.fail('no separate comment is posted'), attachLogWithNotice: async notice => notices.push(notice) > 0 });
+  const result = await reportAutoMergeBlockedByIssue({
+    owner: 'link-foundation',
+    repo: 'command-stream',
+    prNumber: 206,
+    issueNumber: '205',
+    mergeBlockers: blockers,
+    globalState,
+    commandRunner:
+      () =>
+      async (strings, ...values) => {
+        assert.match(String.raw(strings, ...values), /comments --paginate --slurp$/);
+        return { code: 0, stdout: '[[]]' };
+      },
+    attachLogWithNotice: async notice => notices.push(notice) > 0,
+  });
   assert.deepEqual(result, { posted: true, reason: 'issue_unavailable', combinedWithLog: true });
   assert.equal(notices.length, 1);
-  assert.match(notices[0], /Auto-merge blocked: this pull request is ready/);
+  assert.match(notices[0], /Auto-merge blocked: resolve the blockers below/);
+  assert.doesNotMatch(notices[0], /this pull request is ready/);
 });
 
 test('without new AI work, or when the combined upload fails, only the notice is posted', async () => {
@@ -155,7 +170,7 @@ test('the re-uploaded log comment has cost estimation, context and tokens usage 
     const bodies = [];
     const $ = first => async () => {
       if (first?.stdin) bodies.push(JSON.parse(first.stdin).body);
-      return { code: 0, stdout: first?.stdin ? '{"id":6018810946}' : 'public', stderr: '' };
+      return { code: 0, stdout: first?.stdin ? JSON.stringify({ id: 6018810946, body: JSON.parse(first.stdin).body }) : 'public', stderr: '' };
     };
     const target = { logFile, targetType: 'pr', targetNumber: 206, owner: 'link-foundation', repo: 'command-stream', $, log: async () => {}, recordResources: async () => {} };
     const argv = { tool: 'codex', model: 'gpt-6.1-sol', think: 'xhigh', subSessionSize: '150k', _compaction: { limit: 150000 } };

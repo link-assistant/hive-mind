@@ -10,6 +10,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/1979
  */
 
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import { __setIsolationRunnerForTests, buildDockerTaskContainerCompletionAction, getActiveSessionCount, monitorSessions, resetSessionMonitorForTests, resolveDockerTaskContainerKeepPolicy, trackSession } from '../src/lib/sessions/monitor/index.mjs';
 import { assert, getFailCount, printSummary } from './test-helpers.mjs';
 
@@ -42,6 +43,7 @@ async function runCompletedDockerSession({ status, exitCode, env = {} }) {
       command: 'solve',
       isolationBackend: 'docker',
       sessionId: sessionName,
+      executionUuid: sessionName,
       tool: 'codex',
     },
     false
@@ -49,9 +51,9 @@ async function runCompletedDockerSession({ status, exitCode, env = {} }) {
 
   const bot = {
     telegram: {
-      editMessageText: async (chatId, messageId, _inlineMessageId, text, options) => {
+      editMessageText: withEditReceipt(async (chatId, messageId, _inlineMessageId, text, options) => {
         edits.push({ chatId, messageId, text, options });
-      },
+      }),
       sendMessage: async () => {
         throw new Error('Expected monitor to edit the original Telegram message');
       },
@@ -60,9 +62,12 @@ async function runCompletedDockerSession({ status, exitCode, env = {} }) {
 
   await monitorSessions(bot, false, {
     env,
+    dockerPreservationRun: async (_cmd, args) => ({ stdout: args[1] === 'inspect' ? JSON.stringify(['a'.repeat(64), '/' + sessionName, 'exited', exitCode, '2026-06-24T10:00:00.000Z', '2026-06-24T10:03:00.000Z', sessionName, sessionName, 'task-image']) : '' }),
     statusProvider: async sessionId => ({
+      processIds: { containerId: 'a'.repeat(64) },
       exists: true,
       uuid: sessionId,
+      sessionName,
       dockerState: 'exited',
       status,
       exitCode,
@@ -106,11 +111,11 @@ const executedWithoutExitAction = buildDockerTaskContainerCompletionAction({
   exitCode: null,
   status: 'executed',
 });
-assert(executedWithoutExitAction.shouldRemove === true, 'executed docker status without an exit code is removed after liveness checks pass');
+assert(!executedWithoutExitAction.successful && !executedWithoutExitAction.shouldRemove, 'executed docker status without an exit code is retained');
 
 const success = await runCompletedDockerSession({ status: 'executed', exitCode: 0 });
 assert(success.removals.length === 1, 'successful docker task removes the container by default');
-assert(success.removals[0].containerName === success.sessionName, 'cleanup targets the session UUID container name');
+assert(success.removals[0]?.containerName === 'a'.repeat(64), 'cleanup targets the immutable container ID');
 assert(!success.edits[0].text.includes('Docker container kept'), 'successful default cleanup does not show keep instructions');
 assert(success.activeCount === 0, 'successful docker session is untracked after cleanup attempt');
 

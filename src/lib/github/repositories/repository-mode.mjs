@@ -62,7 +62,7 @@ export function buildOpenIssuesApiArgs({ owner, repo, perPage = MAX_SUB_ISSUES_P
   // Query parameters must be part of the endpoint string: `gh api -f key=value`
   // switches the request to POST, which makes this endpoint fail with
   // HTTP 422 ("title wasn't supplied").
-  return ['api', `repos/${owner}/${repo}/issues?state=open&sort=created&direction=asc&per_page=${safePerPage}`, '--paginate'];
+  return ['api', `repos/${owner}/${repo}/issues?state=open&sort=created&direction=asc&per_page=${safePerPage}`, '--paginate', '--slurp'];
 }
 
 /**

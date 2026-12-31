@@ -41,6 +41,7 @@ const FUNCTION_TYPES = new Set(['FunctionDeclaration', 'FunctionExpression', 'Ar
 
 function memberName(node) {
   if (node.type === 'Identifier') return node.name;
+  if (node.type === 'MemberExpression' && node.computed && node.property.type === 'Literal') return node.property.value;
   if (node.type === 'MemberExpression' && !node.computed && node.property.type === 'Identifier') return node.property.name;
   return null;
 }
@@ -60,6 +61,7 @@ function startsWithDocker(node) {
 
 /** The name to show for a slow awaited expression, or null when it is not slow. */
 function slowCallName(node, slowCalls) {
+  if (node.type === 'ChainExpression') return slowCallName(node.expression, slowCalls);
   if (node.type === 'TaggedTemplateExpression') {
     return startsWithDocker(node.quasi) ? 'docker' : null;
   }
@@ -72,14 +74,15 @@ function slowCallName(node, slowCalls) {
 }
 
 /** Resolve a handler argument to the function that runs, or null when it cannot be seen. */
-function resolveHandler(sourceCode, node) {
+function resolveHandler(sourceCode, node, seen = new Set()) {
   if (FUNCTION_TYPES.has(node.type)) return node;
   if (node.type !== 'Identifier') return null;
   const variable = findVariable(sourceCode, node);
   const definition = variable?.defs.length === 1 ? variable.defs[0] : null;
-  if (!definition) return null;
+  if (!definition || seen.has(variable)) return null;
+  seen.add(variable);
   if (definition.type === 'FunctionName') return definition.node;
-  if (definition.type === 'Variable' && definition.node.init && FUNCTION_TYPES.has(definition.node.init.type)) return definition.node.init;
+  if (definition.type === 'Variable' && definition.node.init) return resolveHandler(sourceCode, definition.node.init, seen);
   return null;
 }
 

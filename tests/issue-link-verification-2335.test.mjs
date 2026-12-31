@@ -30,7 +30,7 @@ const linkPage = (...keys) => ({ data: { repository: { pullRequest: { closingIss
 /** Finite, fully paginated GitHub fixture. Unknown requests fail the test. */
 function fixture() {
   const responses = new Map([
-    ['repos/link-assistant/agent/pulls/326', { body: 'Fixes #322', head: { sha: headSha, ref: 'issue-322-example' }, base: { ref: 'main' }, html_url: 'https://github.com/link-assistant/agent/pull/326' }],
+    ['repos/link-assistant/agent/pulls/326', { number: 326, body: 'Fixes #322', head: { sha: headSha, ref: 'issue-322-example' }, base: { ref: 'main' }, html_url: 'https://github.com/link-assistant/agent/pull/326' }],
     ['repos/link-assistant/agent', { default_branch: 'main' }],
     ['repos/link-assistant/agent/issues/322', source(322)],
     ['repos/link-assistant/agent/issues/322/sub_issues', [[]]],
@@ -319,8 +319,8 @@ test('deleted references recover the primary issue from the branch, never the PR
 });
 
 test('repository mode includes all 105 open issues while selecting only 100 native attachments', async () => {
-  const entries = Array.from({ length: 105 }, (_, i) => ({ number: i + 1, id: i + 1000, title: `Issue ${i + 1}` }));
-  const prepared = await prepareRepositoryModeIssue({ repository, run: async () => json(entries) });
+  const entries = Array.from({ length: 105 }, (_, i) => ({ number: i + 1, id: i + 1000, state: 'open', html_url: `https://github.com/link-assistant/agent/issues/${i + 1}`, title: `Issue ${i + 1}` }));
+  const prepared = await prepareRepositoryModeIssue({ repository, run: async () => json([entries.slice(0, 100), entries.slice(100)]) });
   assert.equal(prepared.selected.length, 100);
   assert.equal(prepared.allIssues.length, 105);
   assert.equal(prepared.skipped, 0);
@@ -335,7 +335,7 @@ test('queue preserves known issue context even if its branch and description los
     const processor = new MergeQueueProcessor({
       ...repository,
       checkPRMergeable: async () => ({ mergeable: true }),
-      checkPRCIStatus: async () => ({ status: 'success' }),
+      checkPRCIStatus: async () => ({ status: 'success', allPassed: true, sha: headSha }),
       mergePullRequest: async (_owner, _repo, _pr, received) => {
         options = received;
         return { success: false, error: 'Issue links remain unverified' };
@@ -359,9 +359,11 @@ test('the actual shared merge boundary blocks missing links and merges once they
     await symlink(fileURLToPath(ghFixture), join(directory, 'gh'));
     const f = fixture();
     f.responses.set('repos/link-assistant/agent/issues/322/timeline', [
-      { event: 'cross-referenced', source: { issue: { number: 326, state: 'open', html_url: 'https://github.com/link-assistant/agent/pull/326', pull_request: {}, body: 'Fixes #322' } } },
-      { event: 'cross-referenced', source: { issue: { number: 7, state: 'open', html_url: 'https://github.com/link-assistant/agent/pull/7', pull_request: {}, body: 'Related to #322. Does not close #322.' } } },
-      { event: 'cross-referenced', source: { issue: { number: 8, state: 'open', html_url: 'https://github.com/foreign/project/pull/8', pull_request: {}, body: 'Fixes link-assistant/agent#322' } } },
+      [
+        { event: 'cross-referenced', source: { issue: { number: 326, state: 'open', html_url: 'https://github.com/link-assistant/agent/pull/326', pull_request: {}, body: 'Fixes #322' } } },
+        { event: 'cross-referenced', source: { issue: { number: 7, state: 'open', html_url: 'https://github.com/link-assistant/agent/pull/7', pull_request: {}, body: 'Related to #322. Does not close #322.' } } },
+        { event: 'cross-referenced', source: { issue: { number: 8, state: 'open', html_url: 'https://github.com/foreign/project/pull/8', pull_request: {}, body: 'Fixes link-assistant/agent#322' } } },
+      ],
     ]);
     const invoke = async (method = 'merge') => {
       await writeFile(fixtureFile, JSON.stringify(Object.fromEntries(f.responses)));

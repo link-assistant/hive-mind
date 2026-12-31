@@ -205,19 +205,43 @@ await asyncTest('checkForBillingLimitError returns false for nonexistent PR', as
 
 // Shape of the unidel2035/btc#1436 incident from the issue #1314 case study:
 // every job failed without a runner or steps, and each carries the billing annotation.
+const billingSha = 'a'.repeat(40);
 const billingRules = ({ genuineFailure = false } = {}) => [
-  { match: /^pr view 7 --repo acme\/app --json headRefOid$/, stdout: { headRefOid: 'abc1234def' } },
-  { match: /^api repos\/acme\/app\/actions\/runs\?head_sha=abc1234def&per_page=100 --paginate --slurp$/, stdout: [{ workflow_runs: [{ id: 100 }] }] },
+  { match: /^pr view 7 --repo acme\/app --json headRefOid$/, stdout: { headRefOid: billingSha } },
+  { match: /^api repos\/acme\/app\/actions\/runs\?head_sha=a{40}&per_page=100 --paginate --slurp$/, stdout: [{ total_count: 1, workflow_runs: [{ id: 100, head_sha: billingSha }] }] },
   {
     match: /^api repos\/acme\/app\/actions\/runs\/100\/jobs --paginate --slurp$/,
     stdout: [
       {
-        jobs: [{ id: 11, name: 'Build', conclusion: 'failure', steps: [], runner_id: 0 }, genuineFailure ? { id: 12, name: 'Unit Tests', conclusion: 'failure', steps: [{ name: 'npm test', conclusion: 'failure' }], runner_id: 7 } : { id: 12, name: 'Unit Tests', conclusion: 'failure', steps: [], runner_id: null }],
+        total_count: 2,
+        jobs: [{ id: 11, name: 'Build', conclusion: 'failure', steps: [], runner_id: 0 }, genuineFailure ? { id: 12, name: 'Unit Tests', conclusion: 'failure', steps: [{ name: 'npm test', conclusion: 'failure' }], runner_id: 7 } : { id: 12, name: 'Unit Tests', conclusion: 'failure', steps: [], runner_id: null }].map(job => ({ ...job, run_id: 100, head_sha: billingSha })),
       },
     ],
   },
   { match: /^api repos\/acme\/app\/check-runs\/1[12]\/annotations --paginate --slurp$/, stdout: [[{ message: `${BILLING_LIMIT_ERROR_PATTERN}. Please check the 'Billing & plans' section in your settings` }]] },
 ];
+
+await asyncTest('unverified repository visibility is never public', async () => {
+  for (const stdout of [{ message: 'denied' }, { isPrivate: false, visibility: 'private' }]) {
+    useFakeGh([{ match: /^api repos/, stdout }]);
+    assert.deepEqual(await getRepoVisibility('acme', 'app'), { isPrivate: true, visibility: null });
+  }
+  useFakeGh();
+});
+
+await asyncTest('billing evidence rejects incomplete pages, stale heads and mismatched run IDs', async () => {
+  for (const change of [rules => rules[1].stdout[0].total_count++, rules => (rules[1].stdout[0].workflow_runs[0].head_sha = 'b'.repeat(40)), rules => (rules[2].stdout[0].jobs[0].head_sha = 'b'.repeat(40)), rules => rules[2].stdout[0].jobs[0].run_id++, rules => rules[2].stdout[0].total_count++, rules => (rules[3].stdout = [])]) {
+    const rules = billingRules();
+    change(rules);
+    useFakeGh(rules);
+    const result = await checkForBillingLimitError('acme', 'app', 7);
+    assert.equal(result.coverage, 'unavailable');
+    assert.equal(result.isBillingLimitError, false);
+  }
+  useFakeGh(billingRules());
+  assert.equal((await checkForBillingLimitError('acme', 'app', 7, false, 'c'.repeat(40))).coverage, 'unavailable');
+  useFakeGh();
+});
 
 await asyncTest('missing second annotation cannot prove all failed jobs were billing-limited', async () => {
   useFakeGh([{ match: /check-runs\/12\/annotations/, code: 1, stderr: 'gh: Forbidden (HTTP 403)' }, ...billingRules()]);
@@ -573,7 +597,15 @@ await asyncTest('getWorkflowRunsForSha returns empty array for nonexistent SHA',
 
 await asyncTest('getWorkflowRunsForSha maps every paginated workflow run', async () => {
   const run = id => ({ id, head_sha: 'abc1234def', status: 'completed', conclusion: 'cancelled', name: `CI ${id}`, html_url: `https://github.com/acme/app/actions/runs/${id}`, path: '.github/workflows/ci.yml', event: 'pull_request', check_suite_id: id * 10, created_at: '2026-01-01T00:00:00Z', run_started_at: null, updated_at: null });
-  useFakeGh([{ match: /^api repos\/acme\/app\/actions\/runs\?head_sha=abc1234def&per_page=100 --paginate --slurp$/, stdout: [{ workflow_runs: [run(1)] }, { workflow_runs: [run(2)] }] }]);
+  useFakeGh([
+    {
+      match: /^api repos\/acme\/app\/actions\/runs\?head_sha=abc1234def&per_page=100 --paginate --slurp$/,
+      stdout: [
+        { total_count: 2, workflow_runs: [run(1)] },
+        { total_count: 2, workflow_runs: [run(2)] },
+      ],
+    },
+  ]);
   const result = await getWorkflowRunsForSha('acme', 'app', 'abc1234def', false);
   useFakeGh();
   assert.deepEqual(

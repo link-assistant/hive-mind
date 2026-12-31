@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import process from 'node:process';
+import { clearTimeout, setTimeout } from 'node:timers';
 import { after, test } from 'node:test';
 import { buildRouterCodexConfig, buildRouterTaskEnv } from '../../src/lib/router/isolation.mjs';
 import { ROUTER_ROUTE_DIALECTS } from '../../src/lib/router/routes.mjs';
@@ -107,7 +109,7 @@ for (const [tool, , model] of toolCases) {
                     clearTimeout(timer);
                   }
                 }
-                return { code: 0, stdout: version ? '99.0.0' : '', stderr: '' };
+                return { code: 0, stdout: version ? '99.0.0' : 'Hello', stderr: '' };
               })().then(resolve, reject);
             },
           };

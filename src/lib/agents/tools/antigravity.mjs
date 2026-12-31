@@ -1,3 +1,5 @@
+import { createUncommittedChangesCheck } from './runtime/uncommitted-changes.mjs';
+import { fillQuotaReset } from './antigravity-quota.mjs';
 import { withTaskMemory } from '../../prompts/task-memory.mjs';
 import { playwrightMcpOptions } from '../../playwright/mcp-options.mjs';
 import { recordThinking } from '../effective-thinking.mjs';
@@ -17,7 +19,7 @@ import { recordObservedModel, resetObservedModels } from '../../models/observed-
 export { calculateAntigravityPricing } from '../antigravity/pricing.mjs';
 import { buildGeolocationEnv } from '../../prompts/geolocation-policy.mjs';
 import { createJsonStreamScanner } from '../../runtime/json-stream.mjs';
-import { locateNativeCommand } from '../native/native-agent-command.mjs';
+import { checkAgentCommanderGuidance, locateNativeCommand } from '../native/native-agent-command.mjs';
 import { extractFrameText, logFinalPrompts } from '../../logging/prompt-log.mjs';
 import { assertRouterTaskAuthentication, isRouterAuthGuardRequired } from '../../router/auth-guard.mjs';
 import { streamWithRouterAuthenticationGuard } from '../../router/command-stream.mjs';
@@ -37,7 +39,8 @@ const defaultCommand = () => process.env.ANTIGRAVITY_PATH || 'agy';
 const noop = async () => {};
 export { resolveAntigravityEffort } from '../antigravity/runtime.mjs';
 
-export const formatAntigravityFrame = content => JSON.stringify({ event: 'user', message: { content } }) + '\n';
+import { formatAntigravityFrame, buildAntigravityProviderSettings } from '../antigravity/runtime.mjs';
+export { formatAntigravityFrame, buildAntigravityProviderSettings };
 
 export const readAntigravityCapabilities = async (command = defaultCommand(), { run = execFileAsync } = {}) => {
   const { stdout, stderr } = await run(command, ['--help'], { timeout: 10_000, env: { ...process.env, ...ANTIGRAVITY_HEADLESS_ENV } });
@@ -89,14 +92,6 @@ export const buildAntigravityInvocation = ({ capability, argv, prompt, workspace
   args.push(`--print=${userPrompt}`);
   return { args, input: '', format, nativeGoal };
 };
-
-export function buildAntigravityProviderSettings({ model, env }) {
-  const formal = isFormalAiModel(model);
-  if (!formal && !env.GEMINI_API_KEY) return {};
-  const settings = { modelProvider: 'gemini' };
-  if (formal) settings.customModelsConfig = { customModels: { [FORMAL_AI_MODEL_ALIAS]: { modelName: FORMAL_AI_MODEL_ALIAS, toolFormatterType: 'TOOL_FORMATTER_TYPE_NONE' } } };
-  return settings;
-}
 
 const readAntigravityConfig = async file => {
   try {
@@ -417,15 +412,7 @@ const runTask = async (params, taskEnv) => {
   let settingsDirectory;
   const makeWorkspace = async () => (toolWorkspace ??= await mkdtemp(join(tmpdir(), 'hive-agy-tools-')));
   try {
-    if (argv.promptSubagentsViaAgentCommander) {
-      try {
-        await params.$`which start-agent`;
-        argv.agentCommanderInstalled = true;
-      } catch {
-        argv.agentCommanderInstalled = false;
-        await log('⚠️ agent-commander is unavailable. Antigravity can use its native subagents.');
-      }
-    }
+    await checkAgentCommanderGuidance({ argv, log });
     if (argv.useHandoff) {
       const { deployHandoffSkill } = await import('../../prompts/handoff-skill.mjs');
       await deployHandoffSkill({ tempDir, argv, log, $: params.$ });
@@ -458,17 +445,6 @@ const runTask = async (params, taskEnv) => {
       const formalAi = isFormalAiModel(model) && !argv.useRouter ? await resolveFormalAiToolExecution({ tool, model, toolPath: antigravityPath, workdir: tempDir, log, verbose: argv.verbose, prepareOnly: isPrepareOnly(argv) }) : null;
       return { ...process.env, ...formalAi?.env, ...buildGeolocationEnv(argv), ...taskEnv, ...(argv.useRouter ? { HIVE_MIND_USE_ROUTER: '1' } : {}) };
     };
-    const fillQuotaReset = async (result, env) => {
-      if (!result.limitReached || result.limitResetTime) return;
-      const { getCachedAntigravityLimits } = await import('../../limits/index.mjs');
-      const { usage } = await getCachedAntigravityLimits(argv.verbose, { env: { ...env, ANTIGRAVITY_PATH: antigravityPath } });
-      result.limitResetTime =
-        [usage?.currentSession, usage?.allModels]
-          .filter(window => window?.percentage === 100 && window.resetsAt)
-          .map(window => window.resetsAt)
-          .sort()
-          .at(-1) ?? null;
-    };
     let planningResult;
     if (argv.planModel && !argv.resume) {
       const model = argv.planModel;
@@ -485,7 +461,7 @@ const runTask = async (params, taskEnv) => {
       if (!isPrepareOnly(argv)) {
         planningResult = await runAntigravityPhase({ command: antigravityPath, invocation, cwd: tempDir, env, argv: { ...argv, model }, log });
         if (!planningResult.success) {
-          await fillQuotaReset(planningResult, env);
+          await fillQuotaReset(planningResult, env, argv, antigravityPath);
           const error = planningResult.errorInfo?.message || 'The planning phase returned no result';
           await log(`❌ Antigravity planning failed: ${error}`, { level: 'error' });
           await applyAntigravityPricing(planningResult, { model, log });
@@ -586,7 +562,7 @@ const runTask = async (params, taskEnv) => {
         retryCount++;
         continue;
       }
-      await fillQuotaReset(result, env);
+      await fillQuotaReset(result, env, argv, antigravityPath);
       await log(`❌ ${toolLabel}: ${error}`, { level: 'error' });
       if (/authentication required|not (?:logged|signed) in/i.test(error)) await log('   Run agy interactively to sign in or configure a Gemini API key.', { level: 'error' });
       return result;
@@ -599,3 +575,5 @@ const runTask = async (params, taskEnv) => {
     if (toolWorkspace) await rm(toolWorkspace, { recursive: true, force: true }).catch(error => log(`⚠️ Could not remove Antigravity's temporary tool workspace: ${error.message}`));
   }
 };
+
+export const checkForUncommittedChanges = createUncommittedChangesCheck('Antigravity');

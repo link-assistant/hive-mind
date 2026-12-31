@@ -116,19 +116,20 @@ case "$2" in
   proxy-matrix) exec /bin/bash "$@" ;;
   proxy-test)
     if [ -f "$HOME/broken" ]; then exit 1; fi
-    echo '{"text":true,"document":32768,"photo":363,"cleaned":true}' ;;
+    echo '{"route":"proxy","text":true,"document":32768,"photo":363,"cleaned":true}' ;;
   deploy)
     case "$6" in
       compare) test ! -f "$HOME/broken" && test ! -f "$HOME/passing" && grep -qx running=true ;;
       --candidate)
         case "$8" in
           trial-plan) echo "$7" ;;
-          trial) grep -qx "$7" && touch "$HOME/$7" ;;
+          --trial-id) test "\${10}" = trial && grep -qx "$7" && echo "$9" > "$HOME/$7" ;;
           *) exit 1 ;;
         esac ;;
-      rollback)
+      --trial-id)
+        test "$8" = rollback
         for candidate in broken passing; do
-          if [ -f "$HOME/$candidate" ]; then mv "$HOME/$candidate" "$HOME/$candidate.restored"; exit; fi
+          if [ -f "$HOME/$candidate" ]; then grep -qx "$7" "$HOME/$candidate" && mv "$HOME/$candidate" "$HOME/$candidate.restored"; exit; fi
         done
         exit 1 ;;
       *) exit 1 ;;
@@ -240,4 +241,76 @@ test('macOS defaults share only supported roots and refuse remote endpoints', t 
   assert.notEqual(run('--auth-overlay', 'claude/../bad', '--setup', '--dry-run', 'apply').status, 0);
   env.DOCKER_HOST = 'ssh://example';
   assert.notEqual(run('--dry-run', '--setup', 'apply').status, 0);
+});
+
+test('proxy trials require a confirmed probe result and restore after loss of the trial response', async () => {
+  const calls = [];
+  const operations = {
+    compare: () => calls.push('compare'),
+    trial: () => {
+      calls.push('trial');
+      throw new Error('lost');
+    },
+    rollback: () => calls.push('rollback'),
+    probe: () => ({ ok: false }),
+  };
+  const plans = [{ candidate: 'candidate' }];
+  await assert.rejects(evaluateTrials(plans, operations), /lost/);
+  assert.deepEqual(calls, ['compare', 'trial', 'rollback', 'compare']);
+  assert.equal((await evaluateTrials(plans, { ...operations, trial: () => {} })).best, null);
+});
+
+test('automatic rollback cannot change a different trial or an operator update', t => {
+  const { home, run } = fixture(t);
+  const journal = join(home, '.mtproxy-443.proxy.rollout');
+  const dockerCall = join(home, 'called');
+  writeFileSync(join(home, 'docker'), '#!/bin/sh\ntouch "$HOME/called"\nexit 1\n', { mode: 0o700 });
+  const id = '1'.repeat(32);
+  const args = ['deploy', '--state-dir', home, 'proxy', '--proxy-name', 'proxy'];
+  const record = ['a'.repeat(64), 'true', 'b'.repeat(64), 'staged'];
+  for (const entry of [
+    ['update', ...record],
+    ['trial', ...record],
+    ['trial', ...record, '2'.repeat(32)],
+  ]) {
+    const body = entry.join('\n') + '\n';
+    writeFileSync(journal, body);
+    const result = run(...args, '--trial-id', id, 'rollback');
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /trial identity changed/);
+    assert.equal(existsSync(dockerCall), false);
+    assert.equal(readFileSync(journal, 'utf8'), body);
+  }
+  for (const scoped of [false, true]) {
+    rmSync(dockerCall, { force: true });
+    writeFileSync(journal, ['trial', ...record, ...(scoped ? [id] : [])].join('\n') + '\n');
+    const result = run(...args, ...(scoped ? ['--trial-id', id] : []), 'rollback');
+    assert.notEqual(result.status, 0);
+    assert.equal(existsSync(dockerCall), true, result.stderr);
+  }
+});
+
+test('host report ignores malformed counters and does not assign a recycled PID to a task', () => {
+  const fields = Array.from({ length: 19 }, (_, i) => String(i + 1));
+  const sample = (head, values) => processSample(head + values.join(' '), '', '');
+  for (const invalid of ['1.5', '-1', '1e2', '9007199254740992', '']) {
+    const broken = [...fields];
+    broken[10] = invalid;
+    assert.equal(sample('12 (fixture) S ', broken), null);
+  }
+  assert.equal(sample('12 fixture S ', fields), null);
+  assert.equal(processSample('12 (fixture) S ' + fields.join(' '), '', '', 13), null);
+});
+
+test('legacy profiles reject damaged credentials without leaving partial output', t => {
+  const { home, run } = fixture(t);
+  const input = join(home, 'profile.in');
+  const dir = join(home, 'legacy');
+  for (const byte of [0xff, 0, 13]) {
+    writeFileSync(input, Buffer.concat([Buffer.from('HIVE_TELEGRAM_BOT_CONFIGURATION: "\nTELEGRAM_BOT_TOKEN: marker'), Buffer.from([byte]), Buffer.from('value\nTELEGRAM_ALLOWED_CHATS: 1\n"\n')]));
+    const result = run('import-lenv', input, dir, '--apply');
+    assert.notEqual(result.status, 0);
+    assert.doesNotMatch(result.stdout + result.stderr, /marker/);
+    assert.equal(existsSync(dir), false);
+  }
 });

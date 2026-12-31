@@ -2,8 +2,39 @@
 // verified receipt can resolve an ambiguous send, never authorize a resend.
 import { createHash } from 'node:crypto';
 
-export function matchesMessage(message, payload, edit = false, method, bot, { independent = false } = {}) {
+import { parseTelegramLegacyMarkdown, renderProgressMarkdownV2 } from '../messages/telegram-markdown-validator.mjs';
+import { stripTelegramMarkdown } from '../messages/telegram-safe-reply.mjs';
+
+export function renderedPayload(payload, checkpoint) {
+  if (!checkpoint?.plain) return payload;
+  const plain = { ...payload };
+  const field = typeof plain.caption === 'string' ? 'caption' : 'text';
+  plain[field] = stripTelegramMarkdown(plain[field]);
+  for (const key of ['parse_mode', 'entities', 'caption_entities']) delete plain[key];
+  return plain;
+}
+
+function matchesText(message, payload) {
+  if (typeof payload.text !== 'string') return true;
+  const expected = payload.parse_mode === 'Markdown' ? parseTelegramLegacyMarkdown(payload.text) : payload.parse_mode === 'MarkdownV2' ? renderProgressMarkdownV2(payload.text) : payload;
+  if (expected.ok === false || typeof message.text !== 'string' || message.text !== expected.text) return false;
+  const entities = message.entities ?? [];
+  if (!Array.isArray(entities) || !Array.isArray(expected.entities ?? []) || entities.some(entity => !entity) || expected.entities?.some(entity => !entity)) return false;
+  const same = (a, b) => a.type === b.type && a.offset === b.offset && a.length === b.length && a.url === b.url && a.user?.id === b.user?.id && a.custom_emoji_id === b.custom_emoji_id;
+  // Telegram adds automatic URL/mention entities. Hidden destinations,
+  // however, must match in both directions, even when labels are equal.
+  return (expected.entities ?? []).every(want => entities.some(got => same(want, got))) && entities.every(got => !['text_link', 'text_mention'].includes(got.type) || expected.entities?.some(want => same(want, got)));
+}
+
+export function matchesMessage(message, payload, edit = false, method, bot, { independent = false, index = 0 } = {}) {
   if (!Number.isSafeInteger(message?.message_id) || message.message_id <= 0) return false;
+  if (!matchesText(message, payload)) return false;
+  // Captions on an album belong to the corresponding entry, not the envelope.
+  const media = method === 'sendMediaGroup' ? payload.media?.[index] : method === 'editMessageMedia' ? payload.media : payload;
+  if (typeof media?.caption === 'string' && method !== 'copyMessage') {
+    const actual = { text: message.caption ?? '', entities: message.caption_entities };
+    if (!matchesText(actual, { text: media.caption, parse_mode: media.parse_mode, entities: media.caption_entities })) return false;
+  }
   if (edit && message.message_id !== payload.message_id) return false;
   const idOnly = method === 'copyMessage';
   if ((!idOnly || message.chat) && (payload.chat_id == null || message.chat?.id !== payload.chat_id)) return false;
@@ -33,9 +64,14 @@ export function matchesEvent(original, method, payload) {
   return (payload.message_thread_id ?? 0) === original.topic && (payload.reply_parameters?.chat_id ?? original.chat) === original.chat && (payload.reply_parameters?.message_id ?? original.msg) === original.msg && (payload.reply_to_message_id ?? original.msg) === original.msg;
 }
 
+export function validMediaGroup(media) {
+  return Array.isArray(media) && media.length >= 2 && media.length <= 10;
+}
+
 export function receiptRequest({ service, owner, operation, part, intent, checkpoint }) {
   const method = intent.method ?? 'sendMessage';
   const payload = intent.payload ?? intent;
+  if (method === 'sendMediaGroup' && !validMediaGroup(payload.media)) return;
   const bot = Number(owner);
   const chat = payload.chat_id;
   const topic = payload.message_thread_id || 0;

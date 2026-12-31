@@ -36,6 +36,7 @@
  * watcher agree.
  */
 
+import { confirmedCommand } from '../../runtime/exec-receipt.mjs';
 import { isSolverBookkeepingFile } from '../../agents/ai-tool-scratch.mjs';
 import { ghWithRateLimitRetry } from '../rate-limit.mjs';
 import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
@@ -266,6 +267,7 @@ const measureDiff = diff => {
     }
     if (line.startsWith('@@')) {
       section.content = true;
+      section.inHunk = true;
       checkHunk();
       const hunk = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/.exec(line);
       if (!hunk) partial = true;
@@ -282,9 +284,9 @@ const measureDiff = diff => {
     // Only a placeholder candidate needs its text kept; every other file is
     // reduced to two counters as it streams past.
     if (section.candidate) section.body += `${line}\n`;
-    if (line.length > 1) {
-      if (line[0] === '+' && line[1] !== '+') section.additions += 1;
-      else if (line[0] === '-' && line[1] !== '-') section.deletions += 1;
+    if (section.inHunk || line.length > 1) {
+      if (line[0] === '+' && (section.inHunk || line[1] !== '+')) section.additions += 1;
+      else if (line[0] === '-' && (section.inHunk || line[1] !== '-')) section.deletions += 1;
     }
   }
   closeSection();
@@ -322,7 +324,7 @@ export const getPullRequestChangeStats = async ({ owner, repo, prNumber, $, log 
   const read = async (label, run) => {
     try {
       const result = await run();
-      if (result.code !== 0) return diagnoseFailure(label, result, { attempt: attempts });
+      if (!confirmedCommand(result) && !result?.truncated) return diagnoseFailure(label, result, { attempt: attempts });
       if (result.stdout == null) return diagnoseFailure(label, 'Missing diff output');
       const output = result.stdout.toString();
       diffBytes = Buffer.byteLength(output);

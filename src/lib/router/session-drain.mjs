@@ -15,9 +15,8 @@
  * the lease-drop path — the one that also catches killed and crashed tasks — a
  * usable hook.
  *
- * Nothing sensitive is being moved here: the routed container never held a
- * vendor credential in the first place, which is the entire point of the
- * feature. What is copied is the record of an agent's own behaviour.
+ * Transcripts can contain private data. Use a private staging directory and
+ * report cleanup failures independently of the archive result.
  *
  * @see https://github.com/link-assistant/hive-mind/issues/2164
  */
@@ -28,7 +27,9 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { execFile } from 'node:child_process';
 
-import { dockerOk, inspectDockerContainer } from '../docker/sidecar.mjs';
+import { archiveCommand, archiveContainer } from './archive-receipt.mjs';
+import { isSessionFileId } from '../sessions/log-path.mjs';
+import { dockerErrorMessage } from '../docker/sidecar.mjs';
 import { ROUTER_DATA_MOUNT, ROUTER_SIDECAR_CONTAINER_NAME } from './isolation.mjs';
 
 const execFileAsync = promisify(execFile);
@@ -82,7 +83,31 @@ export const resolveSessionArchiveHostDir = (env = process.env) => {
  *
  * @returns {Promise<boolean>} whether anything was copied
  */
-export const copyTaskPath = async ({ sessionId, source, destination, run = execFileAsync, timeoutMs }) => dockerOk(run, ['cp', `${sessionId}:${source}`, destination], { timeoutMs });
+export const copyTaskPath = async ({ sessionId, source, destination, run = execFileAsync, timeoutMs }) => {
+  try {
+    await archiveCommand(run, ['cp', `${sessionId}:${source}`, destination], timeoutMs);
+    return true;
+  } catch (error) {
+    const missing = `Could not find the file ${source} in container ${sessionId}`;
+    if (
+      error.code === 1 &&
+      !error.signal &&
+      !error.killed &&
+      !error.stdout?.toString().trim() &&
+      error.stderr
+        ?.toString()
+        .trim()
+        .replace(/^Error response from daemon: /u, '') === missing
+    )
+      return false;
+    throw new Error('Could not verify task archive source', { cause: error });
+  }
+};
+
+async function checkEntry(io, file) {
+  const entry = await io.lstat(file);
+  if (!entry.isFile() && !entry.isDirectory()) throw new Error('Expected regular archive data');
+}
 
 /**
  * Drain a finished task's session data into the audit archive.
@@ -98,56 +123,71 @@ export const drainTaskSessionData = async ({ sessionId, env = process.env, run =
   if (!sessionId) return { ...empty, skipped: 'no sessionId' };
   if (!isSessionDrainEnabled(env)) return { ...empty, skipped: 'disabled' };
 
+  if (!isSessionFileId(sessionId)) return { ...empty, error: 'Invalid archive session ID' };
+  const io = fsImpl.promises;
   let staging = null;
+  const result = { ...empty };
   try {
-    const task = await inspectDockerContainer(sessionId, { run, timeoutMs });
-    // Nothing left to copy from: the container was already reclaimed.
-    if (!task.exists) return { ...empty, skipped: 'task container is gone' };
-
-    staging = await fsImpl.promises.mkdtemp(path.join(tmpDir, `hive-mind-drain-${sessionId}-`));
+    const task = await archiveContainer(run, sessionId, timeoutMs);
+    if (!task) return { ...empty, skipped: 'task container is gone' };
+    staging = await io.mkdtemp(path.join(tmpDir, `hive-mind-drain-${sessionId}-`));
     const drained = [];
     for (const entry of paths) {
-      if (await copyTaskPath({ sessionId, source: entry.source, destination: path.join(staging, entry.label), run, timeoutMs })) drained.push(entry.label);
+      if (!isSessionFileId(entry.label) || entry.label === 'manifest.json' || drained.includes(entry.label)) throw new Error('Invalid archive entry');
+      const destination = path.join(staging, entry.label);
+      if (await copyTaskPath({ sessionId: task, source: entry.source, destination, run, timeoutMs })) {
+        await checkEntry(io, destination);
+        drained.push(entry.label);
+      }
     }
-    if (drained.length === 0) return { ...empty, skipped: 'task recorded no session data' };
-
-    // A manifest makes an archived directory self-describing: an auditor reading
-    // it months later should not have to correlate it with a lease file to learn
-    // which task it came from.
-    await fsImpl.promises.writeFile(path.join(staging, 'manifest.json'), `${JSON.stringify({ sessionId, drainedAt: now().toISOString(), paths: drained, source: 'hive-mind router session drain (issue #2164)' }, null, 2)}\n`, { encoding: 'utf8' });
-
+    if (!drained.length) {
+      result.skipped = 'task recorded no session data';
+      return result;
+    }
+    const manifest = JSON.stringify({ sessionId, containerId: task, drainedAt: now().toISOString(), paths: drained, source: 'hive-mind router session drain (issue #2164)' }, null, 2);
+    await io.writeFile(path.join(staging, 'manifest.json'), manifest + '\n', { mode: 0o600, flag: 'wx' });
     const hostDir = resolveSessionArchiveHostDir(env);
+    let destination;
     if (hostDir) {
-      const destination = path.join(hostDir, sessionId);
-      await fsImpl.promises.mkdir(destination, { recursive: true });
-      await fsImpl.promises.cp(staging, destination, { recursive: true });
-      if (log) await log(`🗄️ Archived session data for '${sessionId}' to ${destination} (${drained.join(', ')})`);
-      return { drained, destination, skipped: null, error: null };
+      destination = path.join(hostDir, sessionId);
+      await io.mkdir(hostDir, { recursive: true, mode: 0o700 });
+      if (!(await io.lstat(hostDir)).isDirectory()) throw new Error('Invalid host archive directory');
+      await io.mkdir(destination, { mode: 0o700 });
+      for (const label of [...drained, 'manifest.json']) {
+        await io.cp(path.join(staging, label), path.join(destination, label), { recursive: true, force: false, errorOnExist: true });
+      }
+      for (const label of drained) await checkEntry(io, path.join(destination, label));
+      if ((await io.readFile(path.join(destination, 'manifest.json'), 'utf8')).trim() !== manifest) throw new Error('Host archive readback failed');
+    } else {
+      const router = await archiveContainer(run, routerContainer, timeoutMs, { router: true });
+      if (!router) throw new Error('Router container unavailable for archive');
+      destination = `${TASK_SESSION_ARCHIVE_DIR}/${sessionId}`;
+      const execute = (...args) => archiveCommand(run, ['exec', router, ...args], timeoutMs);
+      await execute('mkdir', '-p', TASK_SESSION_ARCHIVE_DIR);
+      await execute('test', '!', '-L', TASK_SESSION_ARCHIVE_DIR);
+      await execute('mkdir', '-m', '700', destination);
+      await archiveCommand(run, ['cp', staging + '/.', router + ':' + destination], timeoutMs);
+      for (const label of drained) await execute('test', '-e', destination + '/' + label);
+      // docker cp may install root-owned files even for a non-root router.
+      const readback = path.join(staging, 'archive-receipt.json');
+      await archiveCommand(run, ['cp', router + ':' + destination + '/manifest.json', readback], timeoutMs);
+      if (!(await io.lstat(readback)).isFile() || (await io.readFile(readback, 'utf8')).trim() !== manifest) throw new Error('Router archive readback failed');
     }
-
-    const destination = `${TASK_SESSION_ARCHIVE_DIR}/${sessionId}`;
-    if (!(await dockerOk(run, ['exec', routerContainer, 'mkdir', '-p', destination], { timeoutMs }))) {
-      return { drained: [], destination: null, skipped: null, error: `router container '${routerContainer}' is not available to archive into` };
-    }
-    // The trailing `/.` copies the directory's *contents*, so the archive is
-    // `<sessionId>/claude`, not `<sessionId>/<staging-name>/claude`.
-    if (!(await dockerOk(run, ['cp', `${staging}/.`, `${routerContainer}:${destination}`], { timeoutMs }))) {
-      return { drained: [], destination: null, skipped: null, error: `could not copy session data into '${routerContainer}'` };
-    }
-    if (log) await log(`🗄️ Archived session data for '${sessionId}' into the router volume at ${destination} (${drained.join(', ')})`);
+    Object.assign(result, { drained, destination });
+    if (log) await log(`🗄️ Archived session data for '${sessionId}' to ${destination} (${drained.join(', ')})`);
     if (verbose && log) await log(`[VERBOSE] ${LOG_PREFIX}: drained ${drained.join(', ')} from '${sessionId}'`);
-    return { drained, destination, skipped: null, error: null };
   } catch (error) {
-    return { ...empty, error: error?.message || String(error) };
+    result.error = dockerErrorMessage(error);
   } finally {
     if (staging) {
       try {
-        await fsImpl.promises.rm(staging, { recursive: true, force: true });
-      } catch {
-        // A leftover staging directory in /tmp is harmless; failing here is not.
+        await io.rm(staging, { recursive: true, force: true });
+      } catch (error) {
+        result.error = [result.error, 'Private staging cleanup failed: ' + dockerErrorMessage(error)].filter(Boolean).join('. ');
       }
     }
   }
+  return result;
 };
 
 export default { DRAINABLE_SESSION_PATHS, TASK_SESSION_ARCHIVE_DIR, copyTaskPath, drainTaskSessionData, isSessionDrainEnabled, resolveSessionArchiveHostDir };

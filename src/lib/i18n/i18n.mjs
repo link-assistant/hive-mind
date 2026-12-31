@@ -29,7 +29,7 @@ let catalogueTree;
 
 let currentUiLocale = DEFAULT_LOCALE;
 let currentWorkLocale = DEFAULT_LOCALE;
-let fallbackLoaded = false;
+let catalogueWarning = false;
 let i18n = createI18n({
   locales: {},
   defaultLocale: DEFAULT_LOCALE,
@@ -55,14 +55,6 @@ export function detectLocale() {
   return normalizeLocale(envLocale) || DEFAULT_LOCALE;
 }
 
-async function readLocaleFile(locale) {
-  catalogueTree ??= loadLocaleTree(localesDir, {
-    compatibilityAliases: LINO_COMPATIBILITY_ALIASES,
-  });
-  const loaded = await catalogueTree;
-  return { ...loaded[DEFAULT_LOCALE], ...loaded[locale] };
-}
-
 function refreshI18nRuntime() {
   i18n = createI18n({
     locales: Object.fromEntries(localeCache.entries()),
@@ -76,29 +68,22 @@ function refreshI18nRuntime() {
 export async function loadTranslations(locale) {
   if (localeCache.has(locale)) return localeCache.get(locale);
 
-  let translations;
+  const loading = (catalogueTree ??= loadLocaleTree(localesDir, { compatibilityAliases: LINO_COMPATIBILITY_ALIASES }));
+  let loaded;
   try {
-    translations = await readLocaleFile(locale);
+    loaded = await loading;
   } catch {
-    translations = {};
+    // Never cache an empty locale or a rejected promise after a transient read.
+    if (catalogueTree === loading) catalogueTree = undefined;
+    if (!catalogueWarning) console.warn('Translation catalogues unavailable. Check locale files and permissions. The next request will retry.');
+    catalogueWarning = true;
+    return localeCache.get(DEFAULT_LOCALE) ?? {};
   }
+  catalogueWarning = false;
+  const translations = { ...loaded[DEFAULT_LOCALE], ...loaded[locale] };
+  if (!localeCache.has(DEFAULT_LOCALE)) localeCache.set(DEFAULT_LOCALE, { ...loaded[DEFAULT_LOCALE] });
   localeCache.set(locale, translations);
   refreshI18nRuntime();
-
-  // Always have the fallback (English) ready
-  if (!fallbackLoaded && locale !== DEFAULT_LOCALE) {
-    try {
-      const fb = await readLocaleFile(DEFAULT_LOCALE);
-      localeCache.set(DEFAULT_LOCALE, fb);
-    } catch {
-      localeCache.set(DEFAULT_LOCALE, {});
-    }
-    fallbackLoaded = true;
-    refreshI18nRuntime();
-  } else if (locale === DEFAULT_LOCALE) {
-    fallbackLoaded = true;
-  }
-
   return translations;
 }
 
@@ -234,11 +219,7 @@ export function resolveLocaleFromTelegramCtx(ctx) {
 // Pre-load every supported locale (handy for the Telegram bot at startup).
 export async function preloadAllLocales() {
   for (const loc of SUPPORTED_LOCALES) {
-    try {
-      await loadTranslations(loc);
-    } catch {
-      // ignore - missing files fall back to English
-    }
+    await loadTranslations(loc);
   }
 }
 

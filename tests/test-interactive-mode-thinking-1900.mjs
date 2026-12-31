@@ -41,12 +41,12 @@ function makeHandler({ owner = 'test-owner', repo = 'test-repo', prNumber = 123,
 
     if (argsStr.includes('-X PATCH')) {
       edits.push({ args: argsStr, body: inputBody });
-      return { stdout: JSON.stringify({ id: mockCommentIdCounter, body: inputBody }) };
+      return { stdout: JSON.stringify({ id: Number(args[1].split('/').at(-1)), body: inputBody }) };
     }
 
     const commentId = ++mockCommentIdCounter;
     comments.push({ args: argsStr, body: inputBody });
-    return { stdout: JSON.stringify({ id: commentId, html_url: `https://github.com/${owner}/${repo}/pull/${prNumber}#issuecomment-${commentId}` }) };
+    return { stdout: JSON.stringify({ id: commentId, body: inputBody, html_url: `https://github.com/${owner}/${repo}/pull/${prNumber}#issuecomment-${commentId}` }) };
   };
 
   const mock$ = (...args) => {

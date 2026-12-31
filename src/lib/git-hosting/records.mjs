@@ -35,13 +35,47 @@ export function comment(data, target) {
   return { ...data, ...dateFields(data), body, url, html_url: url, author, user: author, databaseId: data.id };
 }
 
+// Display defaults (a global ID, empty text or CLOSED) are unsafe for
+// deciding whether an issue already has an open pull request.
+function validatePullLink(data, provider) {
+  const local = provider === 'gitlab' ? data?.iid : provider === 'bitbucket' ? data?.id : data?.number;
+  const text = provider === 'github' ? data?.body : data?.description;
+  if (!Number.isSafeInteger(local) || local <= 0 || local !== (data.iid ?? data.number ?? data.id) || !/^(?:open|opened|closed|merged|declined|superseded)$/i.test(data.state) || (text !== null && typeof text !== 'string')) throw new Error('Incomplete PR lookup for ' + provider);
+}
+
 export function entity(data, target) {
+  if (target.requirePullIdentity && (web(data) !== buildUrl({ ...target, type: 'pull', number: data.iid ?? data.id }) || data.error || data.errors)) throw new Error('Missing native pull identity');
+  if (target.requirePullState) {
+    const id = target.provider === 'gitlab' ? data?.iid : data?.id;
+    const merged = /^merged$/i.test(data?.state);
+    if (!web(data) || data.error || data.errors || id !== Number(target.number) || !/^(open|opened|closed|merged|declined|superseded)$/i.test(data.state) || (!merged && (data.merged_at || data.merged === true)) || (merged && data.merged === false)) throw new Error('Invalid native PR state');
+  }
+  if (target.requirePullLinks) validatePullLink(data, target.provider);
+  if (target.requireMergeIdentity && (!web(data) || data.error || data.errors || (target.provider !== 'bitbucket' && !Array.isArray(data.labels)))) throw new Error('Missing native merge target identity or labels');
   const { type, owner, repo } = target;
   const number = data.iid ?? data.number ?? data.id;
-  if (target.requireIssueIdentity) {
+  if (target.requireIssueIdentity || target.requireIssueReceipt) {
     // A display URL synthesized from a global database ID isn't a receipt.
     const local = target.provider === 'gitlab' ? data.iid : target.provider === 'bitbucket' ? data.id : data.number;
     if (!Number.isSafeInteger(local) || local <= 0 || local !== number || !web(data)) throw new Error('Missing native issue identity');
+  }
+  if (target.requireIssueReceipt) {
+    const expected = buildUrl({ ...target, type: 'issue', number });
+    const url = web(data);
+    const same = target.provider === 'github' ? url.toLowerCase() === expected.toLowerCase() : url === expected;
+    const permalink = target.provider === 'bitbucket' && url.startsWith(expected + '/') && /^[\w.-]+$/.test(url.slice(expected.length + 1));
+    const workItem = target.provider === 'gitlab' && url === expected.replace('/-/issues/', '/-/work_items/');
+    if ((!same && !permalink && !workItem) || data.error || data.errors || (target.number && Number(target.number) !== number)) throw new Error('Invalid native issue receipt');
+    if (target.requireIssueState && !/^(open|opened|new|on hold|wontfix-reopened|reopened|closed|resolved|invalid|duplicate|wontfix|closed as duplicate)$/i.test(data.state)) throw new Error('Missing issue state');
+    if (target.requireIssueBody) {
+      const text = target.provider === 'github' ? data.body : target.provider === 'gitlab' ? data.description : data.content?.raw;
+      if (text !== null && typeof text !== 'string') throw new Error('Incomplete native issue body');
+    }
+    if (target.state === 'open' && !/^(open|opened|new|on hold|wontfix-reopened|reopened)$/i.test(data.state)) throw new Error('Incomplete open issue lookup');
+  }
+  if (target.requireMetadata) {
+    const complete = target.provider === 'gitlab' ? Array.isArray(data.labels) && data.labels.every(label => typeof label === 'string' && label.trim()) : Object.hasOwn(data, 'component') && (data.component === null || (typeof data.component?.name === 'string' && data.component.name.trim()));
+    if (!complete || typeof data.state !== 'string' || !data.state.trim()) throw new Error('Missing native issue metadata');
   }
   const url = web(data) || buildUrl({ ...target, number });
   const author = user(data.author || data.reporter || data.user);

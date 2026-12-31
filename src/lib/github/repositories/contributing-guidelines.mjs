@@ -15,6 +15,8 @@ const { $: __rawDollar$ } = await use('command-stream');
 import { wrapDollarWithGhRetry } from '../rate-limit.mjs';
 const $ = wrapDollarWithGhRetry(__rawDollar$);
 import { isApprovalRequired, splitRunsByRelevance } from '../../../ci-state/lib/states.mjs';
+import { confirmedCommand } from '../../runtime/exec-receipt.mjs';
+import { workflowRunsForRef } from '../../../ci-state/lib/provider.mjs';
 import { githubLimits } from '../../config/config.mjs';
 const { QUIET_PROBE } = await import('../../runtime/quiet-probe.mjs'); // issue #2135: keep large read-only probe payloads out of the attached log
 /**
@@ -56,7 +58,7 @@ export async function detectContributingGuidelines(owner, repo) {
       // guidelines. The command-stream result fields are read directly instead.
       const checkResult = await $(QUIET_PROBE)`gh api repos/${owner}/${repo}/contents/${path} 2>/dev/null`;
       const checkText = checkResult.stdout?.toString() ? checkResult.stdout.toString().trim() : '';
-      if (checkResult.code === 0 && checkText) {
+      if (confirmedCommand(checkResult) && checkText) {
         result.found = true;
         result.path = path;
         result.url = `${hostingRepositoryUrl(owner, repo)}/blob/main/${path}`;
@@ -85,7 +87,7 @@ export async function detectContributingGuidelines(owner, repo) {
       // Issue #2135: `mirror: false`, and the same `.raw()` fix as above.
       const readme = await $(QUIET_PROBE)`gh api repos/${owner}/${repo}/readme 2>/dev/null`;
       const readmeText = readme.stdout?.toString() ? readme.stdout.toString().trim() : '';
-      if (readme.code === 0 && readmeText) {
+      if (confirmedCommand(readme) && readmeText) {
         const readmeData = JSON.parse(readmeText);
         const readmeContent = Buffer.from(readmeData.content, 'base64').toString('utf-8');
 
@@ -267,7 +269,9 @@ export async function checkWorkflowApprovalStatus(owner, repo, { sha = null, prN
   try {
     const headSha = sha || (prNumber != null ? await resolveHeadSha(owner, repo, prNumber) : null);
     if (!headSha) return { hasApprovalRequired: false, runs: [], totalRuns: 0, sha: null, error: 'the HEAD commit SHA (or a pull request number) is required' };
+    if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(headSha)) throw new Error('Invalid HEAD commit SHA');
     const runs = await listRuns(owner, repo, headSha);
+    if (!Array.isArray(runs) || runs.some(run => !run?.name || !run.status || (run.head_sha != null && run.head_sha !== headSha))) throw new Error('Incomplete or stale workflow run list');
     const { relevant } = splitRunsByRelevance(runs);
     const approvalRequiredRuns = relevant.filter(isApprovalRequired);
     return {
@@ -283,14 +287,12 @@ export async function checkWorkflowApprovalStatus(owner, repo, { sha = null, prN
 
 async function resolvePullRequestHeadSha(owner, repo, prNumber) {
   const result = await $({ ...QUIET_PROBE, signal: AbortSignal.timeout(githubLimits.execTimeoutMs) })`gh api repos/${owner}/${repo}/pulls/${prNumber} --jq .head.sha`;
-  if (result.code !== 0) throw new Error(`could not read pull request #${prNumber}: ${result.stderr?.toString().trim() ?? ''}`);
+  if (!confirmedCommand(result)) throw new Error(`could not read pull request #${prNumber}: ${result.stderr?.toString().trim() ?? ''}`);
   return result.stdout?.toString().trim() || null;
 }
 
 async function listCommitRuns(owner, repo, sha) {
   const result = await $({ ...QUIET_PROBE, signal: AbortSignal.timeout(githubLimits.execTimeoutMs) })`gh api repos/${owner}/${repo}/actions/runs?head_sha=${sha}&per_page=100 --paginate --slurp`;
-  if (result.code !== 0) throw new Error(`could not list workflow runs of ${sha}: ${result.stderr?.toString().trim() ?? ''}`);
-  return JSON.parse(result.stdout?.toString().trim() || '[]')
-    .flatMap(page => page.workflow_runs || [])
-    .map(run => ({ id: run.id, name: run.name, status: run.status, conclusion: run.conclusion, event: run.event, html_url: run.html_url, checkSuiteId: run.check_suite_id ?? null }));
+  if (!confirmedCommand(result)) throw new Error(`could not list workflow runs of ${sha}: ${result.stderr?.toString().trim() ?? ''}`);
+  return workflowRunsForRef(JSON.parse(result.stdout.toString()), { sha }).map(run => ({ id: run.id, name: run.name, status: run.status, conclusion: run.conclusion, event: run.event, html_url: run.html_url, checkSuiteId: run.check_suite_id ?? null }));
 }

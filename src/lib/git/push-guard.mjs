@@ -44,6 +44,7 @@
  */
 
 import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -82,8 +83,6 @@ export const PRE_PUSH_GUARD_SCRIPT = `#!/bin/sh
 # Generated file - edit src/lib/git/push-guard.mjs instead.
 set -u
 
-remote_name="\${1:-}"
-remote_url="\${2:-}"
 allow="\${${GIT_PUSH_GUARD_ESCAPE_ENV}:-}"
 status=0
 
@@ -98,7 +97,6 @@ is_zero_sha() {
 refuse() {
   status=1
   echo "🛑 Hive Mind push guard: refused to $1" >&2
-  echo "   remote: \${remote_name} \${remote_url}" >&2
   echo "   ref:    $2" >&2
 }
 
@@ -157,16 +155,22 @@ export function resolveGitPushGuardHostDir({ env = process.env, homeDir = os.hom
 export async function installGitPushGuard({ env = process.env, homeDir = os.homedir(), fsImpl = fs } = {}) {
   const dir = resolveGitPushGuardHostDir({ env, homeDir });
   const hookPath = path.join(dir, GIT_PUSH_GUARD_HOOK_NAME);
+  const pending = hookPath + '.' + randomUUID();
   try {
     await fsImpl.promises.mkdir(dir, { recursive: true });
-    await fsImpl.promises.writeFile(hookPath, PRE_PUSH_GUARD_SCRIPT, { mode: 0o755 });
-    // writeFile only applies `mode` when it creates the file, so an existing
-    // hook keeps whatever permissions it had — including non-executable ones,
-    // which git ignores silently.
-    await fsImpl.promises.chmod(hookPath, 0o755);
+    // Publish only a complete executable. Running tasks share the same mount.
+    await fsImpl.promises.writeFile(pending, PRE_PUSH_GUARD_SCRIPT, { mode: 0o755, flag: 'wx' });
+    await fsImpl.promises.chmod(pending, 0o755);
+    await fsImpl.promises.rename(pending, hookPath);
     return { installed: true, dir, hookPath, error: null };
   } catch (error) {
-    return { installed: false, dir, hookPath, error: error?.message || String(error) };
+    let reason = error?.code ?? 'write failed';
+    try {
+      await fsImpl.promises.rm(pending, { force: true });
+    } catch (cleanup) {
+      reason += ' (temporary hook cleanup failed: ' + (cleanup?.code ?? 'unknown') + ')';
+    }
+    return { installed: false, dir, hookPath, error: reason };
   }
 }
 
@@ -221,10 +225,15 @@ export function buildGitPushGuardEnv({ hooksPath = GIT_PUSH_GUARD_CONTAINER_DIR,
  */
 export function hasForcePushOptIn(args) {
   const list = Array.isArray(args) ? args : [];
-  return list.some(arg => {
-    const value = String(arg ?? '');
-    return value === '--allow-fork-divergence-resolution-using-force-push-with-lease' || value === '--allow-fork-divergence-resolution-using-force-push-with-lease=true';
-  });
+  const flag = '--allow-fork-divergence-resolution-using-force-push-with-lease';
+  const negative = flag.replace('--', '--no-');
+  let enabled = false;
+  for (const [index, arg] of list.entries()) {
+    if (arg === '--') break;
+    if (arg === flag) enabled = list[index + 1] !== 'false';
+    else if (arg === negative || String(arg).startsWith(flag + '=')) enabled = arg === flag + '=true';
+  }
+  return enabled;
 }
 
 export default { buildGitConfigEnv, buildGitPushGuardEnv, hasForcePushOptIn, installGitPushGuard, resolveGitPushGuardHostDir, GIT_PUSH_GUARD_CONTAINER_DIR, PRE_PUSH_GUARD_SCRIPT };

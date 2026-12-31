@@ -2,6 +2,8 @@
  * Bounded Docker startup inspection and removal of failed resume artifacts.
  * @hive-mind-test-suite default
  */
+import { snapshotDocker, originalId, resumedId, imageId } from './helpers/snapshot-docker.mjs';
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as startup from '../src/lib/docker/isolation/resume.mjs';
@@ -13,14 +15,16 @@ function probe(states) {
   return {
     calls,
     options: {
+      executionUuid: 'exec',
       now: () => elapsed,
       sleep: async ms => {
         elapsed += ms;
       },
-      run: async (_binary, args) => {
+      run: async (_binary, args, options) => {
+        assert.ok(options.timeout > 0 && options.timeout <= 5000);
         calls.push(args);
         const state = states.length > 1 ? states.shift() : states[0];
-        return { stdout: JSON.stringify(state) };
+        return { stdout: JSON.stringify([state.id ?? resumedId, '/original-resume-1', state.uuid ?? 'exec', state]) };
       },
     },
   };
@@ -30,7 +34,7 @@ const terminal = (exitCode, seconds = 2) => ({ Running: false, Status: 'exited',
 
 for (const exitCode of [126, 127]) {
   test(`startup catches exit ${exitCode} after entrypoint startup`, async () => {
-    const p = probe([{ Running: true, Status: 'running' }, terminal(exitCode)]);
+    const p = probe([{ Running: true, Status: 'running', StartedAt: terminal(0).StartedAt }, terminal(exitCode)]);
     const result = await startup.checkResumedDockerStartup('original-resume-1', p.options);
     assert.equal(result.failed, true);
     assert.equal(result.exitCode, exitCode);
@@ -46,7 +50,7 @@ for (const state of [terminal(0), terminal(1), terminal(137), terminal(127, 30)]
 }
 
 test('a running recovery leaves the finite observation window', async () => {
-  const p = probe([{ Running: true, Status: 'running' }]);
+  const p = probe([{ Running: true, Status: 'running', StartedAt: terminal(0).StartedAt }]);
   assert.equal((await startup.checkResumedDockerStartup('original-resume-1', { ...p.options, waitMs: 1000, pollMs: 250 })).failed, false);
   assert.equal(p.calls.length, 5);
 });
@@ -54,6 +58,23 @@ test('a running recovery leaves the finite observation window', async () => {
 test('created state exit code zero is not mistaken for a completed recovery', async () => {
   const p = probe([{ Running: false, Status: 'created', ExitCode: 0 }, terminal(127)]);
   assert.equal((await startup.checkResumedDockerStartup('original-resume-1', p.options)).failed, true);
+});
+
+test('a partial inspect, foreign execution or reused name cannot authorize another launch', async () => {
+  const name = 'original-resume-1';
+  const partial = { ...terminal(127), Running: undefined };
+  const running = { Running: true, Status: 'running', StartedAt: terminal(0).StartedAt };
+  for (const states of [[partial], [{ ...terminal(127), uuid: 'other' }], [running, { ...terminal(127), id: originalId }], [{ ...running, StartedAt: '2026-10-07T09:54:01Z' }, terminal(127)]]) {
+    assert.equal((await startup.checkResumedDockerStartup(name, probe(states).options)).failed, false);
+  }
+  const p = probe([terminal(127)]);
+  assert.equal((await startup.checkResumedDockerStartup(name, { ...p.options, expectedId: originalId })).failed, false);
+  for (const extra of [{ stderr: 'daemon disconnected' }, { signal: 'SIGTERM' }, { code: 1 }]) {
+    const run = async () => ({ stdout: JSON.stringify([resumedId, '/' + name, 'exec', terminal(127)]), ...extra });
+    assert.equal((await startup.checkResumedDockerStartup(name, { executionUuid: 'exec', run, waitMs: 0 })).failed, false);
+  }
+  const run = async () => ({ stdout: JSON.stringify(terminal(127)) });
+  assert.equal((await startup.checkResumedDockerStartup(name, { executionUuid: 'exec', run, waitMs: 0 })).failed, false);
 });
 
 test('an unavailable Docker inspect does not start duplicate work', async () => {
@@ -65,20 +86,24 @@ test('an unavailable Docker inspect does not start duplicate work', async () => 
   assert.equal(result.failed, false);
 });
 
-const snapshot = { mode: 'docker-snapshot', sessionName: 'original-resume-1', previousSessionName: 'original', snapshotImage: 'start-command-resume/original:1' };
+const snapshot = { uuid: 'exec', mode: 'docker-snapshot', sessionName: 'original-resume-1', previousSessionName: 'original', snapshotImage: 'start-command-resume/original:1' };
 
 test('cleanup removes only the returned derived container and then its image', async () => {
-  const calls = [];
-  const result = await startup.cleanupFailedResumeSnapshot(snapshot, {
-    run: async (binary, args) => {
-      calls.push({ binary, args });
-      return { stdout: '' };
-    },
-  });
+  const options = { originalId, executionUuid: 'exec', originalName: 'original' };
+  for (const scenario of [{ changed: 'A /tmp/work/dirty' }, { replacement: { code: 0 } }, { replacement: { tag: 'other:1' } }, { source: { uuid: 'other' } }, { restarted: true }]) {
+    const docker = snapshotDocker(snapshot, { ...scenario, failed: true });
+    assert.equal((await startup.cleanupFailedResumeSnapshot(snapshot, { ...options, run: docker.run })).success, false);
+    assert.deepEqual(docker.actions, []);
+  }
+  const missing = snapshotDocker(snapshot, { failed: true, unconfirmed: true });
+  assert.equal((await startup.cleanupFailedResumeSnapshot(snapshot, { ...options, run: missing.run })).success, false);
+  assert.deepEqual(missing.actions, [['rm', '--', resumedId]]);
+  const { run, actions } = snapshotDocker(snapshot, { failed: true });
+  const result = await startup.cleanupFailedResumeSnapshot(snapshot, { ...options, run });
   assert.equal(result.success, true);
-  assert.deepEqual(calls, [
-    { binary: 'docker', args: ['rm', 'original-resume-1'] },
-    { binary: 'docker', args: ['image', 'rm', 'start-command-resume/original:1'] },
+  assert.deepEqual(actions, [
+    ['rm', '--', resumedId],
+    ['image', 'rm', '--', imageId],
   ]);
 });
 
@@ -119,7 +144,7 @@ test('same-phase fallback reasons reach both GitHub and Telegram', async () => {
     pullRequestUrl: sessionInfo.url,
     phase: 'launching',
     attempt: 1,
-    bot: { telegram: { editMessageText: async (_chat, _id, _inline, body) => edits.push(body) } },
+    bot: { telegram: { editMessageText: withEditReceipt(async (_chat, _id, _inline, body) => edits.push(body)) } },
     options: {
       runCommand: async (_binary, args) => {
         const { readFile } = await import('node:fs/promises');

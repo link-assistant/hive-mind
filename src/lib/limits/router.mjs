@@ -38,7 +38,9 @@ export async function getSelectedRouterLimits(tool, { env = process.env, verbose
     .digest('hex');
   const hit = cached.get(key);
   if (!fresh && hit && Date.now() - hit.at < TTL_MS) return hit.result;
-  if (pending.has(key)) return pending.get(key);
+  // A recovery probe must observe the authority after the resume request.
+  // A display read may have started before logout or quota exhaustion.
+  if (!fresh && pending.has(key)) return pending.get(key);
   const temporarilyUnavailable = details => {
     // A configured Router client token alone does not verify the upstream account.
     const hasLimits = tool === 'claude' ? hasDisplayableClaudeLimits : hasDisplayableCodexLimits;
@@ -59,7 +61,7 @@ export async function getSelectedRouterLimits(tool, { env = process.env, verbose
       const record = data.subscriptions.find(item => item?.provider === provider);
       if (!record || record.state !== 'available') return unavailable('the selected backend could not verify current usage.');
       if (!Array.isArray(record.windows)) return unavailable('invalid usage window data.');
-      const usage = mapUsage(tool, record);
+      const usage = { ...mapUsage(tool, record), allowed: record.allowed ?? null, limitReached: record.limit_reached ?? null };
       return {
         success: true,
         source: 'router',
@@ -86,12 +88,12 @@ export async function getSelectedRouterLimits(tool, { env = process.env, verbose
   try {
     const result = await request;
     // Issue #4053: a temporary failure is not remembered, so the next /limits call asks again.
-    if (result?.failureKind !== 'temporary') {
+    if (pending.get(key) === request && result?.failureKind !== 'temporary') {
       if (cached.size >= 32) cached.delete(cached.keys().next().value);
       cached.set(key, { at: Date.now(), result });
     }
     return result;
   } finally {
-    pending.delete(key);
+    if (pending.get(key) === request) pending.delete(key);
   }
 }

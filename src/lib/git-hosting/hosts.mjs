@@ -34,13 +34,18 @@ export function forkWorkspace(env = process.env) {
   return slug;
 }
 
+// Validate the decimal spelling before coercion can silently change the target.
+export function validItemNumber(value) {
+  return (typeof value === 'string' || typeof value === 'number') && /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value));
+}
+
 export function buildUrl({ provider = 'github', owner, repo, type = 'repo', number }) {
   const host = hosts[provider];
   const base = `https://${host.hostname}/${owner}${repo ? '/' + repo : ''}`;
   if (type === 'repo' || type === 'user') return base;
   if (type === 'issues_list') return `${base}/${host.issue}`;
   if (type === 'pulls_list') return `${base}/${provider === 'github' ? 'pulls' : host.pull}`;
-  if (!['issue', 'pull'].includes(type) || !Number.isSafeInteger(Number(number)) || Number(number) <= 0) throw new TypeError('Expected an issue or pull request and a positive number');
+  if (!['issue', 'pull'].includes(type) || !validItemNumber(number)) throw new TypeError('Expected an issue or pull request and a positive number');
   return `${base}/${host[type]}/${number}`;
 }
 
@@ -77,8 +82,8 @@ export function parseCloudUrl(original) {
     // Bitbucket issue permalinks can carry the issue title after the ID.
     if (tail.length > 3 || (slug && (gitlab || type !== 'issue'))) return invalid;
     if (id) {
+      if (!validItemNumber(id)) return invalid;
       number = Number(id);
-      if (!/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(number)) return invalid;
     }
   } else if (gitlab && /\/(?:issues|merge_requests|pull|pull-requests)\/\d+$/.test(path)) return invalid;
   const repo = parts.length > 1 ? parts.pop().replace(/\.git$/, '') : undefined;

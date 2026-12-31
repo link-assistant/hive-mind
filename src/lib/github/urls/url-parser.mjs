@@ -1,4 +1,4 @@
-import { parseCloudUrl } from '../../git-hosting/hosts.mjs';
+import { parseCloudUrl, validItemNumber } from '../../git-hosting/hosts.mjs';
 import { pullUrlFor } from '../../git-hosting/context.mjs';
 import { reportError } from '../../telemetry/sentry.mjs';
 import { addGitHubUrlInputLocation } from './url-diagnostics.mjs';
@@ -126,7 +126,7 @@ export function parseGitHubUrl(url, options = {}) {
       reportError(e, {
         context: 'lib/github/index.mjs - URL parsing',
         level: 'debug',
-        url: normalizedUrl,
+        inputLength: normalizedUrl.length,
       });
     }
     return withRecoveryDiagnostics({ valid: false, error: 'Invalid URL format' }, url, repairs, hidden);
@@ -193,6 +193,9 @@ export function parseGitHubUrl(url, options = {}) {
   result.repo = pathParts[1];
   // Handle specific GitHub paths
   const thirdPart = pathParts[2];
+  if (['issues', 'pull'].includes(thirdPart) && pathParts.length === 4 && /^\d+$/.test(pathParts[3]) && !validItemNumber(pathParts[3])) {
+    return withRecoveryDiagnostics({ valid: false, error: 'Expected a positive safe issue or pull request number' }, url, repairs, hidden);
+  }
   switch (thirdPart) {
     case 'issues':
       if (pathParts.length === 3) {
@@ -331,7 +334,7 @@ export function canonicalizeGitHubUrl(url) {
 
 /** Build the canonical web URL for a pull request already identified by GitHub. */
 export function buildGitHubPullRequestUrl({ owner, repo, number } = {}) {
-  if (!owner || !repo || !Number.isInteger(Number(number)) || Number(number) <= 0) {
+  if (!owner || !repo || !validItemNumber(number)) {
     // Issue #2170: the bare message left no way to tell which of the three
     // parts was missing from a stack trace alone, so name the received values.
     throw new TypeError(`A GitHub pull request URL requires owner, repo, and a positive integer number (received owner=${describeUrlPart(owner)}, repo=${describeUrlPart(repo)}, number=${describeUrlPart(number)})`);

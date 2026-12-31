@@ -1,5 +1,6 @@
 // Private subprocess entry point used by routing.mjs. Only the provider
 // and repository are forwarded. Authentication stays in the CLI or environment.
+import { sanitizeTerminalText } from '../logging/sanitize/credential-sanitization-core.mjs';
 import { getProvider } from './index.mjs';
 import { dispatch } from './commands.mjs';
 import { withTarget } from './context.mjs';
@@ -10,6 +11,6 @@ try {
   const output = await withTarget({ provider: name }, () => dispatch(provider, args, repo === '-' ? undefined : repo));
   if (output) process.stdout.write(output.endsWith('\n') ? output : output + '\n');
 } catch (error) {
-  console.error(error.message);
+  console.error(sanitizeTerminalText(String(error?.message || error)));
   process.exitCode = 1;
 }

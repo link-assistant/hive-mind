@@ -36,6 +36,7 @@ import path from 'path';
 import { promises as fs } from 'fs';
 import { commandOutput, runCommand } from '../fix/github.mjs';
 
+import { issueRows, readIssueJson, parseCreatedTaskIssueOutput } from '../task/issue-receipts.mjs';
 import { createTaskIssue } from '../task/issue-creation.mjs';
 import { buildAddSubIssueApiArgs, buildListSubIssuesApiArgs, buildParentIssueApiArgs } from '../task/split.mjs';
 import { MAX_SUB_ISSUES_PER_PARENT, buildCombinedIssueBody, buildCombinedIssueTitle, buildOpenIssuesApiArgs, buildRepositoryModeSummaryLines, findRepositoryModeIssues, isRepositoryModeIssueBody, selectOldestOpenIssues, selectReusableRepositoryModeIssue, selectSingleIssueTarget } from './repository-mode.mjs';
@@ -111,9 +112,9 @@ export function parseRepositoryModeUrl(url) {
  * @returns {Promise<Array<object>>}
  */
 export async function fetchOpenIssues({ repository, run = runCommand }) {
-  const output = await commandOutput(run, 'gh', buildOpenIssuesApiArgs({ owner: repository.owner, repo: repository.repo }));
-  const parsed = JSON.parse(output || '[]');
-  return Array.isArray(parsed) ? parsed : [];
+  const pages = await readIssueJson(run, buildOpenIssuesApiArgs(repository));
+  issueRows({ fullName: repository.owner + '/' + repository.repo }, pages, 'open');
+  return pages.flat();
 }
 
 /**
@@ -195,9 +196,11 @@ export function shouldReplaceSubIssueParent(parent) {
  * @returns {Promise<{number: number, state: string, body: string, html_url: string}|null>}
  */
 async function fetchParentIssue({ issue, run }) {
-  const output = await commandOutput(run, 'gh', buildParentIssueApiArgs(issue));
-  const parsed = JSON.parse(output || 'null');
-  return parsed && typeof parsed === 'object' ? parsed : null;
+  const parent = await readIssueJson(run, buildParentIssueApiArgs(issue));
+  if (parent === null) return null;
+  if (!Number.isSafeInteger(parent?.number) || !['open', 'closed'].includes(parent.state?.toLowerCase())) throw new Error('Invalid parent issue');
+  parseCreatedTaskIssueOutput(parent.html_url, { fullName: issue.owner + '/' + issue.repo }, parent.number);
+  return parent;
 }
 
 /**
@@ -249,6 +252,9 @@ export async function attachSubIssues({ parentIssue, issues, run = runCommand, l
           throw new Error(`missing REST id for issue #${issue.number}`);
         }
         await commandOutput(run, 'gh', buildAddSubIssueApiArgs({ parentIssue, subIssueId: issue.id, replaceParent }));
+        // Read the child's actual parent. A successful POST can return only the parent object.
+        const receipt = await fetchParentIssue({ issue: { ...parentIssue, number: issue.number }, run }).catch(() => null);
+        if (receipt?.number !== parentIssue.number) throw new Error('Could not verify the sub-issue attachment');
         lastError = null;
         break;
       } catch (error) {
@@ -336,11 +342,15 @@ export async function createRepositoryModeIssue({ repository, prepared, run = ru
  * @returns {Promise<Set<number>|null>}
  */
 export async function fetchSubIssueNumbers({ parentIssue, run = runCommand }) {
-  const output = await commandOutput(run, 'gh', buildListSubIssuesApiArgs(parentIssue));
-  const pages = JSON.parse(output || '[]');
-  if (!Array.isArray(pages)) return null;
-  const entries = pages.flatMap(page => (Array.isArray(page) ? page : [page]));
-  return new Set(entries.map(entry => Number(entry?.number)).filter(number => Number.isInteger(number) && number > 0));
+  const pages = await readIssueJson(run, buildListSubIssuesApiArgs(parentIssue));
+  if (!Array.isArray(pages) || !pages.length || !pages.every(Array.isArray)) throw new Error('Incomplete sub-issue lookup');
+  const numbers = new Set();
+  for (const entry of pages.flat()) {
+    if (!Number.isSafeInteger(entry?.number) || entry.number <= 0) throw new Error('Invalid sub-issue number');
+    const child = parseCreatedTaskIssueOutput(entry.html_url, undefined, entry.number);
+    if (child.owner.toLowerCase() === parentIssue.owner.toLowerCase() && child.repo.toLowerCase() === parentIssue.repo.toLowerCase()) numbers.add(entry.number);
+  }
+  return numbers;
 }
 
 /**
@@ -352,11 +362,14 @@ async function updateCombinedIssue({ repository, number, title, body, run }) {
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-mind-repository-mode-'));
   const bodyFile = path.join(tempDir, 'body.md');
   try {
-    await writeSanitizedPublicationFile(bodyFile, body);
+    const safeBody = await writeSanitizedPublicationFile(bodyFile, body);
     const safeTitle = await sanitizeForPublication(title);
     await commandOutput(run, 'gh', ['issue', 'edit', String(number), '--repo', repository.fullName, '--title', safeTitle, '--body-file', bodyFile]);
+    const receipt = await readIssueJson(run, ['api', `repos/${repository.fullName}/issues/${number}`]);
+    if (receipt?.number !== number || receipt.pull_request || receipt.state !== 'open' || receipt.title !== safeTitle || receipt.body?.replace(/\r\n/g, '\n') !== safeBody.replace(/\r\n/g, '\n')) throw new Error('Could not verify the combined issue scope');
+    parseCreatedTaskIssueOutput(receipt.html_url, repository, number);
   } finally {
-    await fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
+    await fs.rm(tempDir, { recursive: true, force: true });
   }
 }
 

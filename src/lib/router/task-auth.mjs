@@ -1,13 +1,13 @@
 // Check native launch values against the declared Router lease and route.
 // This admission check does not mediate credentials held inside a native CLI.
-import { resolveRouterTaskRoute } from './isolation.mjs';
+import { resolveRouterTaskRoute, validRouterToken } from './isolation.mjs';
 import { buildRouterToolServiceUrl } from './routes.mjs';
 
 export function inspectRouterTaskEnvironment({ tool = 'claude', env = process.env } = {}) {
   const violation = reason => ({ path: '(router task environment)', kind: 'router-environment', reason });
   const token = String(env?.HIVE_MIND_ROUTER_TOKEN || '');
   if (!token.trim()) return [violation('the router task token is missing')];
-  if (token !== token.trim()) return [violation('the router task token has invalid surrounding whitespace')];
+  if (!validRouterToken(token)) return [violation('the router task token contains invalid characters')];
   if (!String(env?.HIVE_MIND_ROUTER_URL || '').trim()) return [violation('the router task origin is missing')];
   const normalizedTool = String(tool || 'claude').toLowerCase();
   if (normalizedTool === 'opencode' && env?.OPENCODE_AUTH_CONTENT) return [violation('the native OpenCode inline credential registry is present')];

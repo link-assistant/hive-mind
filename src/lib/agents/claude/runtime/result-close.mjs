@@ -137,22 +137,28 @@ export const createClaudeResultCloseController = ({ streamCloseMs, printBgWaitCe
   let timer = null;
   let timeoutFired = false;
   let stoppedWithBackgroundTasks = false;
+  let generation = 0;
   const clear = () => {
+    generation++;
     if (timer) clearTimeout(timer);
     timer = null;
   };
   const schedule = async reason => {
     clear();
+    const ticket = generation;
     const plan = planResultCloseTimeout({ runningTasks: tasks.running(), awaitingExitSince, now: now(), streamCloseMs, printBgWaitCeilingMs, fallbackWaitMs });
     await log(`📌 ${reason}, ${plan.message}`, { verbose: !plan.waitingForTasks });
+    if (ticket !== generation) return;
     timer = setTimeout(async () => {
       timer = null;
       if (isForceExitTriggered()) return;
-      timeoutFired = true;
       const stillRunning = tasks.running();
-      stoppedWithBackgroundTasks = stillRunning.length > 0;
+      const hasTasks = stillRunning.length > 0;
       const waited = formatSeconds(now() - awaitingExitSince);
-      await log(`⚠️ Claude CLI did not exit ${waited} after its result${stoppedWithBackgroundTasks ? ` while background task(s) were still running: ${describeBackgroundTasks(stillRunning)}` : ''}; stopping it (Issues #1280, #3015)`, stoppedWithBackgroundTasks ? { level: 'warning' } : { verbose: true });
+      await log(`⚠️ Claude CLI did not exit ${waited} after its result${hasTasks ? ` while background task(s) were still running: ${describeBackgroundTasks(stillRunning)}` : ''}; stopping it (Issues #1280, #3015)`, hasTasks ? { level: 'warning' } : { verbose: true });
+      if (ticket !== generation || isForceExitTriggered()) return;
+      timeoutFired = true;
+      stoppedWithBackgroundTasks = hasTasks;
       await onTimeout();
     }, plan.delayMs);
   };

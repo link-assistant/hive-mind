@@ -26,6 +26,7 @@ import { startupEvidence } from '../cli/tasks/launch-failure.mjs';
  * @see https://github.com/link-assistant/hive-mind/issues/1927
  */
 
+import { appendFailure, appendWarning } from '../logging/audit-append.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -92,6 +93,8 @@ const PERSISTABLE_FIELDS = [
   'args',
   'completionNotifiedAt',
   'completionDelivery',
+  'terminalObservation',
+  'completionRevision',
   'completionRecordedFor',
   'completionExitCode',
   'completionStatus',
@@ -115,6 +118,8 @@ const PERSISTABLE_FIELDS = [
   'evidencePending',
   'retainedHead',
   'recoveryLifecycle',
+  'recoveryNotices',
+  'terminalNotice',
   'stopPending',
   'stopDeliveredAt',
   'pausedTaskExited',
@@ -129,6 +134,8 @@ const PERSISTABLE_FIELDS = [
   'pauseCardState',
   'stopOutcome',
   'retainedForResume',
+  'adoptedDocker',
+  'observedContainerId',
   'dockerContainerName',
   'containerName',
   'sessionNameHistory',
@@ -143,6 +150,7 @@ const PERSISTABLE_FIELDS = [
   'resolvedPullRequestUrl',
   'fixProgress',
   'solveProgress',
+  'solveDecision',
   'telegramRetryAt',
   'recoveryVolumes',
   'recoveryMemory',
@@ -150,6 +158,9 @@ const PERSISTABLE_FIELDS = [
   'lastExecutionAt',
   'livePullRequest',
   'launchPending',
+  'hostHeartbeat',
+  'hostInterruption',
+  'launchGate',
   'launchedAt',
   'containerSeenAt',
 ];
@@ -270,24 +281,29 @@ export function createSessionStore(options = {}) {
 
   function parseSnapshot(raw) {
     const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === 'object' && parsed.sessions && typeof parsed.sessions === 'object') {
-      return parsed.sessions;
-    }
-    return {};
+    const sessions = parsed?.sessions;
+    if ((parsed?.version !== undefined && parsed.version !== 1) || !sessions || typeof sessions !== 'object' || Array.isArray(sessions) || Object.values(sessions).some(session => !session || typeof session !== 'object' || Array.isArray(session))) throw new Error('Invalid session snapshot.');
+    return sessions;
   }
 
-  async function readSnapshotMap(strict = false) {
+  const backupPath = snapshotPath + '.corrupt';
+  const backupOptions = { flag: 'wx', mode: 0o600 };
+  async function readSnapshotMap(strict = false, updatingSnapshot = false) {
+    let raw;
     try {
-      const raw = await fsp.readFile(snapshotPath, 'utf8');
-      if (strict) {
-        const { sessions } = JSON.parse(raw);
-        if (!sessions || typeof sessions !== 'object' || Array.isArray(sessions) || Object.values(sessions).some(session => !session || typeof session !== 'object' || Array.isArray(session))) throw new Error('Invalid session snapshot.');
-        return sessions;
-      }
+      raw = await fsp.readFile(snapshotPath);
       return parseSnapshot(raw);
     } catch (error) {
-      if (strict && error.code !== 'ENOENT') throw new Error('Could not read the bot session snapshot.', { cause: error });
-      // Missing or corrupt snapshot is non-fatal — start from empty.
+      if (raw === undefined && error.code === 'ENOENT') return {};
+      if (updatingSnapshot && raw !== undefined && error instanceof SyntaxError) {
+        // Preserve the exact bytes before recovering a truncated snapshot.
+        // Never overwrite an earlier backup or downgrade an unknown layout.
+        await fsp.writeFile(backupPath, raw, backupOptions);
+        log('error', 'Saved malformed session snapshot to sessions.json.corrupt');
+        return {};
+      }
+      if (strict || updatingSnapshot) throw new Error('Could not read the bot session snapshot.', { cause: error });
+      log('error', 'Could not load session snapshot', { cause: error.code || error.name });
       return {};
     }
   }
@@ -323,9 +339,15 @@ export function createSessionStore(options = {}) {
     try {
       while (pendingUpdates.length > 0 && !exiting) {
         const count = pendingUpdates.length;
-        const sessions = await readSnapshotMap();
-        const batch = pendingUpdates.slice(0, count);
-        const written = !applyUpdates(sessions, batch) || (await writeSnapshotMap(sessions));
+        let written = false;
+        try {
+          const sessions = await readSnapshotMap(true, true);
+          if (exiting) return;
+          const batch = pendingUpdates.slice(0, count);
+          written = !applyUpdates(sessions, batch) || (await writeSnapshotMap(sessions));
+        } catch (error) {
+          log('error', 'Session update was not saved', { cause: error.cause?.code || error.code || error.name });
+        }
         if (exiting) return;
         for (const { resolve } of pendingUpdates.splice(0, count)) resolve?.(written);
       }
@@ -345,17 +367,22 @@ export function createSessionStore(options = {}) {
       return;
     }
     let sessions = {};
-    try {
-      sessions = parseSnapshot(fsImpl.readFileSync(snapshotPath, 'utf8')); // hive-sync-ok: exit handler, the event loop is gone
-    } catch {
-      /* missing or corrupt: start from empty, as the asynchronous path does */
-    }
     let written = true;
     try {
+      let raw;
+      try {
+        raw = fsImpl.readFileSync(snapshotPath);
+        sessions = parseSnapshot(raw);
+      } catch (error) {
+        if (raw !== undefined && error instanceof SyntaxError) {
+          fsImpl.writeFileSync(backupPath, raw, backupOptions);
+          log('error', 'Saved malformed session snapshot to sessions.json.corrupt');
+        } else if (raw !== undefined || error.code !== 'ENOENT') throw error;
+      }
       if (applyUpdates(sessions, batch)) {
-        fsImpl.mkdirSync(dir, { recursive: true }); // hive-sync-ok: exit handler, the event loop is gone
-        fsImpl.writeFileSync(tmpPath, snapshotPayload(sessions)); // hive-sync-ok: exit handler, the event loop is gone
-        fsImpl.renameSync(tmpPath, snapshotPath); // hive-sync-ok: exit handler, the event loop is gone
+        fsImpl.mkdirSync(dir, { recursive: true });
+        fsImpl.writeFileSync(tmpPath, snapshotPayload(sessions));
+        fsImpl.renameSync(tmpPath, snapshotPath);
       }
     } catch (error) {
       written = false;
@@ -373,11 +400,19 @@ export function createSessionStore(options = {}) {
       : undefined;
     pendingUpdates.push({ update, resolve });
     if (exiting) {
-      flushSnapshotSync(); // hive-sync-ok: only after the exit handler ran
+      flushSnapshotSync();
       return written;
     }
     if (!updating) updating = writeSnapshots();
     return written;
+  }
+
+  let lastAppendFailure;
+  function recordAppendFailure(error, phase, count) {
+    lastAppendFailure = appendFailure(error, phase, count);
+    const message = '[session-store] ' + appendWarning(lastAppendFailure);
+    if (typeof logger?.error === 'function') logger.error(message);
+    else console.error(message);
   }
 
   async function writeEvents() {
@@ -390,7 +425,7 @@ export function createSessionStore(options = {}) {
       try {
         await fsp.appendFile(eventsPath, pendingEvents.slice(0, count).join(''));
       } catch (error) {
-        log('error', `Could not append session event: ${error.message}`);
+        recordAppendFailure(error, 'append', count);
       }
       if (exiting) return;
       pendingEvents.splice(0, count);
@@ -399,11 +434,12 @@ export function createSessionStore(options = {}) {
 
   function flushEventsSync() {
     exiting = true;
-    if (pendingEvents.length === 0) return;
+    const count = pendingEvents.length;
+    if (!count) return;
     try {
-      fsImpl.appendFileSync(eventsPath, pendingEvents.splice(0, pendingEvents.length).join('')); // hive-sync-ok: exit handler, the event loop is gone
-    } catch {
-      /* the process is exiting; nothing else can be done */
+      fsImpl.appendFileSync(eventsPath, pendingEvents.splice(0, pendingEvents.length).join(''));
+    } catch (error) {
+      recordAppendFailure(error, 'exit', count);
     }
   }
 
@@ -412,8 +448,8 @@ export function createSessionStore(options = {}) {
     const entry = { ts: toIso(now()), type, sessionName, ...data };
     pendingEvents.push(JSON.stringify(entry) + '\n');
     if (exiting) {
-      deliveryStore?.flushSync(); // hive-sync-ok: exit handler
-      flushEventsSync(); // hive-sync-ok: only after the exit handler ran
+      deliveryStore?.flushSync();
+      flushEventsSync();
       return;
     }
     if (!writing) {
@@ -423,7 +459,7 @@ export function createSessionStore(options = {}) {
     }
   }
 
-  /** Resolves once every snapshot update and audit event recorded so far is on disk. */
+  /** Wait for queued writes. Check lastAppendFailure separately from snapshot confirmation. */
   async function flush() {
     while (writing || updating) await Promise.all([writing, updating]);
     if (deliveryStore) await deliveryStore.flush();
@@ -435,6 +471,9 @@ export function createSessionStore(options = {}) {
     },
     get snapshotPath() {
       return snapshotPath;
+    },
+    get lastAppendFailure() {
+      return lastAppendFailure;
     },
     get eventsPath() {
       return eventsPath;
@@ -458,7 +497,7 @@ export function createSessionStore(options = {}) {
         return true;
       }, confirm);
       appendEvent('track', sessionName, { sessionInfo: serialized });
-      log('debug', `Persisted session ${sessionName}`, { command: serialized.command, url: serialized.url });
+      log('debug', `Requested persistence for session ${sessionName}`, { command: serialized.command, url: serialized.url });
       return written;
     },
 
@@ -469,16 +508,24 @@ export function createSessionStore(options = {}) {
      * @param {string} sessionName
      * @param {object} [meta] - { status, exitCode }
      */
-    remove(sessionName, meta = {}) {
+    remove(sessionName, meta = {}, { confirm = false } = {}) {
       if (!sessionName) return;
-      updateSnapshot(sessions => sessionName in sessions && delete sessions[sessionName]);
+      const written = updateSnapshot(sessions => sessionName in sessions && delete sessions[sessionName], confirm);
       // Issue #2154: carry the reason (when the caller knows it) so the durable
       // event log says why a session ended, not just that it did.
-      appendEvent('complete', sessionName, { status: meta.status ?? null, exitCode: meta.exitCode ?? null, reason: meta.reason ?? null, ...(meta.executionUuid && { executionUuid: meta.executionUuid }), ...(meta.startup && { startup: startupEvidence(meta.startup) }) });
-      log('debug', `Removed session ${sessionName} from snapshot`, meta);
+      const record = () => {
+        appendEvent('complete', sessionName, { status: meta.status ?? null, exitCode: meta.exitCode ?? null, reason: meta.reason ?? null, ...(meta.executionUuid && { executionUuid: meta.executionUuid }), ...(meta.queueItemId && { queueItemId: meta.queueItemId }), ...(Number.isSafeInteger(meta.launchAttempt) && { launchAttempt: meta.launchAttempt }), ...(meta.startup && { startup: startupEvidence(meta.startup) }) });
+        log('debug', `Removed session ${sessionName} from snapshot`, meta);
+      };
+      if (confirm)
+        return written.then(saved => {
+          if (saved) record();
+          return saved;
+        });
+      record();
     },
 
-    /** Resolves once every snapshot update and audit event recorded so far is on disk. */
+    /** Wait for queued writes. Check lastAppendFailure separately from snapshot confirmation. */
     flush,
 
     /**
@@ -487,9 +534,9 @@ export function createSessionStore(options = {}) {
      * writers can no longer run.
      */
     flushSync() {
-      flushSnapshotSync(); // hive-sync-ok: exit handler, the event loop is gone
-      deliveryStore?.flushSync(); // hive-sync-ok: exit handler
-      flushEventsSync(); // hive-sync-ok: exit handler, the event loop is gone
+      flushSnapshotSync();
+      deliveryStore?.flushSync();
+      flushEventsSync();
     },
 
     /**
@@ -531,6 +578,17 @@ async function* journalLines(fsImpl, file) {
   }
 }
 
+// Repeated snapshots of an attempt update its evidence. A legacy cleanup
+// without an execution or attempt number must never select the last of
+// several candidates. A failed launch may first learn its UUID at removal.
+function trackedAttempt(attempts, entry, removed) {
+  if (!attempts) return;
+  const candidates = Array.from(attempts.values()).filter(info => (entry.queueItemId == null || entry.queueItemId === info.queueItemId) && (entry.launchAttempt == null || entry.launchAttempt === info.launchAttempt));
+  const matches = entry.executionUuid ? candidates.filter(info => info.executionUuid === entry.executionUuid) : candidates;
+  if (matches.length === 1) return matches[0];
+  if (!removed && !matches.length && candidates.length === 1 && !candidates[0].executionUuid) return candidates[0];
+}
+
 /**
  * Read durable `launch-failed` completion records from `sessions-events.jsonl`,
  * joined with their preceding `track` metadata (url, tool, isolationBackend).
@@ -559,32 +617,48 @@ export async function readLaunchFailedEvents({ dir = resolveBotStateDir(), fsImp
       }
       const eventType = typeof entry?.type === 'string' ? entry.type : typeof entry?.event === 'string' ? entry.event : null;
       const sessionName = typeof entry?.sessionName === 'string' ? entry.sessionName : typeof entry?.session === 'string' ? entry.session : null;
-      if (!sessionName || !eventType) continue;
-      if (eventType === 'track' && entry.sessionInfo && typeof entry.sessionInfo === 'object') {
+      if (!sessionName || !eventType || (eventType === 'track' && (!entry.sessionInfo || typeof entry.sessionInfo !== 'object' || Array.isArray(entry.sessionInfo)))) {
+        malformed++;
+        continue;
+      }
+      if (eventType === 'track') {
         onTracked?.(entry.sessionInfo, sessionName);
-        trackedBySession.set(sessionName, entry.sessionInfo);
-        const { queueItemId, launchAttempt } = entry.sessionInfo;
+        // Only retain fields used by the history join. A reused session can
+        // have a late cleanup from an earlier execution.
+        const info = {};
+        for (const key of ['executionUuid', 'queueItemId', 'launchAttempt', 'completionExitCode', 'completionNotifiedAt', 'completionStatus', 'startup', 'stopOutcome', 'resolvedIssueUrl', 'resolvedPullRequestUrl', 'tool', 'url', 'isolationBackend', 'startTime']) {
+          if (entry.sessionInfo[key] !== undefined) info[key] = entry.sessionInfo[key];
+        }
+        const { queueItemId, launchAttempt, executionUuid } = info;
+        const attempts = trackedBySession.get(sessionName) ?? new Map();
+        // A queue launch receives its execution ID after its initial track.
+        if (executionUuid && queueItemId && Number.isSafeInteger(launchAttempt)) attempts.delete(JSON.stringify([null, queueItemId, launchAttempt]));
+        attempts.set(JSON.stringify([executionUuid, queueItemId, launchAttempt]), info);
+        trackedBySession.set(sessionName, attempts);
         if (finalAttemptsOnly && queueItemId && Number.isSafeInteger(launchAttempt)) lastAttempt.set(queueItemId, Math.max(lastAttempt.get(queueItemId) || 0, launchAttempt));
       } else if (eventType === 'complete' && (includeCompleted || entry.status === 'launch-failed' || Number(entry.exitCode) > 0)) {
-        const info = trackedBySession.get(sessionName);
         const rawReason = typeof entry.reason === 'string' && entry.reason.trim() ? entry.reason.trim() : null;
         const removed = rawReason === 'retained-container-removed';
-        const postLaunch = removed && Number.isInteger(info?.completionExitCode);
-        const exitCode = postLaunch ? info.completionExitCode : entry.exitCode;
+        const info = trackedAttempt(trackedBySession.get(sessionName), entry, removed);
+        const queueItemId = entry.queueItemId ?? info?.queueItemId;
+        const launchAttempt = entry.launchAttempt ?? info?.launchAttempt;
+        const exitCode = removed ? info?.completionExitCode : entry.exitCode;
+        const confirmed = Number.isInteger(exitCode) && exitCode >= 0;
         if (!includeCompleted && removed && exitCode === 0) continue;
         launchFailed.push({
           sessionName,
           ts: removed ? (info?.completionNotifiedAt ?? null) : (entry.ts ?? null),
-          status: removed ? (info?.completionStatus ?? 'unknown') : entry.status,
-          exitCode: exitCode ?? null,
+          status: removed ? (confirmed ? (info.completionStatus ?? (exitCode ? 'failed' : 'finished')) : 'unknown') : entry.status,
+          exitCode: removed && !confirmed ? null : (exitCode ?? null),
           ...((entry.executionUuid || info?.executionUuid) && { executionUuid: entry.executionUuid || info.executionUuid }),
           ...((entry.startup || info?.startup) && { startup: startupEvidence(entry.startup ?? info?.startup) }),
           ...(info?.stopOutcome && { stopOutcome: info.stopOutcome }),
           ...(info?.resolvedIssueUrl && { resolvedIssueUrl: info.resolvedIssueUrl }),
           ...(info?.resolvedPullRequestUrl && { resolvedPullRequestUrl: info.resolvedPullRequestUrl }),
-          ...(info?.queueItemId && { queueItemId: info.queueItemId, launchAttempt: info.launchAttempt }),
+          ...(queueItemId && { queueItemId }),
+          ...(Number.isSafeInteger(launchAttempt) && { launchAttempt }),
           ...(removed && { cleanupAt: entry.ts, cleanup: rawReason }),
-          reason: removed ? 'Attempt evidence unavailable' : rawReason ? sanitizeCredentialText(rawReason) : null,
+          reason: removed ? (confirmed ? 'Retained container removed after completion' : 'Attempt evidence unavailable') : rawReason ? sanitizeCredentialText(rawReason) : null,
           tool: typeof info?.tool === 'string' ? info.tool : null,
           url: typeof info?.url === 'string' ? info.url : null,
           isolationBackend: typeof info?.isolationBackend === 'string' ? info.isolationBackend : null,
@@ -605,4 +679,21 @@ export async function readLaunchFailedEvents({ dir = resolveBotStateDir(), fsImp
   const omitted = Number.isInteger(limit) && limit >= 0 ? Math.max(0, events.length - limit) : 0;
   Object.assign(coverage, { state: malformed || omitted ? 'partial' : 'available', malformed, omitted });
   return omitted ? events.slice(omitted) : events;
+}
+
+// Stream the audit journal only when a live task is missing from sessions.json.
+// Keep memory proportional to the missing IDs, never the number of events.
+export async function readTaskReceipts(eventsPath, wanted) {
+  const receipts = new Map();
+  try {
+    for await (const line of journalLines(fs, eventsPath)) {
+      if (!line.trim()) continue;
+      const row = JSON.parse(line);
+      const root = String(row.sessionName || '').replace(/(?:-resume-\d+)+$/, '');
+      if (row.type === 'track' && wanted.has(root) && row.sessionInfo) receipts.set(root, deserializeSessionInfo(row.sessionInfo));
+    }
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+  return receipts;
 }

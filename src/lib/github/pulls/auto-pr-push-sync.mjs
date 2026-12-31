@@ -1,3 +1,4 @@
+import { confirmedCommand, confirmedExit } from '../../runtime/exec-receipt.mjs';
 import { currentHost } from '../../git-hosting/context.mjs';
 import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { comparisonSource } from '../repositories/repository-names.mjs';
@@ -64,13 +65,13 @@ export async function waitForCompareApiReady({ argv, defaultBranch, branchName, 
       mirror: false,
     })`gh api repos/${owner}/${repo}/compare/${targetBranchForCompare}...${headRef} --paginate --jq '.ahead_by' 2>&1`;
 
-    if (compareResult.code === 0) {
-      const aheadBy = parseInt(compareResult.stdout.toString().trim(), 10);
+    if (confirmedCommand(compareResult)) {
+      const aheadBy = Number(compareResult.stdout.toString().trim());
       if (argv.verbose) {
         await log(`   Compare API check: ${aheadBy} commit(s) ahead of ${targetBranchForCompare}`);
       }
 
-      if (aheadBy > 0) {
+      if (Number.isSafeInteger(aheadBy) && aheadBy > 0) {
         compareReady = true;
         await log(`   ${currentHost().displayName} compare API ready: ${aheadBy} commit(s) found`);
       } else {
@@ -123,58 +124,23 @@ export async function waitForCompareApiReady({ argv, defaultBranch, branchName, 
  * @param {object} deps
  * @returns {Promise<void>}
  */
-export async function verifyBranchOnGitHub({ argv, tempDir, branchName, forkedRepo, owner, repo, log, $ }) {
-  // Verify the push actually worked by checking GitHub API
-  // When using fork mode, check the fork repository; otherwise check the original repository
-  const repoToCheck = argv.fork && forkedRepo ? forkedRepo : `${owner}/${repo}`;
-  const branchCheckResult = await $({
-    mirror: false,
-  })`gh api repos/${repoToCheck}/branches/${branchName} --jq .name 2>&1`;
-  if (branchCheckResult.code === 0 && branchCheckResult.stdout.toString().trim() === branchName) {
-    await log(`   Branch verified on ${currentHost().displayName}: ${branchName}`);
-
-    // Get the commit SHA from GitHub
-    const shaCheckResult = await $({
-      mirror: false,
-    })`gh api repos/${repoToCheck}/branches/${branchName} --jq .commit.sha 2>&1`;
-    if (shaCheckResult.code === 0) {
-      const remoteSha = shaCheckResult.stdout.toString().trim();
-      await log(`   Remote commit SHA: ${remoteSha.substring(0, 7)}...`);
+export async function verifyBranchOnGitHub({ argv, tempDir, branchName, forkedRepo, owner, repo, log, $, expectedSha }) {
+  const source = argv.fork && forkedRepo ? forkedRepo : `${owner}/${repo}`;
+  if (!/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(expectedSha)) throw new Error('Missing local commit identity');
+  const read = () => $({ mirror: false })`gh api repos/${source}/branches/${branchName}`;
+  let response = await read();
+  if (!confirmedCommand(response) && /HTTP 404\b/.test(commandOutput(response))) {
+    // A concealed branch and an absent branch can both return HTTP 404.
+    const probe = await $({ cwd: tempDir, mirror: false })`git ls-remote --exit-code --heads origin refs/heads/${branchName}`;
+    if (confirmedExit(probe, 2) && !probe.stdout?.toString() && !probe.stderr?.toString()) {
+      const pushed = await $({ cwd: tempDir })`git push origin ${expectedSha}:refs/heads/${branchName} 2>&1`;
+      if (!confirmedCommand(pushed)) throw new Error('Explicit branch push unconfirmed');
     }
-  } else {
-    await log(`   Warning: Branch not found on ${currentHost().displayName}!`);
-    await log('   This will cause PR creation to fail.');
-
-    if (argv.verbose) {
-      await log(`   Branch check result: ${commandOutput(branchCheckResult) || 'empty'}`);
-
-      // Show all branches on GitHub
-      const allBranchesResult = await $({
-        mirror: false,
-      })`gh api repos/${repoToCheck}/branches --paginate --jq '.[].name' 2>&1`;
-      if (allBranchesResult.code === 0) {
-        await log(`   All ${currentHost().displayName} branches: ${allBranchesResult.stdout.toString().split('\n').slice(0, 5).join(', ')}...`);
-      }
-    }
-
-    // Try one more push with explicit ref (without force)
-    await log('   Attempting explicit push...');
-    const explicitPushCmd = `git push origin HEAD:refs/heads/${branchName}`;
-    if (argv.verbose) {
-      await log(`   Command: ${explicitPushCmd}`);
-    }
-    const explicitPushResult = await $`cd ${tempDir} && ${explicitPushCmd} 2>&1`;
-    if (explicitPushResult.code === 0) {
-      await log('   Explicit push completed');
-      if (argv.verbose && explicitPushResult.stdout?.toString()) {
-        await log(`   Output: ${explicitPushResult.stdout.toString().trim()}`);
-      }
-      // Wait a bit more for GitHub to process
-      await interruptibleDelay(3000);
-    } else {
-      await log(`   ERROR: Cannot push to ${currentHost().displayName}!`);
-      await log(`   Error: ${commandOutput(explicitPushResult) || 'Unknown'}`);
-      await log('   Force push is not allowed to preserve history');
-    }
+    await interruptibleDelay(3000);
+    response = await read();
   }
+  if (!confirmedCommand(response)) throw new Error(`Cannot verify ${source} branch ${branchName} on ${currentHost().displayName}`);
+  const branch = JSON.parse(response.stdout.toString());
+  if (branch?.name !== branchName || branch.commit?.sha !== expectedSha) throw new Error('Remote branch does not match the local commit');
+  await log(`   Branch verified on ${currentHost().displayName}: ${branchName} at ${expectedSha}`);
 }

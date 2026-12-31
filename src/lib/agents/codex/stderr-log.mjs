@@ -17,7 +17,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2293
  */
 
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, closeSync, constants, fstatSync, openSync } from 'node:fs';
 import { createLineBuffer } from '../../runtime/json-stream.mjs';
 import { redactTelemetryIdentity } from '../../telemetry/telemetry-identity-redaction.mjs'; // Issue #4079
 
@@ -76,6 +76,17 @@ const createRepeatCollapser = describe => {
 
 const repeatedMore = count => `repeated ${count} more time${count === 1 ? '' : 's'}`;
 
+function appendPrivateTrace(path, text) {
+  const fd = openSync(path, constants.O_APPEND | constants.O_CREAT | constants.O_WRONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK, 0o600);
+  try {
+    const file = fstatSync(fd);
+    if (!file.isFile() || file.nlink !== 1 || file.mode & 0o077) throw new Error('EACCES');
+    appendFileSync(fd, text);
+  } finally {
+    closeSync(fd);
+  }
+}
+
 /**
  * Issue #4079: a tracing record can span many lines. Codex's
  * `codex.tool_result` INFO record carries the tool call's arguments verbatim,
@@ -87,10 +98,10 @@ const repeatedMore = count => `repeated ${count} more time${count === 1 ? '' : '
  *
  * @param {Object} [options]
  * @param {string|null} [options.tracePath] - where TRACE/DEBUG/INFO lines go; without it they are only counted
- * @param {Function} [options.append] - `appendFileSync`, injectable for tests
+ * @param {Function} [options.append] - private trace writer, injectable for tests
  * @returns {{write: (chunk: string) => string[], end: () => string[]}} each returns the lines to log
  */
-export const createCodexStderrLog = ({ tracePath = null, append = appendFileSync } = {}) => {
+export const createCodexStderrLog = ({ tracePath = null, append = appendPrivateTrace } = {}) => {
   const buffer = createLineBuffer();
   const seen = new Map();
   const keptRuns = createRepeatCollapser(count => `ℹ️  Codex stderr: previous line ${repeatedMore(count)}`);
@@ -105,7 +116,8 @@ export const createCodexStderrLog = ({ tracePath = null, append = appendFileSync
     try {
       append(tracePath, `${lines.join('\n')}\n`);
     } catch (error) {
-      traceError = error.message;
+      const code = error?.code ?? error?.message;
+      traceError = typeof code === 'string' && /^E[A-Z0-9_]{1,25}$/.test(code) ? code : 'trace write failed';
     }
   };
 

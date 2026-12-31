@@ -48,7 +48,10 @@ export function run(command, args, { ms = 5000, maxBytes = 2 * 1024 * 1024, chec
         if (!failure) chunks[index].push(chunk);
       })
     );
-    child.stdin?.on('error', () => {});
+    child.stdin?.on('error', error => {
+      if (input != null) stop(new Error('Child process input was not delivered.', { cause: error }));
+    });
+    for (const stream of [child.stdout, child.stderr]) stream?.on('error', stop);
     if (keepInput) child.stdin?.write(input);
     else child.stdin?.end(input);
     child.on('error', stop);
@@ -65,7 +68,7 @@ export function run(command, args, { ms = 5000, maxBytes = 2 * 1024 * 1024, chec
 export async function output(command, args, options) {
   const result = await run(command, args, options);
   if (result.code !== 0) {
-    const detail = process.env.HIVE_MANAGER_STORAGE_DEBUG === '1' ? `: ${result.stderr.trim().slice(-1000)}` : '';
+    const detail = process.env.HIVE_MANAGER_STORAGE_DEBUG === '1' ? ` (stderr bytes: ${Buffer.byteLength(result.stderr)})` : '';
     throw new Error(`${command} exited with status ${result.code ?? 'unknown'}${detail}`);
   }
   return result.stdout.trimEnd();
@@ -80,6 +83,7 @@ export async function memoryGuard({ read = readFileSync, dockerPids } = {}) {
   for (const pid of ['self', ...pids]) {
     const scope = /^0::(.*)$/m.exec(read(`/proc/${pid}/cgroup`, 'utf8'))?.[1];
     if (scope === undefined) continue;
+    if (!scope.startsWith('/') || scope.split('/').includes('..')) throw new Error('Cannot resolve cgroup scope.');
     for (let path = scope; ; path = path.slice(0, path.lastIndexOf('/')) || '/') {
       scopes.add(`/sys/fs/cgroup${path === '/' ? '' : path}`);
       if (path === '/') break;
@@ -112,9 +116,8 @@ export async function memoryGuard({ read = readFileSync, dockerPids } = {}) {
         continue;
       }
       if (limit === 'max') continue;
-      const max = Number(limit);
-      const usage = Number(read(`${scope}/memory.current`, 'utf8'));
-      if (!Number.isFinite(max) || !Number.isFinite(usage) || max - usage < 256 * 1024 ** 2) {
+      const usage = read(`${scope}/memory.current`, 'utf8').trim();
+      if (![limit, usage].every(value => /^\d+$/.test(value) && Number.isSafeInteger(Number(value))) || Number(limit) - Number(usage) < 256 * 1024 ** 2) {
         throw new MemoryPressure('The host or daemon cgroup has less than 256 MiB of memory headroom.');
       }
     }

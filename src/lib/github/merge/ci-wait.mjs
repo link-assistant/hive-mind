@@ -82,8 +82,10 @@ export async function waitForCI(owner, repo, prNumber, options = {}, verbose = f
       }
     }
 
+    if (isCancelled?.()) return { success: false, status: 'cancelled', error: 'Operation was cancelled' };
     if (ciStatus.status === 'success') {
-      return { success: true, status: 'success', error: null };
+      if (!ciStatus.allPassed || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(ciStatus.sha)) return { success: false, status: 'unverified', error: 'Missing checked PR revision or passing conclusions' };
+      return { success: true, status: 'success', allPassed: true, sha: ciStatus.sha, error: null };
     }
 
     if (ciStatus.status === 'failure') {

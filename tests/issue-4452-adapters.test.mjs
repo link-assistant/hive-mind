@@ -1,4 +1,5 @@
 // @hive-mind-test-suite default,pr-essential
+import { receiptText } from './helpers/telegram-receipt.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -36,7 +37,7 @@ for (const kind of bots)
       async bot(method, payload) {
         calls.push(method);
         if (method === 'getUpdates') return [event];
-        return { message_id: 99, chat: { id: payload.chat_id } };
+        return { ...receiptText(payload), message_id: 99, chat: { id: payload.chat_id } };
       },
     };
     const bot = new Telegraf('fixture');
@@ -65,7 +66,7 @@ for (const kind of accounts)
         if (td) return { _: 'message', chat_id: 7, id: 5, sending_state: { _: 'messageSendingStatePending' } };
         throw Object.assign(new Error('lost response'), { code: 'ECONNRESET' });
       }
-      if (td) return { _: 'message', chat_id: 7, id: 18 };
+      if (td) return { _: 'message', chat_id: 7, content: { _: 'messageText', text: request.input_message_content.text }, id: 18 };
       return { updates: [{ _: 'updateMessageID', random_id: request.params.random_id, id: 18 }] };
     }
     const adapter = { kind, protocol: td ? 'tdlib' : 'mtproto', client: { invoke }, invoke };
@@ -104,7 +105,7 @@ function accountFixture(kind, effects) {
   async function invoke(request) {
     effects.push(request);
     if (effects.length === 1) throw Object.assign(new Error('lost response'), { code: 'ECONNRESET' });
-    if (td) return { _: 'message', chat_id: 7, id: 18, topic_id: request.topic_id };
+    if (td) return { _: 'message', chat_id: 7, content: { _: 'messageText', text: request.input_message_content.text }, id: 18, topic_id: request.topic_id };
     return { updates: [{ _: 'updateMessageID', random_id: request.params.random_id, id: 18 }] };
   }
   const adapter = { kind, protocol: protocols[kind], invoke, client: { invoke } };
@@ -404,7 +405,7 @@ for (const [provider, repository, path] of [
       clock.time += 300000;
       await recovered.deliver(10, async (method, payload) => {
         replies.push(payload.text);
-        return { chat: request.message.chat, message_id: 50, reply_to_message: request.message };
+        return { ...receiptText(payload), chat: request.message.chat, message_id: 50, reply_to_message: request.message };
       });
       assert.equal(reads.length, i);
       assert.equal(replies.length, i === 3 ? 1 : 0);
@@ -501,7 +502,7 @@ for (const kind of accounts)
 test('TDLib receipt for a different topic cannot complete a reply', async t => {
   const { store } = await fixture(t);
   const { adapter, parts } = accountFixture('tdl', []);
-  adapter.client.invoke = async () => ({ _: 'message', chat_id: 7, id: 18, topic_id: { _: 'messageTopicForum', forum_topic_id: 9 } });
+  adapter.client.invoke = async request => ({ _: 'message', chat_id: 7, content: { _: 'messageText', text: request.input_message_content.text }, id: 18, topic_id: { _: 'messageTopicForum', forum_topic_id: 9 } });
   const client = store.account(10, adapter);
   client.enqueue('topic', [parts[0]]);
   await client.recover();
@@ -625,4 +626,177 @@ test('TDLib rate limit and verification wait survive reconnect without treating 
   assert.equal(client.status('wait').status, 'confirmed');
   assert.equal(sends, 2);
   assert.equal(reads, 2);
+});
+
+test('teleproto channel delay, timeout and flood wait leave the cursor at the last committed page', async t => {
+  const { store, clock, options } = await fixture(t);
+  const { adapter } = accountFixture('teleproto', []);
+  const slow = Promise.withResolvers();
+  const calls = [];
+  adapter.invoke = async request => {
+    calls.push(request);
+    if (calls.length === 1) return slow.promise;
+    if (calls.length === 2) throw Object.assign(new Error('Timeout'), { code: -503, errorMessage: 'Timeout' });
+    if (calls.length === 3) throw Object.assign(new Error('wait'), { code: 420, errorMessage: 'FLOOD_WAIT', seconds: 8 });
+    return { _: 'updates.channelDifferenceEmpty', pts: 9 };
+  };
+  const sync = db => db.account(10, adapter).syncChannel({ channel: { channel_id: 123 }, pts: 7, normalize: m => ({ ...original, id: 'channel:123:' + m.id, chat: -1000000000123 }) });
+  const first = sync(store);
+  clock.time += 20000;
+  await assert.rejects(sync(store), /lease|busy|active|owner/);
+  slow.resolve({ _: 'updates.channelDifference', pts: 8, new_messages: [{ id: 8, peer_id: { channel_id: 123 } }], other_updates: [] });
+  await first;
+  await assert.rejects(sync(store), /Timeout/);
+  assert.equal(store.health().accounts.channels[0].fault, 'timeout');
+  await assert.rejects(sync(store), /wait/);
+  const next = await openIntake(options.dir, options);
+  t.after(() => next.close());
+  clock.time += 7999;
+  await assert.rejects(sync(next), /deferred/);
+  clock.time++;
+  await sync(next);
+  assert.equal(next.health().accounts.pending, 1);
+  assert.deepEqual(
+    calls.map(({ method, params }) => [method, params.pts, 'waitTime' in params]),
+    [7, 8, 8, 8].map(pts => ['updates.getChannelDifference', pts, false])
+  );
+});
+
+test('teleproto never replays an ambiguous send as a media download retry', async t => {
+  const { store } = await fixture(t);
+  const { adapter, parts } = accountFixture('teleproto', []);
+  const calls = [];
+  adapter.invoke = async request => {
+    calls.push(request.method);
+    throw Object.assign(new Error('Timeout'), { code: -503, errorMessage: 'Timeout' });
+  };
+  const client = store.account(10, adapter);
+  client.enqueue('write', [parts[0]]);
+  await client.recover();
+  await client.recover();
+  assert.equal(client.status('write').status, 'verify');
+  assert.deepEqual(calls, ['messages.sendMessage']);
+});
+
+for (const kind of accounts) {
+  test(kind + ' keeps contradictory content unresolved without replaying or advancing', async t => {
+    const { store, clock } = await fixture(t);
+    const { adapter, parts } = accountFixture(kind, []);
+    let sends = 0;
+    const invoke = async request => {
+      sends++;
+      return kind === 'tdl'
+        ? { _: 'message', chat_id: 7, id: 18, topic_id: request.topic_id, content: { _: 'messageText', text: { text: 'on' } } }
+        : {
+            updates: [
+              { _: 'updateMessageID', random_id: request.params.random_id, id: 18 },
+              { _: 'updateNewMessage', message: { _: 'message', id: 18, message: 'old' } },
+            ],
+          };
+    };
+    adapter.client.invoke = adapter.invoke = invoke;
+    const client = store.account(10, adapter);
+    client.enqueue('stale', parts);
+    await client.recover();
+    clock.time += 60000;
+    await client.recover();
+    assert.equal(client.status('stale').status, 'verify');
+    assert.equal(client.status('stale', 1).attempts, 0);
+    assert.equal(sends, 1);
+  });
+}
+
+test('TDLib text receipts reject a changed hidden destination', async t => {
+  const { store } = await fixture(t);
+  const { adapter, parts } = accountFixture('tdl', []);
+  const entity = url => ({ _: 'textEntity', offset: 0, length: 3, type: { _: 'textEntityTypeTextUrl', url } });
+  const wanted = entity('https://example.com/new');
+  parts[0].input_message_content.text.entities = [wanted];
+  adapter.client.invoke = async request => ({ _: 'message', chat_id: 7, topic_id: request.topic_id, id: 18, content: { _: 'messageText', text: { text: 'one', entities: [entity('https://example.com/old')] } } });
+  const client = store.account(10, adapter);
+  client.enqueue('wrong-link', [parts[0]]);
+  await client.recover();
+  assert.equal(client.status('wrong-link').status, 'verify');
+});
+
+test('aborting during channel normalization rolls back the whole page and reuses the last checkpoint', async t => {
+  const { store } = await fixture(t);
+  const checkpoints = [];
+  const channel = { channel_id: 123 };
+  const { adapter } = accountFixture('mtproto', []);
+  adapter.invoke = async ({ params }) => {
+    checkpoints.push(params.pts);
+    return {
+      _: 'updates.channelDifference',
+      pts: 9,
+      new_messages: [
+        { id: 8, peer_id: channel },
+        { id: 9, peer_id: channel },
+      ],
+      other_updates: [],
+    };
+  };
+  const client = store.account(10, adapter);
+  const controller = new AbortController();
+  const normalize = message => ({ ...original, id: 'event:' + message.id });
+  await assert.rejects(
+    client.syncChannel({
+      channel,
+      pts: 7,
+      signal: controller.signal,
+      normalize: message => {
+        if (message.id === 9) controller.abort();
+        return normalize(message);
+      },
+    }),
+    { name: 'AbortError' }
+  );
+  assert.equal(store.health().accounts.pending, 0);
+  await client.syncChannel({ channel, pts: 7, normalize });
+  assert.deepEqual(checkpoints, [7, 7]);
+  assert.equal(store.health().accounts.pending, 2);
+});
+
+test('conflicting channel identities never advance an authorized cursor', async t => {
+  const { store } = await fixture(t);
+  const { adapter } = accountFixture('teleproto', []);
+  const channel = { channel_id: 123 };
+  const message = { id: 8, peer_id: { channel_id: 123, channelId: 124 } };
+  adapter.invoke = async () => ({ _: 'updates.channelDifference', pts: 8, new_messages: [message], other_updates: [] });
+  const sync = () => store.account(10, adapter).syncChannel({ channel, pts: 7, normalize: () => original });
+  await assert.rejects(sync(), /channel/);
+  message.peer_id = channel;
+  message.peerId = { channelId: 124 };
+  await assert.rejects(sync(), /channel/);
+  assert.equal(store.health().accounts.pending, 0);
+  assert.equal(store.health().accounts.channels[0].fault, 'gap');
+});
+
+test('interrupted account serialization never commits a cursor without its events', async t => {
+  const { store } = await fixture(t);
+  const client = store.account(10, accountFixture('mtproto', []).adapter);
+  const controller = new AbortController();
+  const receive = async () => ({
+    cursor: 8,
+    updates: [
+      {
+        ...original,
+        body: {
+          toJSON() {
+            controller.abort();
+            return 'event';
+          },
+        },
+      },
+    ],
+  });
+  await assert.rejects(client.sync({ receive, signal: controller.signal }), { name: 'AbortError' });
+  assert.equal(store.health().accounts.pending, 0);
+  await client.sync({
+    receive: async ({ cursor }) => {
+      assert.equal(cursor, null);
+      return { cursor: 8, updates: [original] };
+    },
+  });
+  assert.equal(store.health().accounts.pending, 1);
 });

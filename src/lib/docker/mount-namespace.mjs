@@ -93,7 +93,11 @@ export async function resolveDockerIsolationMountSources({ mounts, image, env = 
   const trace = stage => {
     if (env.HIVE_MIND_DOCKER_MOUNT_TRACE === '1') console.error(`[docker-mount-backing] ${stage}`);
   };
-  const docker = (args, maxBuffer = 128 * 1024) => run('docker', args, { env, maxBuffer, signal: AbortSignal.timeout(30_000) });
+  const docker = async args => {
+    const receipt = await run('docker', args, { env, maxBuffer: 128 * 1024, signal: AbortSignal.timeout(30_000) });
+    if (typeof receipt?.stdout !== 'string' || receipt.signal || (receipt.code !== undefined && receipt.code !== 0)) throw refused();
+    return receipt;
+  };
   const snapshot = async () => {
     const result = [];
     for (const mount of mounts) {
@@ -108,36 +112,55 @@ export async function resolveDockerIsolationMountSources({ mounts, image, env = 
   };
   try {
     trace('checking local daemon');
-    const endpoint = env.DOCKER_HOST || JSON.parse((await docker(['context', 'inspect', '--format', '{{json .Endpoints.docker.Host}}'])).stdout);
+    const endpoint = (env.DOCKER_CONTEXT ? null : env.DOCKER_HOST) || JSON.parse((await docker(['context', 'inspect', '--format', '{{json .Endpoints.docker.Host}}'])).stdout);
     // Device/inode comparison attests a common local kernel; it must not be
     // mistaken for identity across unrelated remote Docker hosts.
     if (typeof endpoint !== 'string' || !endpoint.startsWith('unix:///')) throw refused();
     const expected = await snapshot();
     trace('checking local image');
+    const inspectImage = async () => {
+      const { stdout } = await docker(['image', 'inspect', '--format', '{{.Id}}', image]);
+      if (!/^sha256:[a-f0-9]{64}$/u.test(stdout.trim())) throw refused();
+      return stdout.trim();
+    };
+    let imageId;
     try {
-      await docker(['image', 'inspect', '--format', '{{.Id}}', image]);
-    } catch {
+      imageId = await inspectImage();
+    } catch (error) {
+      const message = error?.stderr?.trim();
+      if (error?.signal || error?.code !== 1 || !['Error: No such image: ', 'Error response from daemon: No such image: '].some(prefix => message === prefix + image)) throw refused();
       await pull({ image, env });
-      await docker(['image', 'inspect', '--format', '{{.Id}}', image]);
+      imageId = await inspectImage();
     }
     const verify = async candidates => {
       const name = `hive-mount-probe-${randomUUID()}`;
-      const args = ['run', '--rm', '--name', name, '--pull', 'never', '--network', 'none', '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--pids-limit', '32', '--ulimit', 'data=1073741824:1073741824', '--env', 'NODE_OPTIONS=', '--entrypoint', 'node'];
+      const label = 'hive-mind.mount-probe=' + name;
+      const args = ['run', '--rm', '--name', name, '--label', label, '--pull', 'never', '--network', 'none', '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--pids-limit', '32', '--ulimit', 'data=1073741824:1073741824', '--env', 'NODE_OPTIONS=', '--entrypoint', 'node'];
       for (const [index, candidate] of candidates.entries()) args.push('--mount', `type=bind,source=${candidate.source},target=/__hive_mount_probe/${index},readonly`);
-      args.push(image, '--max-old-space-size=64', '-e', 'const fs=require("node:fs");console.log(JSON.stringify(Array.from({length:Number(process.argv[1])},(_,index)=>{const s=fs.statSync("/__hive_mount_probe/"+index,{bigint:true});return `${s.dev}:${s.ino}:${s.isDirectory()?"directory":"file"}`;})));', String(candidates.length));
+      args.push(imageId, '--max-old-space-size=64', '-e', 'const fs=require("node:fs");console.log(JSON.stringify(Array.from({length:Number(process.argv[1])},(_,index)=>{const s=fs.statSync("/__hive_mount_probe/"+index,{bigint:true});return `${s.dev}:${s.ino}:${s.isDirectory()?"directory":"file"}`;})));', String(candidates.length));
       try {
         const { stdout } = await docker(args);
         verifyIdentities(JSON.parse(stdout), expected, mounts);
-      } finally {
-        // Reap even when the client aborts or a filesystem operation stalls.
-        await docker(['rm', '-f', name]).catch(() => {});
+      } catch (error) {
+        // --rm takes care of normal exits. After client interruption, only
+        // reap the container with our random label, by its immutable ID.
+        try {
+          const { stdout } = await docker(['ps', '-aq', '--no-trunc', '--filter', 'label=' + label, '--filter', 'name=^/' + name + '$']);
+          const id = stdout.trim();
+          if (id && (!/^[a-f0-9]{64}$/u.test(id) || (await docker(['rm', '-f', '--', id])).stdout.trim() !== id)) throw refused();
+        } catch {
+          trace('probe cleanup unconfirmed');
+          throw Object.assign(refused(), { cleanupUnconfirmed: true });
+        }
+        throw error;
       }
     };
     let resolved = mounts;
     try {
       trace('probing input sources');
       await verify(resolved);
-    } catch {
+    } catch (error) {
+      if (error?.cleanupUnconfirmed) throw error;
       trace('translating rejected input sources');
       const id = await parentContainerId(io);
       const { stdout } = await docker(['inspect', '--type', 'container', '--format', '{{json .Mounts}}', id]);

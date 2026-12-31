@@ -64,14 +64,10 @@ export function validateYouTrackConfig(config) {
 
   // Validate URL format
   try {
-    new URL(config.url);
+    const url = new URL(config.url);
+    if (!['http:', 'https:'].includes(url.protocol) || url.password || url.username || url.search || url.hash || !url.hostname.includes('.youtrack.')) throw new Error();
   } catch {
-    throw new Error(`Invalid YOUTRACK_URL format: ${config.url}`);
-  }
-
-  // Ensure URL ends with proper format
-  if (!config.url.includes('.youtrack.')) {
-    throw new Error(`YouTrack URL should contain '.youtrack.': ${config.url}`);
+    throw new Error('Invalid YOUTRACK_URL format');
   }
 }
 
@@ -116,8 +112,7 @@ async function makeYouTrackRequest(endpoint, config, options = {}) {
     return await fetchWithRetry(fullUrl, requestOptions, {
       read: async response => {
         if (!response.ok) {
-          const errorText = await response.text();
-          throw new Error(`YouTrack API error (${response.status}): ${errorText}`);
+          throw new Error(`YouTrack API error (${response.status})`);
         }
 
         // Handle empty responses (e.g., from POST requests)
@@ -126,7 +121,9 @@ async function makeYouTrackRequest(endpoint, config, options = {}) {
           return {};
         }
 
-        return response.json();
+        const data = await response.json();
+        if (!data || data.error || data.errors) throw new Error('YouTrack returned an API error');
+        return data;
       },
     });
   } catch (error) {
@@ -153,12 +150,13 @@ export async function testYouTrackConnection(config) {
 
     // Test connection by fetching user info
     // Note: YouTrack Cloud uses /users/me, not /admin/users/me
-    await makeYouTrackRequest('/users/me', config);
+    const me = await makeYouTrackRequest('/users/me?fields=id', config);
+    if (!me.id) throw new Error('YouTrack identity unconfirmed');
     await log(`✅ YouTrack connection successful: ${config.url}`);
     return true;
   } catch (error) {
     await log(`❌ YouTrack connection failed: ${cleanErrorMessage(error)}`, { level: 'error' });
-    await log(`   URL: ${config.url}`);
+
     await log('   Endpoint tested: /api/users/me');
     return false;
   }
@@ -182,16 +180,23 @@ export async function fetchYouTrackIssues(config) {
     // Fetch issues with detailed fields including idReadable
     const endpoint = `/issues?query=${encodeURIComponent(query)}&fields=id,idReadable,summary,description,created,updated,reporter(login,fullName),assignee(login,fullName),customFields(name,value(name))`;
 
-    const response = await makeYouTrackRequest(endpoint, config);
-
-    if (!response || !Array.isArray(response)) {
-      await log('⚠️  Unexpected response format from YouTrack API', { verbose: true });
-      return [];
+    const response = [];
+    const seen = new Set();
+    while (true) {
+      const page = await makeYouTrackRequest(endpoint + '&$top=100&$skip=' + response.length, config);
+      if (!Array.isArray(page)) throw new Error('Invalid YouTrack issue listing');
+      if (!page.length) break;
+      for (const issue of page) {
+        if (!/^[\w-]+-\d+$/.test(issue?.idReadable) || seen.has(issue.idReadable) || typeof issue.summary !== 'string') throw new Error('Incomplete or repeated YouTrack issue');
+        seen.add(issue.idReadable);
+        response.push(issue);
+      }
     }
 
     // Transform YouTrack issues to our standard format
     const issues = response.map(issue => ({
-      id: issue.idReadable || issue.id, // Use readable ID (PAG-45) if available
+      id: issue.idReadable,
+      idReadable: issue.idReadable,
       summary: issue.summary || 'No title',
       description: issue.description || '',
       stage: config.stage, // Current stage (what we filtered by)
@@ -214,7 +219,7 @@ export async function fetchYouTrackIssues(config) {
     return issues;
   } catch (error) {
     await log(`❌ Error fetching YouTrack issues: ${cleanErrorMessage(error)}`, { level: 'error' });
-    return [];
+    throw error;
   }
 }
 
@@ -231,12 +236,12 @@ export async function getYouTrackIssue(issueId, config) {
     await log(`🔍 Fetching YouTrack issue details: ${issueId}`);
 
     // Fetch issue with detailed fields including idReadable
-    const endpoint = `/issues/${issueId}?fields=id,idReadable,summary,description,created,updated,reporter(login,fullName),assignee(login,fullName),customFields(name,value(name))`;
+    const endpoint = `/issues/${encodeURIComponent(issueId)}?fields=id,idReadable,summary,description,created,updated,reporter(login,fullName),assignee(login,fullName),customFields(name,value(name))`;
 
     const issue = await makeYouTrackRequest(endpoint, config);
 
-    if (!issue || !issue.id) {
-      await log(`❌ YouTrack issue not found: ${issueId}`, { level: 'error' });
+    if (!issue?.id || ![issue.id, issue.idReadable].includes(issueId)) {
+      await log(`❌ Unconfirmed YouTrack issue: ${issueId}`, { level: 'error' });
       return null;
     }
 
@@ -256,6 +261,7 @@ export async function getYouTrackIssue(issueId, config) {
       summary: issue.summary || 'No title',
       description: issue.description || '',
       stage: currentStage,
+      stageField: issue.customFields?.find(field => field.name === 'State' || field.name === 'Stage')?.name,
       url: `${config.url}/issue/${issue.idReadable || issue.id}`,
       reporter: issue.reporter ? issue.reporter.fullName || issue.reporter.login : 'Unknown',
       assignee: issue.assignee ? issue.assignee.fullName || issue.assignee.login : null,
@@ -286,12 +292,15 @@ export async function updateYouTrackIssueStage(issueId, newStage, config) {
     await log(`🔄 Updating YouTrack issue ${issueId} stage to "${newStage}"`);
 
     // Update the Stage custom field (note: might be 'Stage' or 'State' depending on setup)
-    const endpoint = `/issues/${issueId}`;
+    const current = await getYouTrackIssue(issueId, config);
+    if (!current || !current.stageField) throw new Error('Cannot identify YouTrack state field');
+    if (current.stage === newStage) return true;
+    const endpoint = `/issues/${encodeURIComponent(issueId)}`;
     const updateData = {
       customFields: [
         {
           $type: 'StateIssueCustomField',
-          name: 'Stage',
+          name: current.stageField,
           value: {
             $type: 'StateBundleElement',
             name: newStage,
@@ -305,6 +314,8 @@ export async function updateYouTrackIssueStage(issueId, newStage, config) {
       body: updateData,
     });
 
+    const saved = await getYouTrackIssue(issueId, config);
+    if (saved?.stage !== newStage || saved.stageField !== current.stageField) throw new Error('Unconfirmed YouTrack stage');
     await log(`✅ Updated YouTrack issue ${issueId} stage to "${newStage}"`);
     return true;
   } catch (error) {
@@ -327,17 +338,18 @@ export async function addYouTrackComment(issueId, comment, config) {
     await log(`💬 Adding comment to YouTrack issue ${issueId}`);
 
     // Add comment using the comments API
-    const endpoint = `/issues/${issueId}/comments`;
+    const endpoint = `/issues/${encodeURIComponent(issueId)}/comments?fields=id,text`;
     const commentData = {
       text: comment,
       usesMarkdown: true,
     };
 
-    await makeYouTrackRequest(endpoint, config, {
+    const posted = await makeYouTrackRequest(endpoint, config, {
       method: 'POST',
       body: commentData,
     });
 
+    if (!posted.id || posted.text !== comment) throw new Error('Unconfirmed YouTrack comment. Inspect the issue before retrying.');
     await log(`✅ Added comment to YouTrack issue ${issueId}`);
     return true;
   } catch (error) {

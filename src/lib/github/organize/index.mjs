@@ -1,7 +1,9 @@
 import { OrganizationClient } from '../../git-hosting/organize.mjs';
 import { routeRunner } from '../../git-hosting/routing.mjs';
 import { parseUrl as parseGitHubUrl } from '../../git-hosting/urls.mjs';
-import { execFile as execFileCallback, spawn } from 'node:child_process';
+import { execFile as execFileCallback } from 'node:child_process';
+import { confirmedExecOutput } from '../../runtime/exec-receipt.mjs';
+import { sanitizeTerminalText } from '../../logging/sanitize/credential-sanitization-core.mjs';
 import { promisify } from 'node:util';
 
 import { classifyGitHubCommand } from '../operation-retry.mjs';
@@ -11,33 +13,47 @@ const execFile = promisify(execFileCallback);
 const WRITE_PERMISSIONS = new Set(['ADMIN', 'MAINTAIN', 'WRITE', 'TRIAGE']);
 const LABEL_PAGE_INFO = Symbol('labelPageInfo');
 
-function runGhCommand(command, args, options = {}) {
-  if (options.input === undefined) return execFile(command, args, options);
-  return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { env: options.env, cwd: options.cwd, stdio: ['pipe', 'pipe', 'pipe'] });
-    let stdout = '';
-    let stderr = '';
-    const maxBuffer = options.maxBuffer || 16 * 1024 * 1024;
-    child.stdout.setEncoding(options.encoding || 'utf8');
-    child.stderr.setEncoding(options.encoding || 'utf8');
-    child.stdout.on('data', chunk => {
-      stdout += chunk;
-      if (stdout.length > maxBuffer) child.kill('SIGTERM');
+async function runGhCommand(command, args, { input, ...options } = {}) {
+  const running = execFile(command, args, { timeout: 60000, killSignal: 'SIGKILL', ...options });
+  let inputError;
+  if (input !== undefined && running.child.stdin) {
+    running.child.stdin.once('error', error => {
+      inputError = error;
     });
-    child.stderr.on('data', chunk => {
-      stderr += chunk;
-      if (stderr.length > maxBuffer) child.kill('SIGTERM');
-    });
-    child.once('error', reject);
-    child.once('close', code => {
-      if (code === 0) resolve({ stdout, stderr });
-      else {
-        const error = Object.assign(new Error(`gh exited with code ${code}`), { code, stdout, stderr });
-        reject(error);
-      }
-    });
-    child.stdin.end(options.input);
-  });
+    running.child.stdin.end(input);
+  }
+  const result = await running;
+  if (inputError) throw inputError;
+  return result;
+}
+
+function graphqlData(result) {
+  if (!confirmedExecOutput(result)) throw new Error('Incomplete organizer response');
+  let payload;
+  try {
+    payload = JSON.parse(result.stdout);
+  } catch {
+    throw new Error('Malformed organizer response');
+  }
+  if (payload?.error != null || (payload?.errors != null && (!Array.isArray(payload.errors) || payload.errors.length)) || !payload?.data) {
+    const diagnostic = Array.isArray(payload?.errors)
+      ? payload.errors
+          .map(error => error?.message)
+          .filter(Boolean)
+          .join('. ')
+      : '';
+    throw new Error(sanitizeTerminalText(diagnostic || 'Incomplete organizer GraphQL data'));
+  }
+  return payload.data;
+}
+
+function nextCursor(page, seen) {
+  if (!Array.isArray(page?.nodes) || typeof page.pageInfo?.hasNextPage !== 'boolean') throw new Error('Missing organizer page or cursor information');
+  if (!page.pageInfo.hasNextPage) return null;
+  const cursor = page.pageInfo.endCursor;
+  if (typeof cursor !== 'string' || !cursor.trim() || seen.has(cursor)) throw new Error('Invalid organizer cursor');
+  seen.add(cursor);
+  return cursor;
 }
 
 const REPOSITORY_QUERY = `query($owner:String!,$repo:String!){
@@ -66,7 +82,7 @@ const OPEN_ISSUES_QUERY = `query($owner:String!,$repo:String!,$after:String){
     nodes {
       id number title body url updatedAt
       issueType { id name description }
-      labels(first:100){ nodes { id name description color } }
+      labels(first:100){ nodes { id name description color } pageInfo { hasNextPage endCursor } }
     }
     pageInfo { hasNextPage endCursor }
   } }
@@ -76,12 +92,12 @@ const ISSUE_QUERY = `query($owner:String!,$repo:String!,$number:Int!){
   repository(owner:$owner,name:$repo){ issue(number:$number){
     id number title body url updatedAt state
     issueType { id name description }
-    labels(first:100){ nodes { id name description color } }
+    labels(first:100){ nodes { id name description color } pageInfo { hasNextPage endCursor } }
   } }
 }`;
 
 const ISSUE_LABELS_QUERY = `query($owner:String!,$repo:String!,$number:Int!,$after:String){
-  repository(owner:$owner,name:$repo){ issue(number:$number){ updatedAt labels(first:100,after:$after){
+  repository(owner:$owner,name:$repo){ issue(number:$number){ id number updatedAt labels(first:100,after:$after){
     nodes { id name description color }
     pageInfo { hasNextPage endCursor }
   } } }
@@ -111,7 +127,8 @@ const UPDATE_TYPE_AND_LABELS = `mutation($id:ID!,$issueTypeId:ID!,$labelIds:[ID!
 function normalizeIssue(issue) {
   if (!issue) return null;
   const connection = issue.labels;
-  const normalized = { ...issue, labels: connection?.nodes || connection || [] };
+  if (!issue.id || !Number.isSafeInteger(issue.number) || issue.number <= 0 || !issue.updatedAt || !Array.isArray(connection?.nodes)) throw new Error('Incomplete organizer issue');
+  const normalized = { ...issue, labels: [...connection.nodes] };
   Object.defineProperty(normalized, LABEL_PAGE_INFO, { value: connection?.pageInfo || null, writable: true });
   return normalized;
 }
@@ -136,9 +153,7 @@ export class OrganizationGitHubClient {
       if (value !== null && value !== undefined) args.push(typeof value === 'number' ? '-F' : '-f', `${key}=${value}`);
     }
     const result = await ghWithRateLimitRetry(() => this.run('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }), { label, log: this.log, retryTruncatedReply: classifyGitHubCommand('gh', args)?.readOnly === true });
-    const payload = JSON.parse(result.stdout);
-    if (payload.errors?.length) throw new Error(payload.errors.map(error => error.message).join('; '));
-    return payload.data;
+    return graphqlData(result);
   }
 
   async inspectRepository() {
@@ -146,14 +161,16 @@ export class OrganizationGitHubClient {
     const data = await this.runGraphql(REPOSITORY_QUERY, { owner, repo }, `inspect ${owner}/${repo}`);
     const record = data.repository;
     if (!record) throw new Error(`Repository ${owner}/${repo} was not found or is not readable`);
+    if (!record.id || record.nameWithOwner?.toLowerCase() !== this.repository.fullName.toLowerCase()) throw new Error('Unexpected organizer repository');
     if (!WRITE_PERMISSIONS.has(record.viewerPermission)) throw new Error(`Authenticated GitHub user cannot update issue metadata in ${owner}/${repo} (permission: ${record.viewerPermission || 'none'})`);
 
     let readme = '';
     try {
       const result = await ghWithRateLimitRetry(() => this.run('gh', ['api', `repos/${owner}/${repo}/readme`, '-H', 'Accept: application/vnd.github.raw+json'], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }), { label: `README ${owner}/${repo}`, log: this.log, retryTruncatedReply: true });
+      if (!confirmedExecOutput(result)) throw new Error('Incomplete README response');
       readme = result.stdout;
     } catch (error) {
-      if (!/404|not found/i.test(`${error?.stderr || ''} ${error?.message || ''}`)) throw error;
+      if (error?.status !== 404 && !/\bHTTP 404\b/i.test(`${error?.stderr || ''} ${error?.message || ''}`)) throw error;
     }
 
     this.repository = {
@@ -169,23 +186,25 @@ export class OrganizationGitHubClient {
 
   async fetchTaxonomy() {
     const labels = [];
+    const seen = new Set();
     let after = null;
     do {
       const data = await this.runGraphql(LABELS_QUERY, { owner: this.repository.owner, repo: this.repository.repo, after }, `labels ${this.repository.fullName}`);
       const page = data.repository.labels;
       labels.push(...page.nodes);
-      after = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : null;
+      after = nextCursor(page, seen);
     } while (after);
 
     const issueTypes = [];
     if (this.repository.ownerType === 'Organization') {
+      seen.clear();
       after = null;
       do {
         const data = await this.runGraphql(ISSUE_TYPES_QUERY, { login: this.repository.owner, after }, `issue types ${this.repository.owner}`);
         const page = data.organization?.issueTypes;
-        if (!page) break;
+        if (!page) throw new Error('Missing issue types page');
         issueTypes.push(...page.nodes.filter(type => type.isEnabled !== false));
-        after = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : null;
+        after = nextCursor(page, seen);
       } while (after);
     }
     return { issueTypes, labels };
@@ -193,56 +212,61 @@ export class OrganizationGitHubClient {
 
   async fetchIssueComments(number) {
     const comments = [];
+    const seen = new Set();
     let after = null;
     do {
       const data = await this.runGraphql(COMMENTS_QUERY, { owner: this.repository.owner, repo: this.repository.repo, number, after }, `comments ${this.repository.fullName}#${number}`);
       const page = data.repository.issue?.comments;
-      if (!page) return comments;
+      if (!page) throw new Error('Missing comments page');
       comments.push(...page.nodes.map(comment => ({ ...comment, author: comment.author?.login || null })));
-      after = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : null;
+      after = nextCursor(page, seen);
     } while (after);
     return comments;
   }
 
   async fetchLinkedPullRequests(number) {
     const pulls = new Map();
+    const seen = new Set();
     let after = null;
     do {
       const data = await this.runGraphql(LINKED_PULLS_QUERY, { owner: this.repository.owner, repo: this.repository.repo, number, after }, `linked pull requests ${this.repository.fullName}#${number}`);
       const page = data.repository.issue?.timelineItems;
-      if (!page) return [...pulls.values()];
+      if (!page) throw new Error('Missing linked pull requests page');
       for (const node of page.nodes) {
         const source = node?.source;
         if (source?.__typename === 'PullRequest') pulls.set(source.id, { ...source, repository: source.repository?.nameWithOwner || null });
       }
-      after = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : null;
+      after = nextCursor(page, seen);
     } while (after);
     return [...pulls.values()];
   }
 
   async completeIssueLabels(issue) {
-    let pageInfo = issue?.[LABEL_PAGE_INFO];
-    while (pageInfo?.hasNextPage) {
-      const data = await this.runGraphql(ISSUE_LABELS_QUERY, { owner: this.repository.owner, repo: this.repository.repo, number: issue.number, after: pageInfo.endCursor }, `issue labels ${this.repository.fullName}#${issue.number}`);
+    const seen = new Set();
+    let after = nextCursor({ nodes: issue.labels, pageInfo: issue[LABEL_PAGE_INFO] }, seen);
+    while (after) {
+      const data = await this.runGraphql(ISSUE_LABELS_QUERY, { owner: this.repository.owner, repo: this.repository.repo, number: issue.number, after }, `issue labels ${this.repository.fullName}#${issue.number}`);
       const record = data.repository.issue;
-      if (!record) return issue;
+      if (record?.id !== issue.id || record.number !== issue.number || record.updatedAt !== issue.updatedAt) throw new Error('Issue changed while collecting labels');
+      after = nextCursor(record.labels, seen);
       issue.labels.push(...record.labels.nodes);
-      issue.updatedAt = record.updatedAt || issue.updatedAt;
-      pageInfo = record.labels.pageInfo;
     }
+    if (issue.labels.some(label => !label?.id || !label.name) || new Set(issue.labels.map(label => label.id)).size !== issue.labels.length) throw new Error('Invalid issue label inventory');
     return issue;
   }
 
   async fetchOpenIssues({ withContext = true } = {}) {
     const issues = [];
+    const seen = new Set();
     let after = null;
     do {
       const data = await this.runGraphql(OPEN_ISSUES_QUERY, { owner: this.repository.owner, repo: this.repository.repo, after }, `open issues ${this.repository.fullName}`);
       const page = data.repository.issues;
       issues.push(...page.nodes.map(normalizeIssue));
-      after = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : null;
+      after = nextCursor(page, seen);
     } while (after);
 
+    if (new Set(issues.map(issue => issue.number)).size !== issues.length || new Set(issues.map(issue => issue.id)).size !== issues.length) throw new Error('Repeated organizer issue');
     const concurrency = 5;
     for (let offset = 0; offset < issues.length; offset += concurrency) {
       await Promise.all(issues.slice(offset, offset + concurrency).map(issue => this.completeIssueLabels(issue)));
@@ -262,11 +286,13 @@ export class OrganizationGitHubClient {
   async fetchIssue(number) {
     const data = await this.runGraphql(ISSUE_QUERY, { owner: this.repository.owner, repo: this.repository.repo, number }, `refresh ${this.repository.fullName}#${number}`);
     const issue = normalizeIssue(data.repository.issue);
-    if (issue?.state !== 'OPEN') return null;
+    if (!issue || issue.state === 'CLOSED') return null;
+    if (issue.number !== number || issue.state !== 'OPEN') throw new Error('Unexpected organizer issue');
     return this.completeIssueLabels(issue);
   }
 
-  async updateIssue(_number, diff, currentIssue) {
+  async updateIssue(number, diff, currentIssue) {
+    if (!currentIssue.id || number !== currentIssue.number) throw new Error('Unexpected organizer target');
     const currentLabelIds = new Set((currentIssue.labels || []).map(label => label.id));
     for (const label of diff.removeLabels) currentLabelIds.delete(label.id);
     for (const label of diff.addLabels) currentLabelIds.add(label.id);
@@ -290,10 +316,10 @@ export class OrganizationGitHubClient {
     // Arrays cannot be encoded reliably with repeated `gh -F` flags, so use
     // one JSON variables object over stdin through `gh api graphql`.
     const input = JSON.stringify({ query: mutation, variables });
-    const result = await ghWithRateLimitRetry(() => this.run('gh', ['api', 'graphql', '--input', '-'], { input, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }), { label: `update ${this.repository.fullName}#${currentIssue.number}`, log: this.log });
-    const payload = JSON.parse(result.stdout);
-    if (payload.errors?.length) throw new Error(payload.errors.map(error => error.message).join('; '));
-    return payload.data?.updateIssue?.issue || null;
+    const result = await ghWithRateLimitRetry(() => this.run('gh', ['api', 'graphql', '--input', '-'], { input, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }), { label: `update ${this.repository.fullName}#${currentIssue.number}`, log: this.log, retryTruncatedReply: false });
+    const receipt = graphqlData(result).updateIssue?.issue;
+    if (receipt?.id !== currentIssue.id || typeof receipt.updatedAt !== 'string' || !Number.isFinite(Date.parse(receipt.updatedAt))) throw new Error('Unverified issue update receipt');
+    return receipt;
   }
 }
 

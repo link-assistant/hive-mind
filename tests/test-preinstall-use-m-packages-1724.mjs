@@ -76,7 +76,6 @@ await test('installWithRetry disables package bin links so versioned aliases can
     packageName: 'command-stream',
     version: '2.4.0',
     alias: 'command-stream-v-2.4.0',
-    globalRoot: '/tmp/nonexistent-root',
     runner: async value => {
       calls++;
       command = value;
@@ -93,7 +92,6 @@ await test('installWithRetry retries on ENOTEMPTY then succeeds', async () => {
   const result = await installWithRetry({
     packageName: 'command-stream',
     alias: 'command-stream-v-2.4.0',
-    globalRoot: '/tmp/nonexistent-root',
     runner: async () => {
       calls++;
       if (calls < 3) {
@@ -112,18 +110,25 @@ await test('installWithRetry retries on ENOTEMPTY then succeeds', async () => {
 
 await test('installWithRetry safely repairs a use-m alias bin-link collision', async () => {
   const repairs = [];
-  const result = await installWithRetry({
-    packageName: 'zx',
-    alias: 'zx-v-8.8.5',
-    globalRoot: '/opt/npm/lib/node_modules',
-    runner: async () => {
-      const error = new Error('Command failed: npm install');
-      error.stderr = 'npm error code EEXIST\nnpm error path /opt/npm/bin/zx\nnpm error File exists: /opt/npm/bin/zx\n';
-      throw error;
-    },
-    repairBinLinkConflict: async details => repairs.push({ specifier: details.specifier, globalRoot: details.globalRoot }),
-  });
-  assert.deepEqual({ ok: result.ok, recovered: result.recovered, repairs }, { ok: true, recovered: true, repairs: [{ specifier: 'zx@8.8.5', globalRoot: '/opt/npm/lib/node_modules' }] });
+  const root = mkdtempSync(join(tmpdir(), 'repair-1724-'));
+  try {
+    mkdirSync(join(root, 'zx-v-8.8.5'));
+    writeFileSync(join(root, 'zx-v-8.8.5', 'package.json'), JSON.stringify({ name: 'zx', version: '8.8.5' }));
+    const result = await installWithRetry({
+      packageName: 'zx',
+      alias: 'zx-v-8.8.5',
+      globalRoot: root,
+      runner: async () => {
+        const error = new Error('Command failed: npm install');
+        error.stderr = 'npm error code EEXIST\nnpm error path /opt/npm/bin/zx\nnpm error File exists: /opt/npm/bin/zx\n';
+        throw error;
+      },
+      repairBinLinkConflict: async details => repairs.push({ specifier: details.specifier, globalRoot: details.globalRoot }),
+    });
+    assert.deepEqual({ ok: result.ok, recovered: result.recovered, repairs }, { ok: true, recovered: true, repairs: [{ specifier: 'zx@8.8.5', globalRoot: root }] });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 await test('installWithRetry aborts immediately on non-retryable error', async () => {
@@ -131,7 +136,6 @@ await test('installWithRetry aborts immediately on non-retryable error', async (
   const result = await installWithRetry({
     packageName: 'command-stream',
     alias: 'command-stream-v-2.4.0',
-    globalRoot: '/tmp/nonexistent-root',
     runner: async () => {
       calls++;
       const error = new Error('Command failed: npm install');
@@ -151,11 +155,12 @@ await test('installWithRetry treats package-present-on-disk as recovered success
   try {
     const alias = 'command-stream-v-2.4.0';
     mkdirSync(join(tmp, alias));
-    writeFileSync(join(tmp, alias, 'package.json'), JSON.stringify({ name: 'command-stream', version: '1.0.0' }));
+    writeFileSync(join(tmp, alias, 'package.json'), JSON.stringify({ name: 'command-stream', version: '2.4.0' }));
     let calls = 0;
     const result = await installWithRetry({
       packageName: 'command-stream',
       alias,
+      version: '2.4.0',
       globalRoot: tmp,
       runner: async () => {
         calls++;

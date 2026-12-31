@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 import { beginAutoRestartBudget, consumeAutoRestartIteration, formatAutoRestartLabel, formatAutoRestartLimit, getAutoRestartIterationsUsed, getAutoRestartLimit, getRemainingAutoRestartIterations, hasExhaustedAutoRestartBudget, resetAutoRestartBudget } from '../src/lib/automation/auto-restart-budget.mjs';
-import { AUTO_RESTART_LIMIT_REACHED_REASON, failOnAutoRestartBudgetExhausted, getAutoRestartLimitFailure, hasAutoRestartLimitFailure, resetAutoRestartLimitFailure } from '../src/lib/automation/auto-restart-exhaustion.mjs';
+import { watchStopped, AUTO_RESTART_LIMIT_REACHED_REASON, failOnAutoRestartBudgetExhausted, getAutoRestartLimitFailure, hasAutoRestartLimitFailure, resetAutoRestartLimitFailure } from '../src/lib/automation/auto-restart-exhaustion.mjs';
 import { DEFAULT_AUTO_ITERATION_LIMIT } from '../src/lib/automation/auto-iteration-limits.mjs';
 
 const srcDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src');
@@ -37,10 +37,13 @@ const makeFake$ = (statusOutput = '') => {
     calls.push(cmd);
     if (cmd.includes('git status')) return { code: 0, stdout: statusOutput, stderr: '' };
     if (cmd.includes('gh api')) return { code: 0, stdout: '{"id":1}', stderr: '' };
-    // Issue #2315: the work is snapshotted into a private index and committed to recovery/<branch>.
-    if (cmd.includes('write-tree')) return { code: 0, stdout: 'a1b2c3', stderr: '' };
-    if (cmd.includes('HEAD^{tree}')) return { code: 0, stdout: 'f0e0d0', stderr: '' };
-    if (cmd.includes('commit-tree')) return { code: 0, stdout: 'c0ffee00c0ffee00', stderr: '' };
+    if (cmd.includes('git rev-parse --verify HEAD')) return { code: 0, stdout: '4'.repeat(40) };
+    if (cmd.includes('git symbolic-ref')) return { code: 0, stdout: 'issue-1-abc' };
+    if (cmd.includes('git rev-parse --git-path')) return { code: 0, stdout: '.git/MERGE_HEAD' };
+    if (cmd.includes('git ls-remote')) return { code: 0, stdout: '3'.repeat(40) + '\trefs/heads/issue-1-abc' };
+    if (cmd.includes('write-tree')) return { code: 0, stdout: '1'.repeat(40), stderr: '' };
+    if (cmd.includes('HEAD^{tree}')) return { code: 0, stdout: '2'.repeat(40), stderr: '' };
+    if (cmd.includes('commit-tree')) return { code: 0, stdout: '3'.repeat(40), stderr: '' };
     return { code: 0, stdout: '', stderr: '' };
   };
   fake.calls = calls;
@@ -103,7 +106,7 @@ beginAutoRestartBudget({ maxIterations: 5, reset: true });
 for (let i = 0; i < 5; i++) consumeAutoRestartIteration();
 
 const dirty$ = makeFake$(' M examples/hello.scala\n?? .formal-ai/');
-const failure = await failOnAutoRestartBudgetExhausted({
+const first = failOnAutoRestartBudgetExhausted({
   owner: 'konard',
   repo: 'test-hello-world',
   prNumber: 2,
@@ -116,6 +119,10 @@ const failure = await failOnAutoRestartBudgetExhausted({
   subsystem: 'auto-restart on uncommitted changes',
 });
 
+assert.equal(watchStopped({}), true);
+const failure = await first;
+assert.equal(await failOnAutoRestartBudgetExhausted({}), failure);
+assert.equal(watchStopped({ success: true }), true);
 assert.equal(failure.reason, AUTO_RESTART_LIMIT_REACHED_REASON, 'the run reports the limit as its failure reason');
 assert.equal(failure.iterationsUsed, 5, 'the failure reports the run-wide iteration count');
 assert.equal(failure.committed, true, 'fail recovery auto-commits the uncommitted work');
@@ -138,6 +145,9 @@ assert.equal(hasAutoRestartLimitFailure(), true, 'the failure is visible to fina
 assert.equal(getAutoRestartLimitFailure().iterationsUsed, 5, 'the recorded failure carries the iteration count');
 
 resetAutoRestartLimitFailure();
+assert.equal(watchStopped({ success: true }), false);
+assert.equal(watchStopped({ autoRestartLimitReached: true }), true);
+assert.equal(watchStopped({ success: false }), true);
 assert.equal(hasAutoRestartLimitFailure(), false, 'a fresh run starts without a recorded failure');
 
 // A clean tree still fails, it just has nothing to preserve.

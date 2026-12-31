@@ -57,7 +57,7 @@ const isOperatorOfAnyAllowedChat = async ({ telegram, userId, allowedChatIds }) 
     try {
       // eslint-disable-next-line no-await-in-loop -- stops at the first chat the user owns
       const member = await telegram.getChatMember(chatId, userId);
-      if (member && member.status === 'creator') {
+      if (member?.status === 'creator' && String(member.user?.id) === String(userId)) {
         return true;
       }
     } catch {
@@ -108,7 +108,7 @@ export const registerTokensCommand = (bot, options = {}) => {
     }
 
     const chat = ctx.chat;
-    if (!chat || !ctx.from) return;
+    if (!chat || !ctx.from?.id) return;
 
     // Step 1: private-chat only. Silently no-op in groups so the command stays
     // truly hidden — a curious group member never gets a hint that it exists.
@@ -126,8 +126,8 @@ export const registerTokensCommand = (bot, options = {}) => {
         userId: ctx.from.id,
         allowedChatIds,
       });
-    } catch (err) {
-      VERBOSE && console.error('[VERBOSE] /tokens auth check failed:', err);
+    } catch {
+      VERBOSE && console.error('[VERBOSE] /tokens auth check failed');
       isOperator = false;
     }
 
@@ -142,8 +142,8 @@ export const registerTokensCommand = (bot, options = {}) => {
     let tokens;
     try {
       tokens = await fetchTokens();
-    } catch (err) {
-      VERBOSE && console.error('[VERBOSE] /tokens: fetchTokens failed:', err);
+    } catch {
+      VERBOSE && console.error('[VERBOSE] /tokens: fetchTokens failed');
       await ctx.reply('❌ Failed to gather local tokens.');
       return;
     }

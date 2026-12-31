@@ -34,7 +34,7 @@ export async function execVersionCommand(command, timeout = 5000, { onDiagnostic
       const grouped = process.platform !== 'win32';
       const child = spawn(command, { shell: true, detached: grouped, stdio: ['ignore', 'pipe', 'pipe'] });
       const started = Date.now();
-      diagnostic?.(`version probe started: pid=${child.pid ?? 'unavailable'}, timeout=${timeout}ms, command=${command}`);
+      diagnostic?.(`version probe started: pid=${child.pid ?? 'unavailable'}, timeout=${timeout}ms`);
       let output = '';
       let bytes = 0;
       let failed = false;
@@ -78,12 +78,13 @@ export async function execVersionCommand(command, timeout = 5000, { onDiagnostic
         failed = true;
       });
       child.on('exit', stop);
-      child.on('close', code => {
+      child.on('close', (code, signal) => {
         clearTimeout(timer);
         clearTimeout(drainTimer);
-        diagnostic?.(`version probe finished: pid=${child.pid ?? 'unavailable'}, code=${code}, elapsed=${Date.now() - started}ms, bytes=${bytes}, failed=${failed}`);
         const trimmed = output.trim();
-        resolve(failed || code !== 0 || !trimmed || trimmed.includes('not found') ? null : trimmed);
+        failed ||= code !== 0 || Boolean(signal) || !trimmed || trimmed.includes('not found');
+        diagnostic?.(`version probe finished: pid=${child.pid ?? 'unavailable'}, code=${code}, elapsed=${Date.now() - started}ms, bytes=${bytes}, failed=${failed}`);
+        resolve(failed ? null : trimmed);
       });
     });
   } finally {

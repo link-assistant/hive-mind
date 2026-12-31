@@ -1,60 +1,40 @@
-#!/bin/bash
-
-# Docker version of credential restoration for solve.mjs
-# This script restores both GitHub and Claude credentials transferred from host machine
-
-echo "🐳 Starting credential restoration in Docker container..."
-
-# --- GitHub restore ---
-echo "📦 Restoring GitHub credentials..."
-mkdir -p ~/.config
-mkdir -p /home/box/.persisted-configs/gh # To not fail on missing folder
-
-# Show backup files before restore
-echo "📦 GitHub files available in backup:"
-ls -R -a /home/box/.persisted-configs/gh 2>/dev/null || echo "(none)"
-
-# Copy GitHub credentials from mounted volume
-cp -r /home/box/.persisted-configs/gh ~/.config/ 2>/dev/null || true
-
-GH_CONFIG=~/.config/gh/hosts.yml
-[ -f "$GH_CONFIG" ] && echo "✅ GitHub credentials restored" || echo "❌ GitHub credentials missing"
-
-# Show restored files (same style as backup)
-echo "📂 GitHub files in ~/.config/gh after restore:"
-ls -R -a ~/.config/gh 2>/dev/null || echo "(none)"
-
-# --- Verify GitHub login status ---
-echo "🔄 Verify GitHub login status"
-# github-retry-ok: interactive status report for the person at the terminal, who sees any failure
-gh auth status || echo "⚠️  GitHub authentication not available"
-
-# --- Claude restore ---
-echo "🤖 Restoring Claude credentials..."
-
-# Check if Claude profiles are mounted and restore them
-if [ -d "/home/box/.persisted-configs/claude" ]; then
-    echo "📦 Claude profile files available in backup:"
-    ls -R -a /home/box/.persisted-configs/claude 2>/dev/null || echo "(none)"
-    
-    # Restore Claude profiles - adjust path as needed for the specific profiles setup
-    claude-profiles --restore docker --watch docker --skip-projects --verbose --log 2>/dev/null || echo "⚠️  Claude profiles restoration failed or not configured"
+#!/usr/bin/env bash
+# Docker credentials can also come from the environment. Missing optional
+# mounts are different from an unreadable or incomplete supplied mount.
+set -euo pipefail
+umask 077
+backup=/home/box/.persisted-configs
+copy="$(dirname -- "$0")/scripts/copy-auth-config.sh"
+# Compose short bind syntax creates empty directories for absent host paths.
+# Only those empty mounts are optional. A failed inspection or an incomplete
+# nonempty config still stops startup before solve.
+mounted() {
+  local source="$1" entry
+  [[ -e "$source" || -L "$source" ]] || return 1
+  [[ -d "$source" && ! -L "$source" ]] || { echo "Invalid credential directory" >&2; exit 1; }
+  if [[ ${2:-} == --compose ]]; then
+    entry=$(find "$source" -mindepth 1 -print -quit) || exit 1
+    [[ -n "$entry" ]] || return 1
+  fi
+}
+if mounted "$backup/gh" "${2:-}"; then
+  bash "$copy" "$backup/gh" "$HOME/.config/gh" hosts.yml
+  # github-retry-ok: a failed login must stop this invocation before solve
+  env -u GH_TOKEN -u GITHUB_TOKEN GH_CONFIG_DIR="$HOME/.config/gh" gh auth status
+  echo "✅ GitHub credentials restored"
 else
-    echo "📂 No Claude credential backup found in /home/box/.persisted-configs/claude"
-    echo "💡 Tip: Mount your Claude credentials with -v ~/.local/share/claude-profiles:/home/box/.persisted-configs/claude"
+  echo "No GitHub configuration mounted"
 fi
-
-# Check for Claude Code credentials
-if [ -f "/home/box/.persisted-configs/claude-code/config" ]; then
-    echo "📦 Claude Code config found, copying..."
-    mkdir -p ~/.config/claude-code
-    cp /home/box/.persisted-configs/claude-code/* ~/.config/claude-code/ 2>/dev/null || true
-    echo "✅ Claude Code credentials restored"
+if mounted "$backup/claude-code" "${2:-}"; then
+  bash "$copy" "$backup/claude-code" "$HOME/.config/claude-code" config
+  echo "✅ Claude Code configuration copied"
 else
-    echo "📂 No Claude Code credentials found"
-    echo "💡 Tip: Mount your Claude Code config with -v ~/.config/claude-code:/home/box/.persisted-configs/claude-code"
+  echo "No Claude Code configuration mounted"
 fi
-
-echo "🎉 Credential restoration completed!"
-echo ""
-echo "🚀 Ready to run solve.mjs with transferred credentials"
+if mounted "$backup/claude" "${2:-}"; then
+  # A foreground watcher would prevent the wrapper from reaching solve.
+  watch=(--watch docker --verbose --log)
+  if [[ ${1:-} == --once ]]; then watch=(); fi
+  exec claude-profiles --restore docker "${watch[@]}" --skip-projects
+fi
+echo "No Claude profiles mounted"

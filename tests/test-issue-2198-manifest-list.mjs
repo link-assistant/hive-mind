@@ -54,6 +54,8 @@ function run({ digests, metadata, imageName = 'konard/hive-mind' }) {
 
     try {
       const stdout = execFileSync('bash', [script], {
+        // Capture expected Actions annotations for assertions without emitting them into this job.
+        stdio: 'pipe',
         encoding: 'utf8',
         env: {
           ...process.env,
@@ -75,22 +77,22 @@ function run({ digests, metadata, imageName = 'konard/hive-mind' }) {
 console.log('1. The command a release actually runs\n');
 
 const released = run({
-  digests: ['aaaa1111', 'bbbb2222'],
+  digests: ['a'.repeat(64), 'b'.repeat(64)],
   metadata: { tags: ['konard/hive-mind:2.17.0', 'konard/hive-mind:latest'] },
 });
 
 const command = released.stdout.trim().split('\n').at(-1);
 
 assert(released.code === 0, 'a normal two-platform release succeeds');
-assert(command === 'docker buildx imagetools create -t konard/hive-mind:2.17.0 -t konard/hive-mind:latest konard/hive-mind@sha256:aaaa1111 konard/hive-mind@sha256:bbbb2222', `every tag becomes its own -t and every digest file becomes one source reference (got: ${command})`);
+assert(command === 'docker buildx imagetools create -t konard/hive-mind:2.17.0 -t konard/hive-mind:latest konard/hive-mind@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa konard/hive-mind@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', `every tag becomes its own -t and every digest file becomes one source reference (got: ${command})`);
 
 console.log('\n2. Arguments stay separate when a tag is not a bare word\n');
 
 const awkward = run({
-  digests: ['aaaa1111'],
+  digests: ['a'.repeat(64), 'b'.repeat(64)],
   metadata: { tags: ['konard/hive-mind:2.17.0', 'konard/hive-mind:tag with space'] },
 });
-assert(awkward.stdout.includes('-t konard/hive-mind:tag with space'), 'a tag containing a space is passed as a single argument instead of being split — the failure mode the old unquoted $(...) had');
+assert(awkward.code !== 0 && !awkward.stdout.includes('imagetools create'), 'reject invalid tags before they could be split into multiple arguments');
 
 console.log('\n3. An empty merge is refused instead of pushing something wrong\n');
 
@@ -98,7 +100,7 @@ const noDigests = run({ digests: [], metadata: { tags: ['konard/hive-mind:2.17.0
 assert(noDigests.code !== 0, 'no digest files fails the job');
 assert(noDigests.stderr.includes('::error::') || noDigests.stdout.includes('::error::'), 'the empty-digests failure is annotated for the run summary');
 
-const noTags = run({ digests: ['aaaa1111'], metadata: { tags: [] } });
+const noTags = run({ digests: ['a'.repeat(64), 'b'.repeat(64)], metadata: { tags: [] } });
 assert(noTags.code !== 0, 'no tags fails the job rather than creating an untagged manifest list');
 
 console.log('\n4. release.yml uses the script instead of re-inlining it\n');

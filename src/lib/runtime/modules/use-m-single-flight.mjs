@@ -56,6 +56,7 @@
 
 import { interruptibleDelay } from '../interruptible-sleep.mjs';
 import os from 'node:os';
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { isBuiltin } from 'node:module';
 import { USE_RETRY_WRAPPED } from './use-with-retry.mjs';
@@ -179,27 +180,49 @@ export const acquireAliasLock = async (key, options = {}) => {
   for (;;) {
     try {
       await fs.mkdir(lockPath);
-      // Best-effort ownership breadcrumb: it makes a stuck lock diagnosable
-      // (`cat /tmp/hive-mind-use-m-locks/<alias>.lock/owner.json`) but nothing
-      // depends on it being readable.
-      await fs.writeFile(path.join(lockPath, 'owner.json'), `${JSON.stringify({ pid: process.pid, hostname: os.hostname(), key, startedAt: new Date(startedAt).toISOString() }, null, 2)}\n`).catch(() => {});
+      // Release by a unique marker. After stale takeover the old owner
+      // cannot unlink its successor's marker, even at the same directory path.
+      const marker = path.join(lockPath, 'owner-' + randomUUID() + '.json');
+      try {
+        await fs.writeFile(marker, JSON.stringify({ pid: process.pid, hostname: os.hostname(), key, startedAt: new Date(startedAt).toISOString() }), { flag: 'wx', mode: 0o600 });
+      } catch (error) {
+        if (error.code !== 'EEXIST')
+          await fs.unlink(marker).catch(cleanup => {
+            if (cleanup.code !== 'ENOENT') log(`marker cleanup failed (${cleanup.code})`);
+          });
+        await fs.rmdir(lockPath).catch(cleanup => log(`install lock cleanup failed (${cleanup.code})`));
+        log(`install lock marker unavailable (${error.code})`);
+        return { acquired: false, path: lockPath, release: noopRelease };
+      }
       log(`acquired install lock for '${key}' at ${lockPath}`);
 
       // Keep the mtime fresh so other processes do not mistake a slow install
       // (a cold `npm install -g` can take a minute) for a crashed owner.
-      const heartbeat = setInterval(() => {
-        const stamp = new Date(now());
-        Promise.resolve(fs.utimes(lockPath, stamp, stamp)).catch(() => {});
+      let released = false;
+      let refreshing = false;
+      const heartbeat = setInterval(async () => {
+        if (released || refreshing) return;
+        refreshing = true;
+        try {
+          const stamp = new Date(now());
+          await fs.utimes(marker, stamp, stamp);
+          if (!released) await fs.utimes(lockPath, stamp, stamp);
+        } catch (error) {
+          if (error.code === 'ENOENT') clearInterval(heartbeat);
+          if (!released) log(`install lock heartbeat failed (${error.code})`);
+        } finally {
+          refreshing = false;
+        }
       }, heartbeatMs);
       heartbeat.unref?.();
 
-      let released = false;
       const release = async () => {
         if (released) return;
         released = true;
         clearInterval(heartbeat);
         try {
-          await fs.rm(lockPath, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+          await fs.unlink(marker);
+          await fs.rmdir(lockPath);
         } catch (error) {
           log(`failed to release install lock ${lockPath}: ${error?.message}`);
         }
@@ -212,17 +235,28 @@ export const acquireAliasLock = async (key, options = {}) => {
       }
     }
 
-    const stats = await fs.stat(lockPath).catch(() => null);
-    if (!stats) continue; // owner released between mkdir and stat — retry immediately.
-
-    const age = now() - stats.mtimeMs;
-    if (age > staleMs) {
-      log(`stealing stale install lock ${lockPath} (idle for ${Math.round(age)}ms)`);
-      await fs.rm(lockPath, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {});
-      continue;
+    try {
+      const stats = await fs.lstat(lockPath);
+      if (stats.isDirectory() && now() - stats.mtimeMs > staleMs) {
+        const entries = await fs.readdir(lockPath);
+        // Older deployments used owner.json. A directory containing any
+        // other file is not ours to remove. Recheck after reading the names.
+        if (entries.length === 0 || (entries.length === 1 && /^owner(?:-[a-f0-9-]{36})?\.json$/u.test(entries[0]))) {
+          const current = await fs.lstat(lockPath);
+          if (current.ino === stats.ino && current.dev === stats.dev && now() - current.mtimeMs > staleMs) {
+            if (entries.length) await fs.unlink(path.join(lockPath, entries[0]));
+            await fs.rmdir(lockPath);
+            log(`removed stale install lock ${lockPath}`);
+          }
+        }
+      }
+    } catch (error) {
+      // A concurrent release, a denied stat and failed reclamation must
+      // all reach the same deadline and yield before attempting mkdir again.
+      if (error.code !== 'ENOENT') log(`install lock inspection failed (${error.code})`);
     }
 
-    if (now() - startedAt > timeoutMs) {
+    if (now() - startedAt >= timeoutMs) {
       log(`timed out after ${timeoutMs}ms waiting for install lock ${lockPath}; proceeding without it`);
       return { acquired: false, path: lockPath, release: noopRelease };
     }

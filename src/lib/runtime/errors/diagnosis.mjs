@@ -1,3 +1,4 @@
+import { readErrorField as read } from './error-formatting.mjs';
 import { sanitizeCredentialText } from '../../logging/sanitize/credential-sanitization-core.mjs';
 
 function clean(value) {
@@ -21,14 +22,17 @@ function identifier(value) {
 }
 
 function evidenceFor(error) {
-  const message = clean(typeof error === 'string' ? error : error.message);
-  const stderr = clean(error.stderr);
-  const api = clean(error.response?.data?.message || (typeof error.response?.data === 'string' && error.response.data) || error.response?.statusText);
+  const response = read(error, 'response');
+  const data = read(response, 'data');
+  const errorCode = read(error, 'code');
+  const message = clean(typeof error === 'string' ? error : read(error, 'message'));
+  const stderr = clean(read(error, 'stderr'));
+  const api = clean(read(data, 'message') || (typeof data === 'string' && data) || read(response, 'statusText'));
   const text = [...new Set([message, stderr, api].filter(v => v && v !== 'Error'))];
   const limit = Math.floor(512 / Math.max(1, text.length));
-  const headers = error.response?.headers;
-  let requestId = error.requestId ?? headers?.['x-github-request-id'] ?? headers?.['x-request-id'];
-  if (requestId == null && typeof headers?.get === 'function') {
+  const headers = read(response, 'headers');
+  let requestId = read(error, 'requestId') ?? read(headers, 'x-github-request-id') ?? read(headers, 'x-request-id');
+  if (requestId == null && typeof read(headers, 'get') === 'function') {
     try {
       requestId = headers.get('x-github-request-id') ?? headers.get('x-request-id');
     } catch {
@@ -36,9 +40,9 @@ function evidenceFor(error) {
     }
   }
   return {
-    code: identifier(error.code ?? error.status ?? error.response?.status),
-    exitCode: identifier(error.exitCode ?? (Number.isInteger(error.code) ? error.code : undefined)),
-    signal: identifier(error.signal),
+    code: identifier(errorCode ?? read(error, 'status') ?? read(response, 'status')),
+    exitCode: identifier(read(error, 'exitCode') ?? (Number.isInteger(errorCode) ? errorCode : undefined)),
+    signal: identifier(read(error, 'signal')),
     requestId: identifier(requestId),
     detail: text.map(v => v.slice(0, limit)).join(' — ') || 'No error text available',
     truncated: text.some(v => v.length > limit),
@@ -47,19 +51,21 @@ function evidenceFor(error) {
 
 // Keep operator evidence separate from the short public summary. Never
 // forward raw API bodies, commands, stack traces or credentials.
-export function diagnoseFailure(operation, error, { attempt, at = new Date().toISOString(), secondary = [] } = {}) {
+export function diagnoseFailure(operation, error, { attempt: rawAttempt, at: rawTime, secondary = [] } = {}) {
+  const attempt = Number.isSafeInteger(rawAttempt) && rawAttempt > 0 ? rawAttempt : undefined;
+  const at = typeof rawTime === 'string' && Number.isFinite(Date.parse(rawTime)) ? new Date(rawTime).toISOString() : new Date().toISOString();
   const causes = [];
   const seen = new Set();
   let e = error;
   while (e && !seen.has(e) && seen.size < 8) {
     seen.add(e);
     causes.push(evidenceFor(e));
-    e = e.cause;
+    e = read(e, 'cause');
   }
   const evidence = causes.map(c => [c.code, c.signal, c.detail, c.truncated && '[truncated]', c.exitCode !== undefined && c.exitCode !== c.code && 'exit ' + c.exitCode, c.requestId && 'request ' + c.requestId].filter(Boolean).join(' ')).join(' ← ');
   const code = causes.find(c => ['EACCES', 'EPERM', 'EROFS', 'ENOSPC', 'EDQUOT', 'EISDIR'].includes(c.code))?.code;
   const cause = { EACCES: 'Permission denied', EPERM: 'Operation not permitted', EROFS: 'Read-only filesystem', ENOSPC: 'No space left on device', EDQUOT: 'Disk quota exceeded', EISDIR: 'Expected a file but found a directory' }[code];
   const summary = clean(operation) + ' failed' + (attempt != null ? ' on attempt ' + attempt : '') + '. ' + (cause ? cause + '. Deeper cause unknown.' : 'Cause unknown.');
   const reference = 'Inspect the ' + clean(operation) + ' log at ' + at + '.';
-  return { operation: clean(operation), at, attempt, causes, chainTruncated: Boolean(e), secondary: secondary.map(err => diagnoseFailure('cleanup', err, { attempt })), publicMessage: summary + ' ' + reference, message: summary + ' ' + (evidence || 'No error text available') + (e ? ' [cause chain truncated]' : '') + '. ' + reference };
+  return { operation: clean(operation), at, attempt, causes, chainTruncated: Boolean(e), secondary: (Array.isArray(secondary) ? secondary : []).map(err => diagnoseFailure('cleanup', err, { attempt })), publicMessage: summary + ' ' + reference, message: summary + ' ' + (evidence || 'No error text available') + (e ? ' [cause chain truncated]' : '') + '. ' + reference };
 }

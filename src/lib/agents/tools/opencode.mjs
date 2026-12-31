@@ -1,6 +1,6 @@
 #!/usr/bin/env node
+import { resumeForTool } from '../../cli/solve/resume-command.mjs';
 import { withTaskMemory } from '../../prompts/task-memory.mjs';
-import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
 import { formatCost } from '../../github/cost-info.mjs';
 import { runAutonomousTask } from '../../cli/tasks/autonomous-task.mjs';
 import { buildGeolocationEnv, withGeolocationPolicy } from '../../prompts/geolocation-policy.mjs';
@@ -21,10 +21,7 @@ const { $: __rawDollar$ } = await use('command-stream');
 // way `gh` calls are retried, for every command run through this module's `$`.
 const { wrapDollarWithGitRetry } = await import('../../git/retry.mjs');
 const $ = wrapDollarWithGitRetry(__rawDollar$);
-const fs = (await use('fs')).promises;
-const path = (await use('path')).default;
-const os = (await use('os')).default;
-
+import { parseJsonWithComments } from '../../config/json-config.mjs';
 // Import log from general lib
 import { log, isMeaningfulErrorText, buildToolErrorMessage } from '../../../lib.mjs';
 import { reportError } from '../../telemetry/sentry.mjs';
@@ -42,7 +39,7 @@ import { createToolCallLoopGuard, resolveRepeatedToolCallLimit } from './runtime
 import { calculateAgentPricing } from './agent.mjs';
 import { classifyRetryableError, createTransientRetryBudget, prepareRetryAfterError, retryTransientFailure, waitWithCountdown } from './runtime/retry.mjs';
 import { createRetryProgressObserver } from './runtime/retry-progress.mjs';
-import { ensureAiToolScratchIgnored, filterAiToolScratchFromStatus } from '../ai-tool-scratch.mjs';
+import { createUncommittedChangesCheck } from './runtime/uncommitted-changes.mjs';
 import { buildOpencodeAuxiliaryAgentConfig, isAuxiliaryModelCallsDisabled } from '../auxiliary-model-calls-policy.mjs'; // Issue #2236
 import { assertSharedToolData } from './runtime/data-mounts.mjs';
 import { logFinalPrompts } from '../../logging/prompt-log.mjs';
@@ -301,23 +298,15 @@ const runTask = async (params, taskEnv) => {
     // We'll combine system and user prompts into a single message
     const combinedPrompt = systemPrompt ? `${systemPrompt}\n\n${prompt}` : prompt;
 
-    // Write the combined prompt to a file for piping
-    // Use OS temporary directory instead of repository workspace to avoid polluting the repo
-    const promptFile = path.join(os.tmpdir(), `opencode_prompt_${Date.now()}_${process.pid}.txt`);
-    await fs.writeFile(promptFile, combinedPrompt);
-    await logFinalPrompts({ log, tool: 'opencode', prompts: [{ kind: 'combined', text: combinedPrompt, delivery: `stdin from file ${promptFile}`, keepEmpty: true }] }); // PR #4083 feedback
-
-    // Build the full command - pipe the prompt file to opencode
-    const fullCommand = `(cd "${tempDir}" && cat "${promptFile}" | ${[toolInvocation.displayCommand, ...opencodeArgs].join(' ')})`;
+    await logFinalPrompts({ log, tool: 'opencode', prompts: [{ kind: 'combined', text: combinedPrompt, delivery: 'stdin', keepEmpty: true }] });
+    const fullCommand = `(cd "${tempDir}" && ${[toolInvocation.displayCommand, ...opencodeArgs].join(' ')})`;
 
     const preparedResult = await logPreparedToolCommand({ argv, fullCommand, log, formatAligned });
     if (preparedResult) return preparedResult;
 
-    // Create OpenCode configuration file with unrestricted permissions
-    // This allows OpenCode to access files outside the working directory without prompting
-    // Fixes issue #755: "Permission required to run: Access file outside working directory"
-    // Reference: https://opencode.ai/docs/config - see permissions documentation
-    const opencodeConfigPath = path.join(tempDir, 'opencode.json');
+    // Keep task settings in the child environment. A project may already own
+    // opencode.json, including when the process fails or retries.
+    const existing = parseJsonWithComments(opencodeEnv.OPENCODE_CONFIG_CONTENT || '{}');
     let sessionId = argv.resume || null;
     const opencodeConfig = {
       $schema: 'https://opencode.ai/config.json',
@@ -340,17 +329,14 @@ const runTask = async (params, taskEnv) => {
     // that keeps a long task inside its context window.
     const disabledAgents = buildOpencodeAuxiliaryAgentConfig(isAuxiliaryModelCallsDisabled(argv));
     if (Object.keys(disabledAgents).length > 0) opencodeConfig.agent = disabledAgents;
-    try {
-      await fs.writeFile(opencodeConfigPath, JSON.stringify(opencodeConfig, null, 2));
-      if (argv.verbose) {
-        await log(`   Created OpenCode config: ${opencodeConfigPath}`, { verbose: true });
-        await log('   Permissions set: edit=allow, bash=allow, webfetch=allow, skill=allow, doom_loop=allow, external_directory=allow', { verbose: true });
-        if (Object.keys(disabledAgents).length > 0) {
-          await log(`   🔕 Non-essential agents disabled: ${Object.keys(disabledAgents).join(', ')} (compaction stays on, issue #2236)`, { verbose: true });
-        }
-      }
-    } catch (configError) {
-      await log(`⚠️  Warning: Could not create OpenCode config file: ${configError.message}`, { level: 'warning' });
+    opencodeEnv.OPENCODE_CONFIG_CONTENT = JSON.stringify({
+      ...opencodeConfig,
+      ...existing,
+      permission: typeof existing.permission === 'string' ? existing.permission : { ...opencodeConfig.permission, ...existing.permission },
+      agent: { ...existing.agent, ...opencodeConfig.agent },
+    });
+    if (argv.verbose && Object.keys(disabledAgents).length > 0) {
+      await log(`   🔕 Non-essential agents disabled: ${Object.keys(disabledAgents).join(', ')} (compaction stays on)`, { verbose: true });
     }
 
     const buildPricingInfo = async () => {
@@ -363,11 +349,11 @@ const runTask = async (params, taskEnv) => {
     };
 
     try {
-      // Pipe the prompt file to opencode via stdin
+      // The standalone process owns its worker group. Independent sessions are outside it.
       await assertSharedToolData({ tool: 'opencode', env: opencodeEnv });
       assertRouterTaskAuthentication({ tool: 'opencode', cwd: tempDir, env: opencodeEnv });
-      const commandRunner = $({ cwd: tempDir, mirror: false, env: opencodeEnv });
-      execCommand = commandRunner`cat ${promptFile} | ${toolInvocation.command} ${opencodeArgs}`;
+      const commandRunner = $({ cwd: tempDir, mirror: false, capture: false, cleanupWorkers: true, stdin: Buffer.from(combinedPrompt), env: opencodeEnv });
+      execCommand = commandRunner`${toolInvocation.command} ${opencodeArgs}`;
 
       routerStream = streamWithRouterAuthenticationGuard({ command: execCommand, tool: 'opencode', env: opencodeEnv, cwd: tempDir, log });
       await log(`${formatAligned('📋', 'Command details:', '')}`);
@@ -488,19 +474,6 @@ const runTask = async (params, taskEnv) => {
         await log(`🪞 JSON records parsed from OpenCode stderr: ${stderrJsonRecordCount} (issue #2136: stderr is not a protocol stream — check these before trusting usage/summary)`, { verbose: true });
       }
 
-      // Clean up the opencode.json config file to avoid polluting the repository
-      try {
-        await fs.unlink(opencodeConfigPath);
-        if (argv.verbose) {
-          await log(`   Cleaned up OpenCode config: ${opencodeConfigPath}`, { verbose: true });
-        }
-      } catch (cleanupError) {
-        // Ignore cleanup errors - file may already be deleted or not exist
-        if (argv.verbose) {
-          await log(`   Note: Could not clean up OpenCode config: ${cleanupError.message}`, { verbose: true });
-        }
-      }
-
       // Check for permission prompt errors (these can hang the process)
       // Pattern: "Permission required to run:" or "Access file outside working directory"
       const hasPermissionPrompt = allOutput.includes('Permission required to run:') || allOutput.includes('Access file outside working directory') || allOutput.includes('● Allow once') || allOutput.includes('○ Always allow') || allOutput.includes('○ Reject');
@@ -510,7 +483,7 @@ const runTask = async (params, taskEnv) => {
         await log('', { level: 'error' });
         await log('OpenCode CLI does not support autonomous agents in its full potential.', { level: 'error' });
         await log('Interactive permission prompts block automated execution, even with', { level: 'error' });
-        await log('all permissions set to "allow" in opencode.json configuration.', { level: 'error' });
+        await log('the permission policy configured for this task.', { level: 'error' });
         await log('', { level: 'error' });
         await log('💡 Recommendation: Use @link-assistant/agent instead', { level: 'error' });
         await log('', { level: 'error' });
@@ -573,7 +546,7 @@ const runTask = async (params, taskEnv) => {
               maxDelayMs: isRequestTimeoutRetry ? retryLimits.maxRequestTimeoutDelayMs : retryLimits.maxTransientErrorDelayMs,
               minDelayMs: retryLimits.minTransientErrorDelayMs,
             });
-            const delay = retryPlan.delay;
+            const delay = Math.min(retryPlan.delay, retryDecision.delayMs);
             const delayLabel = delay >= 60000 ? `${Math.round(delay / 60000)} min` : `${Math.round(delay / 1000)}s`;
             await log(`\n⚠️ ${retryableError.label} detected. Retry ${retryCount + 1} in ${delayLabel}${argv.resume ? ' (resume requested)' : ''} (${transientRetryBudget.describeProgress()})...`, { level: 'warning' });
             await waitForRetryDelay(delay, log);
@@ -598,7 +571,7 @@ const runTask = async (params, taskEnv) => {
             tool: 'OpenCode',
             resetTime: limitInfo.resetTime,
             sessionId,
-            resumeCommand: sessionId ? `${process.argv[0]} ${process.argv[1]} ${argv.url} --resume ${sessionId}` : null,
+            resumeCommand: resumeForTool(argv, sessionId, tempDir, 'opencode'),
           });
 
           for (const line of messageLines) {
@@ -665,13 +638,6 @@ const runTask = async (params, taskEnv) => {
       };
     } catch (error) {
       const authenticationError = (await routerStream?.close({ cancel: true })) || resolveRouterAuthenticationError(error, { tool: 'opencode', cwd: tempDir, env: opencodeEnv });
-      // Clean up the opencode.json config file even on error
-      try {
-        await fs.unlink(opencodeConfigPath);
-      } catch {
-        // Ignore cleanup errors
-      }
-
       if (authenticationError) return { success: false, sessionId, routerAuthViolation: authenticationError.routerAuthViolation, errorInfo: { message: authenticationError.message } };
       reportError(error, {
         context: 'execute_opencode',
@@ -704,92 +670,7 @@ const runTask = async (params, taskEnv) => {
   return await executeWithRetry();
 };
 
-export const checkForUncommittedChanges = async (tempDir, owner, repo, branchName, $, log, autoCommit = false, autoRestartEnabled = true) => {
-  // Similar to Claude version, check for uncommitted changes
-  await log('\n🔍 Checking for uncommitted changes...');
-  // Issue #2119: AI tools leave scratch state (.formal-ai/, .playwright-mcp/) in
-  // the workspace. Ignoring it here keeps it out of both this check and 'git add -A'.
-  await ensureAiToolScratchIgnored(tempDir, log);
-  try {
-    const gitStatusResult = await $({ cwd: tempDir })`git status --porcelain 2>&1`;
-
-    if (gitStatusResult.code === 0) {
-      const statusOutput = filterAiToolScratchFromStatus(gitStatusResult.stdout.toString().trim());
-
-      if (statusOutput) {
-        await log('📝 Found uncommitted changes');
-        await log('Changes:');
-        for (const line of statusOutput.split('\n')) {
-          await log(`   ${line}`);
-        }
-
-        if (autoCommit) {
-          await log('💾 Auto-committing changes (--auto-commit-uncommitted-changes is enabled)...');
-
-          const addResult = await $({ cwd: tempDir })`git add -A`;
-          if (addResult.code === 0) {
-            const commitMessage = 'Auto-commit: Changes made by OpenCode during problem-solving session';
-            const commitResult = await $({ cwd: tempDir })`git commit -m ${commitMessage}`;
-
-            if (commitResult.code === 0) {
-              await log('✅ Changes committed successfully');
-
-              const pushResult = await $({ cwd: tempDir })`git push origin ${branchName} 2>&1`;
-
-              if (pushResult.code === 0) {
-                await log('✅ Changes pushed successfully');
-              } else {
-                await log(`⚠️ Warning: Could not push changes: ${commandOutput(pushResult)}`, {
-                  level: 'warning',
-                });
-              }
-            } else {
-              await log(`⚠️ Warning: Could not commit changes: ${commitResult.stderr?.toString().trim()}`, {
-                level: 'warning',
-              });
-            }
-          } else {
-            await log(`⚠️ Warning: Could not stage changes: ${addResult.stderr?.toString().trim()}`, {
-              level: 'warning',
-            });
-          }
-          return false;
-        } else if (autoRestartEnabled) {
-          await log('');
-          await log('⚠️  IMPORTANT: Uncommitted changes detected!');
-          await log('   OpenCode made changes that were not committed.');
-          await log('');
-          await log('🔄 AUTO-RESTART: Restarting OpenCode to handle uncommitted changes...');
-          await log('   OpenCode will review the changes and decide what to commit.');
-          await log('');
-          return true;
-        } else {
-          await log('');
-          await log('⚠️  Uncommitted changes detected but auto-restart is disabled.');
-          await log('   Use --auto-restart-on-uncommitted-changes to enable or commit manually.');
-          await log('');
-          return false;
-        }
-      } else {
-        await log('✅ No uncommitted changes found');
-        return false;
-      }
-    } else {
-      await log(`⚠️ Warning: Could not check git status: ${gitStatusResult.stderr?.toString().trim()}`, {
-        level: 'warning',
-      });
-      return false;
-    }
-  } catch (gitError) {
-    reportError(gitError, {
-      context: 'check_uncommitted_changes_opencode',
-      tempDir,
-      operation: 'git_status_check',
-    });
-    await log(`⚠️ Warning: Error checking for uncommitted changes: ${gitError.message}`, { level: 'warning' });
-    return false;
-  }
-};
+export const checkForUncommittedChanges = createUncommittedChangesCheck('OpenCode');
 
 // Export all functions as default object too
 export default {

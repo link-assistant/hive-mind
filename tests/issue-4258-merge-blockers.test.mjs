@@ -104,6 +104,7 @@ test('a Codacy action on the evaluated head is actionable, never a workflow appr
   assert.equal(result.ciStatus, 'failure', result.output);
   const blocker = result.blockers.find(item => item.type === 'ci_failure');
   assert.ok(blocker, result.output);
+  assert.ok(!result.calls.some(call => /actions\/runs\/\d+\/jobs/.test(call)), 'manual dispatches cannot supply PR billing evidence');
   assert.equal(blocker.checks[0].provider, 'codacy-production');
   assert.match(blocker.checks[0].title, /1 new issue/);
   assert.ok(blocker.checks[0].sha);
@@ -119,3 +120,42 @@ for (const scenario of ['codacy-stale', 'codacy-partial'])
       ['ci_pending']
     );
   });
+
+test('a GitHub runner capacity message blocks the AI restart even when the check concluded failure', { timeout: 30000 }, () => {
+  const result = runGetMergeBlockers({ scenario: 'runner', actions: 'enabled' });
+  assert.deepEqual(
+    result.blockers.map(row => row.type),
+    ['ci_runner_capacity']
+  );
+  assert.ok(!result.calls.some(call => /cancel|rerun/.test(call)));
+});
+
+test('capacity detection follows the provider and revision, independent of the runner label', async () => {
+  const { checkIdentity } = await import('../src/ci-state/lib/provider.mjs');
+  for (const label of ['macOS arm64', 'ubuntu-latest', 'Windows x64', 'self-hosted · custom']) {
+    const summary = `Due to capacity constraints, jobs targeting ${label} runners may experience longer queue times.`;
+    const row = { app: { slug: 'github-actions' }, output: { summary }, head_sha: 'abc', status: 'queued' };
+    assert.ok(checkIdentity(row, 'abc').runnerCapacity);
+    for (const override of [{ app: { slug: 'other' } }, { output: { summary: 'Build echoed ' + summary } }, { head_sha: 'def' }, { conclusion: 'success' }]) assert.ok(!checkIdentity({ ...row, ...override }, 'abc').runnerCapacity);
+  }
+});
+
+test('incomplete trigger reads cannot exhaust the no-runs grace period, even with green external checks', () => {
+  for (const scenario of ['missing-workflow', 'missing-workflow-success']) {
+    const result = runGetMergeBlockers({ scenario, actions: 'enabled' });
+    assert.equal(result.blockers[0]?.type, 'ci_pending', result.output);
+    assert.match(result.blockers[0].message, /Cannot verify workflow triggers/);
+  }
+});
+
+test('a green external check cannot override the conclusion of a PR workflow', () => {
+  for (const [conclusion, blocker] of [
+    ['failure', 'ci_failure'],
+    ['', 'ci_pending'],
+    ['success', undefined],
+  ]) {
+    const result = runGetMergeBlockers({ scenario: 'workflow-result-' + conclusion, actions: 'enabled' });
+    assert.equal(result.ciStatus, 'success');
+    assert.equal(result.blockers[0]?.type, blocker, result.output);
+  }
+});

@@ -10,7 +10,7 @@ import test from 'node:test';
 import { buildDockerIsolationStartArgs, getDockerIsolationAuthMounts, prepareDockerIsolationHostPaths } from '../src/lib/docker/isolation/index.mjs';
 import { CLAUDE_DOCKER_AUTHORITY_HOME, CLAUDE_DOCKER_AUTHORITY_PARENT } from '../src/lib/agents/claude/auth/docker.mjs';
 import { ensureClaudeAuthAuthority, resolveClaudeAuthorityCredentialsPath } from '../src/lib/agents/claude/auth/authority.mjs';
-import { readCredentials } from '../src/lib/limits/index.mjs';
+import { readCredentials, getCachedClaudeLimits, getCachedClaudeSubscription, getClaudeUsageLimits, getClaudeSubscriptionInfo } from '../src/lib/limits/index.mjs';
 
 const oauth = (accessToken, refreshToken = `${accessToken}-REFRESH`) => JSON.stringify({ claudeAiOauth: { accessToken, refreshToken, expiresAt: 1, scopes: ['user:inference'], subscriptionType: 'max' } });
 
@@ -163,4 +163,83 @@ test('/limits reads the authority the launches use', { timeout: 10000 }, async t
   await fs.writeFile(f.legacyPath, oauth('SYNTHETIC-OBSOLETE'), { mode: 0o600 });
   await age(f.legacyPath, 120_000);
   assert.equal(await resolveClaudeAuthorityCredentialsPath({ env: { ...f.env }, homeDir: f.homeDir }), f.canonicalPath);
+});
+
+test('migration rejects multiply linked and oversized files before modifying either copy', async t => {
+  for (const kind of ['link', 'oversized']) {
+    const f = await fixture(t, { legacy: oauth('SYNTHETIC-A') });
+    if (kind === 'link') await fs.link(f.legacyPath, path.join(f.root, 'alias'));
+    else await fs.truncate(f.legacyPath, 1024 * 1024 + 1);
+    assert.equal(await readCredentials(f.legacyPath), null);
+    await assert.rejects(ensureClaudeAuthAuthority({ ...f, establish: true }), { code: 'unsafe-file' });
+    assert.ok(await exists(f.legacyPath));
+    assert.equal(await exists(f.canonicalPath), false);
+  }
+});
+
+test('refresh never recursively removes stale content or releases a replacement lock', async t => {
+  const f = await fixture(t, { legacy: oauth('SYNTHETIC-A') });
+  const lock = path.join(f.configurationHome, '.oauth_refresh.lock');
+  await fs.mkdir(lock);
+  const child = path.join(lock, 'unowned');
+  await fs.writeFile(child, 'keep');
+  await age(lock, 120000);
+  await assert.rejects(ensureClaudeAuthAuthority({ ...f, establish: true, lockAttempts: 2, lockDelayMs: 1 }));
+  assert.equal(await fs.readFile(child, 'utf8'), 'keep');
+  await fs.rm(lock, { recursive: true });
+  const io = {
+    ...fs,
+    async rename(source, target) {
+      await fs.rename(source, target);
+      await fs.rename(lock, lock + '-previous');
+      await fs.mkdir(lock);
+    },
+  };
+  await assert.rejects(ensureClaudeAuthAuthority({ ...f, io, establish: true }), { code: 'lock-changed' });
+  assert.ok(await exists(lock));
+  assert.equal((await ensureClaudeAuthAuthority(f)).action, 'kept');
+});
+
+test('migration verifies a lost rename reply and never overwrites a same-time backup', async t => {
+  const f = await fixture(t, { legacy: oauth('SYNTHETIC-A') });
+  const io = {
+    ...fs,
+    async rename(source, target) {
+      await fs.rename(source, target);
+      throw Object.assign(new Error('lost acknowledgement'), { code: 'EIO' });
+    },
+  };
+  assert.equal((await ensureClaudeAuthAuthority({ ...f, io, establish: true })).action, 'migrated');
+  const now = Date.now();
+  const saved = [];
+  for (const raw of ['first', 'second']) {
+    await fs.writeFile(f.legacyPath, raw, { mode: 0o600 });
+    saved.push((await ensureClaudeAuthAuthority({ ...f, now: () => now })).superseded);
+  }
+  assert.deepEqual(await Promise.all(saved.map(file => fs.readFile(file, 'utf8'))), ['first', 'second']);
+});
+
+test('limits report unavailable storage when Claude authority selection fails', async t => {
+  const f = await fixture(t, { legacy: oauth('SYNTHETIC-A') });
+  const io = {
+    ...fs,
+    lstat: async target => {
+      if (target === f.canonicalPath) throw Object.assign(new Error('denied'), { code: 'EACCES' });
+      return fs.lstat(target);
+    },
+  };
+  await assert.rejects(resolveClaudeAuthorityCredentialsPath({ ...f, io }), { code: 'EACCES' });
+  const key = 'HIVE_MIND_CLAUDE_AUTH_AUTHORITY';
+  const old = process.env[key];
+  t.after(() => {
+    if (old === undefined) delete process.env[key];
+    else process.env[key] = old;
+  });
+  process.env[key] = 'invalid';
+  for (const get of [getCachedClaudeLimits, getCachedClaudeSubscription, getClaudeUsageLimits, getClaudeSubscriptionInfo]) {
+    const result = await get();
+    assert.equal(result.success, false);
+    assert.equal(result.failureKind, 'storage');
+    assert.equal(result.cause, 'invalid-mode');
+  }
 });

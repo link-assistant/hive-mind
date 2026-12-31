@@ -31,12 +31,14 @@ export const BASELINE_SCHEMA = {
  * @param {import('estree').Node} node
  * @param {string} marker - e.g. `hive-sync-ok`
  */
-export function hasReasonedMarker(sourceCode, node, marker) {
-  const pattern = new RegExp(`//\\s*${marker}:\\s*\\S`);
-  const lineIndex = node.loc.start.line - 1;
-  if (pattern.test(sourceCode.lines[lineIndex] || '')) return true;
-  const above = sourceCode.lines[lineIndex - 1] || '';
-  return /^\s*\/\//.test(above) && pattern.test(above);
+export function hasReasonedMarker(sourceCode, node, marker, { inline = true } = {}) {
+  const pattern = new RegExp(`(?:^|\\s)${marker}:\\s*\\S`);
+  const line = node.loc.start.line;
+  return sourceCode.getAllComments().some(comment => {
+    if (comment.type !== 'Line' || !pattern.test(comment.value)) return false;
+    const { line: at, column } = comment.loc.start;
+    return (inline && at === line) || (at === line - 1 && !sourceCode.lines[at - 1].slice(0, column).trim());
+  });
 }
 
 /**
@@ -88,4 +90,18 @@ export function createBaselineReporter(context, baseline = {}) {
       }
     },
   };
+}
+
+// Do not treat obj[variable] as a literal method named "variable".
+export function staticMemberName(node) {
+  if (node?.type !== 'MemberExpression') return null;
+  if (!node.computed) return node.property.name;
+  return node.property.type === 'Literal' ? node.property.value : null;
+}
+
+// Resolve named imports by scope, including aliases shadowed in a local function.
+export function importedName(sourceCode, identifier, builtin) {
+  const definition = findVariable(sourceCode, identifier)?.defs.find(def => def.node.type === 'ImportSpecifier');
+  if (!definition || (builtin && definition.parent.source.value.replace(/^node:/, '') !== builtin)) return null;
+  return definition.node.imported.name ?? definition.node.imported.value;
 }

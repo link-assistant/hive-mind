@@ -1,10 +1,11 @@
 /** @hive-mind-test-suite default */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readGeminiModelIds, readQwenModelIds } from '../src/lib/models/public-model-inventories.mjs';
 import { checkBundledModelCatalogues } from '../scripts/lib/model-catalogue-freshness.mjs';
 import { fetchPublishedCliCatalogue, fetchPublicProviderCatalogue } from '../src/lib/models/catalogue-fetch.mjs';
 import { AGENT_PROVIDER_MODEL_OVERLAYS } from '../src/lib/agents/model-overlay.mjs';
-import { CODEX_CURRENT_MODELS, CODEX_HIDDEN_MODELS, GEMINI_CURRENT_MODELS, OPENCODE_ZEN_FREE_MODELS, QWEN_CURRENT_MODELS, claudeModels, defaultModels } from '../src/models/catalog.mjs';
+import { AGENT_MODELS, OPENCODE_MODELS, CODEX_CURRENT_MODELS, CODEX_HIDDEN_MODELS, GEMINI_CURRENT_MODELS, OPENCODE_ZEN_FREE_MODELS, QWEN_CURRENT_MODELS, claudeModels, defaultModels } from '../src/models/catalog.mjs';
 
 const codex = CODEX_CURRENT_MODELS.map(slug => ({ slug, visibility: CODEX_HIDDEN_MODELS.includes(slug) ? 'hide' : 'list' }));
 const qwenEntries = QWEN_CURRENT_MODELS.filter(id => id !== 'coder-model')
@@ -95,4 +96,29 @@ test('malformed upstream payloads fail instead of passing an empty check', async
     errors.map(error => error.name),
     ['Codex', 'OpenCode Zen', 'Anthropic', 'Kilo Gateway', 'Gemini CLI', 'Qwen Code']
   );
+});
+
+test('both tool catalogues include the December 30 Zen addition without changing defaults', () => {
+  assert.ok(OPENCODE_ZEN_FREE_MODELS.includes('crux-alpha-free'));
+  for (const models of [AGENT_MODELS, OPENCODE_MODELS]) {
+    for (const id of OPENCODE_ZEN_FREE_MODELS) {
+      assert.equal(models[id], 'opencode/' + id);
+      assert.equal(models['opencode/' + id], 'opencode/' + id);
+    }
+  }
+  assert.equal(defaultModels.opencode, 'big-pickle');
+});
+
+test('published inventories reject missing presets and empty or cyclic Gemini catalogues', () => {
+  for (const sources of [[], [qwen, qwen], Array(3), [qwen, qwen, qwen, qwen]]) assert.throws(() => readQwenModelIds(sources), /Qwen/);
+  const valid = 'export const VALID_GEMINI_MODELS = new Set([A]);';
+  assert.throws(() => readGeminiModelIds("export const A = 'none';\n" + valid), /Gemini/);
+  assert.throws(() => readGeminiModelIds('export const A = B;\nexport const B = A;\n' + valid), /Cannot resolve Gemini/);
+  assert.throws(() => readGeminiModelIds("export const A = 'a';\nexport const A = 'b';\n" + valid), /Gemini/);
+});
+
+test('published Gemini aliases resolve without recursive calls', () => {
+  const chain = Array.from({ length: 4000 }, (_, index) => 'export const A' + index + ' = A' + (index + 1) + ';').join('\n');
+  const source = chain + "\nexport const A4000 = 'gemini-fixture';\nexport const VALID_GEMINI_MODELS = new Set([A0, A1]);";
+  assert.deepEqual(readGeminiModelIds(source), ['gemini-fixture', 'gemini-fixture']);
 });

@@ -2,7 +2,6 @@
 /** Required packaged-image stock gate. No auth, inference, repair or downloads. */
 import assert from 'node:assert/strict';
 import { lstat, readFile, stat, writeFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import os from 'node:os';
@@ -15,16 +14,13 @@ import { isStockCodexAllowed, verifyNativeCodexCommand, verifyStockCodexCommand 
 import { parseCliVersion, rememberInstalledCodexStock } from './lib/agents/cli/agentic-cli-updater.mjs';
 import { agentCliPrunesOrphanSnapshots } from './lib/agents/version-gates.mjs';
 
-const require = createRequire(import.meta.url);
-const geminiRecipe = require('./native-gemini/recipe/manifest.json');
-
 export async function verifyToolDataRuntimeVersions({ homeDir, cwd, agentCommand = 'agent', opencodeCommand = 'opencode', geminiCommand = 'gemini', qwenCommand = 'qwen', rgCommand = 'rg', searchPath, env = {}, verifyImageVersions = false }) {
   const rolling = env.HIVE_MIND_IMAGE_NATIVE_BIN && !verifyImageVersions;
   for (const [command, expected] of [
     [agentCommand, env.HIVE_MIND_AGENT_CLI_VERSION ?? '0.30.0'],
-    [opencodeCommand, env.HIVE_MIND_OPENCODE_VERSION ?? '2.6.7'],
-    [geminiCommand, env.HIVE_MIND_GEMINI_CLI_VERSION ?? geminiRecipe.version],
-    [qwenCommand, env.HIVE_MIND_QWEN_CODE_VERSION ?? '0.34.0'],
+    [opencodeCommand, env.HIVE_MIND_OPENCODE_VERSION ?? '2.7.0'],
+    [geminiCommand, env.HIVE_MIND_GEMINI_CLI_VERSION ?? '0.74.1'],
+    [qwenCommand, env.HIVE_MIND_QWEN_CODE_VERSION ?? '0.35.1'],
   ]) {
     const { stdout } = await executeVersionProbe(command, { env: probeEnvironment(homeDir, searchPath), cwd, maxBuffer: 64 * 1024 });
     const version = command === opencodeCommand ? stdout.trim().replace(/^opencode v/u, '') : stdout.trim();
@@ -119,12 +115,10 @@ async function verifyRuntime({ homeDir = os.homedir(), env = {}, codexCommand = 
   const searchPath = env.PATH ?? process.env.PATH;
   const selected = { command: codexCommand, searchPath, env };
   let codexRuntime;
-  let nativeRuntime;
   if (requireAdmission) {
     reportPhase('Codex command admission');
     const stock = isStockCodexAllowed(env) ? await verifyStockCodexCommand(selected) : null;
-    if (!stock || env.HIVE_MIND_BUILD_CUSTOM_CODEX === 'true') nativeRuntime = await verifyNativeCodexCommand(selected);
-    codexRuntime = stock ?? nativeRuntime;
+    codexRuntime = stock ?? (await verifyNativeCodexCommand());
   }
   await withRuntimeProbe(async context => {
     reportPhase('Claude Code version probe');
@@ -142,16 +136,13 @@ async function verifyRuntime({ homeDir = os.homedir(), env = {}, codexCommand = 
     const manifest = codexRuntime?.stock ? undefined : CODEX_STOCK_SKILLS;
     if (manifest && manifest.cliVersion !== `codex-cli ${version}`) throw new Error('The bundled Codex stock manifest must match the packaged native runtime.');
     const stock = await probeCodexStock(codexRuntime?.entrypoint ?? codexCommand, context, { version, manifest });
-    if (nativeRuntime && codexRuntime?.stock) {
-      await withRuntimeProbe(nativeContext => probeCodexStock(nativeRuntime.entrypoint, nativeContext, { version: nativeRuntime.version, manifest: CODEX_STOCK_SKILLS }), searchPath);
-    }
 
     reportPhase('disposable Codex configuration audit');
     const { home, cwd } = context;
     await writeFile(path.join(home, '.codex/config.toml'), '[features]\nremote_plugin = false\nplugins = false\napps = false\n');
     await runAgentConfigAudit({ tool: 'codex', homeDir: home, codexStockManifest: stock, autoRepair: false, requireClean: true });
     reportPhase('native Gemini command admission');
-    await verifyNativeGeminiCommand({ command: geminiCommand, searchPath });
+    await verifyNativeGeminiCommand({ command: geminiCommand, searchPath, env });
     reportPhase('data-storage runtime probes');
     await verifyToolDataRuntimeVersions({ homeDir: home, cwd, agentCommand, opencodeCommand, geminiCommand, qwenCommand, searchPath, env, verifyImageVersions });
     reportPhase('global configuration recheck');

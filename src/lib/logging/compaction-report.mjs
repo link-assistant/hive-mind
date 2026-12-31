@@ -1,14 +1,18 @@
 import { parseSubSessionSize } from '../cli/tasks/sub-session-size.mjs';
 
-const positive = value => (Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : null);
+function positive(value) {
+  if (typeof value === 'string' && /^(?:\d+\.?\d*|\.\d+)$/.test(value.trim())) value = Number(value);
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+const tokenCount = value => (Number.isSafeInteger(positive(value)) ? Number(value) : null);
 const tokens = value => (value % 1000 === 0 ? `${value / 1000}k tokens` : `${value.toLocaleString('en-US')} tokens`);
 
 export function compactionReport(argv, usage = {}) {
   const config = argv._compaction || {};
-  const window = positive(config.window) ?? positive(usage?.contextLimit);
+  const window = tokenCount(config.window) ?? tokenCount(usage?.contextLimit);
   const fraction = positive(config.fraction) ?? (positive(config.pct) || 0) / 100;
-  const configured = positive(config.limit) ?? positive(Math.round(window * fraction));
-  const observed = positive(usage?.autoCompactTokenLimit);
+  const configured = tokenCount(config.limit) ?? (fraction <= 1 ? tokenCount(Math.round(window * fraction)) : null);
+  const observed = tokenCount(usage?.autoCompactTokenLimit);
   let request;
   try {
     request = parseSubSessionSize(argv.subSessionSize, { contextWindow: window });

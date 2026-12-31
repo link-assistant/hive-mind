@@ -7,6 +7,8 @@
  * exact process shape without loading use-m or starting an Agent process.
  */
 
+import { hasFailedAgentResult } from './error-events.mjs';
+
 const SAFE_SHELL_WORD = /^[a-zA-Z0-9_\-./=,+@:]+$/;
 
 /**
@@ -71,7 +73,7 @@ export const formatAgentArgsForDisplay = args => (args || []).map(shellQuote).jo
 export const isAgentStrongCompletionEvent = data => {
   if (!data || typeof data !== 'object') return false;
   if (data.type === 'step_finish' && data.part?.reason === 'stop') return true;
-  return data.type === 'result' && (data.status === 'success' || data.subtype === 'success');
+  return data.type === 'result' && !hasFailedAgentResult(data) && (data.status === 'success' || data.subtype === 'success');
 };
 
 /** Events that mean the CLI is currently waiting, used only by live input. */

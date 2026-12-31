@@ -1,6 +1,6 @@
 // Installed-package directory-mount gate. These are synthetic filesystem
 // writers, not native OAuth/history lifecycle or refresh-coordination tests.
-import { installedHiveSource } from './lib/mounted-native-runtime.mjs';
+import { installedHiveSource, mountedPeers } from './lib/mounted-native-runtime.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -42,6 +42,7 @@ const docker = async args => {
     throw new Error('Synthetic tool-data Docker gate failed; inspect /tmp/hive-tool-data-gate-private.log.', { cause: error });
   }
 };
+const fixtures = mountedPeers(docker);
 
 for (const [tool, app] of [
   ['agent', 'link-assistant-agent'],
@@ -66,7 +67,7 @@ for (const [tool, app] of [
   const check = (name, operation) => docker(['exec', name, 'node', '--max-old-space-size=64', '--input-type=module', '-e', `${validator}\nawait assertSharedToolData({tool:${JSON.stringify(tool)}});\n${operation}`]);
   const requireGeneration = generation => `if(JSON.parse(await fs.readFile(${JSON.stringify(`${target}/auth.json`)})).synthetic!==${JSON.stringify(generation)})throw new Error('Credential generation mismatch');`;
   try {
-    const results = await Promise.allSettled(names.map(name => docker(['run', '--detach', '--pull', 'never', '--name', name, '--network', 'none', '--read-only', '--user', `${process.getuid()}:${process.getgid()}`, '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--pids-limit', '32', '--ulimit', 'data=1073741824:1073741824', '--env', 'HOME=/tmp/task-home', '--env', 'NODE_OPTIONS=', '--env', 'XDG_DATA_HOME=/home/box/.local/share', '--env', marker, '--volume', mount, ...cacheMounts, ...searchMount, '--tmpfs', '/tmp:rw,noexec,nosuid,size=8388608,mode=1777', '--entrypoint', 'node', image, '--max-old-space-size=64', '-e', 'setInterval(()=>{},1000)'])));
+    const results = await Promise.allSettled(names.map(name => docker(['run', '--label', fixtures.label, '--detach', '--pull', 'never', '--name', name, '--network', 'none', '--read-only', '--user', `${process.getuid()}:${process.getgid()}`, '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--pids-limit', '32', '--ulimit', 'data=1073741824:1073741824', '--env', 'HOME=/tmp/task-home', '--env', 'NODE_OPTIONS=', '--env', 'XDG_DATA_HOME=/home/box/.local/share', '--env', marker, '--volume', mount, ...cacheMounts, ...searchMount, '--tmpfs', '/tmp:rw,noexec,nosuid,size=8388608,mode=1777', '--entrypoint', 'node', image, '--max-old-space-size=64', '-e', 'setInterval(()=>{},1000)'])));
     for (const result of results) if (result.status === 'rejected') throw result.reason;
     for (const name of names) await check(name, requireGeneration('G0'));
     await fs.writeFile(`${auth}.new`, '{"synthetic":"G1"}', { mode: 0o600 });
@@ -89,6 +90,6 @@ for (const [tool, app] of [
     }
     console.log(`${tool}: installed directory projection preserves atomic replacements, deletion/recreation and two-task filesystem writes; private redirection is rejected.`);
   } finally {
-    await Promise.all(names.map(name => docker(['rm', '-f', name]).catch(() => {})));
+    await fixtures.cleanup(names);
   }
 }

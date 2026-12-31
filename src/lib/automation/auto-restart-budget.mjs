@@ -86,6 +86,7 @@ export const hasExhaustedAutoRestartBudget = () => hasReachedAutoIterationLimit(
  * @returns {number} the 1-based iteration number just claimed
  */
 export const consumeAutoRestartIteration = () => {
+  if (hasExhaustedAutoRestartBudget()) throw new RangeError('Auto-restart iteration budget exhausted');
   iterationsUsed += 1;
   return iterationsUsed;
 };

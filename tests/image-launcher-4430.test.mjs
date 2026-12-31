@@ -11,7 +11,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const read = file => readFileSync(join(root, file), 'utf8');
 const launcher = JSON.parse(read('package.json')).bin.hive;
 const repair = 'hive-manager/task/repair-records.mjs';
-const tools = ['install-native-gemini.mjs', 'install-native-codex.mjs', 'verify-agent-runtime.mjs'];
+const tools = ['verify-agent-runtime.mjs'];
 
 for (const image of ['Dockerfile', 'Dockerfile.dind', 'coolify/Dockerfile']) {
   test(`${image} runs all three installed helpers from the resolved source directory`, () => {

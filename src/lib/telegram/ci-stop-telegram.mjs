@@ -14,7 +14,7 @@ import { readLogTextBounded } from '../logging/bounded-read.mjs';
 import { AUTOMATION_STOP_LOG_PREFIX, AUTOMATION_STOP_LOG_MESSAGE_PREFIX, describeStopReason } from '../automation/automation-stop-reporting.mjs';
 
 /** Stop reasons that mean "manual action required" for CI; only these reach Telegram. */
-export const CI_TELEGRAM_STOP_REASONS = Object.freeze(['actions_disabled', 'ci_approval_required', 'ci_not_started']);
+export const CI_TELEGRAM_STOP_REASONS = Object.freeze(['actions_disabled', 'ci_approval_required', 'ci_not_started', 'ci_runner_capacity']);
 
 const MAX_MESSAGE_LENGTH = 400;
 const MAX_STEPS = 3;
@@ -82,10 +82,10 @@ export const buildCiStopSectionFromLog = logText => formatCiStopSection(parseCiS
  * @param {{readFile?: Function, verbose?: boolean}} [options]
  * @returns {Promise<string>}
  */
-export async function buildCiStopExtraSection(logPath, { readFile = null, verbose = false, onStop, pullRequestState } = {}) {
+export async function buildCiStopExtraSection(logPath, { minByteOffset = 0, readFile = null, verbose = false, onStop, pullRequestState } = {}) {
   if (!logPath) return '';
   try {
-    const logText = await readLogTextBounded(logPath, { readFile, verbose });
+    const logText = await readLogTextBounded(logPath, { readFile, minByteOffset, verbose });
     const sections = [buildCiStopSectionFromLog(logText)];
     const event = parseSolveProgressEvent(logText);
     const reason = stopCode(logText) || (event?.phase === 'finished' && event.decision === 'incomplete' && /^[a-z0-9_]{1,80}$/.test(event.mergeStop || '') ? event.mergeStop : null);

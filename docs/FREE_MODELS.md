@@ -33,8 +33,6 @@ Earlier model listings are historical. Consult the live catalogues for current a
 
 On 2026-12-09, OpenCode Zen advertised `muse-ember-1.1-free` at zero input and output price. `tinsel-alpha-free` had left the public catalogue.
 
-On 2026-12-09, OpenCode Zen advertised `muse-ember-1.1-free` at zero input and output price. `tinsel-alpha-free` had left the public catalogue.
-
 ## OpenCode Zen historical model listings
 
 ### 2. opencode/minimax-m2.5-free
@@ -75,10 +73,11 @@ On 2026-12-09, OpenCode Zen advertised `muse-ember-1.1-free` at zero input and o
 
 ### 5. Other free OpenCode Zen models (Issue #2591)
 
-Served free by the live OpenCode Zen catalogue on 2026-12-09. Each short alias maps to `opencode/<alias>` for both `--tool agent` and `--tool opencode`:
+Served free by the live OpenCode Zen catalogue on 2026-12-30. Each short alias maps to `opencode/<alias>` for both `--tool agent` and `--tool opencode`:
 
 | Short Alias                   | Model ID                               |
 | ----------------------------- | -------------------------------------- |
+| `crux-alpha-free`             | `opencode/crux-alpha-free`             |
 | `deepseek-v4.1-flash-free`    | `opencode/deepseek-v4.1-flash-free`    |
 | `flint-v1.1-free`             | `opencode/flint-v1.1-free`             |
 | `hy4-flash-free`              | `opencode/hy4-flash-free`              |

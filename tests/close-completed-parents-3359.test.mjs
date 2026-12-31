@@ -87,3 +87,34 @@ test('read failures fail closed and are reported', async () => {
   assert.deepEqual(fake.closeCalls(), []);
   assert.equal(evaluateParentCompletion({ body: '', repository: { nameWithOwner: 'o/r' }, subIssues: { nodes: [] }, blockedBy: { nodes: [] }, timelineItems: { nodes: [] } }).complete, false);
 });
+
+test('a parent close acknowledgement without a state change cannot advance to a grandparent', async () => {
+  const fake = tree();
+  let writes = 0;
+  const run = async (args, options) => {
+    if (args[0] === 'issue' && args[1] === 'close') {
+      writes++;
+      return { code: 0, stdout: '' };
+    }
+    return fake.run(args, options);
+  };
+  const result = await closeCompletedParents(['link-assistant/agent#303'], { run });
+  assert.equal(writes, 1);
+  assert.deepEqual(result.closed, []);
+  assert.equal(result.failed.length, 1);
+});
+
+test('a parent with an ambiguous blocker state cannot be closed', async () => {
+  const fake = tree();
+  const run = async (args, options) => {
+    const result = await fake.run(args, options);
+    if (args[1] !== 'graphql') return result;
+    const response = JSON.parse(result.stdout);
+    const node = response.data.repository.issue;
+    if (node.number === 300) node.blockedBy = { nodes: [{ number: 303, state: null, repository: node.repository }], totalCount: 1 };
+    return { ...result, stdout: JSON.stringify(response) };
+  };
+  const result = await closeCompletedParents(['link-assistant/agent#303'], { run });
+  assert.deepEqual(result.closed, []);
+  assert.equal(result.failed.length + result.keptOpen.length, 1);
+});

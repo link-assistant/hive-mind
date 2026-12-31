@@ -1,3 +1,4 @@
+import { deliveryCode } from './delivery.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseTelegramCommandPrefix } from './messages/telegram-command-text.mjs';
 import { isForwarded } from './messages/telegram-message-filters.mjs';
@@ -50,7 +51,7 @@ export function createTelegramPeerDiscovery(telegram, { getVersion, log, started
     try {
       return await withTelegramRequestPriority(TELEGRAM_PRIORITY_LOW, () => telegram.callApi('sendMessage', { chat_id: ctx.chat.id, text, message_thread_id: threadId, ...extra }, { signal: AbortSignal.timeout(1_500) }));
     } catch (error) {
-      log(`Could not send peer discovery message (${error.code || error.name})`);
+      log(`Could not send peer discovery message (${deliveryCode(error)})`);
     }
   }
 

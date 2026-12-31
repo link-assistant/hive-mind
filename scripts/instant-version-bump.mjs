@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { runStrict } from '../src/lib/ci/run-command.mjs';
 import { ensureUseM } from '../src/lib/runtime/modules/use-m-bootstrap.mjs';
 
 /**
@@ -9,18 +10,17 @@ import { ensureUseM } from '../src/lib/runtime/modules/use-m-bootstrap.mjs';
  *
  * Uses link-foundation libraries:
  * - use-m: Dynamic package loading without package.json dependencies
- * - command-stream: Modern shell command execution with streaming support
  * - lino-arguments: Unified configuration from CLI args, env vars, and .lenv files
  */
 
-import { readFileSync, writeFileSync } from 'fs';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { inc } from 'semver';
 import { formatChangelogListItem } from '../src/lib/github/automation/release/format-release-notes.mjs';
 
 // Load use-m dynamically
 const use = await ensureUseM();
 
 // Import link-foundation libraries
-const { $ } = await use('command-stream');
 const { makeConfig } = await use('lino-arguments');
 
 // Parse CLI arguments using lino-arguments
@@ -57,11 +57,14 @@ try {
   console.log(`Current version: ${oldVersion}`);
 
   // Bump version using npm version (doesn't create git tag)
-  await $`npm version ${bumpType} --no-git-tag-version`;
+  const expected = inc(oldVersion, bumpType);
+  if (!expected) throw new Error('Invalid starting version');
+  await runStrict('npm', ['version', bumpType, '--no-git-tag-version']);
 
   // Get new version
   const updatedPackageJson = JSON.parse(readFileSync('package.json', 'utf-8'));
   const newVersion = updatedPackageJson.version;
+  if (newVersion !== expected) throw new Error('npm version did not produce the requested bump');
   console.log(`New version: ${newVersion}`);
 
   // Update CHANGELOG.md
@@ -97,12 +100,13 @@ ${formatChangelogListItem(finalDescription)}
     }
   }
 
-  writeFileSync(changelogPath, changelog, 'utf-8');
-  console.log('CHANGELOG.md updated');
-
   // Synchronize package-lock.json
   console.log('\nSynchronizing package-lock.json...');
-  await $`npm install --package-lock-only`;
+  await runStrict('npm', ['install', '--package-lock-only']);
+  const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
+  if (lock.version !== expected || lock.packages?.['']?.version !== expected || JSON.parse(readFileSync('package.json', 'utf8')).version !== expected) throw new Error('Release manifest and lockfile do not confirm the requested bump');
+  writeFileSync(changelogPath, changelog, 'utf-8');
+  console.log('CHANGELOG.md updated');
 
   console.log('\nInstant version bump complete');
   console.log(`Version: ${oldVersion} -> ${newVersion}`);

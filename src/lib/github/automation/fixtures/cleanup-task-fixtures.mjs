@@ -22,6 +22,8 @@
  *   rest for the next day.
  */
 
+import { removeFixtureRef } from './pages.mjs';
+
 /** The answer GitHub gives when a ruleset forbids deleting the branch. */
 export const isBranchDeletionRuleViolation = message => /\bHTTP 422\b/i.test(message) && /Repository rule violations found/i.test(message) && /Cannot delete this branch/i.test(message);
 
@@ -98,13 +100,13 @@ const FIXTURE_DATES_QUERY = `query($owner: String!, $name: String!, $cursor: Str
   repository(owner: $owner, name: $name) {
     refs(refPrefix: "refs/heads/", query: "e2e/", first: 100, after: $cursor) {
       pageInfo { hasNextPage endCursor }
-      nodes { name target { ... on Commit { committedDate } } }
+      nodes { name target { ... on Commit { committedDate oid } } }
     }
   }
 }`;
 
 /** Fixture branch name -> committer date, 100 branches per GraphQL request. */
-export async function listFixtureBranchDates(repository, { graphql }) {
+export async function listFixtureBranchDates(repository, { graphql, tips = new Map() }) {
   const [owner, name] = repository.split('/');
   const dates = new Map();
   const seen = new Set();
@@ -114,9 +116,12 @@ export async function listFixtureBranchDates(repository, { graphql }) {
     const refs = response?.data?.repository?.refs;
     if (response?.errors?.length || !Array.isArray(refs?.nodes) || typeof refs.pageInfo?.hasNextPage !== 'boolean') throw new Error('unexpected GraphQL answer for fixture branches');
     for (const node of refs.nodes) {
-      if (!node?.name) throw new Error('Missing GraphQL branch name');
+      if (typeof node?.name !== 'string' || !node.name) throw new Error('Missing GraphQL branch name');
       if (!FIXTURE_BRANCH_PATTERN.test(node.name)) continue;
       if (!Number.isFinite(Date.parse(node.target?.committedDate))) throw new Error('Missing GraphQL fixture commit date');
+      if (dates.has(node.name)) throw new Error('Duplicate GraphQL fixture branch');
+      if (!/^[a-f0-9]{40}$/.test(node.target?.oid)) throw new Error('Missing GraphQL fixture commit ID');
+      tips.set(node.name, node.target.oid);
       dates.set(node.name, node.target.committedDate);
     }
     if (!refs.pageInfo.hasNextPage) break;
@@ -144,6 +149,8 @@ export const describeRetainedBranches = branches => {
  * @param {boolean} [options.verbose] Log every API call and its duration.
  */
 export async function cleanupStaleFixtures({ repository, api, list, graphql, dryRun = false, requireBranchDeletion = false, maxAgeHours = 24, now = Date.now(), clock = Date.now, deadline = Infinity, verbose = false, log = console.log, warn = console.warn, appendSummary = () => {} }) {
+  if (!Number.isFinite(maxAgeHours) || maxAgeHours < 0 || !Number.isFinite(now) || (deadline !== Infinity && !Number.isFinite(deadline))) throw new Error('Invalid fixture age or deadline');
+  const expected = new Map();
   const cutoff = now - maxAgeHours * 3600_000;
   const stale = date => {
     const time = Date.parse(date);
@@ -173,9 +180,16 @@ export async function cleanupStaleFixtures({ repository, api, list, graphql, dry
   }
   const mutate = async (endpoint, options) => {
     log(`${dryRun ? 'Would' : 'Will'} ${options.method} ${endpoint}`);
-    if (dryRun) return;
+    if (dryRun) return true;
     try {
-      await api(endpoint, options);
+      if (options.method === 'DELETE') {
+        const branch = endpoint.slice(`repos/${repository}/git/refs/heads/`.length);
+        await removeFixtureRef(api, 'repos/' + repository, branch, expected.get(branch));
+      } else {
+        const receipt = await api(endpoint, options);
+        if (receipt?.state !== 'closed' || receipt.number !== Number(endpoint.split('/').at(-1))) throw new Error('Unverified fixture closure');
+      }
+      return true;
     } catch (error) {
       if (options.method === 'DELETE' && isBranchDeletionRuleViolation(error.message)) {
         retainedBranches.push(endpoint.slice(`repos/${repository}/git/refs/heads/`.length));
@@ -190,8 +204,9 @@ export async function cleanupStaleFixtures({ repository, api, list, graphql, dry
   let dates = null;
   if (graphql) {
     try {
-      dates = await listFixtureBranchDates(repository, { graphql });
+      dates = await listFixtureBranchDates(repository, { graphql, tips: expected });
     } catch (error) {
+      expected.clear();
       log(`GraphQL commit-date lookup failed, reading each branch over REST instead: ${error.message}`);
     }
   }
@@ -209,6 +224,8 @@ export async function cleanupStaleFixtures({ repository, api, list, graphql, dry
         incomplete = true;
         break;
       }
+      if (expected.has(branch.name)) throw new Error('Duplicate REST fixture branch');
+      expected.set(branch.name, branch.commit.sha);
       const commit = await api(`repos/${repository}/commits/${branch.commit.sha}`);
       if (stale(commit.commit.committer.date)) owned.push(branch.name);
       if ((index + 1) % 100 === 0) log(`Checked ${index + 1}/${fixtures.length} fixture branch dates (${elapsed()})`);
@@ -217,7 +234,7 @@ export async function cleanupStaleFixtures({ repository, api, list, graphql, dry
   }
 
   const staleFixtures = new Set(owned);
-  const staleFixtureCount = owned.length;
+  let staleFixtureCount = owned.length;
   if (!outOfTime()) {
     const pulls = await list(`repos/${repository}/pulls?state=all&per_page=100`);
     log(`Pull requests scanned: ${pulls.length} (${elapsed()})`);
@@ -227,6 +244,10 @@ export async function cleanupStaleFixtures({ repository, api, list, graphql, dry
     const heads = new Set();
     let tips;
     for (const pr of pulls) {
+      if (outOfTime()) {
+        incomplete = true;
+        break;
+      }
       const local = pr.head.repo?.full_name === repository;
       const head = pr.head.ref;
       if (!staleFixtures.has(pr.base.ref) && !(local && staleFixtures.has(head))) {
@@ -236,7 +257,11 @@ export async function cleanupStaleFixtures({ repository, api, list, graphql, dry
         }
         continue;
       }
-      if (pr.state === 'open') await mutate(`repos/${repository}/pulls/${pr.number}`, { method: 'PATCH', body: { state: 'closed' } });
+      if (pr.state === 'open' && !(await mutate(`repos/${repository}/pulls/${pr.number}`, { method: 'PATCH', body: { state: 'closed' } }))) {
+        inUse.add(pr.base.ref);
+        if (local) inUse.add(head);
+        continue;
+      }
       if (!local || !/^issue-\d+-[a-zA-Z0-9-]+$/.test(head)) continue;
       // A closed PR can refer to a deleted or subsequently reused name.
       if (pr.state === 'closed') {
@@ -244,12 +269,20 @@ export async function cleanupStaleFixtures({ repository, api, list, graphql, dry
         tips ??= new Map(branches.map(branch => [branch.name, branch.commit.sha]));
         if (!pr.head.sha || tips.get(head) !== pr.head.sha) continue;
       }
+      if (expected.has(head) && expected.get(head) !== pr.head.sha) inUse.add(head);
+      expected.set(head, pr.head.sha);
       heads.add(head);
     }
+    for (let i = owned.length - 1; i >= 0; i--) if (inUse.has(owned[i])) owned.splice(i, 1);
+    staleFixtureCount = owned.length;
     for (const head of heads) if (!inUse.has(head)) owned.push(head);
   } else incomplete = true;
   if (!outOfTime()) {
     for (const issue of await list(`repos/${repository}/issues?state=open&labels=e2e-task&per_page=100`)) {
+      if (outOfTime()) {
+        incomplete = true;
+        break;
+      }
       if (!issue.pull_request && stale(issue.created_at)) await mutate(`repos/${repository}/issues/${issue.number}`, { method: 'PATCH', body: { state: 'closed' } });
     }
   } else incomplete = true;

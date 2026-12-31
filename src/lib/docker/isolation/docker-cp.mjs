@@ -25,6 +25,7 @@ export async function copyFromDockerContainer(containerName, sourcePath, destina
   try {
     const $ = await getCommandStreamDollar();
     const result = await probeCommand($, { mirror: false, signal: AbortSignal.timeout(DOCKER_CP_TIMEOUT_MS) })`docker cp ${`${containerName}:${sourcePath}`} ${destinationPath}`;
+    if (result.code !== 0 || result.signal) return { success: false, output: result.stdout?.toString() || '', error: result.stderr?.toString().trim() || 'Docker copy did not confirm success' };
     if (verbose) console.log(`[VERBOSE] isolation-runner: docker cp '${containerName}:${sourcePath}' '${destinationPath}' succeeded`);
     return { success: true, output: result.stdout?.toString() || result.stderr?.toString() || '', error: null };
   } catch (error) {

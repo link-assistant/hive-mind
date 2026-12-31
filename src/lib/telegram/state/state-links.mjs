@@ -97,6 +97,7 @@ export function parseDoubletsExport(text) {
   const links = new Map();
   for (const line of String(text).split('\n')) {
     const match = /^\((\S+): (\S+) (\S+)\)$/.exec(line.trim());
+    if (match && links.has(match[1])) throw new Error('Duplicate binary state link');
     if (match) links.set(match[1], [match[2], match[3]]);
   }
   return links;
@@ -141,16 +142,17 @@ export function decodeDoublets(text, rootKey = LINO_STATE_ROOT) {
     try {
       if (kind === ARR) return list(body).map(value);
       if (kind === OBJ) {
-        return Object.fromEntries(
-          list(body).map(entry => {
-            if (isPoint(entry)) {
-              const name = leaf(entry);
-              return [name, name];
-            }
-            const [key, child] = get(entry);
-            return [leaf(key), value(child)];
-          })
-        );
+        const entries = list(body).map(entry => {
+          if (isPoint(entry)) {
+            const name = leaf(entry);
+            return [name, name];
+          }
+          const [key, child] = get(entry);
+          return [leaf(key), value(child)];
+        });
+        const record = Object.fromEntries(entries);
+        if (Object.keys(record).length !== entries.length) throw new Error('Duplicate binary state field');
+        return record;
       }
       throw new Error(`Unknown container ${kind}`);
     } finally {
@@ -227,11 +229,23 @@ export function createLinksStore({ dbPath, env = process.env, command = resolveC
           .map(Number) ?? [];
       availability = true;
     } catch (error) {
-      availability = false;
-      log(`link-cli (${command}) is not available: ${error.code || error.message}`);
+      // Cache a working binary, not a temporary spawn or resource failure.
+      log(`link-cli unavailable (${error.code || error.name})`);
+      return false;
     }
     return availability;
   }
+
+  async function exists(file) {
+    try {
+      await fsp.access(file);
+      return true;
+    } catch (error) {
+      if (error.code === 'ENOENT') return false;
+      throw error;
+    }
+  }
+  const cleanupWarning = error => log(`Temporary mirror cleanup failed (${error.code || error.name})`);
 
   async function exportText({ live = false, replayJournal = false } = {}) {
     const tempDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'hive-mind-links-'));
@@ -248,7 +262,7 @@ export function createLinksStore({ dbPath, env = process.env, command = resolveC
       await clink(['--db', db, '--out', out, ...lookupArgs, ...(replayJournal ? transactionArgs : [])], '--out');
       return await fsp.readFile(out, 'utf8');
     } finally {
-      await fsp.rm(tempDir, { recursive: true, force: true }).catch(() => {});
+      await fsp.rm(tempDir, { recursive: true, force: true }).catch(cleanupWarning);
     }
   }
 
@@ -258,7 +272,7 @@ export function createLinksStore({ dbPath, env = process.env, command = resolveC
       await fsp.writeFile(input, encodeDoublets(tree, rootKey), { mode: 0o600 });
       await clink(['--db', db, '--in', input, ...lookupArgs, ...args], '--in', db);
     } finally {
-      await fsp.rm(input, { force: true }).catch(() => {});
+      await fsp.rm(input, { force: true }).catch(cleanupWarning);
     }
   }
 
@@ -275,7 +289,7 @@ export function createLinksStore({ dbPath, env = process.env, command = resolveC
     for (const file of logFiles())
       size += await fsp.stat(file).then(
         stats => stats.size,
-        () => 0
+        error => (error.code === 'ENOENT' ? 0 : Promise.reject(error))
       );
     if (size <= logMaxBytes) return false;
     log(`Rotating the link-cli transitions log of ${dbPath} (${size} bytes)`);
@@ -289,23 +303,30 @@ export function createLinksStore({ dbPath, env = process.env, command = resolveC
    * import without transactions here to avoid one disk commit per link.
    */
   async function replaceWithFresh(tree) {
-    const freshBase = `${base}.${process.pid}.fresh`;
+    const freshBase = `${base}.${randomUUID()}.fresh`;
     const freshData = [`${freshBase}.links`, `${freshBase}.names.links`];
     const cleanup = async () => {
       const prefix = `${path.basename(freshBase)}.`;
-      const names = await fsp.readdir(path.dirname(dbPath)).catch(() => []);
+      const names = await fsp.readdir(path.dirname(dbPath));
       for (const name of names) if (name.startsWith(prefix)) await fsp.rm(path.join(path.dirname(dbPath), name), { recursive: true, force: true });
     };
-    await cleanup();
     try {
       await importTree(tree, { db: freshData[0], args: atLeast(3, 1) ? transactionArgs : [] });
       // The data, names and journal are a set. The bot state lock serializes
       // replacement against bot writes. A reader verifies the snapshot against
       // .lino, which also repairs the binary set if replacement is interrupted.
-      for (const file of [journal, ...logFiles()]) await fsp.rm(file, { force: true });
-      // Names first: `read()` treats a missing data file as "no state yet".
+      // Validate staged files before retiring the committed journal.
+      // Older stores can lack an auxiliary names file, but never reuse stale names.
       const targets = dataFiles();
-      for (const index of [1, 0]) await fsp.rename(freshData[index], targets[index]).catch(ignoreMissing);
+      const hasNames = await exists(freshData[1]);
+      if (!hasNames && (await exists(targets[1]))) throw new Error('Missing replacement names store');
+      for (const file of hasNames ? freshData : [freshData[0]]) {
+        const stats = await fsp.stat(file);
+        if (!stats.isFile() || !stats.size) throw new Error('Invalid replacement mirror');
+      }
+      for (const file of [journal, ...logFiles()]) await fsp.rm(file, { force: true });
+      if (hasNames) await fsp.rename(freshData[1], targets[1]);
+      await fsp.rename(freshData[0], targets[0]);
       await fsp.rename(`${freshBase}.transitions.log`, journal).catch(ignoreMissing);
     } finally {
       await cleanup();
@@ -325,36 +346,30 @@ export function createLinksStore({ dbPath, env = process.env, command = resolveC
     available,
     /** Read the tree. A writer can open the journal to replay unapplied commits. */
     async read({ replayJournal = false } = {}) {
-      if (!(await available())) return null;
-      try {
-        await fsp.access(dbPath);
-      } catch {
+      if (!(await exists(dbPath))) {
+        if (replayJournal && (await exists(journal))) throw new Error('Recovery journal exists without its database');
         return null;
       }
-      const journalExists =
-        replayJournal &&
-        atLeast(2) &&
-        (await fsp.access(journal).then(
-          () => true,
-          () => false
-        ));
+      if (!(await available())) throw new Error('Existing binary state cannot be read without link-cli');
+      const journalExists = replayJournal && atLeast(2) && (await exists(journal));
       return decodeDoublets(await exportText({ live: journalExists, replayJournal: journalExists }), rootKey);
     },
     /** Write the tree and rebuild the store when garbage outgrows it. */
     async write(tree, { repair = false } = {}) {
       if (!(await available())) return false;
       await fsp.mkdir(path.dirname(dbPath), { recursive: true });
-      const exists = await fsp.access(dbPath).then(
-        () => true,
-        () => false
-      );
-      if (repair || (!exists && !atLeast(3, 1))) {
+      const present = await exists(dbPath);
+      if (repair || (!present && !atLeast(3, 1))) {
         await replaceWithFresh(tree);
         return true;
       }
       if (!atLeast(2)) await rotateLogIfLarge();
       await importTree(tree);
-      if (!exists) return true;
+      if (!present) {
+        const stats = await fsp.stat(dbPath);
+        if (!stats.isFile() || !stats.size) throw new Error('Invalid initial mirror');
+        return true;
+      }
       const total = parseDoubletsExport(await exportText({ live: true })).size;
       const live = countLiveLinks(tree) + 8;
       if (total > Math.max(256, live * 4)) {

@@ -57,3 +57,44 @@ test('the real bot entry pulls in the modules it loads', () => {
   }
   assert.ok(!closure.some(file => file.startsWith('tests/')), 'tests are not loaded by the bot');
 });
+
+test('dynamic imports, CommonJS aliases and re-exported helpers enter the closure', () => {
+  const files = {
+    'src/bot.mjs': "const name='helper';await import(`./${name}.mjs`);",
+    'src/helper.mjs': "export {x as other} from './barrel.mjs';",
+    'src/barrel.mjs': "const req=require; req('./io.cjs');",
+    'src/io.cjs': "module.exports=()=>require('fs').readFileSync('x')",
+  };
+  assert.deepEqual(closureOf(files), ['src/barrel.mjs', 'src/bot.mjs', 'src/helper.mjs', 'src/io.cjs']);
+  assert.throws(() => findRelativeSpecifiers('import(path)', { strict: true }), /Unresolved/);
+});
+
+test('tracks module loaders through createRequire aliases, factories and assignment', () => {
+  const source = `
+    import { createRequire as make } from 'node:module';
+    import * as modules from 'node:module';
+    const load = make(import.meta.url);
+    let alias;
+    alias = load;
+    alias('./worker.cjs');
+    modules.createRequire(import.meta.url)('./helper.cjs');
+    module.require('./nested.cjs');
+  `;
+  assert.deepEqual(findRelativeSpecifiers(source, { strict: true }), ['./worker.cjs', './helper.cjs', './nested.cjs']);
+  assert.throws(() => findRelativeSpecifiers("const {createRequire: make}=require('module'); make(__filename)(input)", { strict: true }), /Unresolved/);
+});
+
+test('strict module discovery follows bound and indirect loaders and refuses reassigned specifiers', () => {
+  const source = `
+    const load = require.bind(null);
+    load('./bound.cjs');
+    require.call(null, './call.cjs');
+    module.require.apply(module, ['./apply.cjs']);
+    Reflect.apply(require, null, ['./reflect.cjs']);
+    const { 'createRequire': factory } = require('node:module');
+    factory(__filename)('./factory.cjs');
+  `;
+  assert.deepEqual(findRelativeSpecifiers(source, { strict: true }), ['./bound.cjs', './call.cjs', './apply.cjs', './reflect.cjs', './factory.cjs']);
+  assert.throws(() => findRelativeSpecifiers("let path='./safe.mjs'; path=external; await import(path)", { strict: true }), /Unresolved/);
+  assert.throws(() => findRelativeSpecifiers('require.apply(null, paths)', { strict: true }), /Unresolved/);
+});

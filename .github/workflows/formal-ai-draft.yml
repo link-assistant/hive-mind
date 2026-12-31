@@ -119,6 +119,7 @@ jobs:
     outputs:
       head_branch: ${{ steps.attempt.outputs.head_branch }}
       checks_dispatched: ${{ steps.dispatch.outcome == 'success' && steps.gh.outputs.triggers-workflows != 'true' }}
+      dispatch_receipt: ${{ steps.dispatch.outputs.receipt }}
       draft_outcome: ${{ steps.evidence.outputs.draft_outcome || steps.attempt.outputs.draft_outcome }}
 
     steps:
@@ -255,5 +256,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           CHECKS_REF: ${{ needs.draft.outputs.head_branch }}
+          CHECKS_RECEIPT: ${{ needs.draft.outputs.dispatch_receipt }}
           CHECKS_DEADLINE_MINUTES: '200'
         run: node scripts/formal-ai-draft-checks.mjs

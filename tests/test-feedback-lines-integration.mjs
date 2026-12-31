@@ -71,6 +71,7 @@ async function integration() {
     const first = await commit(initial.object.sha, '# Feedback test\nFirst update\n');
     await api(`repos/${repository}/git/refs`, { method: 'POST', body: { ref: `refs/heads/${head}`, sha: first.sha } });
     fixture.branches.push(head);
+    fixture.tips[head] = first.sha;
     save();
     const pr = await api(`repos/${repository}/pulls`, { method: 'POST', body: { title: `issue-${fixture.issueNumber}: feedback test`, body: `Fixes #${fixture.issueNumber}`, base: baseBranch, head } });
     fixture.pullRequestNumber = pr.number;
@@ -82,6 +83,8 @@ async function integration() {
     await sleep(2000);
     const baseline = await commit(first.sha, '# Feedback test\nBaseline update\n');
     await api(`repos/${repository}/git/refs/heads/${head}`, { method: 'PATCH', body: { sha: baseline.sha } });
+    fixture.tips[head] = baseline.sha;
+    save();
     await sleep(2000);
     await comment('Third comment, new after baseline');
     await comment('Fourth comment, new after baseline');

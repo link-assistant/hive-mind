@@ -1,3 +1,4 @@
+import { optionEnd } from './argument-normalization.mjs';
 /**
  * Shared CLI-argument override merging (issue #2085).
  *
@@ -33,7 +34,9 @@ export function mergeArgsWithOverrides(userArgs, overrides) {
   if (!overrides || overrides.length === 0) {
     return Array.isArray(userArgs) ? userArgs : [];
   }
-  const safeUserArgs = Array.isArray(userArgs) ? userArgs : [];
+  const input = Array.isArray(userArgs) ? userArgs : [];
+  const end = optionEnd(input);
+  const safeUserArgs = input.slice(0, end);
 
   // Deduplicate override flags (last occurrence wins) while preserving first-seen order.
   const seenFlags = new Map();
@@ -79,5 +82,5 @@ export function mergeArgsWithOverrides(userArgs, overrides) {
   }
 
   // Merge: filtered user args + deduplicated overrides
-  return [...filteredArgs, ...normalizedOverrides];
+  return [...filteredArgs, ...normalizedOverrides, ...input.slice(end)];
 }

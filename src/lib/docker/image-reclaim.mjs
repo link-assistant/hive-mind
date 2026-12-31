@@ -24,6 +24,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2187
  */
 
+import { confirmedDockerOutput } from './receipt.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
@@ -55,6 +56,7 @@ const KEEP_REASON_DESCRIPTIONS = {
   protected_reference: 'the image reference this host is pinned to',
   newest_tag: 'newest tag of its repository',
   shared_with_protected_image: 'shares its image ID with a protected tag',
+  digest_only: 'a repository still references the image by digest',
   unmanaged_repository: 'not built by this project',
   mode_dangling_only: 'reclaim mode only removes dangling images',
   mode_none: 'image reclaim is disabled',
@@ -145,7 +147,7 @@ export function parseDockerImageJsonLines(output) {
     if (!id) continue;
     const repository = String(data.Repository || data.repository || '<none>').trim();
     const tag = String(data.Tag || data.tag || '<none>').trim();
-    const dangling = repository === '<none>' || tag === '<none>';
+    const dangling = repository === '<none>' && tag === '<none>';
     images.push({
       id,
       repository,
@@ -204,7 +206,7 @@ export function planDockerImageReclaim({ images = [], containers = [], mode = DE
   // two tags were built in the same second (or the date is unavailable).
   const newestByRepository = new Map();
   for (const image of images) {
-    if (image.dangling) continue;
+    if (image.dangling || image.tag === '<none>') continue;
     const current = newestByRepository.get(image.repository);
     if (!current) {
       newestByRepository.set(image.repository, image);
@@ -227,6 +229,10 @@ export function planDockerImageReclaim({ images = [], containers = [], mode = DE
       decide('mode_none');
       continue;
     }
+    if (isReferencedByContainer(image, pinned)) {
+      decide('protected_reference');
+      continue;
+    }
     if (image.dangling) {
       candidates.push({ ...image, reason: 'dangling', supersededBy: null });
       continue;
@@ -239,8 +245,8 @@ export function planDockerImageReclaim({ images = [], containers = [], mode = DE
       decide('protected_tag');
       continue;
     }
-    if (pinned.has(image.reference)) {
-      decide('protected_reference');
+    if (image.tag === '<none>') {
+      decide('digest_only');
       continue;
     }
     const newest = newestByRepository.get(image.repository);
@@ -266,16 +272,15 @@ export function planDockerImageReclaim({ images = [], containers = [], mode = DE
     }
     remove.push({
       ...candidate,
-      // A dangling image has no reference to untag; a superseded tag is removed
-      // by reference so any other tag of the same ID survives.
-      command: `docker image rm ${candidate.dangling ? candidate.id : candidate.reference}`,
-      target: candidate.dangling ? candidate.id : candidate.reference,
+      // Never follow a tag that can change owners between planning and removal.
+      command: `docker image rm --no-prune -- ${candidate.id}`,
+      target: candidate.id,
     });
   }
 
   remove.sort((a, b) => Number(b.dangling) - Number(a.dangling) || (a.createdAt ?? 0) - (b.createdAt ?? 0));
 
-  return { mode: resolvedMode, keep, remove, reclaimableBytes: sumUniqueImageBytes(remove) };
+  return { mode: resolvedMode, keep, remove, protectedReferences: [...pinned], reclaimableBytes: sumUniqueImageBytes(remove) };
 }
 
 /** Two tags of one image ID free its layers once, not twice. */
@@ -297,36 +302,66 @@ export function formatDockerImageReclaimSummary(image) {
   return parts.join(' — ');
 }
 
-/** Run the plan. A refused removal is reported, never thrown. */
-export async function reclaimDockerImages({ plan, exec = execFileAsync, dryRun = false, log = null } = {}) {
-  const planned = plan?.remove || [];
-  if (dryRun) return { dryRun: true, planned, removed: [], failed: [], reclaimedBytes: 0 };
-
-  const removed = [];
-  const failed = [];
-  for (const image of planned) {
-    try {
-      await exec('docker', ['image', 'rm', image.target ?? image.reference], { timeout: DOCKER_COMMAND_TIMEOUT_MS });
-      removed.push(image);
-      if (log) await log(`   🧹 Removed image ${formatDockerImageReclaimSummary(image)}`);
-    } catch (error) {
-      // `conflict: unable to delete` is routine (a child image or a container we
-      // could not see holds it) and must not fail a finished task.
-      failed.push({ ...image, error: error?.message || String(error) });
-    }
-  }
-  return { dryRun: false, planned, removed, failed, reclaimedBytes: sumUniqueImageBytes(removed) };
-}
-
+const fullImageId = /^sha256:[0-9a-f]{64}$/u;
 const runDocker = async (exec, args) => {
   try {
-    const { stdout } = await exec('docker', args, { timeout: DOCKER_COMMAND_TIMEOUT_MS });
-    return String(stdout ?? '');
+    const result = await exec('docker', args, { timeout: DOCKER_COMMAND_TIMEOUT_MS });
+    return confirmedDockerOutput(result) ? result.stdout : null;
   } catch {
-    // No docker, no daemon, no permission — all "nothing to reclaim" here.
     return null;
   }
 };
+
+// Limit inspect output to references. The image configuration can contain secrets.
+async function inspectReferences(exec, ref) {
+  const output = await runDocker(exec, ['image', 'inspect', '--format', '[{{json .Id}},{{json .RepoTags}},{{json .RepoDigests}}]', '--', ref]);
+  if (!output) return null;
+  try {
+    const [id, tags, digests] = JSON.parse(output);
+    if (!fullImageId.test(id) || !Array.isArray(tags) || !Array.isArray(digests) || ![...tags, ...digests].every(value => typeof value === 'string' && value)) return null;
+    return { id, tags, digests };
+  } catch {
+    return null;
+  }
+}
+
+async function removable(exec, plan, image) {
+  if (!fullImageId.test(image.id)) return false;
+  if (!image.dangling) {
+    const successor = plan.keep.find(item => item.reference === image.supersededBy && item.repository === image.repository);
+    if (!successor || successor.id === image.id) return false;
+    const current = await inspectReferences(exec, successor.reference);
+    if (current?.id !== successor.id || !current.tags.includes(successor.reference)) return false;
+  }
+  const check = await inspectReferences(exec, image.id);
+  if (check?.id !== image.id) return false;
+  if (image.dangling) return !check.tags.length && !check.digests.length;
+  if (check.tags.length !== 1 || check.tags[0] !== image.reference) return false;
+  const pins = new Set((plan.protectedReferences || []).map(ref => ref.split('@').at(-1)));
+  return !check.digests.some(ref => pins.has(ref.split('@').at(-1)));
+}
+
+/** Run the plan. A refused or unconfirmed removal is reported, never retried. */
+export async function reclaimDockerImages({ plan, exec = execFileAsync, dryRun = false, log = null } = {}) {
+  const planned = plan?.remove || [];
+  if (dryRun) return { dryRun: true, planned, removed: [], failed: [], reclaimedBytes: 0 };
+  const removed = [];
+  const failed = [];
+  for (const image of planned) {
+    if (!(await removable(exec, plan, image))) {
+      failed.push({ ...image, error: 'Image references or replacement could not be verified' });
+      continue;
+    }
+    const receipt = await runDocker(exec, ['image', 'rm', '--no-prune', '--', image.id]);
+    if (!receipt?.split(/\r?\n/u).includes('Deleted: ' + image.id)) {
+      failed.push({ ...image, error: 'Docker did not confirm image removal' });
+      continue;
+    }
+    removed.push(image);
+    if (log) await log(`   🧹 Removed image ${formatDockerImageReclaimSummary(image)}`);
+  }
+  return { dryRun: false, planned, removed, failed, reclaimedBytes: sumUniqueImageBytes(removed) };
+}
 
 /**
  * The references the isolation runner may start tasks from: the pinned tag of
@@ -348,15 +383,26 @@ export async function collectDockerImageReclaimPlan({ exec = execFileAsync, env 
   if (normalizeDockerImageReclaimMode(mode) === 'none') return null;
   // Without `--all`, docker lists only the images tags point at plus dangling
   // ones — intermediate build layers are not ours to remove.
-  const imagesOutput = await runDocker(exec, ['image', 'ls', '--format', '{{json .}}']);
+  const imagesOutput = await runDocker(exec, ['image', 'ls', '--no-trunc', '--format', '{{json .}}']);
   if (imagesOutput === null) return null;
   const containersOutput = await runDocker(exec, ['ps', '--all', '--format', '{{json .}}']);
 
+  if (containersOutput === null) return null;
+  // The display parser tolerates unrelated lines. A destructive plan needs
+  // every row, including stopped containers and tags protecting other IDs.
+  const complete = (output, rows) => output.split('\n').filter(line => line.trim()).length === rows.length;
+  const raw = parseDockerJsonLines(imagesOutput);
+  const images = parseDockerImageJsonLines(imagesOutput);
+  const containers = parseDockerJsonLines(containersOutput);
+  if (!complete(imagesOutput, images) || !complete(containersOutput, containers)) return null;
+  if (containers.some(item => typeof item.Image !== 'string' || !item.Image.trim())) return null;
+  if (raw.some(item => typeof item.Repository !== 'string' || !item.Repository.trim() || typeof item.Tag !== 'string' || !item.Tag.trim())) return null;
+  if (images.some(item => !fullImageId.test(item.id) || item.createdAt === null || (item.repository === '<none>' && !item.dangling))) return null;
   const pinned = protectedReferences || resolveProtectedImageReferences({ env });
 
   return planDockerImageReclaim({
-    images: parseDockerImageJsonLines(imagesOutput),
-    containers: parseDockerJsonLines(containersOutput ?? ''),
+    images,
+    containers,
     mode,
     protectedReferences: pinned,
   });

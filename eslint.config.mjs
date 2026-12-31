@@ -18,7 +18,7 @@ import promisePlugin from 'eslint-plugin-promise';
 import noSyncInBotProcess from './eslint-rules/no-sync-in-bot-process.mjs';
 import requireExecTimeout from './eslint-rules/require-exec-timeout.mjs';
 import noSlowAwaitInTelegramHandler from './eslint-rules/no-slow-await-in-telegram-handler.mjs';
-import { computeImportClosure } from './eslint-rules/bot-import-closure.mjs';
+import { botProcessFiles } from './eslint-rules/bot-import-closure.mjs';
 
 // Create custom plugin for gh paginate rule
 const ghPaginatePlugin = {
@@ -91,12 +91,7 @@ const hivePlugin = {
 
 const readBaseline = name => JSON.parse(readFileSync(new URL(`./eslint-rules/baselines/${name}.json`, import.meta.url), 'utf8'));
 
-// Every module reachable from the bot entry point through relative imports.
-// Computed on each lint run, so a module the bot starts importing is covered
-// without editing a list.
-const botProcessFiles = computeImportClosure(fileURLToPath(new URL('./src/cli/telegram-bot.mjs', import.meta.url)), {
-  rootDir: fileURLToPath(new URL('.', import.meta.url)),
-});
+const botFiles = botProcessFiles(fileURLToPath(new URL('.', import.meta.url)));
 
 export default [
   js.configs.recommended,
@@ -246,19 +241,16 @@ export default [
   },
   {
     // Issue #3206: modules loaded by the bot process share its one event loop.
-    // The per-file baseline lists sync calls that existed before the rule; a
-    // file may not add more, and converting one means lowering its count.
-    // Each entry gives the reason the file may keep them (issue #3278).
-    // One-time startup and exit-handler code is marked `// hive-sync-ok: <reason>`.
+    // No baselines or inline exemptions for blocking work.
     // An un-returned, un-caught promise chain in the bot is an unhandled
     // rejection waiting to happen, so promise/catch-or-return applies too.
-    files: botProcessFiles,
+    files: botFiles,
     plugins: {
       hive: hivePlugin,
       promise: promisePlugin,
     },
     rules: {
-      'hive/no-sync-in-bot-process': ['error', { baseline: readBaseline('no-sync-in-bot-process') }],
+      'hive/no-sync-in-bot-process': 'error',
       'promise/catch-or-return': ['error', { allowFinally: true }],
     },
   },

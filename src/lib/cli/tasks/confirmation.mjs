@@ -64,6 +64,8 @@ export function normalizeConfirmationInput(value) {
 }
 
 export function isConfirmationYes(value) {
+  if (typeof value !== 'string') return false;
+  for (const char of value.trim()) if (['\r', '\n', '\u0003', '\u0004', '\u0000'].includes(char)) return false;
   return normalizeConfirmationInput(value).toLowerCase() === 'yes';
 }
 
@@ -76,6 +78,7 @@ export function isConfirmationYes(value) {
 export async function readConfirmationLine(options = {}) {
   const input = options.input || stdin;
   const output = options.output || stdout;
+  if (input.destroyed || input.readableEnded) return '';
   const rl = createInterface({
     input,
     output,
@@ -83,7 +86,13 @@ export async function readConfirmationLine(options = {}) {
   });
 
   try {
-    return await rl.question(options.prompt ?? '> ');
+    // readline leaves question() pending on EOF and on interrupted input.
+    const cancelled = new Promise(resolve => {
+      rl.once('close', () => resolve(''));
+      rl.once('SIGINT', () => resolve(''));
+      rl.once('error', () => resolve(''));
+    });
+    return await Promise.race([rl.question(options.prompt ?? '> '), cancelled]);
   } finally {
     rl.close();
   }

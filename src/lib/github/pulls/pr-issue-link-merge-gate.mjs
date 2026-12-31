@@ -14,6 +14,9 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2395
  */
 
+import { validItemNumber, validPath } from '../../git-hosting/hosts.mjs';
+import { sanitizeCredentialText } from '../../logging/sanitize/credential-sanitization-core.mjs';
+
 /** Merge blocker reason used when the pull request is not linked to its issue. */
 export const ISSUE_LINK_UNVERIFIED_REASON = 'issue_link_unverified';
 
@@ -36,11 +39,12 @@ const loadEnsurePullRequestIssueLink = async () => (await import('../solve/resul
  * @returns {Promise<{reason: string, message: string, details: string[], resolution: string}|null>} merge blocker, or null
  */
 export const ensureIssueLinkBeforeMerge = async ({ owner, repo, issueNumber, prNumber, argv = {}, log = async () => {}, ensureLink = null }) => {
-  if (!owner || !repo || !issueNumber || !prNumber) return null;
-  const ensure = ensureLink || (await loadEnsurePullRequestIssueLink());
+  if (issueNumber == null) return null;
+  if (!validPath(owner) || !validPath(repo) || repo.includes('/') || !validItemNumber(issueNumber) || !validItemNumber(prNumber)) return { reason: ISSUE_LINK_UNVERIFIED_REASON, message: 'Invalid issue or pull request target', details: [], resolution: 'Verify the repository and issue and pull request numbers.' };
 
   let result;
   try {
+    const ensure = ensureLink || (await loadEnsurePullRequestIssueLink());
     await log(`🔗 Ensuring PR #${prNumber} links issue #${issueNumber} before merging...`);
     result = await ensure({ prNumber, issueNumber, owner, repo, argv });
   } catch (error) {
@@ -55,7 +59,7 @@ export const ensureIssueLinkBeforeMerge = async ({ owner, repo, issueNumber, prN
     return null;
   }
 
-  const error = result?.error || 'unknown error';
+  const error = sanitizeCredentialText(String(result?.error || 'unknown error')).slice(0, 500);
   await log(`   ⚠️  Could not ensure PR #${prNumber} links issue #${issueNumber}: ${error}`, { level: 'warning' });
   return {
     reason: ISSUE_LINK_UNVERIFIED_REASON,

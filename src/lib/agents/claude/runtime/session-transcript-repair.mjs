@@ -21,11 +21,35 @@
 // whole session away: when the repair succeeds we keep the accumulated context (worth many dollars
 // and dozens of turns); when it can't help we still fall back to a fresh restart.
 
+import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'fs';
 import os from 'os';
 import path from 'path';
 
 import { fileEndsWithNewline, forEachLogLine } from '../../../logging/bounded-read.mjs';
+
+// Publish a complete backup without clobbering the first one on later
+// repairs. Never follow a link at the backup path, even if it is dangling.
+async function preserveOriginal(file, backup, size) {
+  let prior;
+  try {
+    prior = await fs.lstat(backup);
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+  if (prior) {
+    if (!prior.isFile() || !prior.size) throw new Error('Invalid transcript backup');
+    return;
+  }
+  const copy = backup + '.' + randomUUID();
+  await fs.copyFile(file, copy, fs.constants.COPYFILE_EXCL);
+  try {
+    if ((await fs.stat(copy)).size !== size) throw new Error('Incomplete transcript backup');
+    await fs.link(copy, backup);
+  } finally {
+    await fs.unlink(copy);
+  }
+}
 
 /**
  * Resolve the on-disk session transcript path for a Claude Code session. Claude Code stores each
@@ -109,8 +133,10 @@ export const repairCorruptedThinkingBlocks = async ({ tempDir, sessionId, homeDi
   result.sessionFile = sessionFile;
   let sessionStat;
   try {
-    sessionStat = await fs.stat(sessionFile);
-  } catch {
+    sessionStat = await fs.lstat(sessionFile, { bigint: true });
+    if (!sessionStat.isFile()) return { ...result, reason: 'session transcript must be a regular file' };
+  } catch (error) {
+    if (error.code !== 'ENOENT') return { ...result, reason: 'cannot inspect session transcript: ' + (error.code ?? 'unknown') };
     // No transcript on disk (e.g. fresh run never persisted, or path mismatch) — nothing to repair.
     return { ...result, reason: 'session transcript not found' };
   }
@@ -136,36 +162,33 @@ export const repairCorruptedThinkingBlocks = async ({ tempDir, sessionId, homeDi
 
     // Back up the original transcript exactly once before rewriting it.
     const backupFile = `${sessionFile}.pre-repair-backup`;
-    try {
-      await fs.access(backupFile);
-    } catch {
-      try {
-        await fs.copyFile(sessionFile, backupFile);
-      } catch {
-        // Best effort — a missing backup must not block the repair.
-      }
-    }
+    await preserveOriginal(sessionFile, backupFile, Number(sessionStat.size));
 
-    // Pass 2: rewrite through a sibling temp file and rename over the original,
-    // so an interrupted repair can never leave a half-written transcript (which
-    // would be worse than the corruption being repaired).
-    const keepTrailingNewline = await fileEndsWithNewline(sessionFile);
-    const tempFile = `${sessionFile}.repair-${process.pid}`;
-    await fs.rm(tempFile, { force: true });
-    const handle = await fs.open(tempFile, 'wx', sessionStat.mode & 0o777);
+    // Pass 2. Use a private, exclusive staging file and complete each write
+    // before advancing. A concurrent append invalidates this whole pass.
+    const keepTrailingNewline = await fileEndsWithNewline(sessionFile, { strict: true });
+    const tempFile = sessionFile + '.repair-' + randomUUID();
+    const handle = await fs.open(tempFile, 'wx', Number(sessionStat.mode) & 0o777);
     try {
-      let pendingSeparator = '';
-      await forEachLogLine(sessionFile, line => {
-        const repaired = repairTranscriptLine(line);
-        return handle.write(`${pendingSeparator}${repaired.text}`, null, 'utf8').then(() => {
+      try {
+        let pendingSeparator = '';
+        await forEachLogLine(sessionFile, async line => {
+          const repaired = repairTranscriptLine(line);
+          await handle.writeFile(pendingSeparator + repaired.text, 'utf8');
           pendingSeparator = '\n';
         });
-      });
-      if (keepTrailingNewline) await handle.write('\n', null, 'utf8');
-    } finally {
-      await handle.close();
+        if (keepTrailingNewline) await handle.writeFile('\n', 'utf8');
+        await handle.sync();
+      } finally {
+        await handle.close();
+      }
+      const current = await fs.lstat(sessionFile, { bigint: true });
+      if (['dev', 'ino', 'size', 'mtimeNs', 'ctimeNs'].some(key => current[key] !== sessionStat[key])) throw new Error('Transcript changed during repair');
+      await fs.rename(tempFile, sessionFile);
+    } catch (error) {
+      await fs.rm(tempFile, { force: true });
+      throw error;
     }
-    await fs.rename(tempFile, sessionFile);
 
     result.repaired = true;
     result.removedBlocks = removedBlocks;

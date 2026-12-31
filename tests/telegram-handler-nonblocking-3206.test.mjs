@@ -52,6 +52,7 @@ function prepareSandbox() {
 case "$1" in
   version) echo '28.0.0'; exit 0;;
   pull) touch "${pullStarted}"; i=0; while [ -e "${alive}" ] && [ $i -lt 300 ]; do sleep 0.1; i=$((i+1)); done; exit 1;;
+  ps) exit 0;; # Successful inventory with no running tasks
   info) echo '{}'; exit 0;;
   *) exit 1;;
 esac`

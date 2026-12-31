@@ -19,7 +19,7 @@ let report;
 if (mode === 'merge') {
   report = { result: await mergePullRequest(owner, repo, prNumber, {}) };
 } else {
-  const processor = new MergeQueueProcessor({ owner, repo, checkPRMergeable: async () => ({ mergeable: true }), checkPRCIStatus: async () => ({ status: 'success' }), getMergeCommitSha: async () => ({ sha: 'b'.repeat(40) }) });
+  const processor = new MergeQueueProcessor({ owner, repo, checkPRMergeable: async () => ({ mergeable: true }), checkPRCIStatus: async () => ({ status: 'success', allPassed: true, sha: 'a'.repeat(40) }), getMergeCommitSha: async () => ({ sha: 'b'.repeat(40) }) });
   processor.sleep = async () => {};
   processor.status = MergeStatus.COMPLETED;
   const item = { pr: { number: prNumber, title: 'Demo', url: `https://github.com/${owner}/${repo}/pull/${prNumber}` }, issue: null, getDescription: () => `PR #${prNumber}`, getStatusEmoji: () => '✅' };

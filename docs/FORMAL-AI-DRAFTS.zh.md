@@ -49,6 +49,7 @@ Formal-AI-Pull-Request: https://github.com/link-assistant/hive-mind/pull/<n>
 ### 镜像、二进制文件与 Formal AI 自身的状态
 
 - 脚本显式拉取 `konard/hive-mind:<version>`，遇到镜像仓库超时会在 15 秒、30 秒、1 分钟和 2 分钟后重试，因此容器运行的 hive-mind 与旁边的脚本是同一版本。如果镜像仓库报告选定的镜像不可用，草稿会以 `DRAFT_IMAGE_UNAVAILABLE` 失败。发布带版本号的发行镜像，或通过可复用工作流的 `image` 输入或 `FORMAL_AI_DRAFT_IMAGE` 变量显式指定兼容镜像，然后重新运行草稿。如果无法拉取显式指定的镜像，请检查镜像引用和运行器对镜像仓库的访问权限。
+- 拉取成功后必须返回唯一且完整的镜像摘要。脚本按摘要从指定仓库启动镜像，之后移动标签也不会改变实际运行的镜像。摘要缺失或相互冲突时，准备阶段会报错 `DRAFT_IMAGE_RECEIPT_UNCONFIRMED` 并停止。仓库拒绝访问时会报错 `DRAFT_IMAGE_ACCESS_DENIED`。重试前请核对运行器的仓库访问权限和镜像引用。若拉取期间超过时限，下载仍可能在后台完成，但本次尝试不会启动求解器。
 - 会话启动的 Formal AI 服务器会在其自己的主目录下获得 `FORMAL_AI_CACHE_DIR`。Formal AI 仍会在克隆中写入 `data/cache/derivations/`，因此该目录与 `.formal-ai/` 一样，被排除在未提交更改检查之外，也不会被保存到 `recovery/<branch>` 分支：那是工具的状态，不是用户的工作。
 - 容器以 `--rm` 启动，因此失败评论从不指向容器内的路径，而是链接到工作流运行，其产物中保存着会话日志。
 - 工作流将草稿作业的重试截止时间传入容器，并预留 30 秒处理失败。直接调用 `scripts/formal-ai-draft.mjs` 时，可用 `HIVE_MIND_DEADLINE_AT_MS` 传入调用方的绝对 Unix 截止时间（毫秒）。对于 20 分钟的尝试，脚本默认从进程启动起计时 19 分 30 秒，镜像拉取也计入其中。脚本将截止时间及 `HIVE_MIND_INITIAL_TRANSIENT_ERROR_DELAY_MS`、`HIVE_MIND_MIN_TRANSIENT_ERROR_DELAY_MS` 和 `HIVE_MIND_MAX_TRANSIENT_ERROR_DELAY_MS` 的覆盖值传给 `solve`。
@@ -56,6 +57,8 @@ Formal-AI-Pull-Request: https://github.com/link-assistant/hive-mind/pull/<n>
 ### pull request 上的检查
 
 用默认令牌开出的 pull request 不会启动 `pull_request` 运行，而在其分支上派发的检查不属于任何 pull request。因此 `report-checks` 作业把每个派发的运行作为提交状态（`dispatched / release.yml`，……）发布在草稿的头提交上，并在运行结束前持续更新，让草稿显示自己的检查。
+
+派发步骤把原始提交、分支和运行链接传给 `report-checks`。如果 GitHub 没有返回运行详情，报告程序必须在观察期内找到唯一匹配的派发记录。没有匹配或匹配不唯一时，检查不会标记为成功。如果写入状态后未收到确认，报告程序会先核对原始提交上该上下文的最新状态，仍无法确认时才报告写入结果不明。
 
 `--auto-merge` 和 `--auto-close-pull-request-on-fail` 永不传入。两者默认都是关闭的；`tests/formal-ai-draft-2233.test.mjs` 断言它们始终缺席，因为打开其中任何一个都会悄悄破坏失败策略。
 
@@ -76,7 +79,9 @@ Formal-AI-Pull-Request: https://github.com/link-assistant/hive-mind/pull/<n>
 
 默认令牌创建的 pull request 可以产生等待批准的检查。草稿工作流立即通过 `dispatch-checks`，在草稿分支以 `mode=checks` 启动 `release.yml`、`security.yml`、`links.yml` 和 `workflows.yml`。发布必须显式选择发布模式且位于 `main`。缺少可选凭据不会跳过尝试；摘要注明使用的层。每日健康检查统计过去七天实际执行的尝试。如果最近五次草稿运行的决定代码或主要结果相同，检查也会失败。报告链接到确切的运行和作业。较早的运行使用标明来源的旧式注解。
 
-共享 actions 尚未发布，见 [link-foundation/.github#1](https://github.com/link-foundation/.github/issues/1)。目前 `.github/actions/` 提供兼容实现。
+手动触发的运行单独统计。求解器启动前的准备失败和无效的结果凭据均不计入实际执行次数。只有完整搜索所有未关闭的议题且没有找到匹配项时，报告才会建议新建议题。
+
+`.github/actions/` 中的本地操作实现了 [link-foundation/.github#1](https://github.com/link-foundation/.github/issues/1) 中讨论的接口。已发布的令牌操作仍缺少显式授权参数 `repository-operations` 和独立的 `can-delete-repositories` 输出。在共享操作支持所需的输入和输出之前，请保留本地检查。
 
 ## 从另一个仓库运行草稿
 

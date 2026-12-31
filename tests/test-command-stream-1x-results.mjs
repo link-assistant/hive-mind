@@ -76,10 +76,10 @@ await test('postKillRecoveryNotice uses stdout when stderr is empty', async () =
   assert.equal(outcome.error, 'GraphQL: Resource not accessible');
 });
 
-await test('postKillRecoveryNotice returns null url when gh succeeds silently', async () => {
+await test('postKillRecoveryNotice cannot confirm a silent exit zero', async () => {
   const silentSuccess = await $quiet`true`;
   const outcome = await postKillRecoveryNotice({ pullRequestUrl: 'https://github.com/o/r/pull/1', body: 'notice', runCommand: async () => silentSuccess, ...noopFs });
-  assert.deepEqual(outcome, { posted: true, url: null, error: null });
+  assert.deepEqual(outcome, { posted: false, url: null, error: 'Unconfirmed recovery comment receipt' });
 });
 
 // Static guard: catch new truthiness checks on raw command results. Values

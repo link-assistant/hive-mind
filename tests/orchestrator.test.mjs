@@ -168,6 +168,7 @@ test('Telegram routing keeps local execution opt-in, locks configured hosts and 
 });
 
 test('merge auto-resolution queues solve --auto-merge and never falls back to Screen after rejection', async t => {
+  assert.equal((await spawnAutoResolveSolve({ url: repo + '/pull/42' }, false, { enqueue: async () => ({}) })).success, false);
   const { address, queue } = await fixture(t);
   const target = { url: `${repo}/pull/42` };
   const bot = telegramRouting({ useOrchestrator: address });
@@ -264,9 +265,12 @@ test('a remote dependency releases on foreground completion, including a no-chan
 test('a secondary bot reads rendered limits from its API and does not expose raw provider fields', async t => {
   const { client, address } = await fixture(t, { readLimits: async () => ({ privateMarker: 'do-not-export' }) });
   await client.enqueue('solve', { issueUrl: issue(12), tool: 'codex' });
-  const message = await telegramRouting({ useOrchestrator: address }).limits('en');
+  const message = await telegramRouting({ useOrchestrator: address }).limits('en', { tool: 'codex', detailed: true });
   assert.match(message, /codex .*pending: 1/);
-  assert.doesNotMatch(message, /do-not-export/);
+  assert.doesNotMatch(message, /do-not-export|claude|antigravity|Disk space/i);
+  assert.doesNotMatch(await client.limits('en'), /codex/i);
+  assert.match(await client.limits('en', { detailed: true }), /antigravity/i);
+  await assert.rejects(client.limits('en', { tool: 'invalid' }), { status: 400 });
 });
 
 test('loopback rejects browser submissions and malformed payloads', async t => {
@@ -319,4 +323,43 @@ test('X requests reach the orchestrator and queue independently per host', { tim
     (await client.snapshot()).pending.map(item => item.url),
     urls
   );
+});
+
+test('a failed Hive spawn is terminal even without exit and cannot be overwritten by a stale exit', async t => {
+  const child = new EventEmitter();
+  const { client } = await fixture(t, { launch: () => child });
+  const job = await client.enqueue('hive', { args: [repo], mode: 'cli' });
+  const lines = [];
+  t.mock.method(console, 'error', (...args) => lines.push(args));
+  child.emit('error', Object.assign(Error('private'), { code: 'ENOENT' }));
+  assert.equal((await client.task(job.id)).status, 'failed');
+  assert.equal((await client.snapshot()).operational.length, 0);
+  child.emit('exit', 0);
+  assert.equal((await client.task(job.id)).status, 'failed');
+  assert.doesNotMatch(JSON.stringify(lines), /private/);
+});
+
+test('orchestrator rejects invalid idle duration before binding', async () => {
+  await assert.rejects(promisify(execFile)(process.execPath, ['src/cli/orchestrator.mjs', '--idle-seconds=-1']), /Invalid API port or idle duration/);
+});
+
+test('foreground workers preserve signals and apply the solve no-changes code only to solve', async () => {
+  const { runSolve } = await import('../src/orchestrator/lib/workers.mjs');
+  for (const [command, code, signal, success] of [
+    ['solve', null, 'SIGKILL', false],
+    ['solve', 5, null, true],
+    ['task', 5, null, false],
+    ['fix', 0, null, true],
+  ]) {
+    const item = { command, id: 'worker', args: [], url: issue(1) };
+    const result = await runSolve(item, undefined, () => {
+      const child = new EventEmitter();
+      globalThis.queueMicrotask(() => child.emit('exit', code, signal));
+      return child;
+    });
+    assert.equal(result.success, success);
+    assert.equal(item.sessionOutcome.signal, signal);
+    assert.equal(item.sessionOutcome.failed, !success);
+    assert.equal(item.exitCode, code);
+  }
 });

@@ -16,7 +16,7 @@ export function clientFor(address, token = process.env.HIVE_ORCHESTRATOR_TOKEN) 
     // Readiness and load balancing must see unavailable hosts immediately.
     probe: async headers => (await buildClient(1).get('/solve/queue', { headers })).data,
     snapshot: async headers => (await client.get('/solve/queue', { headers })).data,
-    limits: async locale => (await client.get('/solve/limits', { query: { locale } })).data.message,
+    limits: async (locale, { tool, detailed, localTelegram } = {}) => (await client.get('/solve/limits', { query: { locale, ...(localTelegram && { localTelegram: 'true' }), ...(tool && { tool }), ...(detailed && { detailed: 'true' }) } })).data.message,
     enqueue: async (command, payload, headers) => (await client.post(`/${command}/enqueue`, payload, { headers })).data,
     task: async (id, headers) => (await client.get(`/solve/task/${encodeURIComponent(id)}`, { headers })).data,
   };

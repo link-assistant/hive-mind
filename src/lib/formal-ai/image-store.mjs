@@ -30,6 +30,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
+import { dockerObjectAbsent, confirmedDockerOutput } from '../docker/receipt.mjs';
 import { dockerErrorMessage } from '../docker/sidecar.mjs';
 import { FORMAL_AI_IMAGE_REPOSITORY, resolveFormalAiFallbackImage } from './image.mjs';
 
@@ -42,7 +43,8 @@ export const FORMAL_AI_IMAGE_SOURCE_LABEL = 'org.opencontainers.image.source=htt
 
 const dockerText = async (run, args, { timeoutMs = DEFAULT_DOCKER_TIMEOUT_MS } = {}) => {
   const result = await run('docker', args, { encoding: 'utf8', timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 });
-  return String(result?.stdout ?? '').trim();
+  if (!confirmedDockerOutput(result)) throw Object.assign(new Error('Incomplete Docker image response'), result);
+  return result.stdout.trim();
 };
 
 const lines = text =>
@@ -52,12 +54,10 @@ const lines = text =>
     .filter(Boolean);
 
 const parseJsonArray = raw => {
-  try {
-    const value = JSON.parse(String(raw ?? '').trim() || 'null');
-    return Array.isArray(value) ? value.map(String) : [];
-  } catch {
-    return [];
-  }
+  const value = JSON.parse(raw);
+  if (value === null) return [];
+  if (!Array.isArray(value) || !value.every(entry => typeof entry === 'string' && entry.length)) throw new Error('Invalid Docker image references');
+  return value;
 };
 
 /** `repo:tag` → `repo`, `repo@sha256:…` → `repo` (a registry port is not a tag). */
@@ -128,11 +128,12 @@ export const inspectDockerImage = async (image, { run = execFileAsync, timeoutMs
   let raw;
   try {
     raw = await dockerText(run, ['image', 'inspect', '--format', '{{.Id}}|{{json .RepoTags}}|{{json .RepoDigests}}|{{.Size}}', image], { timeoutMs });
-  } catch {
-    return null;
+  } catch (error) {
+    if (dockerObjectAbsent('image', image, error)) return null;
+    throw error;
   }
-  const [id, repoTags, repoDigests, size] = (lines(raw)[0] ?? '').split('|');
-  if (!id) return null;
+  const [id, repoTags, repoDigests, size, extra] = raw.split('|');
+  if (extra !== undefined || !/^sha256:[a-zA-Z0-9._-]+$/.test(id) || !/^\d+$/.test(size)) throw new Error('Incomplete Docker image inspection');
   const bytes = Number(size);
   return { id, repoTags: parseJsonArray(repoTags), repoDigests: parseJsonArray(repoDigests), size: Number.isFinite(bytes) ? bytes : null };
 };
@@ -204,10 +205,9 @@ export const listFormalAiImages = async ({ env = process.env, run = execFileAsyn
     ['image', 'ls', '--no-trunc', '--quiet', FORMAL_AI_IMAGE_REPOSITORY],
     ['image', 'ls', '--no-trunc', '--quiet', '--filter', `label=${FORMAL_AI_IMAGE_SOURCE_LABEL}`],
   ]) {
-    try {
-      for (const id of lines(await dockerText(run, args, { timeoutMs }))) ids.add(id);
-    } catch {
-      // A failed listing only means fewer images are found; nothing is removed by mistake.
+    for (const id of lines(await dockerText(run, args, { timeoutMs }))) {
+      if (!/^sha256:[a-zA-Z0-9._-]+$/.test(id)) throw new Error('Invalid Docker image listing');
+      ids.add(id);
     }
   }
 
@@ -222,6 +222,7 @@ export const listFormalAiImages = async ({ env = process.env, run = execFileAsyn
   for (const id of ids) {
     const inspected = await inspectDockerImage(id, { run, timeoutMs });
     if (!inspected) continue;
+    if (inspected.id !== id) throw new Error('Docker image changed during listing');
     const foreignTags = inspected.repoTags.filter(tag => !isFormalAiReference(tag));
     let reason = null;
     if (protectedIds.has(inspected.id)) reason = 'protected (fallback image or operator pin)';
@@ -260,17 +261,19 @@ export const readDockerImagesDiskUsage = async ({ run = execFileAsync, timeoutMs
 export const removeFormalAiImage = async (image, { run = execFileAsync, timeoutMs } = {}) => {
   const targets = image.repoTags.length > 0 ? image.repoTags : [image.id];
   try {
-    for (const target of targets) await dockerText(run, ['rmi', target], { timeoutMs });
-  } catch (error) {
-    return { removed: false, error: dockerErrorMessage(error) };
-  }
-  // A tag removal "succeeds" even when the image is kept for its digest
-  // reference; only a vanished image counts as removed.
-  const still = await inspectDockerImage(image.id, { run, timeoutMs });
-  if (!still) return { removed: true, error: null };
-  try {
-    await dockerText(run, ['rmi', image.id], { timeoutMs });
-    return { removed: true, error: null };
+    for (const target of targets) {
+      const current = await inspectDockerImage(target, { run, timeoutMs });
+      if (current?.id !== image.id || current.repoTags.some(tag => !image.repoTags.includes(tag) || !isFormalAiReference(tag))) return { removed: false, error: 'image identity or references changed' };
+      await dockerText(run, ['rmi', target], { timeoutMs });
+    }
+    // Removing a tag may leave a digest-only reference. Never replay a
+    // deletion after an ambiguous reply or delete a newly tagged image.
+    const still = await inspectDockerImage(image.id, { run, timeoutMs });
+    if (still && still.id === image.id && !still.repoTags.length && image.repoTags.length) {
+      await dockerText(run, ['rmi', image.id], { timeoutMs });
+      if (!(await inspectDockerImage(image.id, { run, timeoutMs }))) return { removed: true, error: null };
+    }
+    return still ? { removed: false, error: 'Docker still reports the image' } : { removed: true, error: null };
   } catch (error) {
     return { removed: false, error: dockerErrorMessage(error) };
   }

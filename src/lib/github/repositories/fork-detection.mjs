@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { completeGitOutput } from '../../git/verified-output.mjs';
 import { repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
 import { repositoryWriteAccess } from './write-access.mjs';
@@ -20,7 +21,7 @@ const { wrapDollarWithGhRetry } = await import('../rate-limit.mjs');
 const $ = wrapDollarWithGhRetry(rawDollar);
 
 const lib = await import('../../../lib.mjs');
-const { log, ghCmdRetry } = lib;
+const { ghCmdRetry } = lib;
 const githubLib = await import('../index.mjs');
 
 /**
@@ -37,9 +38,9 @@ const githubLib = await import('../index.mjs');
  * forked when `allow_forking` is true, so failing early was overly
  * conservative.
  */
-async function detectAllowForking(owner, repo) {
-  const result = await ghCmdRetry(() => quietProbe($)`gh api repos/${owner}/${repo} --jq .allow_forking`, { retryTruncatedReply: true, label: `allow_forking ${owner}/${repo}` });
-  if (result.code !== 0) return null;
+async function detectAllowForking(owner, repo, run) {
+  const result = await ghCmdRetry(() => quietProbe(run, { signal: AbortSignal.timeout(60000) })`gh api repos/${owner}/${repo} --jq .allow_forking`, { retryTruncatedReply: true, label: `allow_forking ${owner}/${repo}` });
+  if (!completeGitOutput(result)) return null;
   const raw = result.stdout.toString().trim();
   if (raw === 'true') return true;
   if (raw === 'false') return false;
@@ -68,15 +69,21 @@ function describeRepoPermissionLevel(permissions) {
  * @param {object} params.argv - CLI arguments (mutated: argv.fork may be set)
  * @param {(code: number, reason?: string) => Promise<void>} params.safeExit
  */
-export async function handleAutoForkOption({ owner, repo, argv, safeExit }) {
+export async function handleAutoForkOption({ owner, repo, argv, safeExit, log = lib.log, run = $, detectRepositoryVisibility = githubLib.detectRepositoryVisibility }) {
   if (!argv.autoFork || argv.fork) return;
 
-  const { detectRepositoryVisibility } = githubLib;
   await log('🔍 Checking repository access for auto-fork...');
-  const permResult = await ghCmdRetry(() => quietProbe($)`gh api repos/${owner}/${repo} --jq .permissions`, { retryTruncatedReply: true, label: 'auto-fork perms' });
+  const permResult = await ghCmdRetry(() => quietProbe(run, { signal: AbortSignal.timeout(60000) })`gh api repos/${owner}/${repo} --jq .permissions`, { retryTruncatedReply: true, label: 'auto-fork perms' });
 
-  if (permResult.code === 0) {
-    const permissions = JSON.parse(permResult.stdout.toString().trim());
+  if (completeGitOutput(permResult)) {
+    let record;
+    try {
+      record = JSON.parse(permResult.stdout.toString());
+    } catch {
+      return safeExit(1, 'Auto-fork failed - unreadable permission response');
+    }
+    if (record != null && (typeof record !== 'object' || Array.isArray(record) || record.error != null || record.errors != null)) return safeExit(1, 'Auto-fork failed - invalid permission response');
+    const permissions = record && Object.fromEntries(['admin', 'maintain', 'push', 'triage', 'pull'].filter(role => typeof record[role] === 'boolean').map(role => [role, record[role]]));
     const hasWriteAccess = repositoryWriteAccess(permissions);
     if (hasWriteAccess === null) {
       await log('ℹ️ Auto-fork: User roles do not establish token write access; attempting direct repository access');
@@ -84,14 +91,15 @@ export async function handleAutoForkOption({ owner, repo, argv, safeExit }) {
     }
 
     if (!hasWriteAccess) {
-      const { isPublic } = await detectRepositoryVisibility(owner, repo);
+      const { isPublic, visibility } = await detectRepositoryVisibility(owner, repo);
 
+      if (!visibility) return safeExit(1, 'Auto-fork failed - cannot verify repository visibility');
       if (!isPublic) {
         // Issue #1795: read access to a private repo is enough to fork it
         // when the upstream allows forking. Probe `allow_forking` before
         // bailing out so users with limited (read-only) access can still
         // proceed via their own fork.
-        const allowForking = await detectAllowForking(owner, repo);
+        const allowForking = await detectAllowForking(owner, repo, run);
         if (allowForking === false) {
           const permissionLevel = describeRepoPermissionLevel(permissions);
 
@@ -139,12 +147,14 @@ export async function handleAutoForkOption({ owner, repo, argv, safeExit }) {
       await log('✅ Auto-fork: No write access detected, enabling fork mode');
       argv.fork = true;
     } else {
-      const { isPublic } = await detectRepositoryVisibility(owner, repo);
+      const { isPublic, visibility } = await detectRepositoryVisibility(owner, repo);
+      if (!visibility) return log('Auto-fork: Write access detected. Repository visibility is unknown.');
       await log(`✅ Auto-fork: Write access detected to ${isPublic ? 'public' : 'private'} repository, working directly on repository`);
     }
   } else {
-    const { isPublic } = await detectRepositoryVisibility(owner, repo);
+    const { isPublic, visibility } = await detectRepositoryVisibility(owner, repo);
 
+    if (!visibility) return safeExit(1, 'Auto-fork failed - cannot verify repository visibility or permissions');
     if (!isPublic) {
       await log('');
       await log('❌ --auto-fork failed: Could not verify permissions for private repository', { level: 'error' });

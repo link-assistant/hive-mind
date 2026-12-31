@@ -6,7 +6,7 @@ import { fetchJsonWithRetry } from '../network/retry.mjs';
  */
 
 import { resolveClaudeCredentialDirectory } from '../agents/claude/paths.mjs';
-import { resolveClaudeAuthorityCredentialsPath } from '../agents/claude/auth/authority.mjs';
+import { readClaudeCredentialRecord, resolveClaudeAuthorityCredentialsPath, unavailableClaudeStorage } from '../agents/claude/auth/authority.mjs';
 import { assertAdmittedClaudeAuth, CLAUDE_AUTH_IDENTITY, selectedClaudeAuthHome } from '../agents/claude/canonical-auth.mjs';
 import { operatorAuthDirectory, readCanonicalCodexAuth, readOperatorCodexAuth, resolveCodexLimitsAuthPath, unavailableCodexStorage, selectedCodexAuthHome } from '../agents/codex/canonical-auth.mjs';
 import { selectedDisk, selectedMetric } from '../resources/resource-scope.mjs';
@@ -25,7 +25,7 @@ import { formatSubscriptionHeading, formatSubscriptionLines, getCachedClaudeSubs
 import { getSelectedRouterLimits } from './router.mjs';
 import { getAntigravityLimits } from './antigravity.mjs';
 import { getClaudeMonthlyPlanUsd, getCodexMonthlyPlanUsd } from './plan-size.mjs';
-import { isTemporaryLimitsHttpStatus, limitsFetchErrorCause, temporaryLimitsFailure } from './unavailable.mjs';
+import { limitsPayloadFailure, isTemporaryLimitsHttpStatus, limitsFetchErrorCause, temporaryLimitsFailure } from './unavailable.mjs';
 import { getDisplayableCodexMeters, hasPositiveCreditBalance, hasPrimaryCodexLimits } from './visibility.mjs';
 import { calculateTimePassedPercentage, formatLimitWindowSection, formatThresholdProgress, getLocalizedRelativeReset, getLocalizedResetTime, hasLimitPercentage } from './window-format.mjs';
 export { getProgressBar } from '../logging/progress-bar.mjs';
@@ -184,8 +184,8 @@ export async function readCredentials(credentialsPath = resolveLimitsCredentialP
   try {
     const admitted = process.env[CLAUDE_AUTH_IDENTITY] !== undefined;
     if (admitted && credentialsPath !== join(selectedClaudeAuthHome(), '.credentials.json')) throw new Error('Canonical Claude authentication storage is unavailable or unsafe.');
-    const credentials = admitted ? await assertAdmittedClaudeAuth() : JSON.parse(await readFile(credentialsPath, 'utf-8'));
-    if (verbose) {
+    const credentials = admitted ? await assertAdmittedClaudeAuth() : await readClaudeCredentialRecord(credentialsPath);
+    if (credentials && verbose) {
       console.log('[VERBOSE] /limits credentials loaded from:', credentialsPath);
     }
 
@@ -360,13 +360,9 @@ export async function getGitHubRateLimits(verbose = false) {
     // #1756: route through execGhWithRetry for transient 5xx; skip rate-limit retry budget (this is the endpoint we'd consult to know about rate limits).
     const { stdout } = await queryRateLimit();
     const data = JSON.parse(stdout);
-    if (verbose) {
-      console.log('[VERBOSE] /limits GitHub rate limit response:', JSON.stringify(data, null, 2));
-    }
-
-    // Extract the core rate limit (most important for general API usage)
-    const core = data.resources?.core;
-    if (!core) {
+    const core = data?.resources?.core;
+    const count = value => Number.isSafeInteger(value) && value >= 0;
+    if (data?.message || data?.error || data?.errors?.length || !core || ![core.limit, core.remaining, core.used, core.reset].every(count) || core.remaining > core.limit || !Number.isFinite(new Date(core.reset * 1000).valueOf())) {
       return {
         success: false,
         error: 'Could not parse GitHub rate limit response',
@@ -415,11 +411,11 @@ export async function getGitHubRateLimits(verbose = false) {
     };
   } catch (error) {
     if (verbose) {
-      console.error('[VERBOSE] /limits GitHub rate limit error:', error);
+      console.error('[VERBOSE] /limits GitHub rate limit error:', error.code || error.name);
     }
     return {
       success: false,
-      error: `Failed to get GitHub rate limits: ${error.message}`,
+      error: error.name === 'TimeoutError' ? 'GitHub quota lookup timed out' : 'Could not read GitHub quota. Check gh authentication and connectivity.',
     };
   }
 }
@@ -471,7 +467,11 @@ export async function getClaudeUsageLimits(verbose = false, credentialsPath) {
   const routed = await getSelectedRouterLimits('claude', { verbose });
   if (routed) return routed;
   // Issue #3785: the default follows the shared credential authority once established.
-  credentialsPath ??= await resolveClaudeAuthorityCredentialsPath();
+  try {
+    credentialsPath ??= await resolveClaudeAuthorityCredentialsPath();
+  } catch (error) {
+    return unavailableClaudeStorage(error);
+  }
   let checkAuthentication;
   let authExpiresAt = null;
   let readingResponse = false;
@@ -565,6 +565,8 @@ export async function getClaudeUsageLimits(verbose = false, credentialsPath) {
 
     readingResponse = false;
     if (!(await checkAuthentication())) return changedLimitsAuthentication();
+    const rejected = limitsPayloadFailure(data, 'claude', authExpiresAt);
+    if (rejected) return rejected;
     if (verbose) {
       console.log('[VERBOSE] /limits Claude usage windows:', JSON.stringify({ session: Boolean(data.five_hour), weekly: Boolean(data.seven_day), sonnet: Boolean(data.seven_day_sonnet) }));
     }
@@ -737,6 +739,8 @@ export async function getCodexUsageLimits(verbose = false, authPath = resolveLim
     }
     readingResponse = false;
     if (!(await checkAuthentication())) return changedLimitsAuthentication();
+    const rejected = limitsPayloadFailure(data, 'codex', authExpiresAt);
+    if (rejected) return rejected;
     const subscriptionMonthlyUsd = getCodexMonthlyPlanUsd(data?.plan_type, accessPlan, idPlan);
 
     if (verbose) {
@@ -809,46 +813,61 @@ export function formatUsageMessage(usage, diskSpace = null, githubRateLimit = nu
   const locale = resolveLimitLocale(options);
   const subscription = options?.subscription || null;
   const sections = [];
-  sections.push(`${lt('current_time', {}, { locale })}: ${formatCurrentTime({ locale })}\n`);
+  const compact = options.compact;
+  const heading = (name, metric) => (compact ? lt(name, {}, { locale }) + '\n' : resourceHeading(lt(name, {}, { locale }), metric));
+  function warning(metric) {
+    if (!compact) return '';
+    if (metric?.scope === 'unavailable' || !metric) return '⚠️ ' + (metric?.warning || lt('unmeasured', {}, { locale })) + '\n';
+    const fallback = metric.scope && metric.scope !== 'host' ? metric.scope : '';
+    const note = [fallback, metric.warning].filter(Boolean).join(' · ');
+    return note ? '⚠️ ' + note + '\n' : '';
+  }
+  if (compact && !options.toolOnly) {
+    cpuLoad ??= { scope: 'unavailable' };
+    memory ??= { scope: 'unavailable' };
+    diskSpace ??= { scope: 'unavailable' };
+  }
+  if (!options.toolOnly && !compact) sections.push(`${lt('current_time', {}, { locale })}: ${formatCurrentTime({ locale })}\n`);
 
-  if (cpuLoad?.scope === 'unavailable') sections.push(resourceHeading(lt('cpu', {}, { locale }), cpuLoad));
+  if (cpuLoad?.scope === 'unavailable') sections.push(heading('cpu', cpuLoad) + warning(cpuLoad));
   else if (cpuLoad) {
-    let section = resourceHeading(lt('cpu', {}, { locale }), cpuLoad);
+    let section = heading('cpu', cpuLoad);
     const percentage = cpuLoad.usageRatio === undefined ? cpuLoad.usagePercentage : Math.min(100, thresholdToPercent(cpuLoad.usageRatio));
     section += resourceProgress(percentage, DISPLAY_THRESHOLDS.CPU, locale);
     const usedCpuCores = cpuLoad.usedCpuCores ?? (percentage * cpuLoad.cpuCount) / 100;
     let cpuCoresLine = `${formatRoundedNumber(usedCpuCores)}/${cpuLoad.cpuCount} ${lt('cpu_cores_used', {}, { locale })}`;
-    if (Number.isFinite(cpuLoad.loadAvg5)) {
+    if (!compact && Number.isFinite(cpuLoad.loadAvg5)) {
       cpuCoresLine += ` (${lt('five_min_load_avg', {}, { locale })} ${formatRoundedNumber(cpuLoad.loadAvg5)})`;
     }
     section += `${cpuCoresLine}\n`;
-    if (Number.isFinite(cpuLoad.psi)) section += `CPU PSI (10s) ${cpuLoad.psi}%\n`;
-    if (cpuLoad.scope === 'docker') section += 'CPU time from cgroup, load avg from VM/namespace\n';
-    sections.push(section);
+    if (!compact && Number.isFinite(cpuLoad.psi60)) section += `CPU PSI (60s) ${cpuLoad.psi60}%\n`;
+    else if (!compact && Number.isFinite(cpuLoad.psi)) section += `CPU PSI (10s) ${cpuLoad.psi}%\n`;
+    if (!compact && cpuLoad.scope === 'docker') section += 'CPU time from cgroup, load avg from VM/namespace\n';
+    sections.push(section + warning(cpuLoad));
   }
-  if (memory?.scope === 'unavailable') sections.push(resourceHeading(lt('ram', {}, { locale }), memory));
+  if (memory?.scope === 'unavailable') sections.push(heading('ram', memory) + warning(memory));
   else if (memory) {
-    let section = resourceHeading(lt('ram', {}, { locale }), memory);
+    let section = heading('ram', memory);
     const percentage = memory.usedRatio === undefined ? memory.usedPercentage : thresholdToPercent(memory.usedRatio);
     section += resourceProgress(percentage, DISPLAY_THRESHOLDS.RAM, locale);
     section += `${formatBytesRange(memory.usedBytes, memory.totalBytes, { locale })}\n`;
-    if (memory.scope === 'docker') section += memory.source + '\n';
-    sections.push(section);
+    if (!compact && memory.scope === 'docker') section += memory.source + '\n';
+    sections.push(section + warning(memory));
   }
 
   if (diskSpace?.scope === 'unavailable') {
-    let warning = resourceHeading(lt('disk_space', {}, { locale }), diskSpace);
+    let unavailable = heading('disk_space', diskSpace);
     if (Number.isFinite(diskSpace.availableBytes)) {
-      warning += diskSpace.freeScope + ' · ' + formatBytes(diskSpace.availableBytes) + ' available\n';
-      if (diskSpace.availableBytes < systemLimits.minDiskSpaceMb * 2 ** 20) warning += `⚠️ Disk below ${systemLimits.minDiskSpaceMb} MiB minimum, blocking all tasks\n`;
+      unavailable += diskSpace.freeScope + ' · ' + formatBytes(diskSpace.availableBytes) + ' available\n';
+      if (diskSpace.availableBytes < systemLimits.minDiskSpaceMb * 2 ** 20) unavailable += `⚠️ Disk below ${systemLimits.minDiskSpaceMb} MiB minimum, blocking all tasks\n`;
     }
-    sections.push(warning);
+    sections.push(unavailable + warning(diskSpace));
   } else if (diskSpace) {
-    let section = resourceHeading(lt('disk_space', {}, { locale }), diskSpace);
+    let section = heading('disk_space', diskSpace);
     const percentage = diskSpace.usedRatio === undefined ? diskSpace.usedPercentage : thresholdToPercent(diskSpace.usedRatio);
     section += resourceProgress(percentage, DISPLAY_THRESHOLDS.DISK, locale);
     section += `${formatBytesRange(diskSpace.usedBytes, diskSpace.totalBytes, { locale })}\n`;
-    if (diskSpace.mode) {
+    if (!compact && diskSpace.mode) {
       const gib = bytes => (bytes / 2 ** 30).toFixed(1) + ' GiB';
       section += `${diskSpace.mode} · ${gib(diskSpace.availableBytes)} available (${diskSpace.freeScope || 'host'}, ${diskSpace.freePercentage.toFixed(1)}%) · ${gib(diskSpace.reservedBytes)} reserved\n`;
       if (diskSpace.components)
@@ -859,7 +878,13 @@ export function formatUsageMessage(usage, diskSpace = null, githubRateLimit = nu
       if (diskSpace.availableBytes < systemLimits.minDiskSpaceMb * 2 ** 20) section += `⚠️ Disk below ${systemLimits.minDiskSpaceMb} MiB minimum, blocking all tasks\n`;
       else if (QUEUE_CONFIG.thresholds.disk.strategy === 'dequeue-one-at-a-time') section += 'Disk pressure policy · one task at a time\n';
     }
-    sections.push(section);
+    if (compact && diskSpace.availableBytes < systemLimits.minDiskSpaceMb * 2 ** 20) section += `⚠️ Disk below ${systemLimits.minDiskSpaceMb} MiB minimum, blocking all tasks\n`;
+    for (const store of diskSpace.stores || []) {
+      if (store.scope === diskSpace.scope) continue;
+      if (!compact) section += store.freeScope + ' · ' + formatBytes(store.availableBytes) + ' available\n';
+      if (store.availableBytes < systemLimits.minDiskSpaceMb * 2 ** 20) section += '⚠️ ' + store.freeScope + ' below ' + systemLimits.minDiskSpaceMb + ' MiB minimum, blocking all tasks\n';
+    }
+    sections.push(section + warning(diskSpace));
   }
   if (githubRateLimit) {
     let section = `${lt('github_api', {}, { locale })}\n`;
@@ -876,7 +901,7 @@ export function formatUsageMessage(usage, diskSpace = null, githubRateLimit = nu
     sections.push(section);
   }
 
-  const telegramSection = formatTelegramLimitsSection(options?.telegramRateLimit, { locale });
+  const telegramSection = formatTelegramLimitsSection(options?.telegramRateLimit, { locale, compact });
   if (telegramSection) sections.push(telegramSection);
   const claudeHeading = formatSubscriptionHeading('claude', subscription, { locale }) || (claudeError ? lt('claude_limits', {}, { locale }) : '');
   const useShortClaudeLabels = Boolean(claudeHeading);
@@ -907,7 +932,7 @@ export function formatUsageMessage(usage, diskSpace = null, githubRateLimit = nu
     return formatCodeBlock([...sections, ...claudeSections, ...extraSections.filter(Boolean)].join('\n'));
   }
   const markdownSections = [];
-  markdownSections.push(formatCodeBlock(claudeHeading ? sections.join('\n') : [...sections, ...claudeSections].join('\n')));
+  if (sections.length || (!claudeHeading && claudeSections.length)) markdownSections.push(formatCodeBlock(claudeHeading ? sections.join('\n') : [...sections, ...claudeSections].join('\n')));
   if (claudeHeading) {
     markdownSections.push(claudeHeading);
     markdownSections.push(formatCodeBlock(claudeSections.join('\n')));
@@ -1070,7 +1095,12 @@ export async function getCachedClaudeLimits(verbose = false, { credentialsPath, 
     selectAuthority(getLimitCache(), 'claude', null, null);
     return recordSample('claude', routed, { source: 'router' });
   }
-  credentialsPath ??= await resolveClaudeAuthorityCredentialsPath();
+  try {
+    credentialsPath ??= await resolveClaudeAuthorityCredentialsPath();
+  } catch (error) {
+    selectAuthority(getLimitCache(), 'claude', null, null);
+    return recordSample('claude', unavailableClaudeStorage(error), { source: 'unavailable' });
+  }
   fetchLimits ??= () => getClaudeUsageLimits(verbose, credentialsPath);
   return getCachedUsageLimits({ key: 'claude', fetchLimits, credentialsPath, verbose, cache: getLimitCache(), ttlMs: CACHE_TTL.USAGE_API, validateCredentials: claudeLimitsAuthAdmission(credentialsPath, verbose) });
 }
@@ -1139,9 +1169,10 @@ export async function getCachedDiskInfo(verbose = false) {
   if (result.success) cache.set('disk', result, CACHE_TTL.SYSTEM);
   return result;
 }
-export async function getAllCachedLimits(verbose = false) {
-  const [claude, codex, antigravity, github, memory, cpu, disk, claudeSubscription, codexSubscription, telegram] = await Promise.all([getCachedClaudeLimits(verbose), getCachedCodexLimits(verbose), getCachedAntigravityLimits(verbose), getCachedGitHubLimits(verbose), getCachedMemoryInfo(verbose), getCachedCpuInfo(verbose), getCachedDiskInfo(verbose), getCachedClaudeSubscription(verbose), getCachedCodexSubscription(verbose), getTelegramRateLimits(verbose)]);
-  return { claude, codex, antigravity, github, memory, cpu, disk, claudeSubscription, codexSubscription, telegram };
+export async function getAllCachedLimits(verbose = false, { tool, chatId } = {}) {
+  const readers = { claude: getCachedClaudeLimits, codex: getCachedCodexLimits, antigravity: getCachedAntigravityLimits, github: getCachedGitHubLimits, memory: getCachedMemoryInfo, cpu: getCachedCpuInfo, disk: getCachedDiskInfo, claudeSubscription: getCachedClaudeSubscription, codexSubscription: getCachedCodexSubscription, telegram: debug => getTelegramRateLimits(debug, chatId) };
+  const selected = Object.entries(readers).filter(([name]) => !tool || name === tool || name === tool + 'Subscription');
+  return Object.fromEntries(await Promise.all(selected.map(async ([name, read]) => [name, await read(verbose)])));
 }
 export default {
   // Raw functions (no caching)

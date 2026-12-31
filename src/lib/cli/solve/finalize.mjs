@@ -15,7 +15,7 @@ import { CLOSED_ISSUE_HOLD_STATUS, isClosedIssueHold } from '../../github/solve/
 import { emitSolveProgress } from './progress.mjs';
 import { getSolveNoChangesExitCode } from './exit-codes.mjs';
 
-export async function finalizeSolveProcess({ tempDir, argv, autoMergeResult, verificationError, limitReached, path, getLogFile, log, closeSentry, logActiveHandles, cleanupTempDirectory, safeExit, formalAiIdleDuties = null }) {
+export async function finalizeSolveProcess({ tempDir, argv, autoMergeResult, verificationError, developmentLogIncomplete = false, publicationIncomplete = false, limitReached, path, getLogFile, log, closeSentry, logActiveHandles, cleanupTempDirectory, safeExit, formalAiIdleDuties = null, restoreDrafts = null }) {
   const runFinalizationStep = async (label, step) => {
     try {
       await step();
@@ -34,6 +34,9 @@ export async function finalizeSolveProcess({ tempDir, argv, autoMergeResult, ver
   await runFinalizationStep('session change check', async () => {
     withoutChanges = await reevaluateRunWithoutChanges({ log });
   });
+  // The final draft check needs the real checkout. The exit hook still
+  // covers early exits and cannot approve an unverified deleted workspace.
+  if (restoreDrafts) await runFinalizationStep('draft check', restoreDrafts);
   if (tempDir) await runFinalizationStep('temporary directory cleanup', () => cleanupTempDirectory(tempDir, argv, limitReached));
   // Issue #3282: offload a Formal AI image unused past its window without waiting for the bot.
   await runFinalizationStep('Formal AI idle cleanup', async () => {
@@ -65,9 +68,11 @@ export async function finalizeSolveProcess({ tempDir, argv, autoMergeResult, ver
   const incomplete = [];
   if (mergeStop) incomplete.push(`Auto-merge stopped (${mergeStop.replaceAll('_', ' ')})`);
   if (noticeFailed) incomplete.push('the blocked notice could not be confirmed on GitHub');
+  if (developmentLogIncomplete) incomplete.push('Development log publication remains unverified');
+  if (publicationIncomplete) incomplete.push('Required session log publication remains unverified');
   if (verificationError) incomplete.push('Result verification was inconclusive');
   if (incomplete.length) {
-    emitSolveProgress({ phase: 'finished', decision: 'incomplete', mergeStop, noticeFailed, verificationInconclusive: Boolean(verificationError) });
+    emitSolveProgress({ phase: 'finished', decision: 'incomplete', ...(developmentLogIncomplete && { developmentLogIncomplete }), ...(publicationIncomplete && { publicationIncomplete }), mergeStop, noticeFailed, verificationInconclusive: Boolean(verificationError) });
     await log(`⚠️  ${incomplete.join('. ')}`, { level: 'warning' });
   }
 

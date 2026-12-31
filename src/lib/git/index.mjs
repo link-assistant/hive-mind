@@ -2,21 +2,27 @@
 
 import { exec } from 'child_process';
 
+import { completeGitOutput } from './verified-output.mjs';
 import { repairGitHubIdentity } from '../github/auth/git-identity.mjs';
 import { quietProbe } from '../runtime/quiet-probe.mjs'; // issue #2130: keep read-only probe payloads out of the attached log
 import { promisify } from 'util';
 
 const execAsync = promisify(exec);
 
+// promisified exec rejects nonzero exits and omits code on success. Injected
+// runners can instead resolve a failed or incomplete result.
+async function readGit(execFunc, command) {
+  const result = await execFunc(command, { encoding: 'utf8', env: process.env, timeout: 15000 });
+  if (!completeGitOutput({ code: 0, ...result })) throw new Error('Incomplete Git read');
+  return result;
+}
+
 // Git-related library functions for hive-mind project
 
 // Helper function to check if we're in a git repository
 export const isGitRepository = async (execFunc = execAsync) => {
   try {
-    await execFunc('git rev-parse --git-dir', {
-      encoding: 'utf8',
-      env: process.env,
-    });
+    await readGit(execFunc, 'git rev-parse --git-dir');
     return true;
   } catch {
     return false;
@@ -26,10 +32,7 @@ export const isGitRepository = async (execFunc = execAsync) => {
 // Helper function to get git tag for current HEAD
 export const getGitTag = async (execFunc = execAsync) => {
   try {
-    const { stdout } = await execFunc('git describe --exact-match --tags HEAD', {
-      encoding: 'utf8',
-      env: process.env,
-    });
+    const { stdout } = await readGit(execFunc, 'git describe --exact-match --tags HEAD');
     return stdout.trim();
   } catch {
     return null;
@@ -39,10 +42,7 @@ export const getGitTag = async (execFunc = execAsync) => {
 // Helper function to get latest git tag
 export const getLatestGitTag = async (execFunc = execAsync) => {
   try {
-    const { stdout } = await execFunc('git describe --tags --abbrev=0', {
-      encoding: 'utf8',
-      env: process.env,
-    });
+    const { stdout } = await readGit(execFunc, 'git describe --tags --abbrev=0');
     return stdout.trim().replace(/^v/, '');
   } catch {
     return null;
@@ -52,10 +52,7 @@ export const getLatestGitTag = async (execFunc = execAsync) => {
 // Helper function to get short commit SHA
 export const getCommitSha = async (execFunc = execAsync) => {
   try {
-    const { stdout } = await execFunc('git rev-parse --short HEAD', {
-      encoding: 'utf8',
-      env: process.env,
-    });
+    const { stdout } = await readGit(execFunc, 'git rev-parse --short HEAD');
     return stdout.trim();
   } catch {
     return null;
@@ -95,14 +92,14 @@ export const getGitVersion = async (execFunc = execAsync, currentVersion) => {
 // their bare answers - a `.git` path, a tag, a short SHA - were mirrored into
 // the log attached to the pull request with nothing to explain them. The
 // version this function computes is logged in words by the caller.
-export const getGitVersionAsync = async (dollar, currentVersion) => {
-  const $ = quietProbe(dollar);
+export const getGitVersionAsync = async ($, currentVersion) => {
+  const probe = quietProbe($, { signal: AbortSignal.timeout(15000) });
   // First check if we're in a git repository to avoid "fatal: not a git repository" errors
   // Redirect stderr to /dev/null at shell level to prevent error messages from appearing
   try {
-    const gitCheckResult = await $`git rev-parse --git-dir 2>/dev/null || true`;
+    const gitCheckResult = await probe`git rev-parse --git-dir 2>/dev/null`;
     const output = gitCheckResult.stdout.toString().trim();
-    if (!output || gitCheckResult.code !== 0) {
+    if (!output || !completeGitOutput(gitCheckResult)) {
       // Not in a git repository, use package.json version
       return currentVersion;
     }
@@ -115,8 +112,8 @@ export const getGitVersionAsync = async (dollar, currentVersion) => {
   // Check if this is a release version (has a git tag)
   // Redirect stderr to /dev/null at shell level to prevent error messages from appearing
   try {
-    const gitTagResult = await $`git describe --exact-match --tags HEAD 2>/dev/null || true`;
-    if (gitTagResult.code === 0 && gitTagResult.stdout.toString().trim()) {
+    const gitTagResult = await probe`git describe --exact-match --tags HEAD 2>/dev/null`;
+    if (completeGitOutput(gitTagResult) && gitTagResult.stdout.toString().trim()) {
       // It's a tagged release, use the version from package.json
       return currentVersion;
     }
@@ -127,13 +124,13 @@ export const getGitVersionAsync = async (dollar, currentVersion) => {
   // Not a tagged release, get the latest tag and commit SHA
   // Redirect stderr to /dev/null at shell level to prevent error messages from appearing
   try {
-    const latestTagResult = await $`git describe --tags --abbrev=0 2>/dev/null || true`;
-    const commitShaResult = await $`git rev-parse --short HEAD 2>/dev/null || true`;
+    const latestTagResult = await probe`git describe --tags --abbrev=0 2>/dev/null`;
+    const commitShaResult = await probe`git rev-parse --short HEAD 2>/dev/null`;
 
     const latestTag = latestTagResult.stdout.toString().trim().replace(/^v/, '');
     const commitSha = commitShaResult.stdout.toString().trim();
 
-    if (latestTag && commitSha && latestTagResult.code === 0 && commitShaResult.code === 0) {
+    if (latestTag && commitSha && completeGitOutput(latestTagResult) && completeGitOutput(commitShaResult)) {
       return `${latestTag}.${commitSha}`;
     }
   } catch {
@@ -155,7 +152,7 @@ export const getGitVersionAsync = async (dollar, currentVersion) => {
  * Related error: "fatal: empty ident name (for <>) not allowed"
  *
  * @param {function} execFunc - The exec function to use (for testing)
- * @returns {Promise<{isValid: boolean, name: string|null, email: string|null, scope: string|null, error: string|null}>}
+ * @returns {Promise<{isValid: boolean, name: string|null, email: string|null, scope: string|null, error: string|null, unavailable?: boolean}>}
  */
 export const checkGitIdentity = async (execFunc = execAsync) => {
   const result = {
@@ -167,37 +164,30 @@ export const checkGitIdentity = async (execFunc = execAsync) => {
   };
 
   try {
+    const unreadable = [];
+    const missingKey = error => error?.code === 1 && !error.stderr && !error.signal && !error.killed;
     // Check for user.name
     try {
-      const { stdout: nameStdout } = await execFunc('git config user.name', {
-        encoding: 'utf8',
-        env: process.env,
-      });
+      const { stdout: nameStdout } = await readGit(execFunc, 'git config user.name');
       result.name = nameStdout.trim() || null;
-    } catch {
-      // user.name not set
+    } catch (error) {
+      if (!missingKey(error)) unreadable.push('user.name');
       result.name = null;
     }
 
     // Check for user.email
     try {
-      const { stdout: emailStdout } = await execFunc('git config user.email', {
-        encoding: 'utf8',
-        env: process.env,
-      });
+      const { stdout: emailStdout } = await readGit(execFunc, 'git config user.email');
       result.email = emailStdout.trim() || null;
-    } catch {
-      // user.email not set
+    } catch (error) {
+      if (!missingKey(error)) unreadable.push('user.email');
       result.email = null;
     }
 
     // Determine scope (check if local config exists)
     if (result.name || result.email) {
       try {
-        const { stdout: scopeStdout } = await execFunc('git config --show-origin user.name', {
-          encoding: 'utf8',
-          env: process.env,
-        });
+        const { stdout: scopeStdout } = await readGit(execFunc, 'git config --show-origin user.name');
         // Output format: "file:/path/to/config\tvalue"
         if (scopeStdout.includes('.git/config')) {
           result.scope = 'local';
@@ -213,6 +203,11 @@ export const checkGitIdentity = async (execFunc = execAsync) => {
       result.scope = 'none';
     }
 
+    if (unreadable.length) {
+      result.unavailable = true;
+      result.error = 'Could not read Git identity (' + unreadable.join(' and ') + '). Check access to Git configuration before repair.';
+      return result;
+    }
     // Both name and email must be non-empty for valid git identity
     // Empty string is also invalid (git rejects it)
     result.isValid = !!(result.name && result.name.length > 0 && result.email && result.email.length > 0);
@@ -223,8 +218,9 @@ export const checkGitIdentity = async (execFunc = execAsync) => {
       if (!result.email || result.email.length === 0) missing.push('user.email');
       result.error = `Git identity incomplete: missing ${missing.join(' and ')}`;
     }
-  } catch (error) {
-    result.error = `Failed to check git identity: ${error.message}`;
+  } catch {
+    result.unavailable = true;
+    result.error = 'Could not read Git identity. Check access to Git configuration before repair.';
   }
 
   return result;
@@ -240,13 +236,14 @@ export const checkGitIdentity = async (execFunc = execAsync) => {
  * @returns {Promise<boolean>} - True if identity is valid, false otherwise
  */
 export const validateGitIdentity = async ($, options = {}) => {
+  const probe = quietProbe($, { signal: AbortSignal.timeout(15000) });
   const { log = console.log } = options;
 
   // Check user.name
   let userName;
   try {
-    const nameResult = await $`git config user.name 2>/dev/null || true`;
-    userName = nameResult.stdout.toString().trim() || null;
+    const nameResult = await probe`git config user.name 2>/dev/null`;
+    userName = completeGitOutput(nameResult) ? nameResult.stdout.toString().trim() || null : null;
   } catch {
     userName = null;
   }
@@ -254,8 +251,8 @@ export const validateGitIdentity = async ($, options = {}) => {
   // Check user.email
   let userEmail;
   try {
-    const emailResult = await $`git config user.email 2>/dev/null || true`;
-    userEmail = emailResult.stdout.toString().trim() || null;
+    const emailResult = await probe`git config user.email 2>/dev/null`;
+    userEmail = completeGitOutput(emailResult) ? emailResult.stdout.toString().trim() || null : null;
   } catch {
     userEmail = null;
   }
@@ -275,8 +272,8 @@ export const validateGitIdentity = async ($, options = {}) => {
     await log(`   Missing: ${missing.join(' and ')}`);
     await log('');
     await log('   Current configuration:');
-    await log(`     user.name:  ${userName || '(not set)'}`);
-    await log(`     user.email: ${userEmail || '(not set)'}`);
+    await log(`     user.name:  ${userName ? '(configured)' : '(not set)'}`);
+    await log(`     user.email: ${userEmail ? '(configured)' : '(not set)'}`);
     await log('');
     await log('   🔧 How to fix:');
     await log('');

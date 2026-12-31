@@ -1,7 +1,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import { prepareStorageDirectory } from '../lib/runtime/storage-directory.mjs';
-import { ensureCodexHistory } from './sqlite.mjs';
+import { ensureCodexHistory } from './storage-lock.mjs';
 import { codexStatePaths, isRoutedCodex, linkCodexTaskAuth, prepareCodexOperatorAuth } from './shared.mjs';
 
 const home = os.homedir();

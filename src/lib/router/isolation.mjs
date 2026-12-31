@@ -43,8 +43,11 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2202
  */
 
+import { optionEnd } from '../cli/argument-normalization.mjs';
 import { isFormalAiModel } from '../formal-ai/model.mjs';
 import { buildRouterGitUrlPrefix, buildRouterToolServiceUrl, resolveRouterRouteDialect, ROUTER_TOOL_SERVICE } from './routes.mjs';
+
+export const validRouterToken = token => typeof token === 'string' && /^[!-~]+$/u.test(token);
 
 export const ROUTER_SIDECAR_CONTAINER_NAME = 'hive-mind-router';
 export const ROUTER_SIDECAR_NETWORK_NAME = 'hive-mind-router';
@@ -103,6 +106,7 @@ export function resolveRouterDialect({ env = process.env } = {}) {
 export function resolveRouterTaskRoute({ tool = 'claude', env = process.env } = {}) {
   const endpoint = resolveRouterBaseUrl({ env });
   if (endpoint.error || !endpoint.baseUrl) return { error: 'Router isolation requires a valid HTTP(S) origin; check HIVE_MIND_ROUTER_URL.' };
+  if (!isFalsey(env.HIVE_MIND_ROUTER_GITHUB) && env.HIVE_MIND_ROUTER_GH_HOST?.trim() && !resolveRouterGhHost({ env })) return { error: 'Router isolation requires an HTTPS host for HIVE_MIND_ROUTER_GH_HOST.' };
   const routes = resolveRouterDialect({ env });
   if (routes.error) return { error: 'Router isolation requires a valid route dialect; check HIVE_MIND_ROUTER_ROUTES.' };
   if (!endpoint.external && env.HIVE_MIND_ROUTER_RECORD_CONVERSATIONS === '1') {
@@ -188,10 +192,13 @@ export function isRouterEnabled({ useRouter = false, env = process.env } = {}) {
  */
 export function hasUseRouterFlag(args) {
   const list = Array.isArray(args) ? args : [];
-  return list.some(arg => {
-    const value = String(arg ?? '');
-    return value === '--use-router' || value === '--use-router=true';
-  });
+  const end = optionEnd(list);
+  let enabled = false;
+  for (let i = 0; i < end; i++) {
+    const match = /^--(no-)?(?:use-router|useRouter)(?:=(true|false))?$/u.exec(list[i]);
+    if (match) enabled = !match[1] && (match[2] ?? list[i + 1]) !== 'false';
+  }
+  return enabled;
 }
 
 /**
@@ -205,7 +212,8 @@ export function hasUseRouterFlag(args) {
  */
 export function normalizeRouterBaseUrl(value) {
   const raw = String(value || '').trim();
-  if (!raw) return null;
+  // URL normalizes dot segments, backslashes and embedded newlines away.
+  if (!/^https?:\/\/[^\\/?#@\s]+\/?$/iu.test(raw)) return null;
   let parsed;
   try {
     parsed = new URL(raw);
@@ -249,7 +257,7 @@ export function resolveRouterBaseUrl({ env = process.env } = {}) {
     return {
       baseUrl: null,
       external: true,
-      error: `HIVE_MIND_ROUTER_URL is not a bare http(s) origin: ${explicit}`,
+      error: 'HIVE_MIND_ROUTER_URL is not a bare http(s) origin',
     };
   }
   return { baseUrl: normalized, external: true, error: null };
@@ -271,16 +279,8 @@ export function resolveRouterGhHost({ env = process.env } = {}) {
   const raw = String(env?.HIVE_MIND_ROUTER_GH_HOST || '').trim();
   if (!raw) return null;
   const candidate = raw.includes('://') ? raw : `https://${raw}`;
-  let parsed;
-  try {
-    parsed = new URL(candidate);
-  } catch {
-    return null;
-  }
-  // Plain HTTP would silently fail inside gh, so refuse it here where we can explain why.
-  if (parsed.protocol !== 'https:') return null;
-  if (!parsed.hostname) return null;
-  return parsed.host;
+  const origin = normalizeRouterBaseUrl(candidate);
+  return origin?.startsWith('https://') ? new URL(origin).host : null;
 }
 
 /**

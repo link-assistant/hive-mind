@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// @hive-mind-test-suite default,pr-essential
 /**
  * Issue #3248 health suggestion: 53 of 60 drafts failed for one known reason
  * (`File not found: …/e.g`) and the daily health job stayed green, because it
@@ -8,7 +9,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { findRepeatedFailure, formatRepeatedFailureReport, normalizeErrorKey, REPEATED_FAILURE_THRESHOLD, runOutcomeFromAnnotations, trackingIssueSearchPhrase } from '../src/lib/github/automation/formal-ai-draft-health.mjs';
+import { findTrackingIssue, isExecutedAttempt, DRAFT_STEP, findRepeatedFailure, formatRepeatedFailureReport, normalizeErrorKey, REPEATED_FAILURE_THRESHOLD, runOutcomeFromAnnotations, trackingIssueSearchPhrase } from '../src/lib/github/automation/formal-ai-draft-health.mjs';
 import { DRAFT_DECISION_ANNOTATION_TITLE, DRAFT_FAILURE_ANNOTATION_TITLE } from '../src/lib/github/automation/formal-ai-draft.mjs';
 
 const E_G = suffix => `Agent reported error: Error: File not found: /tmp/gh-issue-solver-${suffix}/e.g`;
@@ -80,4 +81,36 @@ test('the report names the failure and its tracking issue, or asks for one', () 
   assert.ok(tracked.includes('Tracking issue: #3248 Formal AI Draft workflow fails on every new issue (https://github.com/link-assistant/hive-mind/issues/3248)'), tracked);
   for (const url of streak.runs) assert.ok(tracked.includes(url));
   assert.match(formatRepeatedFailureReport(streak, null), /No open issue mentions it; open one/);
+});
+
+test('an unknown tracking search never recommends opening another issue', () => {
+  const streak = findRepeatedFailure(Array.from({ length: 5 }, () => outcome()));
+  assert.doesNotMatch(formatRepeatedFailureReport(streak, undefined), /No open issue|open one/);
+});
+
+test('a setup failure or invalid outcome cannot count as a launched solver', () => {
+  const jobs = [{ steps: [{ name: DRAFT_STEP, started_at: '2026-10-14T05:22:00Z', conclusion: 'failure' }] }];
+  const run = { event: 'issues' };
+  for (const report of [{ source: 'structured', outcome: { process: { started: false } } }, { source: 'invalid-outcome' }]) {
+    assert.equal(isExecutedAttempt(run, jobs, 'run', report), false);
+  }
+  assert.equal(isExecutedAttempt(run, jobs, 'run', { source: 'structured', outcome: { process: { started: true } } }), true);
+});
+
+test('only a confirmed empty search establishes absence of a tracking issue', async () => {
+  const issue = { state: 'open', number: 12, title: 'Failure', html_url: 'https://github.com/o/r/issues/12' };
+  const none = { total_count: 0, incomplete_results: false, items: [] };
+  const one = { ...none, total_count: 1, items: [issue] };
+  const find = api => findTrackingIssue('o/r', '[SETUP_FAILED] example', api);
+  assert.equal(await find(async () => none), null);
+  assert.equal(await find(async () => one), issue);
+  assert.equal(
+    await find(async () => {
+      throw new Error('HTTP 403');
+    }),
+    undefined
+  );
+  for (const reply of [null, {}, { ...none, message: 'denied' }, { ...none, incomplete_results: true }, { ...one, items: [] }, { ...one, items: [{ ...issue, state: 'closed' }] }]) {
+    assert.equal(await find(async () => reply), undefined);
+  }
 });

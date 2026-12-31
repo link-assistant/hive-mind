@@ -39,7 +39,7 @@ const readJson = async file => {
     return JSON.parse(await fs.readFile(file, 'utf8'));
   } catch (error) {
     if (error.code === 'ENOENT') return null;
-    return { unreadable: true };
+    throw new Error('Capability state is unreadable: ' + path.basename(file), { cause: error });
   }
 };
 
@@ -153,4 +153,27 @@ export function classifyCapabilityTraffic(requests, tunnels = []) {
 export function assertNoCapabilityTraffic(traffic, phase) {
   const leaks = Object.entries(traffic).filter(([, lines]) => lines.length);
   if (leaks.length) throw new Error(`${phase}: capability traffic ${leaks.map(([channel, lines]) => `${channel}=[${lines.join(', ')}]`).join('; ')}`);
+}
+
+// A forced stop cannot substitute for ending the grant. The last release
+// must revoke its own token and confirm the Router actually stopped.
+export async function exerciseRouterLease(router, options) {
+  const lease = await router.acquireRouterSidecar(options);
+  if (lease.error !== null) {
+    // Only emit fixed categories. Docker failures can echo the signing secret.
+    const stages = [
+      [/^Router internal network attachment/, 'internal network'],
+      [/^router sidecar could not be connected/, 'upstream network'],
+      [/^router sidecar did not become healthy/, 'health'],
+      [/^Router durable data/, 'storage'],
+      [/^(Router token issuance|Unexpected token format)/, 'token issuance'],
+      [/^no vendor credential/, 'credential mounts'],
+      [/^could not pull router image/, 'image pull'],
+    ];
+    const stage = stages.find(([pattern]) => pattern.test(lease.error))?.[1] ?? 'unclassified';
+    throw new Error('P6: Router acquire failed during ' + stage);
+  }
+  if (!lease.tokenId || !lease.token?.startsWith('la_sk_') || lease.leaseCount !== 1) throw new Error('P6: Router acquire did not confirm an exclusive grant');
+  const released = await router.releaseRouterSidecar({ ...options, expectedTokenId: lease.tokenId });
+  if (released.revoked !== true || released.leaseCount !== 0 || released.stopped !== true) throw new Error('P6: Router release did not confirm revocation and shutdown');
 }

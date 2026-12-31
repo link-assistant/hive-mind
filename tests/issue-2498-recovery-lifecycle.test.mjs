@@ -2,6 +2,7 @@
  * @hive-mind-test-suite default,pr-essential
  * Recovery launch acceptance must not be mistaken for completed work (#2498).
  */
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -19,7 +20,7 @@ function harness(logPath, status = 'executing', oomKilled = false) {
   const edits = [],
     comments = [];
   const info = { startTime: new Date(), chatId: 42, messageId: 77, command: 'solve', tool: 'claude', isolationBackend: 'docker', sessionId: 'replacement', logPath, url: pr, urlContext: { type: 'pull', owner: 'link-assistant', repo: 'hive-mind', number: 2499 }, locale: 'en', args: [pr, '--on-session-kill=report'], killRecoveryResumed: true, killRecoveryAttempts: 1, killRecoveryOfSession: 'original', rootSessionName: 'original' };
-  const bot = { telegram: { editMessageText: async (_chat, _id, _inline, body) => edits.push(body), sendMessage: async (_chat, body) => (edits.push(body), { message_id: 88 }) } };
+  const bot = { telegram: { editMessageText: withEditReceipt(async (_chat, _id, _inline, body) => edits.push(body)), sendMessage: async (_chat, body) => (edits.push(body), { message_id: 88 }) } };
   const options = {
     statusProvider: async () => ({ exists: true, status, exitCode: status === 'executing' ? null : 1, oomKilled, logPath }),
     exitFromLog: readSessionExitFromLog,
@@ -248,11 +249,18 @@ test('failed publications retry next tick instead of silencing recovery status',
   const { reportRecoveryLifecycle } = await import('../src/lib/sessions/recovery-lifecycle.mjs');
   const h = harness(null);
   let calls = 0;
-  h.options.runCommand = async () => (++calls === 1 ? { code: 1, stderr: 'temporary API failure' } : { code: 0, stdout: `${pr}#issuecomment-123` });
+  const operations = [];
+  h.options.runCommand = async (_, args) => {
+    operations.push(args[1]);
+    if (args[1] === 'user') return { code: 0, stdout: '123' };
+    if (args.includes('--paginate')) return { code: 0, stdout: '' };
+    return ++calls === 1 ? { code: 1, stderr: 'temporary API failure' } : { code: 0, stdout: `${pr}#issuecomment-123` };
+  };
   await reportRecoveryLifecycle({ sessionName: 'replacement', sessionInfo: h.info, options: h.options });
   assert.equal(h.info.recoveryLifecycle.lastReportedMs, 0);
   await reportRecoveryLifecycle({ sessionName: 'replacement', sessionInfo: h.info, options: h.options });
   assert.equal(calls, 2);
+  assert.deepEqual(operations, ['comment', 'user', 'repos/link-assistant/hive-mind/issues/2499/comments', 'comment']);
   assert.ok(h.info.recoveryLifecycle.lastReportedMs > 0);
 });
 
@@ -348,7 +356,8 @@ test('a recovery whose terminal exit is unavailable is reported as unknown, neve
     assert.equal(removed[0].exitCode, null, 'durable history preserves an unknown outcome');
     trackSession('replacement', h.info);
     await monitorSessions(h.bot, false, h.options);
-    assert.equal(completed[1].exitCode, null, 'a restored completion latch preserves the unknown outcome');
+    assert.equal(completed.length, 1, 'restoring the completion latch must not emit another completion');
+    assert.equal(removed.at(-1).exitCode, null);
   } finally {
     resetSessionMonitorForTests();
   }

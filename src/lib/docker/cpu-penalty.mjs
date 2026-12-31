@@ -203,13 +203,14 @@ function runDocker(args, { spawnImpl = spawn, timeoutMs = 30000 } = {}) {
       resolve(result);
     };
     let child;
+    let timer;
     try {
       child = spawnImpl('docker', args, { stdio: ['ignore', 'pipe', 'pipe'] });
     } catch (error) {
       finish({ success: false, stdout: '', error: error?.message || String(error) });
       return;
     }
-    const timer = setTimeout(() => {
+    timer = setTimeout(() => {
       child.kill?.('SIGKILL');
       finish({ success: false, stdout, error: `docker ${args[0]} timed out after ${timeoutMs} ms` });
     }, timeoutMs);
@@ -224,7 +225,7 @@ function runDocker(args, { spawnImpl = spawn, timeoutMs = 30000 } = {}) {
 export async function sampleDockerContainersCpu(options = {}) {
   // Naming the containers would fail the whole call as soon as one of them has
   // exited ("No such container"), so every running container is sampled.
-  const result = await runDocker(['stats', '--no-stream', '--format', '{{.Name}}\t{{.CPUPerc}}'], options);
+  const result = await runDocker(options.byId ? ['stats', '--no-stream', '--no-trunc', '--format', '{{.ID}}\t{{.CPUPerc}}'] : ['stats', '--no-stream', '--format', '{{.Name}}\t{{.CPUPerc}}'], options);
   if (!result.success) throw new Error(result.error || 'docker stats failed');
   return parseDockerStatsCpuOutput(result.stdout);
 }

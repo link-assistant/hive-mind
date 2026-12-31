@@ -9,7 +9,16 @@ test('health checks distinguish an empty page from missing or malformed GitHub p
   for (const invalid of [[], null, {}, [null], [[], {}], [[null]], [[1]], [[[]]]]) assert.throws(() => listRecords(invalid), /GitHub/);
   assert.deepEqual(listRecords([[]]), []);
   assert.deepEqual(listRecords([[{ number: 1 }], [{ number: 2 }]]), [{ number: 1 }, { number: 2 }]);
-  assert.deepEqual(listRecords([{ jobs: [] }, { jobs: [{ id: 2 }] }], 'jobs'), [{ id: 2 }]);
+  assert.deepEqual(
+    listRecords(
+      [
+        { total_count: 1, jobs: [] },
+        { total_count: 1, jobs: [{ id: 2 }] },
+      ],
+      'jobs'
+    ),
+    [{ id: 2 }]
+  );
   assert.throws(() => listRecords([{ message: 'unavailable' }], 'jobs'), /jobs/);
 });
 
@@ -43,4 +52,18 @@ test('mandatory cleanup cannot report success without finishing the inventory', 
     assert.equal(result.errors.length, dryRun ? 0 : 1);
     assert.match(messages[0], dryRun ? /^::warning/ : /^::error/);
   }
+});
+
+test('Actions listings cannot drop a page or count duplicate runs toward the total', () => {
+  const page = (id, total = 2) => ({ workflow_runs: [{ id }], total_count: total });
+  for (const pages of [[page(1)], [page(1), page(1)], [page(1), page(2, 1)], [page(1), { ...page(2), message: 'partial' }]]) {
+    assert.throws(() => listRecords(pages, 'workflow_runs'), /GitHub/);
+  }
+  assert.deepEqual(listRecords([page(1), page(2)], 'workflow_runs'), [{ id: 1 }, { id: 2 }]);
+});
+
+test('overlapping fixture pages and malformed age limits never authorize removal', async () => {
+  const node = { name: 'e2e/integration/run/test', target: { committedDate: '2000-01-01T00:00:00Z', oid: 'a'.repeat(40) } };
+  await assert.rejects(listFixtureBranchDates('o/r', { graphql: async () => ({ data: { repository: { refs: { nodes: [node, node], pageInfo: { hasNextPage: false } } } } }) }), /duplicate/i);
+  for (const maxAgeHours of [-1, NaN, Infinity]) await assert.rejects(cleanupStaleFixtures({ repository: 'o/r', list: async () => [], maxAgeHours, log() {} }), /age/i);
 });

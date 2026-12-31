@@ -63,6 +63,8 @@ case " $* " in
   *" --dry-run "*) printf 'preview selected update\\n'; exit 0 ;;
 esac
 test "$*" = 'update --global --latest @fixture/selected' || exit 2
+if [ "$DROP_MANIFEST" = yes ]; then rm "$BUN_INSTALL_GLOBAL_DIR/node_modules/@fixture/selected/package.json"; exit 0; fi
+if [ "$SIGNAL" = yes ]; then kill -TERM $$; fi
 printf '{"dependencies":{"@fixture/selected":"2.0.0","unchanged":"1.0.0"}}' > "$BUN_INSTALL_GLOBAL_DIR/package.json"
 printf '{"version":"2.0.0"}' > "$BUN_INSTALL_GLOBAL_DIR/node_modules/@fixture/selected/package.json"
 printf 'updated lock' > "$BUN_INSTALL_GLOBAL_DIR/bun.lock"
@@ -106,6 +108,12 @@ exit "${'${FIXTURE_EXIT:-0}'}"
   const retry = invoke(['--apply', dependency]);
   assert.equal(retry.status, 0, retry.stderr);
   assert.notEqual(JSON.parse(retry.stdout).backup, receipt.backup);
+  const missing = invoke(['--apply', dependency], { DROP_MANIFEST: 'yes' });
+  assert.equal(missing.status, 1);
+  assert.match(JSON.parse(missing.stdout).error, /selected package/);
+  const signalled = invoke(['--apply', dependency], { SIGNAL: 'yes' });
+  assert.equal(signalled.status, 1);
+  assert.notEqual(JSON.parse(signalled.stdout).exitCode, 0);
   assert.equal(await readFile(join(receipt.backup, 'bun.lock'), 'utf8'), 'text rollback fixture');
 });
 

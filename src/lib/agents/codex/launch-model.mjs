@@ -12,9 +12,8 @@ const execFileAsync = promisify(execFile);
 const probeHome = 'HOME="$(mktemp -d)"; export HOME CODEX_HOME="$HOME/codex"; mkdir "$CODEX_HOME";';
 const probeCatalogue = `
 command=codex
-if [ "\${HIVE_MIND_ALLOW_STOCK_CODEX:-1}" = 0 ] && [ -n "$HIVE_MIND_IMAGE_NATIVE_BIN" ]; then
-  command="$HIVE_MIND_IMAGE_NATIVE_BIN/codex"
-elif [ -x "\${BUN_INSTALL:-/nonexistent}/bin/codex" ]; then
+if [ "\${HIVE_MIND_ALLOW_STOCK_CODEX:-1}" = 0 ]; then exit 1; fi
+if [ -x "\${BUN_INSTALL:-/nonexistent}/bin/codex" ]; then
   command="$BUN_INSTALL/bin/codex"
 fi
 "$command" --version

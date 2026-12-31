@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 import fs from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { updateClaudeSettings, parseClaudeSettings } from '../agents/claude/settings-file.mjs';
+import { readRegularFileText } from '../config/regular-file.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import { resolveClaudeSettingsPath } from '../agents/claude/quiet-config.mjs';
-import { mergeRepositoryMcpServers, readRepositoryMcpServers } from '../agents/claude/repository-config.mjs';
+import { mergeRepositoryMcpServers, readRepositoryMcpServers } from '../agents/claude/repository-mcp.mjs';
 // Useless Claude Code tools and MCP servers for autonomous headless workflows.
 //
 // Hive-mind runs `claude` inside Docker with `--print --dangerously-skip-permissions`
@@ -84,28 +87,34 @@ export const filterMcpServersObject = (mcpServers = {}) => {
  * @param {boolean} [options.excludePlaywright] - Also exclude Playwright.
  * @param {Function} [options.log] - Async logger with (msg, opts) signature.
  * @returns {Promise<string|null>} absolute path to the temp config, or null
- *   if the home `.claude.json` file cannot be read (fatal errors are
- *   caught — callers should treat `null` as "skip --strict-mcp-config").
+ *   if neither operator nor repository configuration exists.
  */
 export const buildFilteredMcpConfig = async ({ excludePlaywright = false, filterUseless = true, projectDir, log } = {}) => {
+  // Issue #3785: the checkout's own `.mcp.json` is merged into this
+  // per-session config (headless Claude Code never approves it, and
+  // --strict-mcp-config would drop it). Operator servers win on a clash.
+  const repository = await readRepositoryMcpServers({ projectDir });
+  for (const warning of repository.warnings) if (log) await log(`⚠️  ${warning}`);
+  const operator = parseClaudeSettings(await readRegularFileText(path.join(os.homedir(), '.claude.json')));
+  if (!operator && !Object.keys(repository.servers).length) return null;
+  const operatorServers = operator?.mcpServers ?? {};
+  const exclude = name => {
+    if (filterUseless && isUselessMcpServerName(name)) return true;
+    const server = Object.hasOwn(operatorServers, name) ? operatorServers[name] : repository.servers[name];
+    return excludePlaywright && /playwright/i.test([name, server?.command, server?.url, ...(Array.isArray(server?.args) ? server.args : [])].join(' '));
+  };
+  const { servers: filtered, added, shadowed } = mergeRepositoryMcpServers({ operatorServers, repositoryServers: repository.servers, exclude });
+  const suffix = excludePlaywright ? 'no-playwright-no-useless' : 'no-useless';
+  const tempConfigPath = path.join(os.tmpdir(), `claude-mcp-${suffix}-${randomUUID()}.json`);
+  const content = JSON.stringify({ mcpServers: filtered }, null, 2);
+  const handle = await fs.open(tempConfigPath, 'wx', 0o600);
   try {
-    // Issue #3785: the checkout's own `.mcp.json` is merged into this
-    // per-session config (headless Claude Code never approves it, and
-    // --strict-mcp-config would drop it). Operator servers win on a clash.
-    const repository = await readRepositoryMcpServers({ projectDir });
-    for (const warning of repository.warnings) if (log) await log(`⚠️  ${warning}`);
-    let operatorServers = {};
     try {
-      const claudeJson = JSON.parse(await fs.readFile(path.join(os.homedir(), '.claude.json'), 'utf-8'));
-      operatorServers = claudeJson.mcpServers || {};
-    } catch (err) {
-      if (Object.keys(repository.servers).length === 0) throw err;
+      await handle.writeFile(content);
+    } finally {
+      await handle.close();
     }
-    const exclude = name => (filterUseless && isUselessMcpServerName(name)) || (excludePlaywright && name.toLowerCase().includes('playwright'));
-    const { servers: filtered, added, shadowed } = mergeRepositoryMcpServers({ operatorServers, repositoryServers: repository.servers, exclude });
-    const suffix = excludePlaywright ? 'no-playwright-no-useless' : 'no-useless';
-    const tempConfigPath = path.join(os.tmpdir(), `claude-mcp-${suffix}-${Date.now()}-${process.pid}.json`);
-    await fs.writeFile(tempConfigPath, JSON.stringify({ mcpServers: filtered }, null, 2), { mode: 0o600 });
+    if ((await readRegularFileText(tempConfigPath)) !== content) throw new Error('Could not verify temporary Claude MCP configuration.');
     if (log) {
       const excluded = [...(filterUseless ? USELESS_MCP_SERVER_NAME_PREFIXES.map(p => `'${p}*'`) : []), ...(excludePlaywright ? ["'playwright*'"] : [])].join(', ') || 'nothing';
       await log(`🧰 Created filtered MCP config (excluding ${excluded}): ${tempConfigPath}`, { verbose: true });
@@ -113,9 +122,9 @@ export const buildFilteredMcpConfig = async ({ excludePlaywright = false, filter
       if (shadowed.length > 0) await log(`⏭️  Repository MCP servers not applied because the operator already defines them: ${shadowed.join(', ')}`);
     }
     return tempConfigPath;
-  } catch (err) {
-    if (log) await log(`⚠️  Could not build filtered useless-MCP config: ${err.message}`, { verbose: true });
-    return null;
+  } catch (error) {
+    await fs.rm(tempConfigPath, { force: true });
+    throw error;
   }
 };
 
@@ -138,14 +147,19 @@ export const resolveClaudeSessionToolFlags = async ({ argv, log, fallbackBuildMc
     if (!mcpConfigPath && excludePlaywright && fallbackBuildMcpConfigWithoutPlaywright) {
       mcpConfigPath = await fallbackBuildMcpConfigWithoutPlaywright(log);
     }
+  }
+  try {
     if (mcpConfigPath && log) {
       if (excludePlaywright) await log('🎭 Playwright MCP physically disabled for this session via --strict-mcp-config', { verbose: true });
       if (uselessToolsDisabled) await log('🧰 Useless MCP servers (claude.ai Gmail/Drive/Calendar) disabled for this session via --strict-mcp-config (issue #1627)', { verbose: true });
     }
+    const disallowedToolsList = uselessToolsDisabled ? buildDisallowedToolsList() : [];
+    if (uselessToolsDisabled && log) await log(`🧰 Disallowed ${disallowedToolsList.length} useless Claude Code tool(s) for this session (issue #1627)`, { verbose: true });
+    return { mcpConfigPath, disallowedToolsList };
+  } catch (error) {
+    if (mcpConfigPath) await fs.rm(mcpConfigPath, { force: true });
+    throw error;
   }
-  const disallowedToolsList = uselessToolsDisabled ? buildDisallowedToolsList() : [];
-  if (uselessToolsDisabled && log) await log(`🧰 Disallowed ${disallowedToolsList.length} useless Claude Code tool(s) for this session (issue #1627)`, { verbose: true });
-  return { mcpConfigPath, disallowedToolsList };
 };
 
 /**
@@ -159,35 +173,12 @@ export const resolveClaudeSessionToolFlags = async ({ argv, log, fallbackBuildMc
 export const ensureDisallowedToolsInSettings = async ({ settingsPath, log } = {}) => {
   const resolvedPath = resolveClaudeSettingsPath(settingsPath);
   const toBlock = buildDisallowedToolsList();
-  let settings;
-  try {
-    const content = await fs.readFile(resolvedPath, 'utf-8');
-    settings = JSON.parse(content);
-    if (!settings || typeof settings !== 'object' || Array.isArray(settings)) settings = {};
-  } catch (err) {
-    if (err.code !== 'ENOENT' && log) {
-      await log(`⚠️  Could not read ${resolvedPath}: ${err.message}`, { verbose: true });
-    }
-    settings = {};
-  }
-  const existing = Array.isArray(settings.disallowedTools) ? settings.disallowedTools : [];
-  const merged = [...existing];
-  const added = [];
-  for (const tool of toBlock) {
-    if (!merged.includes(tool)) {
-      merged.push(tool);
-      added.push(tool);
-    }
-  }
-  settings.disallowedTools = merged;
-  try {
-    await fs.mkdir(path.dirname(resolvedPath), { recursive: true });
-    await fs.writeFile(resolvedPath, JSON.stringify(settings, null, 2));
-    if (log && added.length) {
-      await log(`🧰 Added ${added.length} useless tool(s) to ${resolvedPath} disallowedTools`, { verbose: true });
-    }
-  } catch (err) {
-    if (log) await log(`⚠️  Could not write ${resolvedPath}: ${err.message}`, { verbose: true });
-  }
-  return { added, total: merged.length, path: resolvedPath };
+  const { added, total } = await updateClaudeSettings(resolvedPath, settings => {
+    const existing = settings.disallowedTools ?? [];
+    const added = toBlock.filter(tool => !existing.includes(tool));
+    settings.disallowedTools = [...existing, ...added];
+    return { changed: added.length > 0, added, total: settings.disallowedTools.length };
+  });
+  if (log && added.length) await log(`🧰 Added ${added.length} useless tool(s) to ${resolvedPath} disallowedTools`, { verbose: true });
+  return { added, total, path: resolvedPath };
 };

@@ -1,4 +1,5 @@
 /** @hive-mind-test-suite default */
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { mkdtemp, rm, writeFile, mkdir, readFile } from 'node:fs/promises';
@@ -153,11 +154,24 @@ test('external termination of a paused task retains its files without starting r
   const { state } = setup({}, { docker: 'paused' });
   const store = createSessionStore({ dir: await temporary(t) });
   monitor.setSessionStore(store);
-  monitor.trackSession(SESSION, info());
+  monitor.trackSession(SESSION, info({ messageId: 19, replyToMessageId: 18 }));
   await monitor.monitorSessions({});
   state.docker = 'exited';
   const notices = [];
-  await monitor.monitorSessions({ telegram: { sendMessage: async (_chat, message) => notices.push(message) } }, false, { lookupLinkedPullRequest: async () => null });
+  await monitor.monitorSessions(
+    {
+      telegram: {
+        sendMessage: async () => assert.fail('continuation'),
+        editMessageText: withEditReceipt(async (chat, id, inline, message) => {
+          assert.equal(chat, -100);
+          assert.equal(id, 19);
+          notices.push(message);
+        }),
+      },
+    },
+    false,
+    { lookupLinkedPullRequest: async () => null }
+  );
   const [saved] = await store.load();
   assert.equal(saved.sessionInfo.paused, undefined);
   assert.equal(saved.sessionInfo.retainedForResume, true);
@@ -246,7 +260,16 @@ test('an in-progress monitor check does not block an operator stop', async () =>
   monitor.trackSession(SESSION, info());
   const checking = Promise.withResolvers();
   const release = Promise.withResolvers();
-  const monitored = monitor.monitorSessions({}, false, {
+  const completions = [];
+  const bot = {
+    telegram: {
+      deliverCompletion: async name => {
+        completions.push(name);
+        return { message_id: 1 };
+      },
+    },
+  };
+  const monitored = monitor.monitorSessions(bot, false, {
     statusProvider: async () => {
       checking.resolve();
       return release.promise;
@@ -261,6 +284,7 @@ test('an in-progress monitor check does not block an operator stop', async () =>
     release.resolve({ exists: true, status: 'executing' });
     await monitored;
   }
+  assert.deepEqual(completions, [SESSION]);
 });
 
 test('resume after stopping retains the clone, latest AI session and cumulative disk usage', async t => {
@@ -392,7 +416,7 @@ test('Docker cleanup protects both a manually frozen task and a stopped retained
 
 test('one alert after the pause threshold and the previous progress on unpause', async () => {
   const calls = [];
-  const bot = { telegram: { editMessageText: async (...args) => calls.push(['edit', args[3]]), sendMessage: async (...args) => calls.push(['send', args[1]]) } };
+  const bot = { telegram: { editMessageText: withEditReceipt(async (...args) => calls.push(['edit', args[3]])), sendMessage: async (...args) => calls.push(['send', args[1]]) } };
   const sessionInfo = info({ paused: true, pausedAt: WHEN, messageId: 7, locale: 'en', solveProgress: { header: '⏳ Monitoring for 17m 0s' } });
   const report = now => reportDockerPause({ bot, sessionName: SESSION, sessionInfo, running: true, now: () => now, persist: () => {} });
   await report(Date.parse(WHEN));
@@ -435,7 +459,7 @@ test('Telegram resolves the configured names, URLs and replies and protects the 
     handler({
       chat: { id: chat, type: chat > 0 ? 'private' : 'supergroup' },
       from: { id },
-      telegram: { getChatMember: async () => ({ status: owner ? 'creator' : 'member' }) },
+      telegram: { getChatMember: async () => ({ status: owner ? 'creator' : 'member', user: { id } }) },
       message: { text, reply_to_message: repliedTo },
     });
   await run(handlers.pause, `/pause@Hive ${NEXT} --reason CPU incident`);
@@ -457,6 +481,22 @@ test('guard refuses a fresh launch but forwards a snapshot-derived launch', asyn
   const shim = fileURLToPath(new URL('../src/docker-retained-resume/docker', import.meta.url));
   const env = { ...process.env, HIVE_MIND_RESUME_ORIGINAL_PATH: process.env.PATH, HIVE_MIND_RESUME_DOCKER_BIN: '/bin/echo' };
   await assert.rejects(run(shim, ['run', 'alpine:3.23'], { env }), /retained Docker container is missing/);
+  const label = 'start-command.snapshot-image=start-command-resume/test:1';
+  for (const verb of ['run', 'create']) {
+    for (const args of [
+      ['alpine', '--label', label, 'start-command-resume/test:1'],
+      ['--label', label, 'alpine'],
+      ['--label', label, '--label', label, 'start-command-resume/test:1'],
+      ['--label', label, '-e', 'start-command-resume/test:1', 'alpine'],
+    ]) {
+      await assert.rejects(run(shim, [verb, ...args], { env }), /retained Docker container is missing/);
+    }
+    const runtime = ['--name', 'test-resume-1', '--label', label, '--init', '--user', 'user', '--label', 'start-command.uuid=exec', '-v', '/a b:/c', '--memory=2g', 'start-command-resume/test:1', 'sh', '-c', 'echo hello'];
+    assert.equal((await run(shim, [verb, ...runtime], { env })).stdout.trim(), [verb, ...runtime].join(' '));
+    const bound = { ...env, HIVE_MIND_RESUME_SOURCE: 'test', HIVE_MIND_RESUME_IMAGE: 'start-command-resume/test', HIVE_MIND_RESUME_UUID: 'exec' };
+    assert.equal((await run(shim, [verb, ...runtime], { env: bound })).stdout.trim(), [verb, ...runtime].join(' '));
+    for (const field of ['HIVE_MIND_RESUME_SOURCE', 'HIVE_MIND_RESUME_IMAGE', 'HIVE_MIND_RESUME_UUID']) await assert.rejects(run(shim, [verb, ...runtime], { env: { ...bound, [field]: 'other' } }), /retained Docker container is missing/);
+  }
   assert.match((await run(shim, ['run', '--label', 'start-command.snapshot-image=start-command-resume/test:1', 'start-command-resume/test:1'], { env })).stdout, /^run --label/);
 });
 
@@ -547,4 +587,77 @@ kill -KILL ${child.pid}
   const end = Date.now();
   assert.ok(end - start < 5000 && ticks > 5);
   assert.ok((await notice.promise) - end < 1500);
+});
+
+test('pending stop warns when a restart could lose the request', async () => {
+  setup();
+  const task = info({ launchPending: true, executionUuid: null });
+  monitor.trackSession(SESSION, task);
+  monitor.setSessionStore({ persist: async () => false });
+  const result = await monitor.stopTrackedDockerSession(SESSION, { force: true });
+  assert.equal(result.pending, true);
+  assert.match(result.warning, /persist task state.*restart/i);
+  assert.equal(task.stopPending.force, true);
+  assert.equal(task.stopRequestedByUser, undefined);
+});
+
+test('interrupted /stop helper preserves intent across restart and retries only the same live execution', async () => {
+  let sends = 0,
+    identity = EXECUTION;
+  setup({
+    querySessionStatus: async () => ({ exists: true, uuid: identity, sessionName: SESSION }),
+    stopIsolatedSession: async id => {
+      assert.equal(id, EXECUTION);
+      sends++;
+      return { success: sends === 2, error: sends === 1 ? 'stop helper SIGTERM' : null };
+    },
+  });
+  const task = info();
+  monitor.trackSession(SESSION, task);
+  const first = await monitor.stopTrackedDockerSession(SESSION, { requestedBy: 'operator' });
+  assert.equal(first.pending, true);
+  assert.equal(first.interrupted, true);
+  assert.equal(task.stopDeliveredAt, undefined);
+  const saved = JSON.parse(JSON.stringify(task));
+  assert.equal(saved.stopPending.executionUuid, EXECUTION);
+  identity = SESSION;
+  monitor.trackSession(SESSION, saved);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(sends, 1);
+  assert.equal(saved.executionUuid, EXECUTION);
+  assert.ok(saved.stopPending);
+  identity = EXECUTION;
+  const retried = await monitor.stopTrackedDockerSession(SESSION, saved.stopPending);
+  assert.equal(retried.success, true);
+  assert.equal(sends, 2);
+  assert.equal(saved.stopRequestedBy, 'operator');
+  assert.equal(saved.stopPending, undefined);
+});
+
+test('helper loss after task exit reports the observation without claiming the signal caused it', async () => {
+  setup({ stopIsolatedSession: async () => ({ success: false, error: 'helper SIGTERM' }) }, { docker: 'exited' });
+  const task = info();
+  monitor.trackSession(SESSION, task);
+  const response = await monitor.stopTrackedDockerSession(EXECUTION);
+  assert.equal(response.exited, true);
+  assert.match(response.warning, /helper/);
+  assert.equal(task.stopRequestedByUser, undefined);
+  assert.equal(task.stopDeliveredAt, undefined);
+  assert.equal(task.stopPending, undefined);
+});
+
+test('repeated stop helper timeouts bound mutations while retaining unresolved cancellation', async () => {
+  let sends = 0;
+  setup({
+    stopIsolatedSession: async () => {
+      sends++;
+      return { success: false, interrupted: true, error: 'deadline' };
+    },
+  });
+  const task = info();
+  monitor.trackSession(SESSION, task);
+  for (let i = 0; i < 6; i++) await monitor.stopTrackedDockerSession(EXECUTION, task.stopPending);
+  assert.equal(sends, 2);
+  assert.ok(task.stopPending);
+  assert.equal(task.stopDeliveredAt, undefined);
 });

@@ -1,5 +1,6 @@
 /** Isolation-state reconciliation; terminal evidence is scoped to each attempt. */
 import { boundedProbe } from '../../runtime/probe-deadline.mjs';
+import { linkAgentId } from '../../../recovery/identity.mjs';
 import { recoveryBlocked } from '../../../recovery/ownership.mjs';
 import { hasCgroupOom } from '../../../recovery/oom.mjs';
 import { scopeRecoveryFooter } from '../recovery-footer.mjs';
@@ -19,15 +20,29 @@ export async function getIsolationSessionState(sessionName, sessionInfo, options
     const exitFromLog = scopeRecoveryFooter(providedExitFromLog || runner.readSessionExitFromLog, sessionInfo);
     const statusId = sessionInfo.isolationBackend === 'docker' ? sessionInfo.executionUuid || sessionId : sessionId;
     let statusResult = await boundedProbe('session status', () => (statusProvider ? statusProvider(sessionId, sessionInfo) : runner.querySessionStatus(statusId, verbose)), AbortSignal.timeout(options.probeTimeoutMs ?? 30000), sessionId);
+    if (statusResult?.exists) await linkAgentId(sessionInfo, statusResult.uuid, options);
     if (isDockerIsolation(sessionInfo, statusResult)) {
+      // An operator resume can leave both the old exit and footer intact.
+      // Recheck the immutable ID before acting on either.
+      const observed = sessionInfo.observedContainerId;
+      const current = observed && (await runner.inspectDockerContainerState?.(observed, verbose));
+      if (sessionInfo.adoptedDocker && ['exited', 'dead'].includes(current) && !sessionInfo.stopRequestedByUser) {
+        const exit = await runner.readGatedExit?.(observed);
+        if (!exit || !Number.isFinite(exit.finished)) return { running: true, status: 'unknown', exitCode: null, deferred: true };
+        const status = classifyExitStatus(exit.code);
+        return { running: false, status, exitCode: exit.code, statusResult: { uuid: statusId, exists: true, dockerState: current, status, exitCode: exit.code, endTime: new Date(exit.finished).toISOString() } };
+      }
+      if (['running', 'restarting'].includes(current) && (sessionInfo.adoptedDocker || !runner.isExecutingSessionStatus?.(statusResult?.status))) {
+        return { running: true, status: 'executing', exitCode: null, statusResult: { uuid: statusId, exists: true, status: 'executing', exitCode: null, dockerState: current } };
+      }
       const reported = statusResult?.dockerState;
-      const containerName = sessionInfo.containerName || statusResult?.sessionName || sessionInfo.dockerContainerName || statusResult?.processIds?.containerId || sessionId;
+      const containerName = (observed && current !== 'removed' && sessionInfo.dockerContainerName) || sessionInfo.containerName || statusResult?.sessionName || sessionInfo.dockerContainerName || statusResult?.processIds?.containerId || sessionId;
       const history = [...new Set([...(sessionInfo.sessionNameHistory || []), ...(statusResult?.sessionNameHistory || [])])];
       const identityChanged = sessionInfo.dockerContainerName !== containerName || history.length !== (sessionInfo.sessionNameHistory?.length || 0);
       sessionInfo.dockerContainerName = containerName;
       if (history.length) sessionInfo.sessionNameHistory = history;
       if (identityChanged && options.reconcilePause) persistSnapshot();
-      let dockerState = reported && reported !== 'unknown' ? reported : await runner.inspectDockerContainerState?.(containerName, verbose);
+      let dockerState = current && current !== 'removed' ? current : reported && reported !== 'unknown' ? reported : await runner.inspectDockerContainerState?.(containerName, verbose);
       if ((!dockerState || dockerState === 'unknown') && statusResult?.paused === true) dockerState = 'paused';
       if (dockerState === 'removed' && statusResult?.processIds?.containerId && statusResult.processIds.containerId !== containerName) {
         dockerState = await runner.inspectDockerContainerState?.(statusResult.processIds.containerId, verbose);

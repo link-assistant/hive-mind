@@ -72,6 +72,7 @@ export const fetchReviewThreads = async ({ owner, repo, prNumber, commandRunner,
     }
   }
   const threads = [];
+  const cursors = new Set();
   let after = null;
   for (let page = 0; page < maxPages; page++) {
     let result;
@@ -89,11 +90,15 @@ export const fetchReviewThreads = async ({ owner, repo, prNumber, commandRunner,
     }
     const connection = data?.data?.repository?.pullRequest?.reviewThreads;
     if (!connection) return { ok: false, threads, error: data?.errors?.[0]?.message || 'no reviewThreads in the GraphQL answer' };
-    threads.push(...(connection.nodes || []).map(normalizeThread));
-    if (!connection.pageInfo?.hasNextPage || !connection.pageInfo?.endCursor) return { ok: true, threads };
-    after = connection.pageInfo.endCursor;
+    const { nodes, pageInfo } = connection;
+    if (data.errors?.length || !Array.isArray(nodes) || typeof pageInfo?.hasNextPage !== 'boolean' || nodes.some(node => !node?.id || typeof node.isResolved !== 'boolean' || typeof node.comments?.nodes?.[0]?.body !== 'string')) return { ok: false, threads, error: 'Incomplete review thread response' };
+    threads.push(...nodes.map(normalizeThread));
+    if (!pageInfo.hasNextPage) return { ok: true, threads };
+    after = pageInfo.endCursor;
+    if (!after || cursors.has(after)) return { ok: false, threads, error: 'Invalid review thread cursor' };
+    cursors.add(after);
   }
-  return { ok: true, threads, truncated: true };
+  return { ok: false, threads, truncated: true, error: 'Review thread page limit reached' };
 };
 
 /** Threads still waiting for a fix, whatever their age or author. Threads opened by hive-mind's own status comments are skipped. */

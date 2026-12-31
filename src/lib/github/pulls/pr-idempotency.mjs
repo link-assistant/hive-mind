@@ -1,5 +1,7 @@
 #!/usr/bin/env node
-import { currentHost } from '../../git-hosting/context.mjs';
+import { shellQuote } from '../../runtime/shell-command.mjs';
+import { confirmedExecOutput } from '../../runtime/exec-receipt.mjs';
+import { currentHost, pullUrlFor } from '../../git-hosting/context.mjs';
 
 /**
  * Make `gh pr create` safe to retry.
@@ -44,6 +46,15 @@ export const isPullRequestAlreadyExistsError = error => {
   return (text.includes('merge request') || text.includes('pull request')) && text.includes('already exists');
 };
 
+// Both creation readback and duplicate recovery must identify the same request.
+export function matchesPullRequest(row, { owner, repo, headRef, source, base, expectedSha }) {
+  if (!Number.isSafeInteger(row?.number) || row.number < 1 || row.state !== 'OPEN' || typeof row.url !== 'string' || row.url.toLowerCase() !== pullUrlFor(owner, repo, row.number).toLowerCase()) return false;
+  if (row.headRefName !== headRef.split(':').at(-1)) return false;
+  const actual = row.headRepository?.nameWithOwner || `${row.headRepositoryOwner?.login}/${row.headRepository?.name}`;
+  const expected = source || (headRef.includes(':') ? headRef.split(':')[0] + (currentHost().name === 'github' ? '/' + repo : '') : owner + '/' + repo);
+  return actual.toLowerCase() === expected.toLowerCase() && (!base || row.baseRefName === base) && (!expectedSha || row.headRefOid === expectedSha);
+}
+
 /**
  * Look up the pull request that already exists for `headRef`.
  *
@@ -60,15 +71,19 @@ export const isPullRequestAlreadyExistsError = error => {
  * @param {(msg: string, options?: object) => Promise<void>|void} [params.log]
  * @returns {Promise<string|null>} PR URL, or null when none could be resolved.
  */
-export const findExistingPullRequestUrl = async ({ owner, repo, headRef, execGh, log = null }) => {
+export const findExistingPullRequestUrl = async options => {
+  const { owner, repo, headRef, execGh, log } = options;
   const branch = currentHost().name === 'github' && String(headRef || '').includes(':') ? String(headRef).split(':').pop() : String(headRef || '');
   if (!branch) return null;
   try {
-    const { stdout } = await execGh(`gh pr list --repo ${owner}/${repo} --head ${branch} --state all --limit 1 --json url,number,state`, {
+    const ref = /^[\w./:-]+$/.test(branch) ? branch : shellQuote(branch);
+    const result = await execGh(`gh pr list --repo ${owner}/${repo} --head ${ref} --state open --limit 100 --json url,number,state,headRefName,headRefOid,baseRefName,headRepository,headRepositoryOwner`, {
       label: 'gh pr list (existing PR lookup)',
     });
-    const parsed = JSON.parse((stdout || '[]').toString().trim() || '[]');
-    const first = Array.isArray(parsed) ? parsed[0] : null;
+    if (!confirmedExecOutput(result)) return null;
+    const parsed = JSON.parse(result.stdout);
+    const matches = Array.isArray(parsed) && parsed.length < 100 ? parsed.filter(row => matchesPullRequest(row, options)) : [];
+    const first = matches.length === 1 ? matches[0] : null;
     if (first?.url) {
       if (log) await Promise.resolve(log(`   Recovered existing PR #${first.number} (${first.state}) for head ${branch}: ${first.url}`));
       return first.url;

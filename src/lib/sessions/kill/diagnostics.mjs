@@ -5,7 +5,7 @@
  * as Hive Mind could say, because nothing ever looked at the machine state — even
  * though every ingredient was already being collected and thrown away:
  *
- *   - `src/lib/cli/solve/resource-diagnostics.mjs` writes `📈 [RESOURCES]` markers
+ *   - `src/lib/cli/solve/resource-sampling.mjs` writes `📈 [RESOURCES]` markers
  *     (memory available/total, disk used percent) into every session log;
  *   - the bot records the same snapshot every heartbeat;
  *   - on Linux the kernel exposes the ground truth in
@@ -22,18 +22,20 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2134
  */
 
+import { hasKills } from '../../../recovery/oom.mjs';
 import fsPromises from 'fs/promises';
 import { exec as execCallback } from 'child_process';
 import { promisify } from 'util';
 import { t } from '../../i18n/i18n.mjs';
-import { formatBytes, formatHeapUsage, parseResourceMarkers } from '../../cli/solve/resource-diagnostics.mjs';
-import { readExitMarkers, findFatalMemoryMarker, isQuotedMemoryReason } from '../../runtime/child-exit.mjs';
+import { formatBytes, formatHeapUsage, parseResourceMarkers } from '../../cli/solve/resource-sampling.mjs';
+import { readExitMarkers, findFatalMemoryMarker, isQuotedMemoryReason, stripSessionLogPrefix } from '../../runtime/child-exit.mjs';
 import { readLogTextBounded } from '../../logging/bounded-read.mjs';
 import { describeSolveProgressForDiagnostics, parseSolveProgressEvent } from '../../cli/solve/progress.mjs'; // Issue #4091
 
 const exec = promisify(execCallback);
 
 export const KILL_CAUSE_OUT_OF_MEMORY = 'out-of-memory';
+export const KILL_CAUSE_DISK_QUOTA = 'disk-quota';
 export const KILL_CAUSE_DISK_FULL = 'disk-full';
 export const KILL_CAUSE_FORCED_KILL = 'forced-kill';
 export const KILL_CAUSE_UNKNOWN = 'unknown';
@@ -308,23 +310,19 @@ function describeDisk(disk, timestamp) {
   return `disk ${disk?.path || '/'}: ${parts.join(' ')}${at}`;
 }
 
-const DISK_FULL_LINE_PATTERN = /\bENOSPC\b|no space left on device/i;
-const DISK_FULL_LINE_MAX_LENGTH = 300;
-
-/**
- * Issue #2303: the last line of a log that reports the disk as full
- * (`ENOSPC` / "No space left on device"). Scans from the end, because the line
- * that matters is the one written as the session died.
- *
- * @param {string|null} logText
- * @returns {{line: string}|null}
- */
+// Keep only a normalized refusal. A nested result can quote arbitrary
+// historical failures, command arguments and private paths.
+const STORAGE_REFUSAL = /(?:^|[:(]\s*|\berror\s+)(ENOSPC|no space left on device|EDQUOT|disk quota exceeded)\b/i;
 export function findDiskFullMarker(logText) {
   if (typeof logText !== 'string' || !logText) return null;
   const lines = logText.split('\n');
   for (let index = lines.length - 1; index >= 0; index--) {
-    const line = lines[index].trim();
-    if (line && DISK_FULL_LINE_PATTERN.test(line)) return { line: line.length > DISK_FULL_LINE_MAX_LENGTH ? `${line.slice(0, DISK_FULL_LINE_MAX_LENGTH)}…` : line };
+    const raw = lines[index];
+    if (!/ENOSPC|EDQUOT|no space left|disk quota/i.test(raw) || isQuotedMemoryReason(raw)) continue;
+    const line = stripSessionLogPrefix(raw).replace(/^\[STDERR\]\s*/i, '');
+    const refusal = line.match(STORAGE_REFUSAL)?.[1];
+    if (!refusal) continue;
+    return /quota|EDQUOT/i.test(refusal) ? { code: 'EDQUOT', line: 'EDQUOT: disk quota exceeded' } : { code: 'ENOSPC', line: 'ENOSPC: no space left on device' };
   }
   return null;
 }
@@ -402,12 +400,12 @@ export function describeKillCause({ logText = null, resourceMarkers = null, oomK
   // processes the OOM killer took there — one OOM event can take several.
   const cgroupMarker = selectLastCgroupResourceMarker(parsed);
   const cgroupLine = describeCgroupMemory(cgroupMarker?.cgroupMemory);
-  if (cgroupLine && !(reportedCgroupMemory?.oomKills > 0 && !cgroupMarker.cgroupMemory.oomKills)) evidence.push(`last session container cgroup reading — ${cgroupLine}${cgroupMarker.timestamp ? ` at ${cgroupMarker.timestamp}` : ''} (phase \`${cgroupMarker.phase}\`)`);
+  if (cgroupLine && !(hasKills(reportedCgroupMemory) && !cgroupMarker.cgroupMemory.oomKills)) evidence.push(`last session container cgroup reading — ${cgroupLine}${cgroupMarker.timestamp ? ` at ${cgroupMarker.timestamp}` : ''} (phase \`${cgroupMarker.phase}\`)`);
   const reportedCgroupLine = describeCgroupMemory(reportedCgroupMemory);
   if (reportedCgroupLine) evidence.push(`start-command watcher container cgroup reading — ${reportedCgroupLine}`);
   // Either source can miss the final increment when the cgroup disappears.
   // A zero in one sample must not erase a positive task observation in another.
-  const taskCgroupOomObserved = reportedCgroupMemory?.oomKills > 0 || cgroupMarker?.cgroupMemory?.oomKills > 0;
+  const taskCgroupOomObserved = hasKills(reportedCgroupMemory) || hasKills(cgroupMarker?.cgroupMemory);
   if (oomKilled) evidence.push('container reports `State.OOMKilled = true` (an OOM event hit the container cgroup)');
   if (monitorOomKills !== null && monitorOomKills > 0) evidence.push(`${system?.sessionScoped === true ? 'session' : 'monitor'} cgroup \`memory.events\` reports ${monitorOomKills} OOM kill(s)${system?.sessionScoped === true ? '' : ' (not attributed to this task)'}`);
   const systemMemoryLine = describeMemory(system?.memory, null);
@@ -431,16 +429,14 @@ export function describeKillCause({ logText = null, resourceMarkers = null, oomK
   const cgroupEvidence = mainOom || oomKilled || taskCgroupOomObserved || cgroupOomKills > 0 || victims.length > 0;
   const stoppedByOperator = Boolean(stopRequestedByUser || (interrupt && !cgroupEvidence && [null, 130, 137, 143].includes(exitCode)));
   if (wrapped) evidence.unshift(`${child.tool} exited 137 (SIGKILL${cgroupEvidence ? ', cgroup OOM evidence' : ''}). The solve wrapper exited 1.`);
-  if (stoppedByOperator) {
-    if (interrupt) evidence.unshift('The solve interrupt handler ran.');
-    if (exitCode === 137) {
-      if (autoCommit === 'start' || (interrupt && !autoCommit)) evidence.unshift('⚠️ SIGKILL interrupted shutdown. Auto-commit and push are unconfirmed. Edits may exist only in the stopped container. Preserve it until you verify the PR branch.');
-      if (logUpload === 'start' || (!logUpload && lastPhase?.includes('uploading-log'))) evidence.unshift('SIGKILL may have cut off the log upload.');
-    }
+  if (stoppedByOperator && interrupt) evidence.unshift('The solve interrupt handler ran.');
+  if (exitCode === 137 || wrapped) {
+    if (!autoCommit || autoCommit === 'start') evidence.unshift('⚠️ SIGKILL interrupted shutdown. Auto-commit and push are unconfirmed. Edits may exist only in the stopped container. Preserve it until you verify the PR branch.');
+    if (logUpload === 'start' || (!logUpload && lastPhase?.includes('uploading-log'))) evidence.unshift('SIGKILL may have cut off the log upload.');
   }
   const fatalMemoryMarker = abnormalExit && (!cgroupEvidence || exitCode === 134) && !stoppedByOperator ? findFatalMemoryMarker(logText) : null;
   const diskFullMarker = abnormalExit ? findDiskFullMarker(logText) : null;
-  if (diskFullMarker) evidence.push(`the log reports a full disk: \`${diskFullMarker.line}\``);
+  if (diskFullMarker) evidence.push(`the log reports a storage refusal: \`${diskFullMarker.line}\``);
   if (fatalMemoryMarker) {
     evidence.push(`the ${fatalMemoryMarker.runtime} runtime aborted on its own heap limit: \`${fatalMemoryMarker.line}\` (a self-abort is invisible to \`docker inspect\` and to cgroup OOM counters)`);
   }
@@ -498,6 +494,8 @@ export function describeKillCause({ logText = null, resourceMarkers = null, oomK
     cause = KILL_CAUSE_FORCED_KILL;
   } else if (victims.length > 0 || (cgroupOomKills !== null && cgroupOomKills > 0) || containerOomExplainsExit || memoryExhausted || fatalMemoryMarker || heapExhausted || reportedMemoryExhaustion) {
     cause = KILL_CAUSE_OUT_OF_MEMORY;
+  } else if (diskFullMarker?.code === 'EDQUOT') {
+    cause = KILL_CAUSE_DISK_QUOTA;
   } else if (diskFull) {
     cause = KILL_CAUSE_DISK_FULL;
   } else if (exitCode !== null && exitCode > 128) {
@@ -526,6 +524,8 @@ export function describeKillCause({ logText = null, resourceMarkers = null, oomK
   } else if (cause === KILL_CAUSE_OUT_OF_MEMORY) {
     const victim = victims.length > 0 ? `, kernel OOM killer terminated \`${victims[victims.length - 1].comm || 'unknown'}\` (pid ${victims[victims.length - 1].pid ?? '?'})` : '';
     summary = `out of memory${memoryLine ? ` — ${memoryLine}` : ''}${victim}`;
+  } else if (cause === KILL_CAUSE_DISK_QUOTA) {
+    summary = diskFullMarker.line;
   } else if (cause === KILL_CAUSE_DISK_FULL) {
     const fullDiskLine = markerDiskFull ? diskLine : observedDiskFull ? `host ${observedDiskLine}` : diskFullMarker ? `\`${diskFullMarker.line}\`` : diskLine;
     summary = `disk full${fullDiskLine ? ` — ${fullDiskLine}` : ''}`;

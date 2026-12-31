@@ -89,6 +89,18 @@ async function run(p, defaultRepo, values, o, fields) {
   const target = { ...repo, type: kind === 'pr' ? 'pull' : 'issue', number: url?.number || id };
   if (url && url.type !== target.type) throw new Error('Wrong entity type');
   const keys = o.json?.split(',') || [];
+  if (kind === 'issue' && (action === 'create' || (action === 'view' && keys.includes('number') && keys.includes('url')))) {
+    target.requireIssueReceipt = true;
+    target.requireIssueBody = keys.includes('body');
+    target.requireIssueState = action === 'view' && keys.includes('state');
+  }
+  // Queue reads require native identities before display defaults are applied.
+  if (['list', 'view'].includes(action) && ['url', 'labels', 'state', 'number', 'createdAt'].every(key => keys.includes(key))) {
+    if (kind === 'issue') target.requireIssueReceipt = true;
+    else target.requirePullLinks = true;
+    target.requireMergeIdentity = true;
+  }
+  if (kind === 'pr' && action === 'view' && ['number', 'url', 'mergedAt', 'state', 'headRefOid'].every(key => keys.includes(key))) target.requirePullState = true;
   const needsChecks = p.bb && kind === 'pr' && keys.some(key => ['mergeable', 'mergeStateStatus'].includes(key));
   const needsLabels = p.bb && keys.includes('labels') && !(action === 'list' && o.labels?.length);
   async function addBitbucketFields(row) {
@@ -97,7 +109,8 @@ async function run(p, defaultRepo, values, o, fields) {
     if (needsLabels) row.labels = await p.labels(item);
   }
   if (action === 'list') {
-    const rows = await p.listEntities({ ...target, head: o.head, state: o.state, label: o.labels?.join(','), limit: o.search || o.base || o.author ? undefined : limit });
+    const requirePullLinks = kind === 'pr' && (keys.includes('body') || /(?:linked:issue-|#)\d+/.test(o.search || ''));
+    const rows = await p.listEntities({ ...target, requirePullLinks, head: o.head, state: o.state, label: o.labels?.join(','), limit: o.search || o.base || o.author ? undefined : limit });
     const matches = rows.filter(row => searchMatches(row, o.search, target) && (!o.base || o.base === row.baseRefName) && (!o.author || o.author === row.author?.login)).slice(0, limit);
     if (needsChecks || needsLabels) {
       for (const row of matches) await addBitbucketFields(row);
@@ -156,8 +169,8 @@ async function run(p, defaultRepo, values, o, fields) {
     const files = await pullFiles(p, target);
     return files.map(file => (o['name-only'] ? file.filename : `diff --git a/${file.previous_filename || file.filename} b/${file.filename}\n${file.patch || ''}`)).join('\n');
   }
-  if (action === 'merge') return p.mergePullRequest({ ...target, method: o.squash ? 'squash' : o.rebase ? 'rebase' : 'merge', sha: o['match-head-commit'], deleteBranch: o['delete-branch'] });
-  if (action === 'ready') return (await p.savePull({ ...target, draft: !!o.undo })).url;
+  if (kind === 'pr' && action === 'merge') return p.mergePullRequest({ ...target, method: o.squash ? 'squash' : o.rebase ? 'rebase' : 'merge', sha: o['match-head-commit'], deleteBranch: o['delete-branch'] });
+  if (kind === 'pr' && action === 'ready') return (await p.savePull({ ...target, draft: !!o.undo })).url;
   if (['create', 'edit', 'close', 'reopen'].includes(action)) {
     const state = action === 'close' ? 'closed' : action === 'reopen' ? 'open' : undefined;
     let labels = o.labels;

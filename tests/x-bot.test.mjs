@@ -44,7 +44,7 @@ test('outgoing payloads are fixed plain text, never arbitrary strings, domains o
     assert.equal(url, 'https://api.x.com/2/tweets');
     assert.equal(init.method, 'POST');
     posts.push(JSON.parse(init.body));
-    return globalThis.Response.json({});
+    return globalThis.Response.json({ data: { id: '2', text: posts.at(-1).text } });
   });
   for (const status of ['running', 'queued', 'completed https://github.com', 'example.com', 'http://example.org']) await assert.rejects(x.reply('1', status));
   await assert.rejects(x.reply('example.org', 'completed'));
@@ -88,7 +88,7 @@ test('paginated mentions use the saved cursor on restart and respect persistent 
     try {
       await bot.poll();
     } finally {
-      bot.close();
+      await bot.close();
     }
   };
   await poll();
@@ -121,7 +121,7 @@ test('dry run previews without writes, live poll follows a real LINO solve to co
   const options = { directory, x, parse, botId, sinceId: '1', log: message => logs.push(message) };
   const preview = await openPoller({ ...options, dryRun: true, connect: () => assert.fail() });
   await preview.poll();
-  preview.close();
+  await preview.close();
   assert.match(logs[0], /would enqueue .*issues\/42.*Solve finished/);
   const started = Promise.withResolvers();
   const done = Promise.withResolvers();
@@ -188,4 +188,26 @@ test('manager supervisor isolates credentials and restarts the X process indepen
     run_with_x_bot bash -c 'echo "Primary $TELEGRAM_BOT_TOKEN \${X_ACCESS_TOKEN:-none}"'`;
   const { stdout } = await exec('bash', ['-c', script], { cwd: dir, env: { ...process.env, X_ACCESS_TOKEN: 'client', TELEGRAM_BOT_TOKEN: 'primary' } });
   assert.deepEqual(stdout.trim().split('\n').sort(), ['Primary primary none', 'X client none', 'X client none']);
+});
+
+test('a paid write needs a matching ID and text without a partial error and is never repeated', async () => {
+  for (const payload of [{}, { errors: [{}], data: { id: '2', text: 'Solve finished' } }, { data: { id: '3', text: 'stale' } }, { data: { text: 'Solve finished' } }]) {
+    let calls = 0;
+    const client = xClient({ botId, token: 'test' }, async () => {
+      calls++;
+      return globalThis.Response.json(payload);
+    });
+    await assert.rejects(client.reply('1', 'completed'), /unconfirmed/);
+    assert.equal(calls, 1);
+  }
+});
+test('malformed X pages and conflicting link expansions cannot advance a task', async () => {
+  for (const page of [{}, { errors: { message: 'denied' }, data: [] }, { data: [null] }, { data: [], meta: { next_token: 45 } }]) {
+    const client = xClient({ botId, token: 'test' }, async () => globalThis.Response.json(page));
+    await assert.rejects(client.mentions('1'), /Invalid X/);
+  }
+  const mention = command('2');
+  mention.entities.urls.push({ ...mention.entities.urls[0], expanded_url: issue + '2' });
+  assert.equal(parse(mention), null);
+  assert.equal(parse({ ...mention, text: 5 }), null);
 });

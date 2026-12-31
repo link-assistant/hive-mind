@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { networkFailure } from '../../network/policy.mjs';
+import { summarizeRunStates } from '../../../ci-state/lib/states.mjs';
 import { supersededFailures } from '../../../ci-state/lib/provider.mjs';
 import { pullUrlFor as hostingPullUrl } from '../../git-hosting/context.mjs';
 import { currentHost, conversationPath } from '../../git-hosting/context.mjs';
@@ -307,42 +309,37 @@ export const checkForNonBotComments = async (owner, repo, prNumber, issueNumber,
       return comments;
     };
 
-    // Fetch PR conversation comments
-    const prCommentsResult = await commandRunner`gh api ${conversationPath(owner, repo, prNumber)} --paginate`;
-    let prComments = [];
-    if (prCommentsResult.code === 0 && prCommentsResult.stdout?.toString()) {
-      prComments = markReviewBotFeedback('issue_comment', JSON.parse(prCommentsResult.stdout.toString() || '[]'));
-    }
-
-    // Fetch PR review comments (inline code comments)
-    const prReviewCommentsResult = await commandRunner`gh api repos/${owner}/${repo}/pulls/${prNumber}/comments --paginate`;
-    let prReviewComments = [];
-    if (prReviewCommentsResult.code === 0 && prReviewCommentsResult.stdout?.toString()) {
-      prReviewComments = markReviewBotFeedback('review_comment', JSON.parse(prReviewCommentsResult.stdout.toString() || '[]'));
-    }
-
-    // Fetch issue comments if we have an issue number
-    let issueComments = [];
-    if (issueNumber && (issueNumber !== prNumber || currentHost().name !== 'github')) {
-      const issueCommentsResult = await commandRunner`gh api repos/${owner}/${repo}/issues/${issueNumber}/comments --paginate`;
-      if (issueCommentsResult.code === 0 && issueCommentsResult.stdout?.toString()) {
-        issueComments = JSON.parse(issueCommentsResult.stdout.toString() || '[]');
+    const failures = [];
+    async function read(source, request) {
+      try {
+        const result = await request();
+        if (result?.code !== 0) {
+          failures.push(networkFailure({ message: result?.stderr?.toString() }, { cli: true, stage: source }));
+          return [];
+        }
+        const rows = JSON.parse(result.stdout?.toString());
+        if (!Array.isArray(rows)) throw new SyntaxError('Invalid response');
+        return rows.filter(row => {
+          const review = source === 'reviews';
+          // GitLab returns current approvals without a submission event.
+          // Bitbucket identifies the participant instead of a review object.
+          if (review && currentHost().name !== 'github' && row?.user && row.state === 'APPROVED' && !row.body) return false;
+          if (review && currentHost().name === 'bitbucket' && !row?.id && row?.user?.uuid) row.id = `participant:${row.user.uuid}:${row.submitted_at}`;
+          const pending = review && ['PENDING', 'DISMISSED'].includes(row?.state);
+          const date = review ? row?.submitted_at : row?.created_at;
+          if (row?.id && (pending || (Number.isFinite(Date.parse(date)) && (review ? typeof row.state === 'string' : typeof row.body === 'string')))) return true;
+          if (failures.at(-1)?.stage !== source) failures.push({ stage: source, code: 'invalid-response' });
+          return false;
+        });
+      } catch (error) {
+        failures.push(error instanceof SyntaxError ? { stage: source, code: 'invalid-response' } : networkFailure(error, { cli: true, stage: source }));
+        return [];
       }
     }
-
-    // Issue #4082 (cases 1, 3): a submitted review (BLOCK / changes needed)
-    // lives in pulls/N/reviews, which this check never read, so a review
-    // posted after "Ready to merge" needed a manual restart. Its own failure
-    // must not hide the comments read above.
-    let reviews = [];
-    try {
-      const reviewsResult = await commandRunner`gh api repos/${owner}/${repo}/pulls/${prNumber}/reviews --paginate`;
-      if (reviewsResult.code === 0 && reviewsResult.stdout?.toString()) {
-        reviews = reviewsAsFeedbackComments(JSON.parse(reviewsResult.stdout.toString() || '[]'), isBot, isReviewBot);
-      }
-    } catch (reviewsError) {
-      if (verbose) console.log(`[VERBOSE] Could not read pull request reviews: ${reviewsError.message}`);
-    }
+    const prComments = markReviewBotFeedback('issue_comment', await read('conversation', () => commandRunner`gh api ${conversationPath(owner, repo, prNumber)} --paginate`));
+    const prReviewComments = markReviewBotFeedback('review_comment', await read('inline', () => commandRunner`gh api repos/${owner}/${repo}/pulls/${prNumber}/comments --paginate`));
+    const issueComments = issueNumber && (issueNumber !== prNumber || currentHost().name !== 'github') ? await read('issue', () => commandRunner`gh api repos/${owner}/${repo}/issues/${issueNumber}/comments --paginate`) : [];
+    const reviews = reviewsAsFeedbackComments(await read('reviews', () => commandRunner`gh api repos/${owner}/${repo}/pulls/${prNumber}/reviews --paginate`), isBot, isReviewBot);
 
     // Combine all comments
     const allComments = [...prComments, ...prReviewComments, ...issueComments, ...reviews];
@@ -379,6 +376,7 @@ export const checkForNonBotComments = async (owner, repo, prNumber, issueNumber,
     return {
       hasNewComments: newNonBotComments.length > 0,
       comments: newNonBotComments,
+      ...(failures.length ? { incomplete: true, failures } : {}),
     };
   } catch (error) {
     reportError(error, {
@@ -388,7 +386,7 @@ export const checkForNonBotComments = async (owner, repo, prNumber, issueNumber,
       prNumber,
       operation: 'fetch_comments',
     });
-    return { hasNewComments: false, comments: [] };
+    return { hasNewComments: false, comments: [], incomplete: true, failures: [networkFailure(error, { stage: 'feedback' })] };
   }
 };
 
@@ -606,6 +604,15 @@ export const getMergeBlockers = async (owner, repo, prNumber, verbose = false, c
 
   // Use detailed CI status to distinguish between all possible states
   const ciStatus = await getDetailedCIStatus(owner, repo, prNumber, verbose);
+  const unknownWorkflow = message => ({ blockers: [{ type: 'ci_pending', message, details: [] }], ciStatus, noCiConfigured: false, noCiTriggered: false });
+  const missingBillingEvidence = diagnosis => {
+    const message = 'Cannot verify billing evidence. Check Actions and Checks access and confirm the current PR head.';
+    if (!/HTTP (401|403|404|410)\b/i.test(diagnosis?.message) || /rate limit/i.test(diagnosis.message)) return unknownWorkflow(message);
+    return { blockers: [{ type: 'terminal_github_entity_error', message, details: [] }], ciStatus, noCiConfigured: false, noCiTriggered: false };
+  };
+  const stopForCapacity = details => ({ blockers: [{ type: 'ci_runner_capacity', terminal: true, message: 'GitHub Actions reported constrained runner capacity. Queued jobs retain their place.', details }], ciStatus, noCiConfigured: false, noCiTriggered: false });
+  const capacity = ciStatus.checks?.filter(check => check.runnerCapacity && check.sha === ciStatus.sha);
+  if (capacity?.length) return stopForCapacity(capacity.map(check => check.name));
 
   if (ciStatus.status === 'no_checks') {
     // No CI checks exist yet - this could be:
@@ -635,7 +642,7 @@ export const getMergeBlockers = async (owner, repo, prNumber, verbose = false, c
     // run waiting for approval, or GitHub Actions disabled for a pull request that would
     // trigger CI, stops the wait at once. Out-of-band runs (workflow_dispatch, schedule, …)
     // are not part of the PR merge state: they never keep this branch waiting.
-    const commitRuns = await getWorkflowRunsForSha(owner, repo, ciStatus.sha, verbose);
+    const commitRuns = await getWorkflowRunsForSha(owner, repo, ciStatus.sha, verbose, { throwOnError: true });
     const terminalCi = await findTerminalCommitCiBlocker({ owner, repo, prNumber, sha: ciStatus.sha, runs: commitRuns, verbose });
     if (terminalCi.outOfBandRuns.length > 0) {
       await log(formatAligned('ℹ️', 'Ignoring out-of-band runs:', terminalCi.outOfBandRuns.map(run => `${run.name} (${run.event}, ${run.status}${run.conclusion ? `/${run.conclusion}` : ''})`).join(', '), 2));
@@ -768,6 +775,7 @@ export const getMergeBlockers = async (owner, repo, prNumber, verbose = false, c
 
           // Issue #1480: Parse workflow files for PR triggers (used in both grace period and post-grace checks)
           const prTriggers = await checkWorkflowsHavePRTriggers(owner, repo, verbose, ciStatus.sha || prBranchRef);
+          if (prTriggers.lookupFailed) return unknownWorkflow('Cannot verify workflow triggers. Check Actions and repository content access for the current head.');
 
           // Issue #1480: If .github/workflows folder doesn't exist or has no workflow files,
           // that's a definitive signal — no CI/CD will execute, skip grace period entirely
@@ -799,6 +807,7 @@ export const getMergeBlockers = async (owner, repo, prNumber, verbose = false, c
               const MAX_NO_RUNS_CHECKS_WITH_CI_HISTORY = 10;
               if (checkCount < MAX_NO_RUNS_CHECKS_WITH_CI_HISTORY) {
                 const previousCI = await checkPreviousPRCommitsHadCI(owner, repo, prNumber, ciStatus.sha, verbose);
+                if (previousCI.lookupFailed) return unknownWorkflow('Cannot verify previous CI runs. Check commit history and Actions permissions.');
                 if (previousCI.hadPreviousCI) {
                   // Previous commits had CI — this commit should too, keep waiting
                   await log(formatAligned('⚠️', 'CI history signal:', `${previousCI.previousCommitsWithCI} previous commit(s) had CI runs — extending wait (check ${checkCount}/${MAX_NO_RUNS_CHECKS_WITH_CI_HISTORY})`, 2));
@@ -875,7 +884,7 @@ export const getMergeBlockers = async (owner, repo, prNumber, verbose = false, c
     // We must verify that all expected workflow runs have actually completed.
     // Issue #4258: an out-of-band run (workflow_dispatch, schedule, …) is not part of the PR
     // merge state, so a queued one must not hold a green pull request forever.
-    const successRuns = await getWorkflowRunsForSha(owner, repo, ciStatus.sha, verbose);
+    const successRuns = await getWorkflowRunsForSha(owner, repo, ciStatus.sha, verbose, { throwOnError: true });
     const successTerminal = await findTerminalCommitCiBlocker({ owner, repo, prNumber, sha: ciStatus.sha, runs: successRuns, probeActions: false, verbose });
     const workflowRuns = successTerminal.relevantRuns;
 
@@ -883,7 +892,7 @@ export const getMergeBlockers = async (owner, repo, prNumber, verbose = false, c
       blockers.push(successTerminal.blocker);
     } else if (workflowRuns.length > 0) {
       // Workflow runs exist — check if any are still running
-      const incompleteRuns = workflowRuns.filter(r => r.status !== 'completed');
+      const { incompleteRuns, failedChecks, allPassed } = summarizeRunStates(workflowRuns);
       if (incompleteRuns.length > 0) {
         // Some workflow runs are still in progress — more check-runs may appear
         if (verbose) {
@@ -894,14 +903,18 @@ export const getMergeBlockers = async (owner, repo, prNumber, verbose = false, c
           message: `CI checks show success (${ciStatus.passedChecks.length} passed) but ${incompleteRuns.length} workflow run(s) still in progress — waiting for all to complete`,
           details: incompleteRuns.map(r => r.name),
         });
+      } else if (failedChecks.length) {
+        blockers.push({ type: 'ci_failure', message: 'A pull request workflow failed despite passing checks.', details: failedChecks.map(run => run.name + ' (' + run.conclusion + ')') });
+      } else if (!allPassed) {
+        return unknownWorkflow('Cannot verify successful completion of every pull request workflow. Check run conclusions for the current head.');
       }
-      // All workflow runs completed — the check-runs we see are the final set, trust the 'success' status
     } else {
       // No workflow runs for this SHA — the passed checks are from external services only
       // (e.g., CodeFactor, Codecov). Check if the repo has workflows that should produce runs.
       const repoWorkflows = await getActiveRepoWorkflows(owner, repo, verbose);
       if (repoWorkflows.hasWorkflows) {
         const prTriggers = await checkWorkflowsHavePRTriggers(owner, repo, verbose, ciStatus.sha || prBranchRef);
+        if (prTriggers.lookupFailed) return unknownWorkflow('Cannot verify workflow triggers. Check Actions and repository content access for the current head.');
         // Issue #4258: external checks passed, but with GitHub Actions disabled the PR's own
         // workflows can never run — a CI-verified mergeable state cannot be reached.
         const actionsCi = prTriggers.hasPRTriggers ? await findTerminalCommitCiBlocker({ owner, repo, prNumber, sha: ciStatus.sha, runs: successRuns, verbose }) : null;
@@ -941,7 +954,7 @@ export const getMergeBlockers = async (owner, repo, prNumber, verbose = false, c
     // Issue #4258: a check waits for a maintainer to approve its workflow run (action_required as
     // status or conclusion). Waiting or restarting the AI cannot change that: stop with an explicit
     // ci_approval_required blocker. Only an out-of-band run's approval is ignored.
-    const approvalRuns = await getWorkflowRunsForSha(owner, repo, ciStatus.sha, verbose);
+    const approvalRuns = await getWorkflowRunsForSha(owner, repo, ciStatus.sha, verbose, { throwOnError: true });
     const approvalCi = await findTerminalCommitCiBlocker({ owner, repo, prNumber, sha: ciStatus.sha, runs: approvalRuns, approvalChecks: ciStatus.approvalChecks, probeActions: false, verbose });
     if (approvalCi.blocker) {
       await log(formatAligned('🛑', 'CI approval required:', approvalCi.blocker.details.join(', '), 2));
@@ -976,7 +989,9 @@ export const getMergeBlockers = async (owner, repo, prNumber, verbose = false, c
   } else if (ciStatus.status === 'cancelled') {
     // All non-passed checks are cancelled or stale (no genuine failures)
     // First check if this is actually a billing limit issue (billing-limited jobs may appear as cancelled)
-    const billingCheck = await checkForBillingLimitError(owner, repo, prNumber, verbose);
+    const billingCheck = await checkForBillingLimitError(owner, repo, prNumber, verbose, ciStatus.sha);
+    if (billingCheck.coverage === 'unavailable' && !billingCheck.isBillingLimitError) return missingBillingEvidence(billingCheck.diagnosis);
+    if (billingCheck.runnerCapacity && billingCheck.sha === ciStatus.sha) return stopForCapacity([billingCheck.runnerCapacity]);
     if (billingCheck.isBillingLimitError) {
       blockers.push({
         type: 'billing_limit',
@@ -1003,7 +1018,7 @@ export const getMergeBlockers = async (owner, repo, prNumber, verbose = false, c
         return `${c.name}${concPart}${urlPart}`;
       });
 
-      const cancelledWorkflowRuns = await getWorkflowRunsForSha(owner, repo, ciStatus.sha, verbose);
+      const cancelledWorkflowRuns = await getWorkflowRunsForSha(owner, repo, ciStatus.sha, verbose, { throwOnError: true });
       const { classification, incompleteRuns, failedRuns } = classifyCancelledCIByWorkflowRuns({ runs: cancelledWorkflowRuns });
 
       if (classification === 'pending') {
@@ -1043,7 +1058,9 @@ export const getMergeBlockers = async (owner, repo, prNumber, verbose = false, c
     }
   } else if (ciStatus.status === 'failure') {
     // Some checks genuinely failed - check if it's billing limits first
-    const billingCheck = await checkForBillingLimitError(owner, repo, prNumber, verbose);
+    const billingCheck = await checkForBillingLimitError(owner, repo, prNumber, verbose, ciStatus.sha);
+    if (billingCheck.coverage === 'unavailable' && !billingCheck.isBillingLimitError) return missingBillingEvidence(billingCheck.diagnosis);
+    if (billingCheck.runnerCapacity && billingCheck.sha === ciStatus.sha) return stopForCapacity([billingCheck.runnerCapacity]);
 
     if (billingCheck.isBillingLimitError) {
       blockers.push({

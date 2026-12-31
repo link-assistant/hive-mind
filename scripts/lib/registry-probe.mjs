@@ -125,7 +125,7 @@ export function parseImageReference(reference) {
  */
 export async function request({ url, method = 'GET', headers = {}, fetchImpl = fetch, timeoutMs = DEFAULT_TIMEOUT_MS }) {
   try {
-    const init = { method, headers };
+    const init = { method, headers, ...((method === 'DELETE' || method === 'POST' || headers.Authorization?.startsWith('Basic ')) && { redirect: 'error' }) };
     // AbortSignal.timeout is Node 18+; a fake fetch in a test simply ignores it.
     if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
       init.signal = AbortSignal.timeout(timeoutMs);
@@ -153,21 +153,21 @@ function basicAuth(username, secret) {
 }
 
 /** The `token` field of a registry token response, or ''. */
-function readToken(body) {
+function readToken(body, oidc = false) {
   try {
     const parsed = JSON.parse(body);
-    return parsed.token || parsed.access_token || '';
+    const token = oidc ? parsed.value : parsed.token || parsed.access_token;
+    return typeof token === 'string' && token.trim() ? token : '';
   } catch {
     return '';
   }
 }
 
 /** First 200 characters of a response body, on one line, for an annotation. */
-function excerpt(body) {
-  return String(body || '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 200);
+function excerpt(body, secrets) {
+  let safe = String(body || '');
+  for (const secret of secrets) if (secret) safe = safe.replaceAll(secret, '[redacted]');
+  return safe.replace(/\s+/g, ' ').trim().slice(0, 200);
 }
 
 /**
@@ -194,6 +194,10 @@ export async function probeRegistryWrite({ registry, repository, username, secre
     return { state: 'unknown', detail: `unsupported registry '${registry}'; lib/registry-probe.mjs knows ghcr.io and docker.io` };
   }
 
+  if (typeof repository !== 'string' || !repository.split('/').every(part => /^[a-z0-9]+(?:[._-]+[a-z0-9]+)*$/i.test(part))) {
+    return { state: 'unknown', detail: 'Invalid registry repository name' };
+  }
+
   // Step 1 — exchange the credential for a push-scoped token. A rejected
   // credential is answered here, and only here, in the registry's own words
   // ("incorrect username or password", "personal access token is expired").
@@ -205,7 +209,7 @@ export async function probeRegistryWrite({ registry, repository, username, secre
   });
 
   if (tokenResponse.status === 401 || tokenResponse.status === 403) {
-    return { state: 'invalid-credentials', detail: `${registry} rejected the credential (HTTP ${tokenResponse.status}): ${excerpt(tokenResponse.body)}` };
+    return { state: 'invalid-credentials', detail: `${registry} rejected the credential (HTTP ${tokenResponse.status}): ${excerpt(tokenResponse.body, [secret, basicAuth(username, secret).slice(6)])}` };
   }
   if (tokenResponse.status !== 200) {
     const reason = tokenResponse.error ? `: ${tokenResponse.error}` : '';
@@ -232,17 +236,36 @@ export async function probeRegistryWrite({ registry, repository, username, secre
     case 200:
     case 201:
     case 202: {
-      // Best effort: hand the session back rather than leaving it to expire.
-      const location = upload.location.startsWith('/') ? `${endpoints.api}${upload.location}` : upload.location;
-      if (location) {
-        await request({ url: location, method: 'DELETE', headers: { Authorization: `Bearer ${token}` }, fetchImpl, timeoutMs });
+      const unconfirmed = reason => ({ state: 'unknown', detail: `${registry}/${repository} accepted an upload session but cleanup is unconfirmed (${reason}). Check for an unfinished registry upload.` });
+      // Only the selected registry and this repository's upload session may
+      // receive the scoped token. Do not follow a cleanup redirect.
+      const path = `/v2/${repository}/blobs/uploads/`;
+      // Never include a signed Location, token or response body in CI.
+      if (!upload.location) return unconfirmed('missing upload location');
+      const location = globalThis.URL.parse(upload.location, endpoints.api + path);
+      if (!location || location.origin !== endpoints.api || location.username || location.password || !location.pathname.startsWith(path) || !/^[a-zA-Z0-9._-]+$/.test(location.pathname.slice(path.length))) return unconfirmed('unexpected upload location');
+      const cancel = bearer => request({ url: location.href, method: 'DELETE', headers: { Authorization: `Bearer ${bearer}` }, fetchImpl, timeoutMs });
+      let cleanup = await cancel(token);
+      // Distribution authorizes DELETE separately even on an empty upload.
+      // A 401 refused the request. Never replay an ambiguous write or POST.
+      if (cleanup.status === 401 && endpoints.api === 'https://registry-1.docker.io') {
+        const exchange = await request({
+          url: `${endpoints.token}&scope=repository:${repository}:delete`,
+          headers: { Authorization: basicAuth(username, secret) },
+          fetchImpl,
+          timeoutMs,
+        });
+        const cancellationToken = exchange.status === 200 && readToken(exchange.body);
+        if (!cancellationToken || cancellationToken === token) return unconfirmed(`DELETE HTTP 401, no separate cancellation token (HTTP ${exchange.status})`);
+        cleanup = await cancel(cancellationToken);
       }
+      if (cleanup.status !== 204) return unconfirmed(cleanup.status ? `DELETE HTTP ${cleanup.status}` : 'DELETE transport failure');
       return { state: 'ok', detail: `${registry}/${repository} accepted and released a blob upload session (HTTP ${upload.status})` };
     }
     case 401:
       return { state: 'invalid-credentials', detail: `${registry} rejected the push-scoped token for ${repository} (HTTP 401)` };
     case 403:
-      return { state: 'insufficient-scope', detail: `${registry} authenticated the credential but denied write on ${repository} (HTTP 403): ${excerpt(upload.body)}` };
+      return { state: 'insufficient-scope', detail: `${registry} authenticated the credential but denied write on ${repository} (HTTP 403): ${excerpt(upload.body, [secret, token])}` };
     default: {
       const reason = upload.error ? `: ${upload.error}` : '';
       return { state: 'unknown', detail: `${registry} answered HTTP ${upload.status}${reason} to a blob upload session on ${repository}` };
@@ -287,16 +310,26 @@ export async function probeAnonymousPull({ reference, fetchImpl = fetch, timeout
     return { state: 'unknown', detail: `${registry} token endpoint answered HTTP ${tokenResponse.status}${reason}`, reference };
   }
 
+  const token = readToken(tokenResponse.body);
+  if (!token) return { state: 'unknown', detail: `${registry} returned no anonymous pull token`, reference };
   const manifest = await request({
     url: `${endpoints.api}/v2/${repository}/manifests/${tag}`,
-    headers: { Authorization: `Bearer ${readToken(tokenResponse.body)}`, Accept: MANIFEST_ACCEPT },
+    headers: { Authorization: `Bearer ${token}`, Accept: MANIFEST_ACCEPT },
     fetchImpl,
     timeoutMs,
   });
 
   switch (manifest.status) {
-    case 200:
+    case 200: {
+      let document;
+      try {
+        document = JSON.parse(manifest.body);
+      } catch {
+        return { state: 'unknown', detail: `${registry} returned an unreadable manifest`, reference };
+      }
+      if (document?.errors || (!Array.isArray(document?.manifests) && !Array.isArray(document?.layers) && !Array.isArray(document?.fsLayers))) return { state: 'unknown', detail: `${registry} returned HTTP 200 without a recognized manifest`, reference };
       return { state: 'published', detail: `an anonymous GET of ${repository}:${tag} returned HTTP 200`, reference };
+    }
     case 404:
       return { state: 'missing', detail: `${registry} has no ${tag} tag for ${repository} (HTTP 404)`, reference };
     case 401:
@@ -348,7 +381,7 @@ export async function probeOidcToken({ env = process.env, audience = 'npm:regist
 
   if (response.status === 200) {
     // The value is a credential; only its presence is reported, never the token.
-    return readToken(response.body) || /"value"\s*:/.test(response.body) ? { state: 'ok', detail: `the runner issued an OIDC ID token for audience ${audience}` } : { state: 'unknown', detail: 'the OIDC token endpoint answered HTTP 200 with no token in the body' };
+    return readToken(response.body, true) ? { state: 'ok', detail: `the runner issued an OIDC ID token for audience ${audience}` } : { state: 'unknown', detail: 'the OIDC token endpoint answered HTTP 200 with no token in the body' };
   }
   if (response.status === 401 || response.status === 403) {
     return { state: 'invalid-credentials', detail: `the OIDC token endpoint rejected the request token (HTTP ${response.status})` };

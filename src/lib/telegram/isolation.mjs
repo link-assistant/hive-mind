@@ -1,3 +1,5 @@
+import { optionEnd } from '../cli/argument-normalization.mjs';
+import { observeLaunch, matchesIsolationLaunch } from './launch-receipt.mjs';
 import { taskOperation } from '../sessions/task-operation.mjs';
 import { failedLaunchDetails, startupEvidence } from '../cli/tasks/launch-failure.mjs';
 /**
@@ -24,8 +26,9 @@ const VALID_ISOLATION_BACKENDS = ['screen', 'tmux', 'docker'];
 export function extractIsolationFromArgs(args) {
   const filteredArgs = [];
   let backend = null;
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === '--isolation' && i + 1 < args.length) {
+  const end = optionEnd(args);
+  for (let i = 0; i < end; i++) {
+    if (args[i] === '--isolation' && i + 1 < end) {
       backend = args[i + 1].trim().toLowerCase();
       i++; // Skip the value
     } else if (args[i].startsWith('--isolation=')) {
@@ -34,7 +37,7 @@ export function extractIsolationFromArgs(args) {
       filteredArgs.push(args[i]);
     }
   }
-  return { backend, filteredArgs };
+  return { backend, filteredArgs: filteredArgs.concat(args.slice(end)) };
 }
 
 /**
@@ -66,8 +69,7 @@ export async function resolveIsolation(perCommandIsolation, botIsolationBackend,
       runner = await import('../docker/isolation/index.mjs');
       if (verbose) console.log('[VERBOSE] Dynamically imported isolation-runner for per-command isolation');
     } catch (e) {
-      console.error(`[telegram-bot] Failed to import isolation-runner: ${e.message}`);
-      return null;
+      throw new Error('Could not load the requested isolation backend', { cause: e });
     }
   }
 
@@ -78,17 +80,17 @@ export async function resolveIsolation(perCommandIsolation, botIsolationBackend,
  * Create a queue execute callback that supports per-command isolation.
  * Falls back to the provided fallback callback when no isolation is active.
  */
-export function createIsolationAwareQueueCallback(botIsolationBackend, botIsolationRunner, trackSession, fallbackCallback, verbose, containerResourceLimits = null, untrackSession = null, { signal, onLaunching, onLaunched } = {}) {
+export function createIsolationAwareQueueCallback(botIsolationBackend, botIsolationRunner, trackSession, fallbackCallback, verbose, containerResourceLimits = null, untrackSession = null, { signal, onLaunching, onLaunched, sessionStore } = {}) {
   return async item => {
     const iso = await resolveIsolation(item.perCommandIsolation, botIsolationBackend, botIsolationRunner, verbose);
     if (iso) {
       const sid = iso.runner.generateSessionId();
       const tool = item.tool || 'claude';
       item.sessionName = sid;
-      item.ctx?.intake?.identify?.(sid);
+      await item.ctx?.intake?.identify?.(sid);
       const info = {
         chatId: item.ctx?.chat?.id,
-        ...(!item.messageInfo?.messageId && item.ctx?.message?.message_id && { replyToMessageId: item.ctx.message.message_id }),
+        ...(item.ctx?.message?.message_id && { replyToMessageId: item.ctx.message.message_id }),
         messageId: item.messageInfo?.messageId,
         ...(item.ctx?.message?.business_connection_id && { businessConnectionId: item.ctx.message.business_connection_id }),
         messageThreadId: item.messageInfo?.messageThreadId ?? item.ctx?.message?.message_thread_id ?? null,
@@ -117,14 +119,16 @@ export function createIsolationAwareQueueCallback(botIsolationBackend, botIsolat
       let r;
       try {
         await onLaunching?.(item, sid, info);
-        r = await iso.runner.executeWithIsolation(item.command || 'solve', item.args, { backend: iso.backend, sessionId: sid, tool, verbose, signal, stopPending: () => Boolean(info.stopPending || info.stopDeliveredAt), containerResourceLimits: selectContainerResourceLimitsForBackend(iso.backend, containerResourceLimits) });
+        r = await observeLaunch(() => iso.runner.executeWithIsolation(item.command || 'solve', item.args, { backend: iso.backend, sessionId: sid, tool, verbose, signal, recordGate: gateRecorder(sessionStore, sid, info), stopPending: () => Boolean(info.stopPending || info.stopDeliveredAt), containerResourceLimits: selectContainerResourceLimitsForBackend(iso.backend, containerResourceLimits) }), verbose);
       } finally {
         delete info.launchOwned;
-        if (!r?.success) untrackSession?.(sid, verbose, failedLaunchDetails(r, r?.error || 'Launch failed'));
       }
+      if (!matchesIsolationLaunch(r, sid)) return { sessionId: sid, isolationBackend: iso.backend };
+      if (!r.success) untrackSession?.(sid, verbose, failedLaunchDetails(r, r.error || 'Launch failed'));
       if (r.success) {
         delete info.launchPending;
         info.launchedAt = new Date().toISOString();
+        if (r.launchGate) info.launchGate = r.launchGate;
         if (r.startupTimings) info.startup = startupEvidence({ timings: r.startupTimings });
         if (r.executionUuid) info.executionUuid = r.executionUuid;
         info.containerFilesystemStartBytes = Number.isFinite(r.containerFilesystemStartBytes) ? r.containerFilesystemStartBytes : null;
@@ -135,5 +139,15 @@ export function createIsolationAwareQueueCallback(botIsolationBackend, botIsolat
       return { ...r, cancelled: Boolean(signal?.aborted || info.stopPending || info.stopDeliveredAt), sessionId: sid, isolationBackend: iso.backend, output: r.output || `session: ${sid}` };
     }
     return fallbackCallback(item);
+  };
+}
+
+export function gateRecorder(store, name, info) {
+  if (!store) return undefined;
+  return async (gate, timings, uuid) => {
+    info.launchGate = gate;
+    info.startup = startupEvidence({ timings });
+    if (uuid) info.executionUuid = uuid;
+    return store.persist(name, info, { confirm: true });
   };
 }

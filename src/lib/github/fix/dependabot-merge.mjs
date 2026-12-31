@@ -45,6 +45,7 @@
  * tested with a fake runner; the rendering helpers are pure.
  */
 
+import { sanitizeForPublication } from '../../logging/sanitize/token-sanitization.mjs';
 import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { commandOutput, runCommand } from './github.mjs';
 import { recoverDependabotCi, describeMergeCi, withDependabotCi } from './dependabot-ci.mjs';
@@ -268,7 +269,7 @@ const defaultSleep = interruptibleDelay;
 /** Re-read the state of one pull request; null when `gh` fails. */
 export async function readPullRequestState(repository, number, run) {
   try {
-    const output = await commandOutput(run, 'gh', ['pr', 'view', String(number), '--repo', repository.fullName, '--json', 'state,title,author,headRefName,baseRefName,isDraft,mergeable,mergeStateStatus,headRefOid,statusCheckRollup']);
+    const output = await commandOutput(run, 'gh', ['pr', 'view', String(number), '--repo', repository.fullName, '--json', 'number,state,title,author,headRefName,baseRefName,isDraft,mergeable,mergeStateStatus,headRefOid,statusCheckRollup']);
     return output ? JSON.parse(output) : null;
   } catch {
     return null;
@@ -372,7 +373,7 @@ export function buildSupersededComment({ pullRequest, reason }) {
 /**
  * Compare a pull request with its base branch and close it when the base
  * already has every update it carries (issues #3863 and #4061). Returns true
- * when it was closed (or, with `dryRun`, would be).
+ * for any superseded entry. Never merge it if closure was inconclusive.
  */
 async function closeIfSuperseded({ repository, entry, run, dryRun, say, verbose }) {
   const verdict = await checkSupersededByBase({ repository, pullRequest: entry, run });
@@ -385,16 +386,23 @@ async function closeIfSuperseded({ repository, entry, run, dryRun, say, verbose 
     say(`   🔎 #${entry.number} ${conflict}is superseded by ${entry.baseRefName || 'the base branch'}; it would be closed (${verdict.reason})`);
     return true;
   }
-  const closed = await run('gh', ['pr', 'close', String(entry.number), '--repo', repository.fullName, '--comment', buildSupersededComment({ pullRequest: entry, reason: verdict.reason })]);
-  if (closed.code === 0) {
+  const comment = await sanitizeForPublication(buildSupersededComment({ pullRequest: entry, reason: verdict.reason }));
+  try {
+    await run('gh', ['pr', 'close', String(entry.number), '--repo', repository.fullName, '--comment', comment]);
+  } catch {
+    // A dropped response can follow a successful write. Read back once without reposting.
+  }
+  const state = await readPullRequestState(repository, entry.number, run);
+  if (state?.state === 'CLOSED' && state.number === entry.number && entry.headRefOid && state.headRefOid === entry.headRefOid && entry.baseRefName && state.baseRefName === entry.baseRefName) {
     entry.outcome = 'closed';
     entry.error = null;
     say(`   🗑️  #${entry.number} closed as superseded by ${entry.baseRefName || 'the base branch'}: ${verdict.reason}`);
     return true;
   }
-  entry.closeError = compactError(outputOf(closed)) || `gh exited with code ${closed.code}`;
-  say(`   ⚠️  #${entry.number} is superseded but could not be closed: ${entry.closeError}`);
-  return false;
+  entry.outcome = 'failed';
+  entry.error = entry.closeError = 'Superseded update, closure unconfirmed. Check the pull request and its head before retrying.';
+  say(`   ⚠️  #${entry.number} ${entry.error}`);
+  return true;
 }
 
 /**
@@ -499,7 +507,7 @@ async function handleBlockedMerge({ repository, entry, error, run, say, verbose,
 const WAITING_OUTCOMES = new Set(['recreate-requested', 'rebase-requested', 'waiting-for-checks']);
 
 /** What a merge attempt saw; the next one is only worth making once it changes. */
-export const outstandingDependabot = result => result?.pullRequests?.filter(pr => WAITING_OUTCOMES.has(pr.outcome)) || [];
+export const outstandingDependabot = result => result?.pullRequests?.filter(pr => WAITING_OUTCOMES.has(pr.outcome) || pr.outcome === 'merge-queued') || [];
 
 // Dependabot can close one PR and open another. Follow only an unambiguous
 // update on the same base and branch, excluding already tracked candidates.
@@ -539,7 +547,8 @@ export async function reconcileDependabot({ repository, result, run = runCommand
       continue;
     }
     if (state.state !== 'OPEN' || (state.author && !isDependabotAuthor(state.author)) || (state.headRefName && entry.headRefName && state.headRefName !== entry.headRefName) || !state.headRefOid || !state.baseRefName || state.baseRefName !== entry.baseRefName || state.isDraft !== false) continue;
-    if (entry.requestedHead === state.headRefOid) continue;
+    // The merge queue owns this PR until its outcome is known.
+    if (entry.outcome === 'merge-queued' || entry.requestedHead === state.headRefOid) continue;
     if (entry.headRefOid !== state.headRefOid) {
       entry.recreated = entry.outcome === 'recreate-requested' || entry.recreated;
       entry.rebased = entry.outcome === 'rebase-requested' || entry.rebased;
@@ -806,11 +815,12 @@ export function buildDependabotPullRequestsSection(dependabot) {
 
   const landed = pullRequests.filter(entry => entry.outcome === 'merged' || entry.outcome === 'planned');
   const superseded = pullRequests.filter(entry => entry.outcome === 'closed' || entry.outcome === 'closed-by-dependabot' || entry.outcome === 'planned-close');
-  const leftOpen = pullRequests.filter(entry => ['failed', 'skipped', 'recreate-requested', 'rebase-requested', 'waiting-for-checks', 'planned-recreate'].includes(entry.outcome));
+  const leftOpen = pullRequests.filter(entry => ['failed', 'merge-queued', 'skipped', 'recreate-requested', 'rebase-requested', 'waiting-for-checks', 'planned-recreate'].includes(entry.outcome));
   const link = entry => `[#${entry.number}](${entry.url}) ${entry.title}${entry.baseRefName ? ` → \`${entry.baseRefName}\`` : ''}`;
   const item = entry => `- ${link(entry)} — ${describeChecks(entry.checks)}${entry.recreated ? ' — recreated by Dependabot on top of the base branch first' : ''}${entry.rebased ? ' — rebased by Dependabot on top of the base branch first' : ''}${entry.admin ? ' — merged with `--admin`, bypassing branch rules' : ''}${describeMergeCi(entry)}`;
   const rules = entry => (entry.rules ? ` (${entry.rules})` : '');
   const leftOpenReason = entry => {
+    if (entry.outcome === 'merge-queued') return 'merge submitted, awaiting confirmation from GitHub';
     if (entry.outcome === 'recreate-requested') return `conflicts with the base branch; Dependabot was asked to recreate it (\`${DEPENDABOT_RECREATE_COMMAND}\`) but had not finished when this issue was created`;
     if (entry.outcome === 'rebase-requested') return `behind the base branch, and a branch rule blocks merging it${rules(entry)}; Dependabot was asked to rebase it (\`${DEPENDABOT_REBASE_COMMAND}\`) but had not finished when this issue was created`;
     if (entry.outcome === 'waiting-for-checks') return `${entry.rebased ? 'rebased by Dependabot, but its' : entry.recreated ? 'recreated by Dependabot, but its' : 'its'} checks had not finished when this issue was created, and a branch rule blocks merging it before they pass${rules(entry)}${entry.error ? `: ${entry.error}` : ''}`;
@@ -857,6 +867,6 @@ export function summarizeDependabotPullRequests(dependabot) {
     return `Dependabot:     ${count('planned')} of ${pullRequests.length} open pull request(s) would be merged${extra.length > 0 ? `, ${extra.join(', ')}` : ''}`;
   }
   const closed = count('closed', 'closed-by-dependabot');
-  const leftOpen = count('failed', 'skipped', 'recreate-requested', 'rebase-requested', 'waiting-for-checks');
+  const leftOpen = count('failed', 'merge-queued', 'skipped', 'recreate-requested', 'rebase-requested', 'waiting-for-checks');
   return `Dependabot:     ${count('merged')} of ${pullRequests.length} open pull request(s) merged without waiting for CI/CD${closed > 0 ? `, ${closed} closed as superseded` : ''}${leftOpen > 0 ? `, ${leftOpen} left open` : ''}`;
 }

@@ -17,7 +17,8 @@
  * The file system is injectable so tests run without touching disk.
  */
 
-import { promises as realFs } from 'fs';
+import { promises as realFs } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 
 /** Default cap of an interrupted-session tail: small enough to sanitize and upload within the stop grace period. */
 export const DEFAULT_INTERRUPT_TAIL_MAX_BYTES = 2 * 1024 * 1024;
@@ -26,7 +27,7 @@ const uploadedSizes = new Map();
 
 /** Remember that `bytes` bytes of `logFile` are on GitHub. Only grows. */
 export const noteUploadedLogSize = (logFile, bytes) => {
-  if (!logFile || !Number.isFinite(bytes) || bytes < 0) return;
+  if (!logFile || !Number.isSafeInteger(bytes) || bytes < 0) return;
   uploadedSizes.set(logFile, Math.max(bytes, uploadedSizes.get(logFile) || 0));
 };
 
@@ -58,6 +59,7 @@ const mb = bytes => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
  *   `logFile` is the file to upload: the original when it is small and was never uploaded, otherwise a tail file.
  */
 export const prepareInterruptedLogUpload = async ({ logFile, maxBytes = DEFAULT_INTERRUPT_TAIL_MAX_BYTES, fs = realFs } = {}) => {
+  if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0) throw new RangeError('Invalid tail size');
   const size = await statLogSize(logFile, fs);
   const uploadedBefore = Math.min(getUploadedLogSize(logFile), size ?? 0);
   const whole = { logFile, tail: false, fromByte: 0, toByte: size ?? 0, uploadedBefore, skippedBytes: 0 };
@@ -68,15 +70,30 @@ export const prepareInterruptedLogUpload = async ({ logFile, maxBytes = DEFAULT_
   const buffer = Buffer.alloc(length);
   const handle = await fs.open(logFile, 'r');
   try {
-    await handle.read(buffer, 0, length, fromByte);
+    for (let offset = 0; offset < length;) {
+      const { bytesRead } = await handle.read(buffer, offset, length - offset, fromByte + offset);
+      if (!bytesRead) throw new Error('Short read while preparing interrupted log tail');
+      offset += bytesRead;
+    }
   } finally {
     await handle.close();
   }
   const covered = uploadedBefore > 0 ? `since the last upload (bytes ${fromByte}–${size} of ${size}; the first ${mb(uploadedBefore)} were uploaded earlier)` : `the last ${mb(length)} (bytes ${fromByte}–${size} of ${size})`;
   const description = `the session log tail ${covered}${skippedBytes > 0 && uploadedBefore > 0 ? `, the oldest ${mb(skippedBytes)} of it skipped to fit the ${mb(maxBytes)} limit` : ''}`;
-  const tailFile = `${logFile}.interrupted-tail.log`;
-  await fs.writeFile(tailFile, Buffer.concat([Buffer.from(`[hive-mind] Interrupted session: ${description}\n`), buffer]));
-  return { logFile: tailFile, tail: true, fromByte, toByte: size, uploadedBefore, skippedBytes, description };
+  const tailFile = `${logFile}.${randomUUID()}.interrupted-tail.log`;
+  const cleanup = () => fs.rm(tailFile, { force: true });
+  const destination = await fs.open(tailFile, 'wx', 0o600);
+  try {
+    try {
+      await destination.writeFile(Buffer.concat([Buffer.from(`[hive-mind] Interrupted session: ${description}\n`), buffer]));
+    } finally {
+      await destination.close();
+    }
+  } catch (error) {
+    await cleanup();
+    throw error;
+  }
+  return { logFile: tailFile, tail: true, fromByte, toByte: size, uploadedBefore, skippedBytes, description, cleanup };
 };
 
 export default { DEFAULT_INTERRUPT_TAIL_MAX_BYTES, noteUploadedLogSize, getUploadedLogSize, resetUploadedLogSizesForTests, statLogSize, prepareInterruptedLogUpload };

@@ -1,3 +1,4 @@
+import { emitSolveProgress } from '../../cli/solve/progress.mjs';
 import { currentHost } from '../../git-hosting/context.mjs';
 /**
  * Repository setup functionality for solve.mjs
@@ -16,6 +17,7 @@ import { QUIET_PROBE } from '../../runtime/quiet-probe.mjs'; // issue #2130: kee
 // container still got throttled as anonymous. The token has to be sent
 // preemptively, before the first git network call.
 import { hasGitAuthConfig, ensureAuthenticatedGitTransport } from './git-auth-transport.mjs';
+import { filterAiToolScratchFromStatus } from '../../agents/ai-tool-scratch.mjs';
 import { handleUncommittedChangesAfterClone } from '../../git/clone-status.mjs'; // issue #4063
 import { isPrepareOnly } from '../../formal-ai/index.mjs';
 
@@ -29,6 +31,7 @@ export async function setupRepositoryAndClone({ argv, owner, repo, forkOwner, fo
   // Check for a usable checkout before recovery can touch the index.
   // Keep the lock check and local checkpoint ahead of any branch changes.
   if (!needsClone) {
+    emitSolveProgress({ phase: 'reusing', repository: owner + '/' + repo });
     const hasHead = await verifyExistingCheckout(tempDir, $);
     if (hasHead && !prepareOnly && (argv.resume || process.env.HIVE_MIND_KILL_RECOVERY)) await (await import('../../../recovery/workspace.mjs')).prepareRecoveryWorkspace(tempDir, log);
   }
@@ -304,7 +307,7 @@ export async function verifyDefaultBranchAndStatus({ needsClone = true, tempDir,
   }
 
   // Note: Empty output means clean working directory
-  const statusOutput = statusResult.stdout.toString().trim();
+  const statusOutput = filterAiToolScratchFromStatus(statusResult.stdout.toString());
   if (statusOutput && !needsClone) {
     await log('Inherited changes in reused workspace. Preserving ' + statusOutput.split('\n').length + ' path(s).');
     return defaultBranch;
@@ -315,9 +318,9 @@ export async function verifyDefaultBranchAndStatus({ needsClone = true, tempDir,
     // its bytes equal the commit. By default the run continues and the AI is
     // told in its prompt; --uncommitted-changes-after-clone fail restores the
     // old hard stop (lib/git/clone-status.mjs).
-    const result = await handleUncommittedChangesAfterClone({ cwd: tempDir, argv, log, statusOutput: statusResult.stdout.toString().replace(/\s+$/, '') });
+    const result = await handleUncommittedChangesAfterClone({ cwd: tempDir, argv, log, statusOutput });
     const after = await $({ cwd: tempDir, signal: AbortSignal.timeout(60000) })`git status --porcelain`;
-    onCloneStatus?.({ ...result, statusOutput: after.code === 0 ? after.stdout.toString().trim() : '' });
+    onCloneStatus?.({ ...result, statusOutput: after.code === 0 ? filterAiToolScratchFromStatus(after.stdout.toString()) : '' });
   }
 
   return defaultBranch;

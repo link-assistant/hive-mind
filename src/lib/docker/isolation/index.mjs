@@ -1,8 +1,8 @@
 import { containerEvidencePending, retentionWarning } from '../../github/logs/retention.mjs';
-import { gateDiagnosis } from '../../cli/tasks/launch-failure.mjs';
+import { historyDiagnosis, gateDiagnosis } from '../../cli/tasks/launch-failure.mjs';
 import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
 import { listRunningDockerNames, checkDockerContainerRunning, getDockerContainerWritableLayerSize } from './inventory.mjs';
-export { listRunningDockerNames, checkDockerContainerRunning, checkDockerContainerExists, parseDockerContainerWritableLayerSizeOutput, getDockerContainerWritableLayerSize } from './inventory.mjs';
+export { listDockerWork, listRunningDockerNames, checkDockerContainerRunning, checkDockerContainerExists, parseDockerContainerWritableLayerSizeOutput, getDockerContainerWritableLayerSize } from './inventory.mjs';
 // Launch isolated workers through start-command and track each by its session UUID.
 import { probeCommand } from '../../runtime/probe-deadline.mjs';
 import crypto from 'crypto';
@@ -25,7 +25,7 @@ import { acquireFormalAiSidecarForTask, attachFormalAiTaskContainer, buildFormal
 import { getDockerIsolationImage } from '../../cli/hive/mind-image.mjs';
 // Issue #2247 (H1): refresh a mutable task image before launch and record which one ran.
 import { buildTaskImageProvenanceEnv, refreshTaskImage } from '../../cli/tasks/image-refresh.mjs';
-import { buildRouterGitConfigEntries, buildRouterTaskEnv, hasUseRouterFlag, isRouterEnabled, resolveRouterGitHubRouting, resolveRouterTaskRoute } from '../../router/isolation.mjs';
+import { validRouterToken, buildRouterGitConfigEntries, buildRouterTaskEnv, hasUseRouterFlag, isRouterEnabled, resolveRouterGitHubRouting, resolveRouterTaskRoute } from '../../router/isolation.mjs';
 import { acquireRouterForTask, attachRouterTaskContainer, registerFormalAiWithRouter, releaseRouterForTask, watchRouterTaskContainer } from '../../router/task-isolation.mjs';
 import { buildGitConfigEnv, GIT_PUSH_GUARD_CONTAINER_DIR, GIT_PUSH_GUARD_ESCAPE_ENV, hasForcePushOptIn, installGitPushGuard } from '../../git/push-guard.mjs';
 import { managedMemory } from '../task-memory.mjs';
@@ -43,14 +43,15 @@ import { findStartCommandBinary, getCommandStreamDollar } from '../../cli/start-
 export { findStartCommandBinary };
 // Issue #2408: version gate for resume behaviour that changed in start 0.35.0,
 // and the `docker update` limits helper a snapshot resume re-asserts.
-export { getStartCommandVersion } from '../../cli/start-command-cli.mjs';
+export { getStartCommandVersion };
+import { getStartCommandVersion } from '../../cli/start-command-cli.mjs';
 export { applyDockerContainerResourceLimits };
 import { inspectDockerContainerState, killDockerContainer } from '../container-control.mjs';
 export { killDockerContainer };
 export { cancelDockerTaskStop, inspectDockerContainerState, markDockerTaskForStop, pauseDockerSession, unpauseDockerSession } from '../container-control.mjs';
 export { copyFromDockerContainer } from './docker-cp.mjs'; // Issue #2888
 import { checkDockerDiskSpace } from '../disk-space.mjs';
-import { checkDockerDaemonReachability } from '../daemon-preflight.mjs';
+import { checkDockerDaemonReachability, diagnoseLauncherProbe } from '../daemon-preflight.mjs';
 import { DockerMountBackingError, resolveDockerIsolationMountSources } from '../mount-namespace.mjs';
 import { toolDataContainerEnv, toolDataPrivateMounts } from '../../agents/tools/runtime/data-mounts.mjs';
 import { nativeAuthDockerProjection } from '../../agents/native/native-auth-docker.mjs';
@@ -74,6 +75,7 @@ import { dockerForkRoot, writerMayBeAlive, finishFailedLaunchCodexFork } from '.
 import { copyDockerProjectedFile, planToolProviderProjection, ToolProviderProjectionError } from '../../agents/tools/runtime/provider-projection.mjs';
 export { DOCKER_ISOLATION_TOOL_MOUNTS, getDockerIsolationAuthMounts, prepareDockerIsolationHostPaths } from './mounts.mjs';
 export { resolveHostGitIdentityPaths };
+export { ensureHostGitIdentityForIsolation, hostHasMountableGitIdentity } from './git-identity.mjs';
 // Issue #3278: the bot's `docker inspect/info/exec/rm` queries are bounded; a hung
 // daemon fails them (each is already handled as a failed query) instead of
 // leaving the awaiting monitor or command waiting forever.
@@ -85,7 +87,9 @@ const DEFAULT_HOST_DOCKER_SOCK = '/var/run/host-docker.sock';
 const DOCKER_ISOLATION_SHELL = 'sh';
 // Free-space floor (GiB) below which the preflight warns that an impending isolation-image pull may fail with `no space left on device`. The Hive Mind isolation images are well over 30 GB extracted, so a host/nested daemon with less headroom than this cannot safely pull one. Diagnostic only — never blocks startup. See issue #1914.
 const DOCKER_ISOLATION_LOW_DISK_GIB = 40;
+import { trackingArgs } from '../../../recovery/identity.mjs';
 import { performance } from 'node:perf_hooks';
+import { dockerLaunchGate } from './gate-control.mjs';
 import { preparationFailure, gatedFailure, startupClock, buildDockerStartGatePath, buildDockerStartGatedCommand } from './start-gate.mjs';
 export { buildDockerStartGatedCommand };
 import { shellQuote, buildShellCommand } from '../../runtime/shell-command.mjs';
@@ -183,7 +187,7 @@ export async function prepareDockerIsolationStart(command, args, options) {
   const grant = routerActive ? await routerHostingGrant(target, env, options.routerGrant) : null;
   if (grant?.modelToken && grant.modelToken !== routerToken) throw new Error('Router task token does not match the selected hosting grant.');
   const routeEnv = routerHostingEnv(env, grant);
-  if (routerActive && !routerToken) throw new Error('Router isolation requires an issued task token; native credential fallback is prohibited.');
+  if (routerActive && !validRouterToken(routerToken)) throw new Error('Router isolation requires an issued task token; native credential fallback is prohibited.');
   const routerEndpoint = routerActive ? resolveRouterTaskRoute({ tool, env: routeEnv }) : { baseUrl: null, external: false };
   if (routerEndpoint.error) throw new Error(routerEndpoint.error);
   const routerBaseUrl = routerEndpoint.baseUrl;
@@ -200,6 +204,7 @@ export async function prepareDockerIsolationStart(command, args, options) {
   // Force the inner shell so start-command does not probe the image to detect one (see DOCKER_ISOLATION_SHELL).
   startArgs.push('--shell', DOCKER_ISOLATION_SHELL);
   // The image already sets HOME=/home/box and WORKDIR /home/box; pass HOME explicitly anyway so the credential mounts under /home/box resolve even if a future image forgets to. start-command has no --workdir flag, so the working directory comes from the image's WORKDIR.
+  if (options.supportsLabels) startArgs.push('--label', 'hive-mind.tool=' + normalizeTool(tool));
   if (options.containerResourceLimits?.memory?.endsWith('%')) startArgs.push('-e', 'HIVE_TASK_PERCENT=' + parseFloat(options.containerResourceLimits.memory));
   if (options.containerResourceLimits?.memoryPolicy) startArgs.push('-e', 'CARGO_BUILD_JOBS=1', '-e', 'CMAKE_BUILD_PARALLEL_LEVEL=1');
   startArgs.push('-e', `HOME=${DOCKER_CONTAINER_HOME}`, '-e', `HIVE_MIND_PARENT_SESSION_ID=${sessionId || ''}`, '-e', `HIVE_MIND_IMAGE_VARIANT=${resolveImageVariant(image, env)}`);
@@ -252,10 +257,14 @@ export async function prepareDockerIsolationStart(command, args, options) {
     // built together or the second would silently replace the first.
     const gitConfigEntries = buildRouterGitConfigEntries({ baseUrl: routerBaseUrl, token: routerToken, githubMode: routerGitHub.mode, dialect: routerEndpoint.dialect });
     const guard = await installGuard({ env, homeDir });
-    if (guard.installed) {
+    if (guard?.installed && guard.dir) {
       mounts.push({ source: guard.dir, target: GIT_PUSH_GUARD_CONTAINER_DIR, readOnly: true });
       gitConfigEntries.unshift(['core.hooksPath', GIT_PUSH_GUARD_CONTAINER_DIR]);
       if (hasForcePushOptIn(args)) startArgs.push('-e', `${GIT_PUSH_GUARD_ESCAPE_ENV}=1`);
+    } else {
+      const warning = 'Local Git push guard unavailable. Check write access to the host hooks directory. Only router and remote protections remain.';
+      if (options.log) await options.log(warning, { level: 'warning' });
+      else console.warn(warning);
     }
     Object.assign(routerEnv, buildGitConfigEnv(gitConfigEntries));
   }
@@ -295,8 +304,8 @@ export async function prepareDockerIsolationStart(command, args, options) {
   if (options.rootSessionName) startArgs.push('-e', 'HIVE_MIND_SOLVE_RUN=' + options.rootSessionName);
   if (options.killRecovery) startArgs.push('-e', 'HIVE_MIND_KILL_RECOVERY=1');
   const taskCommand = buildShellCommand(command, args);
-  const failClosedStartGate = Boolean(options.stopPending) || gitConfig.copies.length > 0 || providerProjection.copies.length > 0 || hasContainerResourceLimits(options.containerResourceLimits);
-  startArgs.push('--detached', '--session', sessionId, '--', buildDockerStartGatedCommand(taskCommand, sessionId, { failClosed: failClosedStartGate, globalGitConfig: gitConfig.global }));
+  if (options.setupToken) startArgs.push('-e', 'HIVE_SETUP_ID=' + options.setupToken);
+  startArgs.push(...trackingArgs(options), '--detached', '--session', sessionId, '--', buildDockerStartGatedCommand(taskCommand, sessionId, { failClosed: true, token: options.setupToken, globalGitConfig: gitConfig.global }));
   return { startArgs, gitConfig, providerProjection, launchEnv, mountTargets: resolvedMounts.map(mount => mount.target) };
 }
 export async function buildDockerIsolationStartArgs(command, args = [], options = {}) {
@@ -308,9 +317,9 @@ export async function buildStartCommandArgs(command, args = [], options = {}) {
   if (backend === 'docker') {
     return await buildDockerIsolationStartArgs(command, args, { ...options, sessionId });
   }
-  return ['--isolated', backend, '--detached', '--session', sessionId, '--', (options.killRecovery ? 'export HIVE_MIND_KILL_RECOVERY=1; ' : '') + buildShellCommand(command, args)];
+  return ['--isolated', backend, ...trackingArgs(options), '--detached', '--session', sessionId, '--', (options.killRecovery ? 'export HIVE_MIND_KILL_RECOVERY=1; ' : '') + buildShellCommand(command, args)];
 }
-async function runStartCommand(binPath, startCommandArgs, env = process.env, signal) {
+async function runStartCommand(binPath, startCommandArgs, env = process.env, signal, mark) {
   return await new Promise(resolve => {
     const child = spawn(binPath, startCommandArgs, {
       signal,
@@ -319,6 +328,7 @@ async function runStartCommand(binPath, startCommandArgs, env = process.env, sig
       stdio: ['ignore', 'pipe', 'pipe'],
       env,
     });
+    child.once('exit', () => mark('launcher-exit'));
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', data => {
@@ -466,6 +476,7 @@ export async function executeWithIsolation(command, args, options = {}) {
     // Validate against the same refreshed image that the task will use.
     const image = getDockerIsolationImage({ env: hostEnv });
     imageProvenance = await refreshTaskImage({ image, env: hostEnv, log: verbose ? message => console.log(`[VERBOSE] isolation-runner: ${message}`) : null });
+    if (!verbose && imageProvenance.error) console.warn('⚠️ Task image refresh or verification failed. Check Docker access and the deployed image before relying on this run.', imageProvenance.error);
     if (normalizeTool(options.tool) === 'codex' && !isRouterEnabled({ useRouter, env: hostEnv })) {
       const { validateCodexLaunchModel } = await import('../../agents/codex/launch-model.mjs');
       const error = await validateCodexLaunchModel({ args, ...(options.model && { model: options.model }), image, digest: imageProvenance.digest, env: hostEnv, homeDir: options.homeDir });
@@ -524,7 +535,7 @@ export async function executeWithIsolation(command, args, options = {}) {
     // shared with the task; make sure the directories exist on the host and say
     // so when the credential file does not.
     try {
-      const prepared = await prepareDockerIsolationHostPaths({ tool: effectiveOptions.tool, homeDir: effectiveOptions.homeDir || os.homedir(), env: effectiveOptions.env, useRouter: Boolean(router), sessionId, onStage: prepareMark });
+      const prepared = await prepareDockerIsolationHostPaths({ tool: effectiveOptions.tool, homeDir: effectiveOptions.homeDir || os.homedir(), env: effectiveOptions.env, useRouter: Boolean(router), sessionId, signal: options.signal, onStage: prepareMark });
       preparedHostPaths = prepared;
       if (['solve', 'fix', 'task'].includes(command)) {
         effectiveOptions.solveLockMount = await (await import('../../../recovery/ownership.mjs')).solveLockMount(effectiveOptions.homeDir);
@@ -545,15 +556,17 @@ export async function executeWithIsolation(command, args, options = {}) {
       const cleaned = await cleanupFailedLaunch({ ...resources, prepared: preparedHostPaths });
       prepareMark('cleanup');
       // Authority errors name paths and the operator action, never credential contents.
-      return failLaunch(error?.name === 'ClaudeAuthAuthorityError' ? error.message : 'Shared tool storage preparation failed. Verify persisted authentication/history backing and Docker support for selected native storage before retrying.', { preparation: preparationFailure(failedStage, error, await reconciled(cleaned)) });
+      return failLaunch(error?.name === 'ClaudeAuthAuthorityError' ? error.message : historyDiagnosis(error) || 'Shared tool storage preparation failed. Verify persisted authentication/history backing and Docker support for selected native storage before retrying.', { preparation: preparationFailure(failedStage, error, await reconciled(cleaned)) });
     }
   }
   let dockerStart;
+  const setupToken = crypto.randomBytes(16).toString('hex');
+  const gate = backend === 'docker' ? dockerLaunchGate({ sessionId, token: setupToken }) : null;
   let startCommandArgs;
   let leasesReleased = false;
   const failStartedLaunch = async (error, extra = {}) => {
     if (preparedHostPaths?.discardUnlaunchedFork) {
-      await finishFailedLaunchCodexFork({ homeDir: options.homeDir, sessionId, verbose, removeContainer: removeDockerContainer, runner: { listRunningDockerNames } }).catch(cause => console.error('[codex-sqlite] Failed launch fork retained:', cause.message));
+      await finishFailedLaunchCodexFork({ homeDir: options.homeDir, sessionId, verbose, removeContainer: gate?.id ? (_, ...args) => removeDockerContainer(gate.id, ...args) : undefined, runner: { listRunningDockerNames } }).catch(cause => console.error('[codex-sqlite] Failed launch fork retained:', cause.message));
     }
     extra.executionUuid = parseStartCommandExecutionUuid(extra.output || '');
     if (setupFailure) {
@@ -570,11 +583,12 @@ export async function executeWithIsolation(command, args, options = {}) {
     return failLaunch(error, extra);
   };
   try {
+    const startVersion = await getStartCommandVersion({ verbose, binary: binPath });
     if (backend === 'docker') {
-      dockerStart = await prepareDockerIsolationStart(command, args, { ...effectiveOptions, sessionId, routerGrant, useRouter: Boolean(router), routerToken: router?.token ?? null, imageProvenance, resolveMountSources: resolveDockerIsolationMountSources });
+      dockerStart = await prepareDockerIsolationStart(command, args, { ...effectiveOptions, startVersion, supportsLabels: /^(?:[1-9]\d*\.|0\.(?:3[7-9]|[4-9]\d|\d{3,})\.)/.test(startVersion), sessionId, setupToken, routerGrant, useRouter: Boolean(router), routerToken: router?.token ?? null, imageProvenance, resolveMountSources: resolveDockerIsolationMountSources });
       startCommandArgs = dockerStart.startArgs;
     } else {
-      startCommandArgs = await buildStartCommandArgs(command, args, { ...effectiveOptions, sessionId });
+      startCommandArgs = await buildStartCommandArgs(command, args, { ...effectiveOptions, sessionId, startVersion });
     }
   } catch (error) {
     prepareMark('mounts');
@@ -600,43 +614,47 @@ export async function executeWithIsolation(command, args, options = {}) {
       console.log(`[VERBOSE] isolation-runner: Docker global Git config: ${gitConfig.mount ? 'directory bind' : gitConfig.copies.some(copy => copy.source) ? 'private copy' : gitConfig.copies.length ? 'empty override' : 'image defaults'}`);
     }
   }
-  const startEnv = backend === 'docker' ? { ...process.env, ...dockerStart.launchEnv } : { ...process.env, HIVE_MIND_SOLVE_ROOT: options.rootSessionName || sessionId };
+  const startEnv = backend === 'docker' ? { ...process.env, ...dockerStart.launchEnv } : { ...process.env, HIVE_MIND_SOLVE_SESSION: sessionId, HIVE_MIND_SOLVE_ROOT: options.rootSessionName || sessionId };
+  if (backend !== 'docker' && ['solve', 'fix', 'task'].includes(command)) startEnv.HIVE_MIND_SOLVE_LOCKS = (await import('../../../recovery/ownership.mjs')).solveLockDirectory(options.homeDir);
   prepareMark('mounts');
   // The gate starts with the detached launch. Include preparation in the
   // timeline without charging it against the wrapper's deadline.
   const preparedMs = Math.round(performance.now() - preparationStart);
   const mark = startupClock({ trace: timing => trace({ ...timing, elapsedMs: preparedMs + timing.elapsedMs }) });
-  const result = await runStartCommand(binPath, startCommandArgs, startEnv, options.signal);
-  mark('detached-return');
-  if (verbose) {
-    const stream = result.success ? console.log : console.error;
-    stream(`[VERBOSE] isolation-runner: Output: ${result.output.substring(0, 500)}`);
-    if (result.error) stream(`[VERBOSE] isolation-runner: Error: ${result.error}`);
-  }
+  let result;
+  const detached = runStartCommand(binPath, startCommandArgs, startEnv, options.signal, mark).then(value => {
+    mark('detached-return');
+    result = value;
+  });
   let containerFilesystemStartBytes = null;
   let resolvedContainerResourceLimits = null;
   let resourceLimitError = null;
   let startupCleanupError = null;
   let gitConfigError = null;
-  let setupFailure;
+  let setupFailure, releasePending;
   let wrapperExit, copyAfterExitMs, copyStarted;
   let stage = 'readiness';
   let removed = false;
   let formalAiAttachError = null;
   let routerAttachError = null;
-  if (result.success && backend === 'docker') {
+  if (gate) {
+    const checkpoint = async phase => {
+      if (!options.recordGate) return;
+      const ok = await options.recordGate({ id: gate.id, token: setupToken, phase }, startupTimings, result?.success ? parseStartCommandExecutionUuid(result.output) : null);
+      if (!ok) throw Object.assign(new Error('Could not persist Docker setup identity'), { code: 'EIO' });
+    };
     const { copies } = dockerStart.gitConfig;
     const providerCopies = dockerStart.providerProjection?.copies || [];
-    const requireRelease = true;
     try {
-      const ready = await inspectDockerContainerState(sessionId, verbose);
-      if (ready === 'exited' || ready === 'dead') throw new Error('Startup wrapper exited');
-      mark(stage);
+      const id = await gate.ready({ launchResult: () => result, signal: options.signal, mark });
+      await checkpoint('preparing');
+      if (mark(stage)) throw Object.assign(new Error('Startup deadline expired'), { code: 'ETIMEDOUT' });
       stage = 'git-config';
       try {
         for (const copy of copies) {
+          await gate.checkHeld(options);
           copyStarted = Date.now();
-          await copyDockerGitConfig(sessionId, copy, effectiveOptions.env);
+          await copyDockerGitConfig(id, copy, effectiveOptions.env);
         }
       } catch (error) {
         setupFailure = { stage: 'git-config', error };
@@ -646,17 +664,20 @@ export async function executeWithIsolation(command, args, options = {}) {
       mark('git-config');
       if (!gitConfigError) {
         try {
-          for (const copy of providerCopies) await copyDockerProjectedFile(sessionId, copy, effectiveOptions.env);
+          for (const copy of providerCopies) {
+            await gate.checkHeld(options);
+            await copyDockerProjectedFile(id, copy, effectiveOptions.env);
+          }
         } catch (error) {
           setupFailure = { stage: 'provider-config', error };
           if (verbose) console.log(`[VERBOSE] isolation-runner: Task provider config projection failed: ${error.code || error.name}`);
-          gitConfigError = 'Its provider config could not be copied. Verify that the host provider config is readable and the task home is writable.';
+          gitConfigError = diagnoseFailure('Task provider configuration copy', error).message;
         }
         mark('provider-config');
       }
       if (!gitConfigError) {
         stage = 'disk-baseline';
-        containerFilesystemStartBytes = await getDockerContainerWritableLayerSize(sessionId, verbose);
+        containerFilesystemStartBytes = await getDockerContainerWritableLayerSize(id, verbose);
         mark(stage);
       }
       stage = 'limits';
@@ -665,9 +686,13 @@ export async function executeWithIsolation(command, args, options = {}) {
       // is the one point at which `docker update` can apply CPU/RAM limits before
       // user code runs. The resolved disk limit is handed to the monitor below.
       if (!gitConfigError && containerResourceLimitsConfigured) {
-        const resourceLimitResult = await applyDockerContainerResourceLimits(sessionId, containerResourceLimits);
+        const resourceLimitResult = await applyDockerContainerResourceLimits(id, containerResourceLimits);
         resolvedContainerResourceLimits = resourceLimitResult.resolved;
         resourceLimitError = resourceLimitResult.error;
+        if (!resourceLimitError && resolvedContainerResourceLimits) {
+          const { cpuCores, memoryBytes } = resolvedContainerResourceLimits;
+          console.log(`Starting: ${sessionId} CPU=${cpuCores ?? 'unlimited'}, RAM=${memoryBytes == null ? 'unlimited' : memoryBytes + ' bytes'}`);
+        }
         if (resourceLimitError) setupFailure = { stage, error: resourceLimitResult };
         mark(stage);
       }
@@ -681,12 +706,12 @@ export async function executeWithIsolation(command, args, options = {}) {
       // installed version instead of silently one-network on older parsers.
       if (!gitConfigError && !resourceLimitError) {
         stage = 'formal-network';
-        formalAiAttachError = await attachFormalAiTaskContainer({ sidecar, sessionId, verbose });
+        formalAiAttachError = await attachFormalAiTaskContainer({ sidecar, sessionId: id, verbose });
         mark(stage);
         if (formalAiAttachError) setupFailure = { stage };
         else {
           stage = 'router-network';
-          routerAttachError = await attachRouterTaskContainer({ router, sessionId, env: hostEnv, verbose });
+          routerAttachError = await attachRouterTaskContainer({ router, sessionId: id, env: hostEnv, verbose });
           mark(stage);
           if (routerAttachError) setupFailure = { stage };
         }
@@ -696,6 +721,21 @@ export async function executeWithIsolation(command, args, options = {}) {
       setupFailure = { stage, error };
       gitConfigError = diagnoseFailure('Docker setup during ' + stage, error).message;
     } finally {
+      // Copy and verify concurrently with launcher persistence, but never
+      // release before observing successful registration.
+      await detached;
+      if (!setupFailure && (!result.success || options.signal?.aborted)) {
+        setupFailure = { stage: 'detached-return', error: { code: options.signal?.aborted ? 'ECANCELED' : 'EIO' } };
+        gitConfigError = options.signal?.aborted ? 'Docker startup cancelled.' : 'Docker launcher failed before release.';
+      }
+      if (!setupFailure) {
+        try {
+          await checkpoint('authorizing');
+        } catch (error) {
+          setupFailure = { stage: 'gate', error };
+          gitConfigError = error.message;
+        }
+      }
       if (!setupFailure && mark('gate')) {
         gitConfigError = 'The Docker startup deadline expired before release.';
         setupFailure = { stage: 'gate', error: { code: 'ETIMEDOUT' } };
@@ -703,7 +743,8 @@ export async function executeWithIsolation(command, args, options = {}) {
       // Hand the registered UUID back to the pending stop without ever
       // letting the task through its gate, even if the bot then restarts.
       if (setupFailure) {
-        const exit = await readGatedExit(sessionId);
+        if (!gate.id && !result.success) gitConfigError = (await diagnoseLauncherProbe(result, startEnv, options.signal)) ?? gitConfigError;
+        const exit = gate.id && (await readGatedExit(gate.id));
         wrapperExit = exit?.code;
         if (setupFailure.stage === 'git-config' && copyStarted >= exit?.finished) copyAfterExitMs = copyStarted - exit.finished;
         if (wrapperExit === 124) {
@@ -711,15 +752,31 @@ export async function executeWithIsolation(command, args, options = {}) {
         }
       }
       const holdingForStop = options.stopPending?.() && !setupFailure;
-      const finalization = holdingForStop ? { released: false } : await finalizeDockerContainerStartGate(sessionId, { startupError: gitConfigError || resourceLimitError || formalAiAttachError || routerAttachError, requireRelease, verbose });
-      removed = finalization.removed;
-      if (!holdingForStop) mark(finalization.released ? 'release' : 'cleanup');
-      startupCleanupError = finalization.error;
-      if (!holdingForStop && !setupFailure && !finalization.released) {
-        setupFailure = { stage: 'release' };
-        gitConfigError = 'Docker could not confirm release of the task start gate. Check the execution before retrying.';
+      if (!holdingForStop && gate.id) {
+        const decision = setupFailure ? false : await gate.release({ signal: options.signal, stopPending: options.stopPending, mark });
+        if (decision === null) {
+          // Execution is possible. Monitor the registered UUID, retaining its
+          // mounts and leases. Neither destroy the container nor enqueue a retry.
+          console.warn('[isolation-runner] Gate acknowledgement unavailable for', sessionId);
+          releasePending = true;
+        } else if (!decision) {
+          const finalization = await finalizeDockerContainerStartGate(gate.id, { startupError: 'blocked', verbose });
+          removed = finalization.removed;
+          startupCleanupError = finalization.error;
+          mark('cleanup');
+          if (!setupFailure) {
+            setupFailure = { stage: 'release' };
+            gitConfigError = 'Docker startup cancelled before release.';
+          }
+        }
       }
     }
+  }
+  await detached;
+  if (verbose) {
+    const stream = result.success ? console.log : console.error;
+    stream(`[VERBOSE] isolation-runner: Output: ${result.output.substring(0, 500)}`);
+    if (result.error) stream(`[VERBOSE] isolation-runner: Error: ${result.error}`);
   }
   if (!result.success || gitConfigError || resourceLimitError || formalAiAttachError || routerAttachError) {
     leasesReleased = await cleanupFailedLaunch(resources);
@@ -760,6 +817,8 @@ export async function executeWithIsolation(command, args, options = {}) {
       success: true,
       sessionId,
       executionUuid,
+      ...(gate?.id && { launchGate: { id: gate.id, token: setupToken, phase: releasePending ? 'authorizing' : options.stopPending?.() ? 'preparing' : 'accepted' } }),
+      ...(releasePending && { releasePending, warning: `Docker release is unconfirmed. Monitoring session ${sessionId}${executionUuid ? ' (execution ' + executionUuid + ')' : ''}. Check /status before retrying.` }),
       output: result.output,
       containerFilesystemStartBytes,
       containerResourceLimits: resolvedContainerResourceLimits,
@@ -873,15 +932,10 @@ export async function stopIsolatedSession(sessionId, verbose = false, { force = 
     // answers `Error: No execution found with UUID or session name: …` on stderr
     // with exit code 1; without this check every such refusal was reported to the
     // operator as a successful stop, and a session nobody stopped looked handled.
-    const code = Number.isFinite(result.code) ? result.code : 0;
-    if (code !== 0) {
-      // describeChildExit rather than an interpolated code: issue #2135 made it
-      // the single vocabulary for "how a child ended", so a `$` that was
-      // signalled reads the same way here as everywhere else. command-stream
-      // normalizes a signalled exit to 128+signum before we see it
-      // (node_modules/command-stream/src/$.process-runner-stream-kill.mjs:194),
-      // so there is no separate signal to pass.
-      return { success: false, output: stdout, error: stderr.trim() || describeChildExit({ command: '`$ --stop`', code }) };
+    const code = result.code;
+    const interrupted = Boolean(result.signal || result.killed || result.error || !Number.isInteger(code) || [124, 130, 137, 143].includes(code));
+    if (code !== 0 || interrupted) {
+      return { success: false, output: stdout, interrupted, error: stderr.trim() || describeChildExit({ command: '`$ --stop` helper', code, signal: result.signal }) };
     }
     return { success: true, output: stdout || stderr, error: null };
   } catch (error) {
@@ -891,6 +945,7 @@ export async function stopIsolatedSession(sessionId, verbose = false, { force = 
       console.log(`[VERBOSE] isolation-runner: $ --stop ${sessionId} failed: ${sanitizeCredentialText(error.message)}`);
     }
     return {
+      interrupted: Boolean(signal?.aborted || error?.signal || error?.killed || ['AbortError', 'TimeoutError'].includes(error?.name)),
       success: false,
       output: stdout,
       error: stderr.trim() || sanitizeCredentialText(error?.message || String(error)),
@@ -998,7 +1053,7 @@ export async function removeDockerContainer(containerName, verbose = false, { fo
 }
 // Inspect before removing the wrapper. Running containers also have an
 // ExitCode field, which is not terminal evidence.
-async function readGatedExit(name) {
+export async function readGatedExit(name) {
   try {
     const $ = await getCommandStreamDollar();
     const result = await probeCommand($, { mirror: false, signal: AbortSignal.timeout(2000) })`docker inspect --format ${'{{.State.Status}} {{.State.ExitCode}} {{.State.FinishedAt}}'} ${name}`;
@@ -1201,70 +1256,6 @@ export async function preflightDockerIsolation(options = {}) {
   if (imagePresent) {
     info(`✅ Docker isolation image '${image}' is already present locally — isolated tasks reuse it (no multi-GB pull). See issue #1914.`);
   }
-  for (const w of result.warnings) warn(`⚠️ ${w}`);
-  return result;
-}
-/** True when the host has a global Git config to provide to an isolated task. */
-export async function hostHasMountableGitIdentity({ env = process.env, homeDir = os.homedir(), existsSync: exists = pathExists } = {}) {
-  const present = await Promise.all(resolveHostGitIdentityPaths({ env, homeDir }).map(p => exists(p)));
-  return present.some(Boolean);
-}
-/**
- * Startup git-identity preflight for `--isolation docker`.
- *
- * A docker-isolated child container inherits its host's global Git config.
- * If the host has no identity to provide, the
- * child `solve` aborts with "Git identity not configured" even though gh is
- * authenticated — the exact failure in issue #1939.
- *
- * This makes the deployment self-healing: when the host has no mountable git
- * identity but `gh-setup-git-identity` is installed (the Hive Mind images bake
- * it in) and gh is authenticated, it derives an identity from the gh account so
- * the mount has something to propagate. The repair is idempotent — it runs only
- * when no identity exists, so it never overwrites a configured one — and
- * best-effort: any failure degrades to a loud, actionable warning rather than a
- * thrown error. When neither a host identity nor a repair is possible, the
- * warning tells the operator exactly how to fix it.
- *
- * @param {Object} [options]
- * @param {Object} [options.env] - Environment (defaults to process.env)
- * @param {string} [options.homeDir] - Home dir (injectable for tests)
- * @param {Function} [options.existsSync] - Path probe, sync or async (injectable for tests)
- * @param {Object} [options.logger] - Logger with .log/.warn (defaults to console)
- * @param {Function} [options.repair] - repairGitIdentity-style probe (injectable for tests)
- * @returns {Promise<{present: boolean, repaired: boolean, warnings: string[]}>}
- */
-export async function ensureHostGitIdentityForIsolation(options = {}) {
-  const { env = process.env, homeDir = os.homedir(), existsSync: exists = pathExists, logger = console, repair = null } = options;
-  const info = typeof logger.log === 'function' ? logger.log.bind(logger) : () => {};
-  const warn = typeof logger.warn === 'function' ? logger.warn.bind(logger) : info;
-  const result = { present: false, repaired: false, warnings: [] };
-  if (await hostHasMountableGitIdentity({ env, homeDir, existsSync: exists })) {
-    result.present = true;
-    info('✅ Host Git config is available to Docker-isolated tasks.');
-    return result;
-  }
-  // No mountable identity. Try to derive one from the authenticated gh account
-  // so the next isolated task does not fail with "Git identity not configured".
-  const repairFn =
-    repair ||
-    (async () => {
-      const gitLib = await import('../../git/index.mjs');
-      return gitLib.repairGitIdentity();
-    });
-  let repairOutcome;
-  try {
-    repairOutcome = await repairFn();
-  } catch (error) {
-    repairOutcome = { success: false, error: error?.message || String(error) };
-  }
-  if (repairOutcome?.success && (await hostHasMountableGitIdentity({ env, homeDir, existsSync: exists }))) {
-    result.present = true;
-    result.repaired = true;
-    info('✅ Derived the host Git identity from the authenticated gh account for Docker-isolated tasks.');
-    return result;
-  }
-  result.warnings.push(`No host Git config is available to Docker-isolated containers. An isolated 'solve' task may fail with "Git identity not configured". ` + `Configure an identity on the bot host with 'gh-setup-git-identity' or 'git config --global user.name/.email', or pass '--auto-gh-configuration-repair' to solve.` + (repairOutcome?.error ? ` Auto-repair attempt failed: ${repairOutcome.error}` : ''));
   for (const w of result.warnings) warn(`⚠️ ${w}`);
   return result;
 }

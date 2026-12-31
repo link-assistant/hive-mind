@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { macAvailable, memoryProbe, probes, inContainer } from './lib/resources/resource-probes.mjs';
+import { linuxBudget } from './lib/cli/solve/linux-budget.mjs';
+import { macAvailable } from './lib/resources/resource-probes.mjs';
 import { ensureUseM } from './lib/runtime/modules/use-m-bootstrap.mjs';
 
 // Check if use is already defined (when imported from solve.mjs)
@@ -19,8 +20,6 @@ const { $ } = await use('command-stream');
 // Note: command-stream may still emit trace logs to stderr in some environments
 // These are filtered out by consuming code when parsing JSON
 const $silent = $({ mirror: false, capture: true });
-
-const fs = (await use('fs')).promises;
 
 // Import log function from lib.mjs
 const lib = await import('./lib.mjs');
@@ -166,36 +165,7 @@ export const checkRAM = async (minMemoryMB = 256, options = {}) => {
   } else {
     // Linux memory check using /proc/meminfo
     try {
-      const meminfoContent = await fs.readFile('/proc/meminfo', 'utf8');
-      const lines = meminfoContent.split('\n');
-
-      const getValue = key => {
-        const line = lines.find(l => l.startsWith(key));
-        if (!line) return 0;
-        const match = line.match(/(\d+)/);
-        return match ? parseInt(match[1]) : 0;
-      };
-
-      // Get memory values in KB
-      const swapTotal = getValue('SwapTotal:');
-      const swapFree = getValue('SwapFree:');
-
-      const io = probes(inContainer ? 'docker' : 'host', options.verbose);
-      const memory = await memoryProbe({ read: path => (path === '/proc/meminfo' ? meminfoContent : io.read(path)) }, inContainer);
-      const availableMB = Math.floor(memory.availableBytes / 2 ** 20);
-
-      // Calculate swap info
-      const swapUsedKB = swapTotal - swapFree;
-      const swapMB = Math.floor(swapTotal / 1024);
-      const swapUsedMB = Math.floor(swapUsedKB / 1024);
-      const swapAvailableMB = Math.floor(swapFree / 1024);
-
-      let swapInfo;
-      if (swapTotal > 0) {
-        swapInfo = `${swapMB}MB (${swapUsedMB}MB used)`;
-      } else {
-        swapInfo = 'none';
-      }
+      const { availableMB, swapAvailableMB, swapInfo, capped, source } = await linuxBudget(options);
 
       // Calculate total available memory (RAM + swap)
       const totalAvailable = availableMB + swapAvailableMB;
@@ -204,9 +174,10 @@ export const checkRAM = async (minMemoryMB = 256, options = {}) => {
       const success = totalAvailable >= minMemoryMB;
 
       if (!success) {
-        await log(`❌ Insufficient memory: ${availableMB}MB available, swap: ${swapInfo}, total: ${totalAvailable}MB (${minMemoryMB}MB required)`);
+        await log(`❌ Insufficient memory: ${availableMB}MB available (${source}), swap: ${swapInfo}, total: ${totalAvailable}MB (${minMemoryMB}MB required)`);
 
-        if (swapTotal === 0) {
+        if (capped) await log('   Increase the container memory limit or reduce concurrent work.');
+        else if (swapInfo === 'none') {
           await log('   No swap configured. Consider adding swap:');
           await log('   sudo fallocate -l 2G /swapfile');
           await log('   sudo chmod 600 /swapfile');
@@ -218,7 +189,7 @@ export const checkRAM = async (minMemoryMB = 256, options = {}) => {
         return { success: false, availableMB, required: minMemoryMB, swap: swapInfo, totalAvailable };
       }
 
-      await log(`🧠 Memory check: ${availableMB}MB available, swap: ${swapInfo}, total: ${totalAvailable}MB (${minMemoryMB}MB required) ✅`);
+      await log(`🧠 Memory check: ${availableMB}MB available (${source}), swap: ${swapInfo}, total: ${totalAvailable}MB (${minMemoryMB}MB required) ✅`);
       return { success: true, availableMB, required: minMemoryMB, swap: swapInfo, totalAvailable };
     } catch (error) {
       await log(`❌ Linux memory check failed: ${error.message}`);
@@ -231,7 +202,7 @@ export const checkRAM = async (minMemoryMB = 256, options = {}) => {
 export const checkMemory = checkRAM;
 
 // Function to get system resource snapshot
-export const getResourceSnapshot = async () => {
+export const getResourceSnapshot = async (options = {}) => {
   try {
     if (process.platform === 'darwin') {
       // macOS resource snapshot
@@ -247,13 +218,13 @@ export const getResourceSnapshot = async () => {
       };
     } else {
       // Linux resource snapshot
-      const memInfo = await $silent`grep -E "MemTotal|MemAvailable|MemFree|SwapTotal|SwapFree" /proc/meminfo 2>/dev/null`;
+      const budget = await linuxBudget(options);
       const loadAvg = await $silent`cat /proc/loadavg`;
       const uptime = await $silent`uptime`;
 
       return {
         timestamp: new Date().toISOString(),
-        memory: memInfo.stdout.toString().trim(),
+        memory: 'MemTotal: ' + budget.totalMB + ' MB\nMemAvailable: ' + budget.availableMB + ' MB (' + budget.source + '), swap: ' + budget.swapInfo,
         load: loadAvg.stdout.toString().trim(),
         uptime: uptime.stdout.toString().trim(),
       };
@@ -362,13 +333,15 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   }
 
   // Create appropriate log function based on quiet mode
-  const log = argv.quiet ? async () => {} : libLog;
+  const log = argv.quiet ? async () => {} : argv.json ? message => libLog(message, { stream: 'stderr' }) : libLog;
 
   const results = await checkSystem(
     {
       minMemoryMB: argv.minMemory,
       minDiskSpaceMB: argv.minDiskSpace,
-      exitOnFailure: argv.exitOnFailure,
+      // Let the CLI emit both readings, including the failed one, before
+      // setting the exit status. Library callers retain their fail-fast option.
+      exitOnFailure: false,
     },
     { log }
   );
@@ -384,7 +357,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   }
 
   if (!results.success && argv.exitOnFailure) {
-    process.exit(1);
+    process.exitCode = 1;
   }
 }
 

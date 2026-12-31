@@ -238,3 +238,29 @@ test('a CLI that hangs after its result with no background task is still stopped
   assert.equal(runs, 1);
   assert.equal(toolResult.success, true);
 });
+
+test('stopping while a result diagnostic is pending cannot re-arm termination', async () => {
+  let release;
+  const wait = new Promise(resolve => {
+    release = resolve;
+  });
+  let kills = 0;
+  const controller = createClaudeResultCloseController({ streamCloseMs: 1, printBgWaitCeilingMs: 400, fallbackWaitMs: 0, log: () => wait, isForceExitTriggered: () => false, onTimeout: () => kills++ });
+  const pending = controller.onResult();
+  controller.stop();
+  release();
+  await pending;
+  await new Promise(resolve => setTimeout(resolve, 15));
+  assert.equal(kills, 0);
+});
+
+test('an incomplete command receipt cannot confirm a successful Claude result', { timeout: 10000 }, async () => {
+  const { toolResult, logs } = await replay([
+    async function* run() {
+      yield ndjson(assistant('Done'), result('Done'));
+      return null;
+    },
+  ]);
+  assert.equal(toolResult.success, false);
+  assert.ok(logs.some(line => line.includes('without a verified exit status')));
+});

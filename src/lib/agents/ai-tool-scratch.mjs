@@ -21,15 +21,14 @@
  * The same state also reached `git add -A` on the auto-commit paths, which would
  * have published a tool's private scratch files in the user's pull request.
  *
- * Every tool integration has its own `checkForUncommittedChanges`
- * (claude/codex/agent/opencode/gemini/qwen/agent-commander), so filtering inside
- * any one of them would fix one caller and leave the rest. Instead the paths are
+ * The shared agent and restart checks filter scratch state. The paths are
  * written to `.git/info/exclude`, which makes git itself stop reporting them:
  * every status check, every `git add -A` and every diff agrees, without touching
  * the repository's own `.gitignore` (that would show up in the pull request).
  */
 
 import fs from 'fs/promises';
+import { completeGitOutput, gitOutput } from '../git/verified-output.mjs';
 import path from 'path';
 
 /**
@@ -39,6 +38,7 @@ import path from 'path';
  * legitimately want committed must not be here.
  */
 export const AI_TOOL_SCRATCH_PATHS = [
+  { path: '.claude/worktrees/', tool: 'claude' },
   { path: '.formal-ai/', tool: 'formal-ai' },
   // Formal AI writes `answer_*.lino` derivations under the directory its server
   // runs in, whatever FORMAL_AI_CACHE_DIR says (link-assistant/formal-ai#1208).
@@ -143,6 +143,16 @@ export const ensureAiToolScratchIgnored = async (tempDir, log = null) => {
     if (log) await log(msg, { verbose: true });
   };
 
+  try {
+    const metadata = await fs.lstat(path.join(tempDir, '.git'));
+    if (!metadata.isDirectory()) return { applied: false, reason: 'external_git_dir' };
+    const info = await fs.lstat(path.dirname(excludePath));
+    if (!info.isDirectory()) return { applied: false, reason: 'invalid_info' };
+    const target = await fs.lstat(excludePath);
+    if (!target.isFile() || target.nlink !== 1 || target.size > 1024 * 1024) return { applied: false, reason: 'invalid_exclude' };
+  } catch (error) {
+    if (error.code !== 'ENOENT') return { applied: false, reason: 'unreadable' };
+  }
   let existing = '';
   try {
     existing = await fs.readFile(excludePath, 'utf8');
@@ -171,7 +181,7 @@ export const ensureAiToolScratchIgnored = async (tempDir, log = null) => {
 
   try {
     await fs.mkdir(path.dirname(excludePath), { recursive: true });
-    await fs.writeFile(excludePath, `${existing}${separator}${block}`, 'utf8');
+    await fs.appendFile(excludePath, `${separator}${block}`, { encoding: 'utf8', flag: fs.constants.O_WRONLY | fs.constants.O_APPEND | fs.constants.O_CREAT | fs.constants.O_NOFOLLOW });
   } catch (error) {
     await report(`⚠️  Could not update ${excludePath}: ${error.message}`);
     return { applied: false, reason: 'unwritable' };
@@ -190,3 +200,51 @@ export default {
   isAiToolScratchFile,
   isAiToolScratchPath,
 };
+
+// Read the staged metadata, including a newly added .gitmodules. A nested
+// checkout without a declaration cannot be cloned from the parent commit.
+export async function stageAgentChanges({ $, tempDir, log }) {
+  const git = $({ cwd: tempDir, mirror: false, captureLimit: 8 * 1024 * 1024, signal: AbortSignal.timeout(60000) });
+  // A linked worktree has a .git file and cannot use the clone-local
+  // exclude writer. Always exclude scratch by pathspec too, including when
+  // a repository ignore rule explicitly re-includes a tool directory.
+  // Use a character class at the root. Git rejects an ignored literal prefix even in a negative pathspec.
+  const exclusions = AI_TOOL_SCRATCH_PATHS.map(entry => ':(top,exclude,glob)' + entry.path.replace(/^./u, letter => '[' + letter + ']') + '**');
+  const tracked = await git`git add -u`;
+  gitOutput(tracked, 'stage tracked changes');
+  const added = await git`git add -A -- . ${exclusions}`;
+  if (added.code !== 0) return added;
+  gitOutput(added, 'stage changes');
+  const diff = await git`git diff --cached --raw --no-renames -z`;
+  if (diff.code !== 0) return diff;
+  const fields = gitOutput(diff, 'staged paths').split('\0');
+  if (fields.at(-1) !== '' || fields.length % 2 !== 1) throw new Error('Incomplete staged paths');
+  let modules;
+  for (let i = 0; i < fields.length - 1; i += 2) {
+    const path = fields[i + 1];
+    const link = /^:\d+ 160000 /.test(fields[i]);
+    const scratch = isAiToolScratchFile(path, { tracked: true });
+    if (!link && !scratch) continue;
+    if (link && !scratch) {
+      if (!modules) {
+        const config = await git`git config --blob :.gitmodules -z --get-regexp ${'^submodule[.].*[.]path$'}`;
+        if (!completeGitOutput(config)) {
+          // No path is declared when the blob is absent or has no matching key.
+          if (config.code !== 1 || config.stdout?.toString()) throw new Error('Cannot verify staged submodules');
+        }
+        modules = new Set(
+          (config.stdout?.toString() || '')
+            .split('\0')
+            .filter(Boolean)
+            .map(entry => entry.slice(entry.indexOf('\n') + 1))
+        );
+      }
+      if (modules.has(path)) continue;
+    }
+    const result = await git`git --literal-pathspecs reset -q HEAD -- ${path}`;
+    if (result.code !== 0) return result;
+    gitOutput(result, 'unstage path');
+    await log('Unstaged ' + (scratch ? 'AI tool state' : 'undeclared gitlink') + ' ' + path);
+  }
+  return added;
+}

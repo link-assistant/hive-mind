@@ -47,13 +47,25 @@ function matches(patterns, line) {
 }
 
 export function workerEvent(line) {
-  const data = line.replace(/^(?:\d{4}-\d{2}-\d{2}T[\d:.]+Z +)?(?:\[(?:\d{4}-\d{2}-\d{2}T[\d:.]+Z|INFO)\] +)*/, '');
+  const data = line.replace(/^(?:\d{4}-\d{2}-\d{2}T[\d:.]+Z +)?(?:\[(?:\d{4}-\d{2}-\d{2}T[\d:.]+Z|INFO|STDOUT)\] +)*/, '');
   if (!data.startsWith('{')) return;
   try {
     return JSON.parse(data);
   } catch {
     // A bounded segment can end inside an event.
   }
+}
+
+// Thread IDs are private correlation keys. A numeric scope cannot collide
+// with a named thread, even when a segment starts mid-stream.
+export function threadScope() {
+  let current = 0,
+    anonymous = 0;
+  return event => {
+    const id = typeof event?.thread_id === 'string' && event.thread_id;
+    if (event?.type === 'thread.started') current = id || ++anonymous;
+    return id || current;
+  };
 }
 
 // Track the same command within this attempt only. Expose its segment line
@@ -63,14 +75,14 @@ export function segmentObservations() {
   const commands = [];
   const counts = {};
   let omitted = 0;
-  function record(line, number, item) {
+  function record(line, number, item, thread) {
     const command = item?.type === 'command_execution';
     const labels = matches(diagnostics, line);
     const details = [...labels, ...matches(signals, line)];
     for (const key of details) counts[key] = (counts[key] || 0) + 1;
     if (command && Number.isSafeInteger(item.exit_code)) {
-      const key = item.command && JSON.stringify([item.cwd, item.command]);
-      if (item.exit_code === 0 && key) {
+      const key = item.command && JSON.stringify([thread, item.cwd, item.command]);
+      if (item.exit_code === 0 && key && !item.error && (!item.status || item.status === 'completed')) {
         for (const failure of pending.get(key) || []) failure.laterPassLine = number;
         pending.delete(key);
       } else if (item.exit_code !== 0) {
@@ -100,22 +112,43 @@ export function providerObservations() {
   const turns = new Set(),
     pairs = new Set(),
     waits = new Set();
-  let quota,
-    thread,
-    turn,
+  const scope = threadScope();
+  const active = new Map();
+  const waiting = new Set();
+  let current = 0,
     resumed = false;
   const count = key => (counts[key] = (counts[key] || 0) + 1);
 
-  function diagnostic(line) {
+  const turnLines = new Map(),
+    drops = new Map();
+  function diagnostic(line, number) {
     const record = /^(?:\[STDERR\]\s*)?(?:\d{4}-\d\d-\d\dT[\d:.]+Z\s+)?(?:WARN|ERROR)\s+(?:codex[_:][^ ]*|statsig[^ ]*)\s+(.+)/i.exec(line);
     if (!record) return;
     if (/dropping turn-scoped item for unknown turn id/i.test(line)) {
       count('unknownTurnDrops');
       if (resumed || /thread\/resume/.test(line)) count('dropsDuringResume');
-      const id = /\bturn[_ ]id[=: ]+["']?([\w-]+)/i.exec(line)?.[1];
+      const id = /\bturn_id[=: ]+["']?([\w-]+)/i.exec(line)?.[1] ?? /\bturn[_ ]id[=: ]+["']?([\w-]+)/i.exec(line)?.[1];
       const item = /\bitem[_ ]id[=: ]+["']?([\w-]+)/i.exec(line)?.[1];
-      if (id) turns.add(id);
-      if (id && item) pairs.add(JSON.stringify([id, item]));
+      if (id) {
+        turns.add(JSON.stringify([current, id]));
+        const key = JSON.stringify([current, id, item || number]);
+        let entry = drops.get(key);
+        if (!entry && drops.size < 128) {
+          const turnLine = turnLines.get(JSON.stringify([current, id]));
+          entry = { firstLine: number, ...(turnLine && { turnLine }), records: 0 };
+          drops.set(key, entry);
+        }
+        if (entry) entry.records++;
+        else count('omittedDropRecords');
+      }
+      if (id && item) pairs.add(JSON.stringify([current, id, item]));
+    } else if (/tool[_: -]?router/i.test(line)) {
+      const detail = record[1];
+      if (/invalid arguments|invalid tool (?:input|arguments)/i.test(detail)) count('invalidToolArguments');
+      else if (/unknown process|process .*not found/i.test(detail)) count('unknownProcess');
+      else if (/patch.*(?:context|failed|mismatch)|failed to find expected lines/i.test(detail)) count('patchMismatch');
+      else if (/reject|denied|not allowed/i.test(detail)) count('rejectedCommands');
+      else count('otherRouterDiagnostics');
     } else if (/statsig/i.test(line)) count('statsigWarnings');
     else if (/analytics/i.test(line)) count('analyticsWarnings');
     else if (/model.*cache.*ttl|cache.*ttl.*model/i.test(line)) count('invalidCacheTtl');
@@ -128,37 +161,47 @@ export function providerObservations() {
     }
   }
 
-  function stream(event) {
+  function stream(event, number) {
+    const thread = scope(event);
     if (event.type === 'thread.started') {
-      thread = event.thread_id;
+      current = thread;
       resumed = event.resumed === true;
-      quota = turn = undefined;
+      active.delete(thread);
     }
+    const state = active.get(thread) || {};
     if (event.type === 'turn.started') {
-      turn = event.turn_id;
-      quota = undefined;
+      const turn = event.turn_id;
+      if (typeof turn === 'string' && turnLines.size < 4096) {
+        const key = JSON.stringify([thread, turn]);
+        if (!turnLines.has(key)) turnLines.set(key, number);
+      }
+      active.set(thread, { turn });
     }
     if (event.type === 'error' || event.type === 'turn.failed') {
       const message = event.error?.message || event.message;
-      if (typeof message === 'string' && /usage limit|usage_limit_reached|quota exceeded/i.test(message)) quota = message;
+      if (typeof message === 'string' && /usage limit|usage_limit_reached|quota exceeded/i.test(message)) {
+        state.quota = message;
+        active.set(thread, state);
+      }
       if (event.type === 'error' && /falling back to (?:http|https)/i.test(message)) count('httpFallbackEvents');
-      if (event.type === 'turn.failed' && quota) {
-        waits.add(JSON.stringify([thread, event.turn_id || turn, quota]));
+      if (event.type === 'turn.failed' && state.quota) {
+        waits.add(JSON.stringify([thread, event.turn_id || state.turn, state.quota]));
         count('quotaFailureRecords');
-        counts.laterTurnCompleted = false;
-        quota = undefined;
+        waiting.add(thread);
       }
     }
-    if (event.type === 'turn.completed') {
-      quota = undefined;
-      if (waits.size) counts.laterTurnCompleted = true;
-    }
+    if (event.type === 'turn.completed' || event.type === 'turn.failed') active.delete(thread);
+    if (event.type === 'turn.completed') waiting.delete(thread);
+    return thread;
   }
   function summary() {
     if (turns.size) counts.distinctDroppedTurns = turns.size;
     if (pairs.size) counts.distinctDroppedPairs = pairs.size;
-    if (waits.size) counts.distinctQuotaFailures = waits.size;
+    if (waits.size) {
+      counts.distinctQuotaFailures = waits.size;
+      counts.laterTurnCompleted = waiting.size === 0;
+    }
     return counts;
   }
-  return { diagnostic, stream, summary };
+  return { diagnostic, stream, summary, droppedItems: () => [...drops.values()] };
 }

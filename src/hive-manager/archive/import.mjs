@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, extname, join } from 'node:path';
-import { archiveRepo, openArchiveGit, publishedRevisionName, stageRevisionMarkers } from './lib/git.mjs';
+import { archiveRepo, confirmArchiveHead, openArchiveGit, publishedRevisionName, requireRevisionMarker, stageRevisionMarkers } from './lib/git.mjs';
 import { ArchiveLimitError, archiveArtifactBytes, archiveBatchBytes, archiveManifestBytes, archiveMaxArtifacts, MiB, numberedPart } from './lib/limits.mjs';
 import { redactArchiveIdentity } from './lib/privacy.mjs';
 
@@ -29,6 +29,7 @@ async function legacyTree(gitBytes, base, repository, indexPrefix) {
     const match = /^(\d+) \w+ ([a-f\d]+)\t([\s\S]+)$/.exec(entry);
     if (!match) continue;
     const [, mode, oid, path] = match;
+    if (path.startsWith(indexPrefix)) requireRevisionMarker(mode, oid);
     entries.add(path);
     if (mode === '100644') blobs.set(path, oid);
     const part = /^(.*)\.part-\d+\.(?:jsonl|lino|txt|log|json)$/.exec(path);
@@ -180,7 +181,7 @@ export async function importLegacy({ repository, destination, expectedDigest, po
     const updated = await git(['write-tree']);
     const commit = await git(['commit-tree', updated, '-p', base, '-m', `Import reviewed legacy archive revisions for ${repository}`]);
     if ((await archiveRepo(repository)).visibility !== 'public' || (await requirePrivate()) !== branch) throw new Error('An archive repository changed during review.');
-    await git(['push', '--', remote, `${commit}:refs/heads/${branch}`]);
+    await confirmArchiveHead(git, remote, branch, commit, { push: true });
     process.stdout.write(`Imported ${indexEntries.length} legacy archive revision(s) to https://github.com/${destination}/commit/${commit}\n`);
   } catch (error) {
     if (error.cmd || error.code) throw new Error('Legacy archive import could not proceed. Check Git identity, GitHub access, and the archive repository.', { cause: error });

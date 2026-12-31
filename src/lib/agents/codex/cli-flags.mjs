@@ -3,18 +3,28 @@ import { promisify } from 'node:util';
 
 // 0.180 supports explicit CLI flags, including effort and summary on resume.
 // Keep older binaries working and never guess for a custom wrapper.
-export function supportsCodexFlags(version) {
-  const match = /^codex-cli (\d+)\.(\d+)\./.exec(String(version).trim());
-  return !!match && (Number(match[1]) > 0 || Number(match[2]) >= 180);
+const cliVersion = /^(codex-cli (\d{1,9})\.(\d{1,9})\.\d{1,9})(?:-[a-zA-Z0-9.-]+)?(?:\+[a-zA-Z0-9.-]+)?$/;
+
+export function codexCliVersion(version) {
+  const match = typeof version === 'string' && cliVersion.exec(version.trim());
+  return match ? match[1] : null;
 }
 
-export async function nativeCodexFlags(binary = 'codex', env = process.env) {
+export function supportsCodexFlags(version) {
+  const match = typeof version === 'string' && cliVersion.exec(version.trim());
+  return !!match && (Number(match[2]) > 0 || Number(match[3]) >= 180);
+}
+
+export async function nativeCodexFlags(binary = 'codex', env = process.env, log) {
+  let reason = 'unrecognized response';
   try {
     const { stdout } = await promisify(execFile)(binary, ['--version'], { env, timeout: 5000, maxBuffer: 8192 });
-    return supportsCodexFlags(stdout);
-  } catch {
-    return false;
+    if (cliVersion.test(stdout.trim())) return supportsCodexFlags(stdout);
+  } catch (error) {
+    reason = error.killed ? 'timeout' : ['ENOENT', 'EACCES'].includes(error.code) ? error.code : 'probe failed';
   }
+  await log?.(`Codex version unavailable (${reason}). Using legacy reasoning and tier settings.`, { verbose: true, level: 'warning' });
+  return false;
 }
 
 export function reasoningFlags(native, effort, summary = true) {

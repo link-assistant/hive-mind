@@ -29,6 +29,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/3209
  */
 
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import { initI18n } from '../src/lib/i18n/i18n.mjs';
 import { isExecutingSessionStatus, isTerminalSessionStatus } from '../src/lib/sessions/status.mjs';
 import { formatStartingWorkSessionMessage, formatSessionCompletionMessage } from '../src/lib/logging/work-session-formatting.mjs';
@@ -76,10 +77,10 @@ function resetMonitor() {
 
 const edits = [];
 const telegram = {
-  editMessageText: async (_chatId, _messageId, _inline, text) => {
+  editMessageText: withEditReceipt(async (_chatId, _messageId, _inline, text) => {
     edits.push(text);
     return true;
-  },
+  }),
   sendMessage: async (chatId, text) => {
     edits.push(text);
     return { message_id: 1, chat: { id: chatId } };

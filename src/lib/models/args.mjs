@@ -10,6 +10,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2146
  */
 
+import { optionEnd } from '../cli/argument-normalization.mjs';
 import { DEFAULT_TOOL } from '../agents/default-tool.mjs';
 
 /**
@@ -23,9 +24,10 @@ import { DEFAULT_TOOL } from '../agents/default-tool.mjs';
  */
 export const getModelFromArgs = args => {
   const list = Array.isArray(args) ? args : [];
-  for (let index = 0; index < list.length; index += 1) {
+  const end = optionEnd(list);
+  for (let index = 0; index < end; index += 1) {
     const arg = String(list[index] ?? '');
-    if ((arg === '--model' || arg === '-m') && index + 1 < list.length) return list[index + 1];
+    if ((arg === '--model' || arg === '-m') && index + 1 < end) return list[index + 1];
     if (arg.startsWith('--model=')) return arg.substring('--model='.length);
   }
   return null;
@@ -35,7 +37,7 @@ export const getModelFromArgs = args => {
 export function applyCodexDeploymentDefault(args, tool = DEFAULT_TOOL, env = process.env) {
   const model = env.HIVE_MIND_DEFAULT_MODEL?.trim();
   if (tool !== 'codex' || !model || model.toLowerCase() === 'default') return;
-  const end = args.includes('--') ? args.indexOf('--') : args.length;
+  const end = optionEnd(args);
   for (let index = 0; index < end; index++) {
     const match = /^(--model|-m|--worker-model)(?:=(.*))?$/u.exec(args[index]);
     if (!match) continue;

@@ -65,6 +65,11 @@ test('generated dependency issues include reporting even when deep analysis is f
 test('issue creation applies default reporting and opt-out without a prepared draft', { timeout: 5000 }, async () => {
   let body;
   const run = async (_command, args) => {
+    if (args[0] === 'api' && args[1]?.startsWith(`repos/${repository.fullName}/issues?state=open`)) {
+      assert.ok(args.includes('--paginate') && args.includes('--slurp'));
+      return { code: 0, stdout: '[[]]', stderr: '' };
+    }
+    if (args.includes('search/issues')) return { code: 0, stdout: '{"items":[],"incomplete_results":false,"total_count":0}', stderr: '' };
     if (args[0] === 'issue' && args[1] === 'create') {
       body = await readFile(args[args.indexOf('--body-file') + 1], 'utf8');
       return { code: 0, stdout: issueUrl, stderr: '' };

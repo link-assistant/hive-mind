@@ -364,3 +364,34 @@ test('E2E real GitHub resources are opt-in while default captured regressions an
   const runner = readFileSync('src/lib/github/automation/commands/e2e-hello-world.mjs', 'utf8');
   assert.ok(runner.includes('if (cleanup.errors.length || cleanup.retainedBranches.length) evidence.passed = false;'));
 });
+
+test('reject ambiguous targets and malformed PR inventory before judging a run', () => {
+  for (const segment of ['..', 'a?token=canary', 'a#bad'])
+    assert.throws(
+      () => parseIssue('https://github.com/' + segment + '/r/issues/1'),
+      error => !error.message.includes('canary')
+    );
+  assert.throws(() => parseIssue('https://github.com/a/b/issues/9007199254740993'));
+  assert.throws(() => selectPullRequest({ message: 'unavailable' }, 1));
+  assert.throws(() =>
+    selectPullRequest(
+      [
+        { number: 1, headRefName: 'issue-1' },
+        { number: 1, headRefName: 'issue-1' },
+      ],
+      1
+    )
+  );
+});
+
+test('matrix evidence and cleanup require the selected repository, base and head', async () => {
+  const { matrixPullRequest, verifyMatrixHead } = await import('../src/lib/github/automation/e2e-hello-world.mjs');
+  const row = { number: 12, html_url: 'https://github.com/a/b/pull/12', head: { repo: { full_name: 'a/b' }, ref: 'issue-1-fixture', sha: 'a'.repeat(40) }, base: { ref: 'fixture' } };
+  const select = pr => matrixPullRequest([pr], 'a/b', 1, 'fixture');
+  const pr = select(row);
+  verifyMatrixHead(pr, row, row.head.sha);
+  assert.throws(() => select({ ...row, head: { ...row.head, repo: { full_name: 'other/b' } } }));
+  assert.throws(() => select({ ...row, base: { ref: 'main' } }));
+  assert.throws(() => verifyMatrixHead(pr, row, 'b'.repeat(40)));
+  assert.throws(() => verifyMatrixHead(pr, { ...row, head: { ...row.head, sha: 'b'.repeat(40) } }));
+});

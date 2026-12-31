@@ -91,7 +91,7 @@ const mainFixture = () => {
  * A stand-in for `GET /repos/{repo}/actions/workflows/{file}/runs`: no run of
  * the failed head succeeded, and `greenHeads` are main's successful push runs.
  */
-const stubApi = async ({ testedHeads = [], greenHeads = [] }) => {
+const stubApi = async ({ testedHeads = [], greenHeads = [], event = 'push' }) => {
   const requests = [];
   const server = createServer((req, res) => {
     requests.push(req.url);
@@ -99,7 +99,7 @@ const stubApi = async ({ testedHeads = [], greenHeads = [] }) => {
     const headSha = url.searchParams.get('head_sha');
     const runs = headSha ? testedHeads.filter(sha => sha === headSha) : greenHeads;
     res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ total_count: runs.length, workflow_runs: runs.map(sha => ({ head_sha: sha })) }));
+    res.end(JSON.stringify({ total_count: runs.length, workflow_runs: runs.map((sha, i) => ({ id: i + 1, head_sha: sha, head_branch: 'main', event: headSha ? event : 'push', status: 'completed', conclusion: 'success' })) }));
   });
   await new Promise(done => server.listen(0, '127.0.0.1', done));
   return { requests, url: `http://127.0.0.1:${server.address().port}`, close: () => new Promise(done => server.close(done)) };
@@ -141,6 +141,19 @@ test('F2: a push after a failed head compares from the last green head', async (
       api.requests.some(url => url.includes('branch=main') && url.includes('event=push')),
       `asked for main's green push runs: ${api.requests.join(', ')}`
     );
+  } finally {
+    await api.close();
+    rmSync(repoDir, { recursive: true, force: true });
+  }
+});
+
+test('a manual checks-only run cannot stand in for a green push on main', async () => {
+  const { repoDir, green, failed, merge } = mainFixture();
+  const api = await stubApi({ testedHeads: [failed], greenHeads: [green], event: 'workflow_dispatch' });
+  try {
+    const stdout = await detect(repoDir, pushEnv(api, failed, merge));
+    assert.equal(output(stdout, 'compare-base'), green);
+    assert.equal(output(stdout, 'docs'), 'true');
   } finally {
     await api.close();
     rmSync(repoDir, { recursive: true, force: true });
@@ -247,6 +260,35 @@ const files = dir =>
     .split('\n')
     .map(file => file.slice(dir.length + 1))
     .sort();
+
+for (const [kind, members, expected] of [
+  ['empty', { 'folder/': '' }, /no files/i],
+  ['conflicting', { first: 'ok', folder: 'a', 'folder/second': 'b' }, /Duplicate artifact destination/],
+  ['corrupt', { first: 'ok', second: 'corrupt-me' }, /CRC/],
+]) {
+  test('F7: reject ' + kind + ' downloads without leaving partial evidence', () => {
+    const root = mkdtempSync(join(tmpdir(), 'artifact-failure-'));
+    try {
+      const destination = join(root, 'out');
+      mkdirSync(destination);
+      writeFileSync(join(destination, 'prior'), 'keep');
+      mkdirSync(join(root, 'raw'));
+      zips(root, { 'raw/probe.zip': members });
+      if (kind === 'corrupt') {
+        const path = join(root, 'raw/probe.zip');
+        const data = readFileSync(path);
+        const offset = data.indexOf('corrupt-me');
+        assert.ok(offset > 0);
+        data[offset] ^= 1;
+        writeFileSync(path, data);
+      }
+      assert.throws(() => extract(join(root, 'raw'), destination), expected);
+      assert.deepEqual(files(destination), ['prior']);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+}
 
 test('F7: the extractor keeps the v8 layout and refuses unsafe archives', () => {
   const root = mkdtempSync(join(tmpdir(), 'extract-artifacts-4221-'));
@@ -363,9 +405,7 @@ test('F12: a translation-only content change with no English edit ahead still fa
 test('zizmor ignores self-repository only where the local download-artifact action is referenced', () => {
   const config = read('.github/zizmor.yml');
   const ignored = /self-repository:\n\s+ignore:\n((?:\s+- .+\n)+)/.exec(config)[1];
-  for (const entry of ['custom-codex-build.yml', 'action.yml:6']) assert.ok(ignored.includes(`- ${entry}`), `${entry} must be in the self-repository ignore list`);
-  assert.match(read('.github/workflows/custom-codex-build.yml'), /uses: \.\/\.github\/actions\/download-artifact/);
-  assert.match(read('.github/actions/assemble-native-codex/action.yml').split('\n')[5], /uses: \.\/\.github\/actions\/download-artifact/);
+  assert.doesNotMatch(ignored, /custom-codex-build|action\.yml:6/);
 });
 
 test('F14: an installation token publishes the log on the branch without running gh-upload-log', async () => {
@@ -474,11 +514,11 @@ test('F16: --auto-accept-invite reads every page of invitations', async () => {
   const run = async cmd => {
     calls.push(cmd);
     const listed = Object.keys(pages).find(path => cmd === `gh api ${path} --paginate --slurp`);
-    return { stdout: listed ? JSON.stringify(pages[listed]) : '{}' };
+    return { stdout: listed ? JSON.stringify(pages[listed]) : 'HTTP/2.0 204 No Content\r\n\r\n' };
   };
   const result = await autoAcceptInviteForRepo('o', 'r', async () => {}, false, { run, installationToken: false });
   assert.equal(result.acceptedRepo, true, 'the invitation on the second page is found');
-  assert.ok(calls.includes('gh api -X PATCH /user/repository_invitations/2'));
+  assert.ok(calls.includes('gh api -X PATCH /user/repository_invitations/2 --include'));
 });
 
 // F17: run checkGitHubPermissions against a fake `gh` that prints the auth

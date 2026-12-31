@@ -315,7 +315,7 @@ test('orphaned agy, probes and expired dispatch slots do not inflate /limits or 
   for (const map of [queue.processing, queue.startReservations]) map.set('stale', { tool: 'antigravity', startTime: new Date(0) });
   const expected = 'antigravity (pending: 0, processing: 0)';
   assert.ok((await queue.formatStatus()).includes(expected));
-  assert.ok((await formatTelegramLimitsMessage({ antigravity: { failureKind: 'auth' } }, queue)).includes(expected));
+  assert.ok((await formatTelegramLimitsMessage({ antigravity: { failureKind: 'auth' } }, queue, { detailed: true })).includes(expected));
   records.push(record(88, 2, ['agy', '--print', 'private'], { startTicks: 123 }));
   const { diagnostics } = await queue.getExternalProcessingSnapshot();
   assert.deepEqual(diagnostics, [{ tool: 'antigravity', pid: 88, ppid: 2, state: 'S', startTime: null, startTicks: 123, source: 'process', classification: 'foreground' }]);

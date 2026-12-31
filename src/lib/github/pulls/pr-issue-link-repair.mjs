@@ -5,7 +5,7 @@ import { currentHost, conversationPath } from '../../git-hosting/context.mjs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describeDeferrals, ghJson, fetchPullRequestIssueScope, primaryScope, isSameRepository, issueKey, missingIssueLinks, runLinkGh, splitPullRequestScope, splitRepairBlock } from '../issues/issue-link-verification.mjs';
+import { describeDeferrals, ghJson, ghPaginated, verifiedLinkResult, fetchPullRequestIssueScope, primaryScope, isSameRepository, issueKey, missingIssueLinks, runLinkGh, splitPullRequestScope, splitRepairBlock } from '../issues/issue-link-verification.mjs';
 import { extractClosingIssueReferences, extractNegatedClosingReferences } from '../linking.mjs';
 import { buildIssueReference } from './pr-issue-linking.mjs';
 import { writeSanitizedPublicationFile } from '../../logging/sanitize/token-sanitization.mjs';
@@ -16,7 +16,11 @@ const publishFile = async ({ run, owner, repo, prNumber, body, command = 'edit' 
   const directory = await mkdtemp(join(tmpdir(), 'hive-mind-issue-links-'));
   const bodyFile = join(directory, 'body.md');
   return writeSanitizedPublicationFile(bodyFile, body)
-    .then(() => run(['pr', command, String(prNumber), '--repo', `${owner}/${repo}`, '--body-file', bodyFile]))
+    .then(async sanitized => {
+      const result = await run(['pr', command, String(prNumber), '--repo', `${owner}/${repo}`, '--body-file', bodyFile]);
+      if (!verifiedLinkResult(result)) throw new Error(result?.stderr?.toString().trim() || (command === 'edit' ? 'Could not update pull request body' : 'gh pr comment failed'));
+      return sanitized;
+    })
     .finally(() => rm(directory, { recursive: true, force: true }));
 };
 const publishBody = options => publishFile({ ...options, command: 'edit' });
@@ -32,13 +36,17 @@ export const reportLeftOutClosingReferences = async ({ run, owner, repo, prNumbe
   const keys = [...conflicts].sort();
   const tag = `<!-- hive-mind:closing-references-left-out ${keys.join(' ')} -->`;
   try {
-    const pages = await ghJson(run, ['api', `${conversationPath(owner, repo, prNumber)}`, '--paginate', '--slurp']);
-    if ((Array.isArray(pages) ? pages.flat() : []).some(comment => String(comment?.body || '').includes(tag))) return false;
+    const readComments = async () => {
+      const comments = await ghPaginated(run, conversationPath(owner, repo, prNumber));
+      if (comments.some(item => typeof item?.body !== 'string')) throw new Error('Incomplete comment list');
+      return comments;
+    };
+    if ((await readComments()).some(comment => comment.body.includes(tag))) return false;
     const references = keys.map(key => (key.startsWith(`${owner}/${repo}#`) && !argv.fork ? `#${key.split('#').pop()}` : key));
     const one = references.length === 1;
     const body = [tag, `⚠️ **${CLOSING_REFERENCES_LEFT_OUT_MARKER}**`, '', `A working session removed the \`Fixes\` line${one ? '' : 's'} an earlier repair added for ${references.join(', ')}. Hive Mind does not add ${one ? 'it' : 'them'} back, so merging this pull request will not close ${one ? 'that issue' : 'those issues'}.`, '', `If ${one ? 'it' : 'they'} should close with this pull request, add the line${one ? '' : 's'} to the description again.`].join('\n');
-    const result = await publishFile({ run, owner, repo, prNumber, body, command: 'comment' });
-    if ((result?.code ?? 0) !== 0) throw new Error(result.stderr?.toString().trim() || 'gh pr comment failed');
+    const sanitized = await publishFile({ run, owner, repo, prNumber, body, command: 'comment' });
+    if (!(await readComments()).some(comment => comment.body === sanitized)) throw new Error('Posted notice could not be verified');
     return true;
   } catch (error) {
     await logger(`⚠️ Could not post the left-out closing references notice: ${error.message}`, { level: 'warning' });
@@ -57,11 +65,21 @@ const HISTORY_QUERY = 'query($owner:String!,$repo:String!,$number:Int!,$endCurso
 async function fetchRepairedIssueKeys({ owner, repo, prNumber, run }) {
   const pages = await ghJson(run, ['api', 'graphql', '--paginate', '--slurp', '-f', `query=${HISTORY_QUERY}`, '-f', `owner=${owner}`, '-f', `repo=${repo}`, '-F', `number=${prNumber}`]);
   const keys = new Set();
-  for (const page of Array.isArray(pages) ? pages : [pages]) {
-    const nodes = page?.data?.repository?.pullRequest?.userContentEdits?.nodes;
-    if (page?.errors || !Array.isArray(nodes)) throw new Error(`Cannot read the description history of PR #${prNumber}`);
-    for (const { diff } of nodes) {
-      for (const line of splitRepairBlock(String(diff || '').replace(/\r\n/g, '\n')).lines) {
+  const incomplete = () => new Error(`Cannot read the description history of PR #${prNumber}`);
+  if (!Array.isArray(pages) || !pages.length) throw incomplete();
+  const cursors = new Set();
+  for (const [index, page] of pages.entries()) {
+    const { nodes, pageInfo } = page?.data?.repository?.pullRequest?.userContentEdits ?? {};
+    if (page?.errors || !Array.isArray(nodes) || pageInfo?.hasNextPage !== index < pages.length - 1) throw incomplete();
+    if (pageInfo.hasNextPage) {
+      const cursor = pageInfo.endCursor;
+      if (typeof cursor !== 'string' || !cursor.trim() || cursors.has(cursor)) throw incomplete();
+      cursors.add(cursor);
+    }
+    for (const node of nodes) {
+      const diff = node?.diff;
+      if (typeof diff !== 'string') throw incomplete();
+      for (const line of splitRepairBlock(diff.replace(/\r\n/g, '\n')).lines) {
         for (const reference of extractClosingIssueReferences(line)) keys.add(issueKey({ owner: reference.owner || owner, repo: reference.repo || repo, number: reference.number }));
       }
     }
@@ -95,7 +113,7 @@ export async function repairRequiredIssueLinks({ owner, repo, issueNumber, prNum
     }
     const readPull = async () => {
       const pr = await ghJson(run, ['api', `repos/${owner}/${repo}/pulls/${prNumber}`]);
-      if (typeof pr.body !== 'string' && pr.body !== null) throw new Error('Invalid pull request body');
+      if (pr?.number !== Number(prNumber) || (typeof pr.body !== 'string' && pr.body !== null)) throw new Error('Invalid pull request body');
       return { ...pr, number: Number(prNumber), body: pr.body || '' };
     };
     const pr = await readPull();
@@ -135,11 +153,10 @@ export async function repairRequiredIssueLinks({ owner, repo, issueNumber, prNum
     if (!missing.length && !dropped.length) return { checked: true, updated: false, body, issueRef, conflicts };
     const added = missing.map(issue => `Fixes ${isSameRepository(issue, { owner, repo }) && !argv.fork ? `#${issue.number}` : `${issue.owner}/${issue.repo}#${issue.number}`}`);
     const updatedBody = withBlock([...kept, ...added]);
-    const result = await publishBody({ run, owner, repo, prNumber, body: updatedBody });
-    if ((result.code ?? 0) !== 0) throw new Error(result.stderr?.toString().trim() || 'Could not update pull request body');
+    const sanitized = await publishBody({ run, owner, repo, prNumber, body: updatedBody });
     body = (await readPull()).body;
     const expected = required.filter(issue => !conflicts.includes(issueKey(issue)));
-    if (missingIssueLinks(body, expected, { owner, repo }).length) throw new Error('Pull request links changed or were not saved after repair');
+    if (body !== sanitized || missingIssueLinks(body, expected, { owner, repo }).length) throw new Error('Pull request links changed or were not saved after repair');
     if (history) await history.remember(candidates.map(issueKey));
     if (dropped.length) await logger(`🔗 Removed ${dropped.length} closing reference(s) an earlier repair added for issues this pull request keeps open or cannot fix: ${dropped.join(', ')}`);
     if (missing.length) await logger(`🔗 Repaired ${missing.length} required issue-closing reference(s) in PR #${prNumber}.`);

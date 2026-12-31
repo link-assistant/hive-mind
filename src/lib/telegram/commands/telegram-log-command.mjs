@@ -22,6 +22,7 @@ import { withTarget } from '../../git-hosting/context.mjs';
  */
 
 import path from 'path';
+import { isSessionFileId, resolveSessionConsoleLogPath } from '../../sessions/log-path.mjs';
 import os from 'os';
 import fs from 'fs/promises';
 import { constants as fsConstants } from 'fs';
@@ -137,18 +138,17 @@ export function decideLogDestination({ statusResult, sessionInfo, repoVisibility
  * @returns {string|null}
  */
 export function resolveLogPath({ statusResult, isolationBackend }) {
-  if (statusResult?.logPath) return statusResult.logPath;
   const uuid = statusResult?.uuid;
-  if (!uuid) return null;
-  const logBackend = statusResult?.isolation || isolationBackend;
-  if (logBackend && ISOLATION_BACKENDS.has(logBackend)) {
-    return path.join('/tmp/start-command/logs/isolation', logBackend, `${uuid}.log`);
-  }
-  return path.join('/tmp/start-command/logs/direct', `${uuid}.log`);
+  if (uuid != null && !isSessionFileId(uuid)) return null;
+  if (statusResult?.logPath) return typeof statusResult.logPath === 'string' && path.isAbsolute(statusResult.logPath) ? statusResult.logPath : null;
+  const backend = statusResult?.isolation || isolationBackend;
+  if (backend && !isSessionFileId(backend)) return null;
+  return resolveSessionConsoleLogPath({ sessionId: uuid, backend: ISOLATION_BACKENDS.has(backend) ? backend : null });
 }
 
 async function fileExists(filePath) {
   try {
+    if (!(await fs.lstat(filePath)).isFile()) return false;
     await fs.access(filePath, fsConstants.R_OK);
     return true;
   } catch {
@@ -269,7 +269,7 @@ export async function registerLogCommand(bot, options) {
         return;
       }
 
-      if (!statusResult || !statusResult.exists) {
+      if (!statusResult || !statusResult.exists || (statusResult.uuid != null && statusResult.uuid !== sessionId)) {
         await safeReply(ctx, `❌ Session \`${sessionId}\` is not known to start-command.\n\nUse the session id from a \`📊 Session: <uuid>\` line in one of the bot's status messages.`, {
           reply_to_message_id: message.message_id,
           verbose: VERBOSE,

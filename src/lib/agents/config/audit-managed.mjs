@@ -29,7 +29,9 @@ export async function auditManagedAgentConfig({ tool = 'all', systemRoots = mana
   const snapshot = new Map();
   const findings = [];
   let entries = 0;
+  let scope, file, reason;
   const inspect = async (target, directory = false, ancestor = false) => {
+    reason = 'UNREADABLE';
     let info;
     try {
       info = await io.lstat(target, { bigint: true });
@@ -38,14 +40,20 @@ export async function auditManagedAgentConfig({ tool = 'all', systemRoots = mana
       snapshot.set(target, 'missing');
       return null;
     }
+    reason = info.isSymbolicLink() || (info.isFile() && info.nlink !== 1n) ? 'UNSAFE_LINK' : 'UNSAFE_TYPE';
     if (info.isSymbolicLink() || (directory ? !info.isDirectory() : !info.isFile() || info.nlink !== 1n)) throw unsafe();
     snapshot.set(target, ancestor ? `${info.dev}:${info.ino}` : identity(info));
     return info;
   };
   const read = async (target, toml = false) => {
+    // Only publish fixed names. Fragment names and system roots may
+    // contain private administrator data.
+    file = path.basename(path.dirname(target)) === 'managed-settings.d' ? 'managed-settings.d/*.json' : path.basename(target);
     const info = await inspect(target);
     if (!info) return null;
+    reason = 'TOO_LARGE';
     if (info.size > BigInt(MAX_BYTES)) throw unsafe();
+    reason = 'UNREADABLE';
     const descriptor = await io.open(target, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
     try {
       if (identity(await descriptor.stat({ bigint: true })) !== identity(info)) throw unsafe();
@@ -56,8 +64,11 @@ export async function auditManagedAgentConfig({ tool = 'all', systemRoots = mana
         if (!count) break;
         offset += count;
       }
+      reason = 'CHANGED';
       if (offset > MAX_BYTES || identity(await descriptor.stat({ bigint: true })) !== identity(info)) throw unsafe();
-      const parsed = toml ? parseToml(buffer.toString('utf8', 0, offset), { integersAsBigInt: 'asNeeded' }) : JSON.parse(buffer.toString('utf8', 0, offset));
+      const text = buffer.toString('utf8', 0, offset);
+      reason = text.trim() ? 'INVALID_FORMAT' : 'EMPTY';
+      const parsed = toml ? parseToml(text, { integersAsBigInt: 'asNeeded' }) : JSON.parse(text);
       if (!record(parsed)) throw unsafe();
       return parsed;
     } finally {
@@ -120,6 +131,8 @@ export async function auditManagedAgentConfig({ tool = 'all', systemRoots = mana
   try {
     for (const name of tool === 'all' ? ['claude', 'codex'] : [tool]) {
       if (!['claude', 'codex'].includes(name)) continue;
+      scope = name;
+      file = null;
       const root = systemRoots[name];
       if (typeof root !== 'string' || !path.isAbsolute(root) || path.normalize(root) !== root || root === path.parse(root).root || /[\0\r\n]/u.test(root)) throw unsafe();
       let parent = path.dirname(root);
@@ -135,12 +148,14 @@ export async function auditManagedAgentConfig({ tool = 'all', systemRoots = mana
         const mcp = path.join(root, 'managed-mcp.json');
         const data = await read(mcp);
         if (data) servers(name, data, mcp, 'mcpServers');
+        file = null;
         const fragments = path.join(root, 'managed-settings.d');
         for (const file of (await children(fragments)).sort()) {
           if (file.startsWith('.') || !file.endsWith('.json')) continue;
           const target = path.join(fragments, file);
           claudeSettings(await read(target), target);
         }
+        file = null;
         const claudeDirectory = path.join(root, '.claude');
         if (await inspect(claudeDirectory, true)) {
           const styles = path.join(claudeDirectory, 'output-styles');
@@ -155,6 +170,7 @@ export async function auditManagedAgentConfig({ tool = 'all', systemRoots = mana
         const data = await read(hooks);
         if (data) nonempty(name, data, hooks, ['hooks']);
       }
+      file = null;
       for (const directory of ['skills', 'plugins', 'agents', 'commands', ...(name === 'claude' ? ['rules'] : ['prompts'])]) {
         const target = path.join(root, directory);
         // These admin payloads are not the pinned CODEX_HOME stock directory.
@@ -170,6 +186,11 @@ export async function auditManagedAgentConfig({ tool = 'all', systemRoots = mana
     return { snapshot, findings };
   } catch {
     // Parser and filesystem errors can carry credentials or arbitrary input.
-    throw unsafe();
+    const failure = unsafe();
+    if (file) {
+      failure.configDiagnostic = 'Managed ' + scope + ' ' + file + ' ' + reason;
+      failure.message += ' ' + failure.configDiagnostic;
+    }
+    throw failure;
   }
 }

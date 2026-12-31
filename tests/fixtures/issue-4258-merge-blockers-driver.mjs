@@ -28,5 +28,5 @@ if (process.env.FAKE_DRIVER === 'waitForCI') {
   process.exit(0);
 }
 const { getMergeBlockers } = await import('../../src/lib/github/merge/auto-merge-helpers.mjs');
-const result = await getMergeBlockers('G-Ivan-A', 'mango_ba_prompts', 520, false, 1, null);
+const result = await getMergeBlockers('G-Ivan-A', 'mango_ba_prompts', 520, false, process.env.FAKE_GH_SCENARIO?.startsWith('missing-workflow') ? 12 : 1, null);
 console.log(`RESULT ${JSON.stringify({ blockers: result.blockers, ciStatus: result.ciStatus?.status, outOfBandRuns: (result.outOfBandRuns || []).map(run => `${run.name}:${run.event}:${run.status}`), pagesRequested })}`);

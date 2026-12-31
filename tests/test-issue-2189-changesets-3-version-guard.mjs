@@ -47,8 +47,11 @@ async function runVersioning({ changesetCounts, localHead = 'aaa', remoteHead = 
   const runner = async (command, args = []) => {
     const key = [command, ...args].join(' ');
     calls.push(key);
-    if (key === 'git rev-parse HEAD') return { code: 0, stdout: `${localHead}\n`, stderr: '' };
-    if (key.startsWith('git rev-parse origin/')) return { code: 0, stdout: `${remoteHead}\n`, stderr: '' };
+    if (key.startsWith('git ls-remote ')) return { code: 0, stdout: 'a'.repeat(40) + '\trefs/heads/main\n' };
+    if (key === 'git show HEAD:package.json') return { code: 0, stdout: JSON.stringify({ version: '2.16.0' }) };
+    if (key.startsWith('git diff-tree')) return { code: 0, stdout: 'package.json\n' };
+    if (key === 'git rev-parse HEAD') return { code: 0, stdout: localHead[0].repeat(40), stderr: '' };
+    if (key.startsWith('git rev-parse origin/')) return { code: 0, stdout: remoteHead[0].repeat(40), stderr: '' };
     if (key === 'git status --porcelain') return { code: 0, stdout: ' M package.json\n', stderr: '' };
     if (key.startsWith('git show')) return { code: 0, stdout: JSON.stringify({ version: '3.0.0' }), stderr: '' };
     return { code: 0, stdout: '', stderr: '' };
@@ -60,7 +63,7 @@ async function runVersioning({ changesetCounts, localHead = 'aaa', remoteHead = 
     output: (key, value) => {
       outputs[key] = value;
     },
-    readVersion: () => '2.16.0',
+    readVersion: () => (calls.some(call => call.includes('changeset:version') || (call.startsWith('git rebase ') && changesetCounts.at(-1) === 0)) ? '2.16.0' : '1.0.0'),
     // One call per invocation: the pre-rebase guard, then the post-rebase one.
     countChangesets: () => (counts.length > 1 ? counts.shift() : counts[0]),
     logger: { log() {}, error() {} },

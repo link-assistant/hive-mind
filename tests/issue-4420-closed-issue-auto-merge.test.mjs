@@ -34,7 +34,7 @@ test('both source issues closed as completed before solve, with no need to reope
     const issue = JSON.parse(readFileSync(new URL(`../dev/log/issues/4420/pulls/4426/ui-${prNumber}/issue.json`, import.meta.url)));
     const commandRunner = async (strings, ...values) => {
       const command = String.raw(strings, ...values);
-      const data = command.endsWith(`/issues/${issueNumber}`) ? issue : { state: 'open', merged: false };
+      const data = command.endsWith(`/issues/${issueNumber}`) ? { ...issue, number: issueNumber } : command.includes('/branches/') ? { name: command.split('/').at(-1) } : command.includes('/pulls/') ? { number: prNumber, state: 'open', merged: false, head: { ref: 'feature', repo: { full_name: 'o/ui' } }, base: { ref: 'main' } } : { full_name: 'o/ui', default_branch: 'main' };
       return { code: 0, stdout: JSON.stringify(data) };
     };
     const result = await checkGitHubTerminalState({ ...params, issueNumber, prNumber, commandRunner });
@@ -83,7 +83,7 @@ test('each GitHub reason can be switched independently through solve arguments',
       [defaults, allowed],
       [overrides, overridden],
     ]) {
-      const commandRunner = async () => ({ code: 0, stdout: JSON.stringify({ number: 337, state, stateReason }) });
+      const commandRunner = async strings => ({ code: 0, stdout: JSON.stringify(strings.includes('/issues/') ? { number: 337, state, stateReason } : { full_name: 'o/ui', default_branch: 'main' }) });
       const result = await checkGitHubTerminalState({ ...params, prNumber: null, commandRunner, argv });
       assert.equal(result.terminal, false);
       assert.equal(result.mergeBlockers[0]?.reason, expected ? undefined : 'issue_closed', stateReason);
@@ -107,22 +107,30 @@ test('solve rechecks closure after CI, posts actionable holds, and merges only w
 cd "${dir}" || exit 1
 echo "$*" >> calls
 case "$*" in
-  *" -X POST "*) cat >> posts; echo '{"id":341}' ;;
+  *" -X POST "*) tee -a posts | sed 's@^{@{"id":341,@' ;;
   "pr diff "*) printf 'diff --git a/file b/file\n--- a/file\n+++ b/file\n@@ -0,0 +1 @@\n+test\n' ;;
-  *"actions/runs"*) echo '[{"workflow_runs":[{"event":"pull_request","name":"CI","id":1,"status":"completed","conclusion":"success","head_sha":"${sha}"}]}]' ;;
+  *"actions/runs"*) echo '[{"total_count":1,"workflow_runs":[{"event":"pull_request","name":"CI","id":1,"status":"completed","conclusion":"success","head_sha":"${sha}"}]}]' ;;
   "api repos/o/ui --jq {full_name:"*)
-    if test -f probed; then echo 'HTTP 404' >&2; exit 1; fi
+    if test -f probed && test -f reprobed; then echo 'HTTP 404' >&2; exit 1; fi
+    if test -f probed; then touch reprobed; fi
     touch probed; echo '{"full_name":"o/ui","default_branch":"main"}' ;;
   "pr merge "*) touch merged; echo merged ;;
+  "pr view 341 --repo o/ui --json number,state,headRefOid,baseRefName,mergeCommit")
+    test -f merged || exit 1
+    echo '{"number":341,"state":"MERGED","headRefOid":"${sha}","baseRefName":"main","mergeCommit":{"oid":"${'b'.repeat(40)}"}}' ;;
   "pr view "*) echo '{"headRefOid":"${sha}","isDraft":false,"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","body":"Fixes #337","state":"OPEN","changedFiles":1,"additions":1}' ;;
   "api repos/o/ui --jq .permissions") echo '{"push":true}' ;;
   "api repos/o/ui/pulls/341")
-    if test -f merged; then echo '{"merged":true,"state":"closed","base":{"ref":"main"}}'; exit 0; fi
-    echo '{"number":341,"state":"open","body":"Fixes #337","head":{"repo":{"full_name":"o/ui"},"ref":"feature","sha":"${sha}"},"base":{"ref":"main"}}' ;;
+    if test -f merged; then echo '{"number":341,"merged":true,"state":"closed","base":{"ref":"main"}}'; exit 0; fi
+    echo '{"number":341,"merged":false,"state":"open","body":"Fixes #337","head":{"repo":{"full_name":"o/ui"},"ref":"feature","sha":"${sha}"},"base":{"ref":"main"}}' ;;
+  "api repos/o/ui/branches/feature") echo '{"name":"feature"}' ;;
+  "api repos/o/ui/branches/main") echo '{"name":"main"}' ;;
+  "api repos/o/ui/issues/12") echo '{"number":12,"state":"open"}' ;;
   "api repos/o/ui/issues/337")
     if test -f after && grep -q check-runs calls; then mv after issue; fi
     cat issue ;;
   "api repos/o/ui"|"api repos/o/ui --jq "*) echo '{"full_name":"o/ui","default_branch":"main"}' ;;
+  *"issues/341/comments --paginate --slurp") if test -f dependency; then echo '[[{"id":70,"user":{"login":"solver"},"created_at":"2026-12-30T12:00:00Z","body":"## Working session summary. Depends on #12."}]]'; else echo '[[]]'; fi ;;
   */sub_issues*) echo '[[]]' ;;
   "api graphql "*) echo '[{"data":{"repository":{"pullRequest":{"closingIssuesReferences":{"pageInfo":{"hasNextPage":false},"nodes":[{"number":337,"repository":{"nameWithOwner":"o/ui"}}]}}}}}]' ;;
   */check-runs*) echo '[{"total_count":1,"check_runs":[{"id":1,"app":{"slug":"github-actions"},"head_sha":"${sha}","name":"tests","status":"completed","conclusion":"success"}]}]' ;;
@@ -135,14 +143,14 @@ esac
   process.env.PATH = `${dir}:${oldPath}`;
   const { attemptAutoMerge, watchUntilMergeable } = await import('../src/lib/github/merge/auto-merge.mjs');
   const issue = reason => JSON.stringify({ number: 337, state: 'closed', state_reason: reason, body: '', title: 'Follow-up' });
-  const run = async (before, after, options = {}, merge = attemptAutoMerge) => {
-    for (const name of ['posts', 'calls', 'merged', 'probed']) rmSync(file(name), { force: true });
+  const run = async (before, after, options = {}, merge = attemptAutoMerge, expectedExit = 0) => {
+    for (const name of ['posts', 'calls', 'merged', 'probed', 'reprobed']) rmSync(file(name), { force: true });
     writeFileSync(file('issue'), issue(before));
     writeFileSync(file('after'), issue(after));
     const argv = { autoMerge: true, autoMergeCiTimeout: 2000, autoMergeCiPollInterval: 50, closeCompletedParents: false, autoDeleteBranchOnMerge: true, ...options };
     const result = await merge({ ...params, argv, tempDir: file('work'), prBranch: 'feature' });
     if (merge === watchUntilMergeable && result.reason === 'issue_closed') assert.equal(getLastSolveProgress().decision, 'held');
-    assert.equal((await finish(result)).exit, 0, JSON.stringify({ result, calls: read('calls') }));
+    assert.equal((await finish(result)).exit, expectedExit, JSON.stringify({ result, calls: read('calls') }));
     return result;
   };
   for (const [before, after, options] of [
@@ -165,6 +173,16 @@ esac
     assert.match(read('calls'), /pr merge /);
   }
 
+  writeFileSync(file('dependency'), 'open');
+  const mixed = await run('completed', 'not_planned', {}, attemptAutoMerge, 1);
+  assert.deepEqual(
+    mixed.mergeBlockers.map(b => b.reason),
+    ['issue_closed', 'merge_prerequisite']
+  );
+  assert.doesNotMatch(read('posts'), /manually|is ready/i);
+  assert.equal((await run('completed', 'not_planned', { checkMergePrerequisites: false })).reason, 'issue_closed');
+  rmSync(file('dependency'));
+
   // Exercise the monitoring loop with a clean checkout and no real cooldown.
   execFileSync('git', ['init', '-q', file('work')]);
   const realTimer = globalThis.setTimeout;
@@ -177,6 +195,11 @@ esac
   assert.equal(result.reason, 'issue_closed');
   assert.equal(result.notice.posted, true);
   assert.doesNotMatch(read('calls'), /pr merge|delete/i);
+  const manual = { ...options, autoMerge: false, autoRestartUntilMergeable: true };
+  await run('not_planned', 'completed', manual, watchUntilMergeable);
+  assert.doesNotMatch(read('posts'), /reopen/i);
+  await run('completed', 'not_planned', manual, watchUntilMergeable);
+  assert.match(read('posts'), /reopen issue #337/i);
   assert.equal((await run('completed', 'completed', options, watchUntilMergeable)).reason, 'auto-merged');
   assert.match(read('calls'), /pr merge /);
 });

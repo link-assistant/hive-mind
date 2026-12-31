@@ -36,6 +36,8 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2166
  */
 
+import { staticMemberName } from './hive-rule-support.mjs';
+
 const SEND_METHODS = new Set(['reply', 'sendMessage', 'editMessageText', 'editMessageCaption', 'replyWithDocument', 'replyWithPhoto', 'replyWithAnimation', 'replyWithVideo']);
 
 const ALWAYS_FORMATTED_METHODS = new Set(['replyWithMarkdown', 'replyWithMarkdownV2', 'replyWithHTML']);
@@ -87,8 +89,7 @@ export default {
     return {
       CallExpression(node) {
         const callee = node.callee;
-        if (callee.type !== 'MemberExpression' || callee.property?.type !== 'Identifier') return;
-        const method = callee.property.name;
+        const method = staticMemberName(callee);
 
         if (ALWAYS_FORMATTED_METHODS.has(method)) {
           context.report({ node, messageId: 'unsafeFormattedHelper', data: { method } });

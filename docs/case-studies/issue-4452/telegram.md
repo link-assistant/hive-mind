@@ -103,3 +103,7 @@ Use the same trustedArchive configuration in an isolated authorized producer. Th
 For an authorized channel call `client.syncChannel({channel, pts, normalize, signal})` using an input channel and independently verified initial checkpoint. The [channel difference API](https://core.telegram.org/method/updates.getChannelDifference) uses a separate counter per channel. Repeat one bounded page at a time, respecting the returned timeout and flood waits. The global account cursor stays independent. Reject missing channel identity, an expired lease or an oversized difference. Require authorized history on a gap.
 
 For TDLib use `client.listen({normalize, signal, onError})` before processing updates. The listener synchronously commits the normalized event or detaches and alerts the supervisor. Abort detaches it as well. Run the account handler and recovery loop separately. TDLib owns its own cursor, so a crash before the callback requires independent reconciliation. Neither account API supplies a universal read receipt.
+
+## Late group commands
+
+When an owned group receipt expires, the shared intake database keeps the chat, message and business connection key. This prevents a late peer or archive replay from acquiring the same command again. The key contains no command text. A policy rejection before dispatch can still release ownership. Keep the database with the managed state during upgrades. Receipts pruned before this change need independent verification before any replay.

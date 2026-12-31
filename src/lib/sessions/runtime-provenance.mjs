@@ -21,6 +21,7 @@
  */
 
 import { describeTaskImage, readTaskImageProvenance } from '../cli/tasks/image-refresh.mjs';
+import { sanitizeCredentialText } from '../logging/sanitize/credential-sanitization-core.mjs';
 import { getVersion } from '../version/index.mjs';
 
 /** The backend probe is a health check on a local sidecar, not a model call. */
@@ -34,11 +35,15 @@ export const RUNTIME_PROBE_TIMEOUT_MS = 5000;
  */
 export const formatSessionRuntimeLine = ({ solveVersion = null, tool = null, model = null, taskImage = null, formalAiVersion = null } = {}) => {
   const parts = [];
-  if (solveVersion) parts.push(`solve \`v${String(solveVersion).replace(/^v/, '')}\``);
-  if (tool) parts.push(`tool \`${tool}\``);
-  if (model) parts.push(`model \`${model}\``);
-  if (taskImage?.image || taskImage?.digest) parts.push(`task image \`${describeTaskImage(taskImage)}\``);
-  if (formalAiVersion) parts.push(`Formal AI \`${formalAiVersion}\``);
+  const add = (label, value) => {
+    if (typeof value !== 'string' || !value.trim() || value.length > 512 || /[`\r\n\u2028\u2029]/u.test(value)) return;
+    parts.push(`${label} \`${sanitizeCredentialText(value)}\``);
+  };
+  if (typeof solveVersion === 'string' && solveVersion) add('solve', `v${solveVersion.replace(/^v/, '')}`);
+  add('tool', tool);
+  add('model', model);
+  if (taskImage?.image || taskImage?.digest) add('task image', describeTaskImage(taskImage));
+  add('Formal AI', formalAiVersion);
   return parts.length ? `_Runtime: ${parts.join(' · ')}_` : '';
 };
 

@@ -1,6 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import { closeSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { executionId } from '../../storage/lib/docker.mjs';
+import { digestPattern } from './policy.mjs';
 import { run } from '../../storage/lib/process.mjs';
 
 export const receiptRoot = '/var/lib/hive-manager/auto-fix';
@@ -24,14 +26,15 @@ function read(path) {
   try {
     return JSON.parse(readFileSync(path, 'utf8'));
   } catch (error) {
-    if (error.code === 'ENOENT') return null;
+    if (error.code === 'ENOENT') return undefined;
+    if (error instanceof SyntaxError) throw new Error('Invalid auto-fix receipt JSON.', { cause: error });
     throw error;
   }
 }
 
 function save(path, value) {
-  const temporary = `${path}.${process.pid}.new`;
-  const fd = openSync(temporary, 'w', 0o600);
+  const temporary = `${path}.${randomUUID()}.new`;
+  const fd = openSync(temporary, 'wx', 0o600);
   try {
     writeFileSync(fd, JSON.stringify(value) + '\n');
     fsyncSync(fd);
@@ -59,7 +62,16 @@ export function saveReceipt(directory, receipt, first = false) {
 
 export function loadReceipt(directory, id) {
   const key = id ?? read(join(directory, 'latest.json'));
-  return key === null ? null : read(receiptFile(directory, key));
+  if (key === undefined) return null;
+  if (typeof key !== 'string' || !executionId.test(key)) throw new Error('Invalid auto-fix receipt reference.');
+  const receipt = read(receiptFile(directory, key));
+  if (receipt === undefined) {
+    if (id !== undefined) return null;
+    throw new Error('Latest auto-fix receipt is missing. Reconcile the deployment before applying again.');
+  }
+  if (receipt?.id !== key.toLowerCase() || receipt.mode !== 'apply' || receipt.target?.name !== basename(directory) || !digestPattern.test(receipt.approval) || !Array.isArray(receipt.actions) || !['running', 'completed', 'uncertain', 'blocked'].includes(receipt.status)) throw new Error('Invalid auto-fix receipt.');
+  if (receipt.status === 'completed' && (!receipt.actions.length || receipt.actions.some(action => action?.state !== 'completed') || !Number.isFinite(Date.parse(receipt.finishedAt)))) throw new Error('Incomplete auto-fix completion receipt.');
+  return receipt;
 }
 
 export async function receiptStatus(directory, id) {

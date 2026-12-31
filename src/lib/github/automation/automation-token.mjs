@@ -1,4 +1,4 @@
-import { fetchJsonWithRetry, fetchWithRetry } from '../../network/retry.mjs';
+import { fetchJsonWithRetry } from '../../network/retry.mjs';
 /** Compatibility contract for link-foundation/.github#1 until its actions ship. */
 export function selectAutomationToken({ appToken = '', token = '', defaultToken = '' } = {}) {
   const layer = appToken ? 'app' : token ? 'token' : 'default';
@@ -7,15 +7,16 @@ export function selectAutomationToken({ appToken = '', token = '', defaultToken 
 
 /** Conservative, read-only capability probe. An unknown capability uses branches. */
 export async function probeRepositoryCapabilities({ token, layer, owner, administrationGranted = false, fetchImpl = fetch }) {
-  if (layer === 'default') return { canCreateRepositories: false, canDeleteRepositories: false };
+  if (!token || !owner || !['app', 'token'].includes(layer)) return { canCreateRepositories: false, canDeleteRepositories: false };
   const headers = { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json' };
   try {
     if (layer === 'app') {
       // The mint step succeeds only when GitHub granted the explicitly requested
       // Administration write permission on the owner's installation.
       if (!administrationGranted) return { canCreateRepositories: false, canDeleteRepositories: false };
-      const response = await fetchWithRetry(`https://api.github.com/orgs/${encodeURIComponent(owner)}`, { headers }, { fetchImpl });
-      return { canCreateRepositories: response.ok, canDeleteRepositories: true };
+      const { data: organization } = await fetchJsonWithRetry(`https://api.github.com/orgs/${encodeURIComponent(owner)}`, { headers }, { fetchImpl });
+      const verified = organization?.login?.toLowerCase() === owner.toLowerCase();
+      return { canCreateRepositories: verified, canDeleteRepositories: verified };
     }
     const { response, data: user } = await fetchJsonWithRetry('https://api.github.com/user', { headers }, { fetchImpl });
     const scopes = (response.headers.get('x-oauth-scopes') || '').split(/,\s*/);

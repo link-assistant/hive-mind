@@ -24,6 +24,7 @@ import { cleanupStaleFixtures, findBlanketDeletionRuleset, isBranchDeletionForbi
 
 const repository = 'o/r';
 const OLD = '2000-01-01T00:00:00Z';
+const sha = 'a'.repeat(40);
 const NEW = new Date().toISOString();
 const blanketRuleset = { id: 21204104, name: 'no-destruction-possible', target: 'branch', enforcement: 'active', conditions: { ref_name: { include: ['~ALL'], exclude: [] } }, rules: [{ type: 'deletion' }, { type: 'non_fast_forward' }], current_user_can_bypass: 'never' };
 const deletionRule = { type: 'deletion', ruleset_source_type: 'Repository', ruleset_id: 21204104 };
@@ -32,6 +33,7 @@ const deletionRule = { type: 'deletion', ruleset_source_type: 'Repository', rule
 const branchNames = (count, fresh = 0) => Array.from({ length: count }, (_, index) => ({ name: `e2e/hello-world/${index}/agent`, date: index < fresh ? NEW : OLD }));
 
 const scenario = ({ branches = branchNames(250), ruleset = blanketRuleset, graphqlFails = false, withGraphql = true, clockStep = 0, deadline = Infinity, verbose = false }) => {
+  const removed = new Set();
   const calls = [];
   const logs = [];
   const warnings = [];
@@ -44,7 +46,7 @@ const scenario = ({ branches = branchNames(250), ruleset = blanketRuleset, graph
     const index = variables.cursor ? Number(variables.cursor) : 0;
     const page = pages[index] ?? [];
     // GraphQL's ref query also matches names that merely contain "e2e/".
-    const nodes = page.map(branch => ({ name: branch.name, target: { committedDate: branch.date } }));
+    const nodes = page.map(branch => ({ name: branch.name, target: { committedDate: branch.date, oid: sha } }));
     if (index === 0) nodes.push({ name: 'feature/e2e/notes', target: { committedDate: OLD } });
     return { data: { repository: { refs: { pageInfo: { hasNextPage: index + 1 < pages.length, endCursor: String(index + 1) }, nodes } } } };
   };
@@ -58,16 +60,22 @@ const scenario = ({ branches = branchNames(250), ruleset = blanketRuleset, graph
     warn: message => warnings.push(message),
     list: async endpoint => {
       calls.push({ kind: 'list', endpoint });
-      if (endpoint.includes('/branches?')) return [...branches.map(branch => ({ name: branch.name, commit: { sha: branch.name } })), { name: 'main', commit: { sha: 'main' } }];
-      if (endpoint.includes('/pulls?')) return [{ number: 7, state: 'open', base: { ref: 'e2e/hello-world/249/agent' }, head: { ref: 'issue-1-solver', repo: { full_name: repository } } }];
+      if (endpoint.includes('/branches?')) return [...branches.map(branch => ({ name: branch.name, commit: { sha } })), { name: 'main', commit: { sha: 'main' } }];
+      if (endpoint.includes('/pulls?')) return [{ number: 7, state: 'open', base: { ref: 'e2e/hello-world/249/agent' }, head: { ref: 'issue-1-solver', sha, repo: { full_name: repository } } }];
       if (endpoint.includes('/rulesets?')) return ruleset ? [{ id: ruleset.id, name: ruleset.name, target: 'branch', enforcement: 'active', source_type: 'Repository' }] : [];
       return [];
     },
     api: async (endpoint, options = {}) => {
       calls.push({ kind: 'api', endpoint, method: options.method || 'GET' });
-      if (endpoint.includes('/commits/')) return { commit: { committer: { date: branches.find(branch => endpoint.endsWith(branch.name))?.date ?? OLD } } };
+      if (endpoint.includes('/commits/')) return { commit: { committer: { date: branches[calls.filter(call => call.endpoint?.includes('/commits/')).length - 1]?.date ?? OLD } } };
       if (endpoint.includes('/rules/branches/')) return ruleset ? [deletionRule] : [];
       if (ruleset && endpoint.endsWith(`/rulesets/${ruleset.id}`)) return ruleset;
+      if (options.method === 'PATCH') return { number: 7, state: 'closed' };
+      if (endpoint.includes('/matching-refs/')) {
+        const ref = 'refs/' + endpoint.split('/matching-refs/')[1];
+        return removed.has(ref) ? [[]] : [[{ ref, object: { sha } }]];
+      }
+      if (options.method === 'DELETE') removed.add('refs/' + endpoint.split('/refs/')[1]);
       return {};
     },
   });

@@ -188,7 +188,9 @@ export function classifyTelegramRequest(method, payload = {}) {
   const name = String(method || '');
   const chatId = toChatId(payload);
   const kind = chatId !== null && !NON_MESSAGE_CHAT_METHODS.has(name.toLowerCase()) ? 'message' : 'other';
-  return { method: name, chatId, kind, isGroup: isGroupChatId(chatId) };
+  const parts = /^sendMediaGroup$/iu.test(name) ? payload.media : /^(?:forward|copy)Messages$/iu.test(name) ? payload.message_ids : null;
+  const units = Array.isArray(parts) ? Math.max(1, Math.min(100, parts.length)) : 1;
+  return { method: name, chatId, kind, isGroup: isGroupChatId(chatId), units };
 }
 
 function ruleMatches(rule, event) {
@@ -241,6 +243,7 @@ export class TelegramRateLimitTracker {
   constructor({ now = Date.now } = {}) {
     this.now = now;
     this.events = [];
+    this.waitingReplies = new Map();
     this.totalApiRequests = 0;
     this.messageRequests = 0;
     this.rateLimitResponses = 0;
@@ -250,6 +253,7 @@ export class TelegramRateLimitTracker {
     this.delayedMs = 0;
     this.heldRequests = 0;
     this.retriedRequests = 0;
+    this.retries = { transport: 0, server: 0, throttle: 0 };
     this.lastHeld = null;
     /** @type {Map<string, {until: number, method: string, chatId: string|null}>} */
     this.blocks = new Map();
@@ -302,7 +306,7 @@ export class TelegramRateLimitTracker {
     for (const event of this.events) {
       if (event.at <= oldestRelevant || !ruleMatches(rule, event)) continue;
       const key = ruleKey(rule, event);
-      counts.set(key, (counts.get(key) || 0) + 1);
+      counts.set(key, (counts.get(key) || 0) + event.units);
     }
     return counts;
   }
@@ -314,7 +318,7 @@ export class TelegramRateLimitTracker {
     const times = [];
     for (const candidate of this.events) {
       if (candidate.at <= oldestRelevant || !ruleMatches(rule, candidate) || ruleKey(rule, candidate) !== key) continue;
-      times.push(candidate.at);
+      for (let i = 0; i < candidate.units; i++) times.push(candidate.at);
     }
     return times;
   }
@@ -346,13 +350,30 @@ export class TelegramRateLimitTracker {
       if (limit === null) continue;
       const allowed = low ? Math.max(1, Math.floor(limit * (1 - LOW_PRIORITY_RESERVE))) : limit;
       const times = this.windowEventTimes(rule, event, now);
-      if (times.length < allowed) continue;
+      // The minute estimate alone admits the entire group quota at
+      // one instant. Spread sends and edits within their own chat.
+      if (rule.id === 'chat' && times.length) {
+        const last = this.events.findLast(item => item.kind === 'message' && item.chatId === event.chatId);
+        const waitMs = last.at + last.units * SECOND_MS - now;
+        if (waitMs > 0 && (!pacing || pacing.waitMs < waitMs)) pacing = { waitMs, reason: 'chat_pacing' };
+      }
+      if (event.units > allowed) return { action: 'hold', waitMs: rule.windowMs, reason: rule.id + '_batch' };
+      if (times.length + event.units <= allowed) continue;
       // Wait until enough of the oldest requests leave the window to make room.
-      const waitMs = times[times.length - allowed] + rule.windowMs - now + PACING_MARGIN_MS;
+      const waitMs = times[times.length + event.units - 1 - allowed] + rule.windowMs - now + PACING_MARGIN_MS;
       if (!pacing || waitMs > pacing.waitMs) pacing = { waitMs, reason: `${rule.id}_window` };
     }
     if (pacing) return { action: low ? 'hold' : 'wait', ...pacing };
     return { action: 'send' };
+  }
+
+  async restoreCooldowns(store, bot) {
+    const rows = await store.cooldowns(bot);
+    for (const block of rows) {
+      const key = blockKey(block);
+      if (block.until > this.now() && (this.blocks.get(key)?.until ?? 0) < block.until) this.blocks.set(key, block);
+    }
+    this.persistCooldown = block => store.cooldowns(bot, block);
   }
 
   recordDelay(ms) {
@@ -522,7 +543,7 @@ export class TelegramRateLimitTracker {
     return { ...this.lastRateLimit, retryRemainingSeconds, ageSeconds };
   }
 
-  getSnapshot() {
+  getSnapshot(chatId) {
     const now = this.now();
     this.prune(now);
 
@@ -536,6 +557,8 @@ export class TelegramRateLimitTracker {
     return {
       display,
       rules,
+      retries: { ...this.retries },
+      currentChat: chatId == null ? null : { used: this.windowCounts(TELEGRAM_LIMIT_RULES[0], now).get(String(chatId)) ?? 0, group: isGroupChatId(String(chatId)) },
       throttled: Boolean(lastRateLimit?.retryRemainingSeconds),
       blocks: this.describeBlocks(now),
       totalApiRequests: this.totalApiRequests,
@@ -553,8 +576,9 @@ export class TelegramRateLimitTracker {
 
 const defaultTracker = new TelegramRateLimitTracker();
 
-export function getTelegramRateLimits(verbose = false) {
-  const telegramRateLimit = defaultTracker.getSnapshot();
+export const restoreTelegramCooldowns = (store, bot) => defaultTracker.restoreCooldowns(store, bot);
+export function getTelegramRateLimits(verbose = false, chatId) {
+  const telegramRateLimit = defaultTracker.getSnapshot(chatId);
   if (verbose) console.log('[VERBOSE] /limits Telegram Bot API telemetry collected');
   return { success: true, telegramRateLimit };
 }
@@ -595,29 +619,52 @@ export function installTelegramRateLimitTracker(telegram, { tracker = defaultTra
     throwIfAborted(signal);
   }
   async function admit(method, payload, priority, budget, signal) {
-    for (;;) {
-      const plan = tracker.planRequest(method, payload, { priority });
-      if (plan.action === 'send') return tracker.recordRequest(method, payload);
-
-      if (plan.action === 'hold' || plan.waitMs > budget.remainingMs) {
-        tracker.recordHeld(method, payload, plan, priority);
-        if (verbose) console.log(`[VERBOSE] Telegram Bot API ${method} held locally: priority=${priority} reason=${plan.reason} wait=${Math.ceil(plan.waitMs)}ms budget=${Math.max(0, Math.round(budget.remainingMs))}ms`);
-        throw createTelegramLocalThrottleError({ method, chatId: payload?.chat_id ?? null, retryAfterMs: plan.waitMs, reason: plan.reason });
+    const event = classifyTelegramRequest(method, payload);
+    const context = deliveryContext.getStore();
+    const direct = context?.stage === 'response' && method === 'sendMessage';
+    // A progress edit and a direct reply often wake at the same millisecond.
+    // Give replies the next paced slot, in update order across all clients of this bot.
+    const key = event.chatId;
+    const queue = tracker.waitingReplies?.get(key) ?? [];
+    const ticket = { order: context?.updateId ?? Infinity };
+    if (direct && key != null && tracker.waitingReplies) {
+      const position = queue.findIndex(other => other.order > ticket.order);
+      queue.splice(position < 0 ? queue.length : position, 0, ticket);
+      tracker.waitingReplies.set(key, queue);
+    }
+    try {
+      for (;;) {
+        const plan = tracker.planRequest(method, payload, { priority });
+        if (plan.action === 'send') {
+          const first = event.kind === 'message' && tracker.waitingReplies?.get(key)?.[0];
+          if (!first || first === ticket) return tracker.recordRequest(method, payload);
+          // Re-check after the head waiter has a chance to claim the slot.
+          Object.assign(plan, { action: priority === TELEGRAM_PRIORITY_LOW ? 'hold' : 'wait', waitMs: 20, reason: 'chat_pacing' });
+        }
+        const allowance = plan.reason === 'chat_pacing' ? budget.remainingMs : Math.min(budget.remainingMs, budget.networkMs);
+        if (plan.action === 'hold' || plan.waitMs > allowance) {
+          tracker.recordHeld(method, payload, plan, priority);
+          if (verbose) console.log(`[VERBOSE] Telegram Bot API ${method} held locally: priority=${priority} reason=${plan.reason} wait=${Math.ceil(plan.waitMs)}ms budget=${Math.max(0, Math.round(allowance))}ms`);
+          throw createTelegramLocalThrottleError({ method, chatId: payload?.chat_id ?? null, retryAfterMs: plan.waitMs, reason: plan.reason });
+        }
+        tracker.recordDelay(plan.waitMs);
+        if (verbose) console.log(`[VERBOSE] Telegram Bot API ${method} delayed ${Math.ceil(plan.waitMs)}ms: reason=${plan.reason}`);
+        budget.remainingMs -= plan.waitMs;
+        await wait(plan.waitMs, signal);
       }
-      tracker.recordDelay(plan.waitMs);
-      if (verbose) console.log(`[VERBOSE] Telegram Bot API ${method} delayed ${Math.ceil(plan.waitMs)}ms: reason=${plan.reason}`);
-      budget.remainingMs -= plan.waitMs;
-      await wait(plan.waitMs, signal);
+    } finally {
+      const at = queue.indexOf(ticket);
+      if (at >= 0) queue.splice(at, 1);
+      if (!queue.length && tracker.waitingReplies?.get(key) === queue) tracker.waitingReplies.delete(key);
     }
   }
-
   telegram.callApi = async function governedCallApi(method, payload = {}, ...rest) {
     const priority = getTelegramRequestPriority();
     const readOnly = method.startsWith('get');
     const context = deliveryContext.getStore();
     // The durable queue owns retries. A long wait becomes a saved 429
     // deadline instead of an ambiguous timeout during pacing.
-    const budget = { remainingMs: context?.durable ? 0 : maxWaitMs };
+    const budget = { remainingMs: context?.durable ? Math.min(5000, maxWaitMs) : maxWaitMs, networkMs: context?.durable ? 1250 : maxWaitMs };
     const parent = rest[0]?.signal;
     const started = Date.now();
     const id = context?.id || deliveryId();
@@ -634,6 +681,7 @@ export function installTelegramRateLimitTracker(telegram, { tracker = defaultTra
       throwIfAborted(parent);
       throwIfAborted(signal);
       try {
+        if (context?.stage === 'result' && process.env.HIVE_MIND_NETWORK_DEBUG === '1') console.info('[telegram-api]', JSON.stringify({ correlation: id, attempt: attempt + 1, admittedAt: Date.now() }));
         const result = await originalCallApi.call(this, method, payload, ...rest);
         tracker.recordSuccess(pending);
         if (attempt || verbose) recordDelivery(method, 'delivered', { attempt: attempt + 1, id, started, verbose: true });
@@ -650,6 +698,13 @@ export function installTelegramRateLimitTracker(telegram, { tracker = defaultTra
           if (detail.on?.payload) detail.on = { method };
         }
         const observed = tracker.recordError(error, pending);
+        if (observed && tracker.persistCooldown) {
+          try {
+            await tracker.persistCooldown(tracker.blocks.get(blockKey(pending.event)));
+          } catch (failure) {
+            console.warn('[telegram-bot] Failed to persist Telegram cooldown', failure.code || failure.name);
+          }
+        }
         if (context?.durable) throw error;
         report(deliveryOutcome(error), attempt + 1, error);
         if (!observed) {
@@ -659,6 +714,7 @@ export function installTelegramRateLimitTracker(telegram, { tracker = defaultTra
           const retry = transport ? delay !== null && (readOnly || (attempt < maxRetries && delay <= budget.remainingMs)) : serverError && attempt < maxRetries && delay <= budget.remainingMs;
           if (retry && priority !== TELEGRAM_PRIORITY_LOW && !signal?.aborted) {
             tracker.retriedRequests++;
+            tracker.retries[transport ? 'transport' : 'server']++;
             if (!transport || !readOnly) budget.remainingMs -= delay;
             if (verbose) console.log(`[VERBOSE] Telegram Bot API ${method} retry in ${delay}ms (attempt ${attempt + 1}, ${transport ? 'transport' : 'server'})`);
             await wait(delay, signal);
@@ -679,6 +735,7 @@ export function installTelegramRateLimitTracker(telegram, { tracker = defaultTra
         console.warn(`[telegram-bot] Telegram Bot API rate limit: method=${observed.method} retry_after=${observed.retryAfterSeconds ?? 'unknown'}s window=${observed.ruleId ?? 'unattributed'} windows=${formatWindows(pending.counts)} priority=${priority} at=${new Date(observed.observedAt).toISOString()}${willRetry ? ' (will retry)' : ''}`);
 
         if (!willRetry) throw error;
+        tracker.retries.throttle++;
         tracker.retriedRequests++;
       }
     }

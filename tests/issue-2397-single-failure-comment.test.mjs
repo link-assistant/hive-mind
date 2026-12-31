@@ -50,7 +50,7 @@ const createFakeGh = () => {
       const body = JSON.parse(options.stdin || '{}').body;
       const id = nextId++;
       posts.push({ command, body, id });
-      return Promise.resolve({ code: 0, stdout: JSON.stringify({ id }), stderr: '' });
+      return Promise.resolve({ code: 0, stdout: JSON.stringify({ id, body }), stderr: '' });
     };
   return { $, posts };
 };

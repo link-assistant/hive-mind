@@ -138,3 +138,35 @@ test('match a unique nested session when a warning lacks the execution UUID and 
   assert.deepEqual(groupTaskFailures(live).groups, []);
   assert.equal(groupTaskFailures([execution]).groups[0].kind, 'Signal-range exit code');
 });
+
+test('a reused name never transfers a failed launch to a different execution or a newer attempt', async () => {
+  const { mergeLaunchFailures } = await import('../src/hive-manager/task/lib/launch-failures.mjs');
+  const pending = { ...execution, status: 'executing', exitCode: null, endTime: null };
+  const old = { ...failure, uuid: other, exitReason: JSON.stringify({ ...warning, uuid: undefined }) };
+  const rows = mergeLaunchFailures([pending, old]);
+  assert.equal(rows[0].status, 'executing');
+  assert.equal(rows[1].uuid, other);
+  const retried = { ...pending, attempt: { number: 2, startedAt: '2026-12-24T00:00:00Z' }, attemptHistory: [{ number: 1, sessionName: session }] };
+  const [uncertain] = mergeLaunchFailures([retried, { ...failure, endTime: null }]);
+  assert.equal(uncertain.status, 'executing');
+  assert.equal(uncertain.launchAttribution, 'unconfirmed');
+  const separate = mergeLaunchFailures([old, { ...old, uuid }]);
+  assert.deepEqual(
+    separate.map(row => row.uuid),
+    [other, uuid]
+  );
+});
+
+test('journal joins exclude invalid identifiers and contradictory delivery sessions', async () => {
+  const { recordSession, sessionEvidence } = await import('../src/hive-manager/task/lib/session-evidence.mjs');
+  const records = new Map();
+  recordSession(records, { executionUuid: [uuid], completionDelivery: 'confirmed' });
+  assert.equal(records.size, 0);
+  recordSession(records, { executionUuid: uuid, sessionId: session, completionDelivery: 'verify' });
+  recordSession(records, { executionUuid: uuid, sessionId: other, completionDelivery: 'confirmed' }, true);
+  assert.equal(records.get(uuid).completionDelivery, 'verify');
+  recordSession(records, { executionUuid: uuid, sessionId: session, completionDelivery: 'confirmed' }, true);
+  assert.equal(records.get(uuid).completionDelivery, 'confirmed');
+  const row = sessionEvidence({ sessionId: [session], memoryReports: [{ number: -1 }, { number: 1, kills: -1, peak: 20, observedAt: ['2026-12-01'], outcome: ['completed successfully'] }] });
+  assert.deepEqual(row, { memoryReports: [{ number: 1, peak: 20 }] });
+});

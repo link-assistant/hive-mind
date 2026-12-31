@@ -1,3 +1,6 @@
+import { setImmediate as yieldToBot } from 'node:timers/promises';
+import { networkFailure, responseEvidence } from '../network/policy.mjs';
+import { isTerminalGitHubEntityError } from './terminal-state.mjs';
 import { currentHost, issueUrlFor, pullUrlFor } from '../git-hosting/context.mjs';
 import { getProvider } from '../git-hosting/index.mjs';
 import { ensureUseM } from '../runtime/modules/use-m-bootstrap.mjs';
@@ -78,6 +81,52 @@ export function findClosestBranchName(target, candidates) {
   return bestDistance <= maxDistance ? best : null;
 }
 
+// Suggestions run on Telegram's admission path. Keep the current winner
+// first to preserve ties and yield between bounded edit-distance batches.
+async function branchSuggestion(target, text) {
+  if (!target || target.length > 1024) return null;
+  let batch = [],
+    cells = 0;
+  for (const [line] of text.matchAll(/[^\n]+/g)) {
+    const candidate = line.trim();
+    if (candidate.length > 1024) return null;
+    batch.push(candidate);
+    cells += target.length * candidate.length;
+    if (batch.length >= 128 || cells >= 65536) {
+      batch = [findClosestBranchName(target, batch)];
+      cells = 0;
+      await yieldToBot();
+    }
+  }
+  return findClosestBranchName(target, batch);
+}
+
+// A partial stdout can contain arbitrary issue text. Prefer CLI diagnostics
+// and never search a successful response for error strings.
+function probeFailure(result) {
+  if (result?.code === 0) return 'invalid-response';
+  const text = result?.stderr?.toString().trim() || result?.message || result?.output || result?.stdout?.toString() || '';
+  const error = { message: text, code: result?.code, status: result?.status, response: result?.response, name: result?.name };
+  const cause = networkFailure(error, { cli: true }).code;
+  const { status } = responseEvidence(error);
+  if (status === 410) return 'gone';
+  if (status === 404) return 'inaccessible';
+  if (cause === 'unknown' && isTerminalGitHubEntityError(text)) return 'inaccessible';
+  return cause;
+}
+
+const unavailable = cause => cause === 'inaccessible' || cause === 'gone';
+
+async function readProbe(read, matches) {
+  try {
+    const result = await read();
+    if (result.code === 0 && matches(result)) return { result };
+    return { cause: probeFailure(result) };
+  } catch (error) {
+    return { cause: probeFailure(error) };
+  }
+}
+
 /**
  * Check whether a branch exists in the given repository using the GitHub API.
  * Works without cloning the repo, so it can run during early validation
@@ -92,23 +141,15 @@ export function findClosestBranchName(target, candidates) {
  *   - exists: true if the branch is present (or the check was inconclusive — fail open)
  *   - indeterminate: true when a non-404 error prevented a definitive answer
  */
-export async function checkBaseBranchExists({ owner, repo, baseBranch, verbose = false }) {
-  try {
-    const result = await ghCmdRetry(() => $({ signal: AbortSignal.timeout(GH_QUERY_TIMEOUT_MS) })`gh api repos/${owner}/${repo}/branches/${baseBranch} --jq .name`, { retryTruncatedReply: true, label: `check branch ${baseBranch}` });
-    if (result.code === 0) {
-      return { exists: true };
-    }
-    const errorOutput = (result.stderr?.toString() ? result.stderr.toString() : '') + (result.stdout?.toString() ? result.stdout.toString() : '');
-    if (errorOutput.includes('404') || errorOutput.includes('Not Found') || errorOutput.includes('Branch not found')) {
-      return { exists: false };
-    }
-    // Non-404 errors (network, auth, rate limit): fail open so we don't block on transient issues.
-    verbose && console.log(`[VERBOSE] Entity check: Could not verify branch '${baseBranch}': ${errorOutput.trim()}`);
-    return { exists: true, indeterminate: true };
-  } catch (e) {
-    verbose && console.log(`[VERBOSE] Entity check: Branch check error for '${baseBranch}': ${e.message}`);
-    return { exists: true, indeterminate: true };
-  }
+export async function checkBaseBranchExists({ owner, repo, baseBranch, verbose = false }, { retry = ghCmdRetry } = {}) {
+  const { cause } = await readProbe(
+    () => retry(() => $({ ...QUIET_PROBE, signal: AbortSignal.timeout(GH_QUERY_TIMEOUT_MS) })`gh api repos/${owner}/${repo}/branches/${encodeURIComponent(baseBranch)} --jq .name`, { retryTruncatedReply: true, label: `check branch ${baseBranch}` }),
+    result => result.stdout?.toString().trim() === baseBranch
+  );
+  if (!cause) return { exists: true };
+  if (verbose) console.log(`[VERBOSE] Entity check: branch lookup returned ${cause}`);
+  if (unavailable(cause)) return { exists: false, cause };
+  return { exists: true, indeterminate: true, cause };
 }
 
 /**
@@ -122,29 +163,24 @@ export async function checkBaseBranchExists({ owner, repo, baseBranch, verbose =
  * @param {boolean} [options.verbose=false]
  * @returns {Promise<string>} The formatted error message
  */
-export async function buildMissingBaseBranchErrorMessage({ owner, repo, baseBranch, verbose = false }) {
+export async function buildMissingBaseBranchErrorMessage({ owner, repo, baseBranch, verbose = false }, { retry = ghCmdRetry } = {}) {
   let suggestion = '';
   try {
     // Issue #2135: `mirror: false`. Only the closest name is reported (below),
     // yet the raw answer is every branch in the repository. Issue #4221: bounded
     // like the other pre-checks, since the bot runs this for a missing --base-branch.
-    const listResult = await ghCmdRetry(() => $({ ...QUIET_PROBE, signal: AbortSignal.timeout(GH_QUERY_TIMEOUT_MS) })`gh api repos/${owner}/${repo}/branches --paginate --jq .[].name`, { retryTruncatedReply: true, label: `list branches ${owner}/${repo}` });
+    const listResult = await retry(() => $({ ...QUIET_PROBE, signal: AbortSignal.timeout(GH_QUERY_TIMEOUT_MS) })`gh api repos/${owner}/${repo}/branches --paginate --jq .[].name`, { retryTruncatedReply: true, label: `list branches ${owner}/${repo}` });
     if (listResult.code === 0) {
-      const branches = listResult.stdout
-        .toString()
-        .split('\n')
-        .map(s => s.trim())
-        .filter(Boolean);
-      const closest = findClosestBranchName(baseBranch, branches);
+      const closest = await branchSuggestion(baseBranch, listResult.stdout.toString());
       if (closest) {
         suggestion = `\n\n💡 Did you mean '${closest}'? (closest existing branch)`;
       }
     }
   } catch (e) {
-    verbose && console.log(`[VERBOSE] Entity check: Could not list branches for suggestion: ${e.message}`);
+    verbose && console.log(`[VERBOSE] Entity check: Branch suggestions unavailable (${probeFailure(e)})`);
   }
   const listCmd = `gh api repos/${owner}/${repo}/branches --paginate --jq .[].name`;
-  return `Base branch '${baseBranch}' does not exist in ${owner}/${repo}.${suggestion}\n\n💡 Please check:\n• The branch name is spelled correctly\n• The branch has not been deleted or renamed\n• Omit --base-branch to use the repository's default branch\n• List existing branches: ${listCmd}`;
+  return `Base branch '${baseBranch}' is missing or inaccessible in ${owner}/${repo}.${suggestion}\n\n💡 Please check:\n• The branch name is spelled correctly\n• The branch has not been deleted or renamed\n• Omit --base-branch to use the repository's default branch\n• List existing branches: ${listCmd}`;
 }
 
 /**
@@ -168,14 +204,14 @@ export async function buildMissingBaseBranchErrorMessage({ owner, repo, baseBran
  *   `--auto-accept-invite`. When true, the repo-404 message omits the suggestion to
  *   use that flag, since it would not be actionable (issue #1692).
  * @returns {Promise<{valid: boolean, error?: string, level?: string, details?: string}>}
- *   - valid: true if all entities exist and are accessible
+ *   - valid: true if admission can proceed. indeterminate marks unverified probes.
  *   - error: user-facing error message (when valid=false)
  *   - level: which entity level failed ('user', 'repo', 'branch', 'issue', 'pull')
  *   - details: additional context for verbose logging
  */
-export async function validateGitHubEntityExistence({ provider = currentHost().name, owner, repo, number, type, baseBranch, verbose = false, autoAcceptInvite = false }) {
+export async function validateGitHubEntityExistence({ provider = currentHost().name, owner, repo, number, type, baseBranch, verbose = false, autoAcceptInvite = false }, { retry = ghCmdRetry, issueView = ghIssueView, prView = ghPrView, getService = getProvider } = {}) {
   if (provider !== 'github') {
-    const service = getProvider(provider);
+    const service = getService(provider);
     let level = 'repo';
     try {
       await service.getRepository({ owner, repo });
@@ -190,128 +226,84 @@ export async function validateGitHubEntityExistence({ provider = currentHost().n
       }
       return { valid: true };
     } catch (error) {
-      return { valid: false, level, error: `Cannot access ${service.getProviderInfo().displayName} ${level} in ${owner}/${repo}: ${error.message}` };
+      const cause = probeFailure(error);
+      return { valid: false, level, cause, error: `Cannot access ${service.getProviderInfo().displayName} ${level} in ${owner}/${repo} (${cause}).` };
     }
   }
-  // Step 1: Check user/organization existence
-  try {
-    const userResult = await ghCmdRetry(() => $({ signal: AbortSignal.timeout(GH_QUERY_TIMEOUT_MS) })`gh api users/${owner} --jq .login`, { retryTruncatedReply: true, label: `check user ${owner}` });
-    if (userResult.code !== 0) {
-      const errorOutput = (userResult.stderr?.toString() ? userResult.stderr.toString() : '') + (userResult.stdout?.toString() ? userResult.stdout.toString() : '');
-      if (errorOutput.includes('404') || errorOutput.includes('Not Found')) {
-        return {
-          valid: false,
-          error: `GitHub user or organization '${owner}' does not exist.\n\n💡 Please check:\n• The username/organization name is spelled correctly\n• The account has not been deleted or renamed`,
-          level: 'user',
-        };
-      }
-      // Non-404 errors (network, auth) - don't block, let downstream handle
-      verbose && console.log(`[VERBOSE] Entity check: Could not verify user '${owner}': ${errorOutput.trim()}`);
-    }
-  } catch (e) {
-    verbose && console.log(`[VERBOSE] Entity check: User check error for '${owner}': ${e.message}`);
+  // Preserve the advisory preflight contract for failures that the actual
+  // solve operation can resolve. Do not represent those probes as verified.
+  const failures = [];
+  function record(level, cause) {
+    failures.push({ level, cause });
+    if (verbose) console.log(`[VERBOSE] Entity check: ${level} lookup returned ${cause}`);
   }
+  const accepted = () => (failures.length ? { valid: true, indeterminate: true, failures } : { valid: true });
+  const nameMatches = expected => result => result.stdout?.toString().trim().toLowerCase() === expected.toLowerCase();
+  const user = await readProbe(() => retry(() => $({ ...QUIET_PROBE, signal: AbortSignal.timeout(GH_QUERY_TIMEOUT_MS) })`gh api users/${owner} --jq .login`, { retryTruncatedReply: true, label: `check user ${owner}` }), nameMatches(owner));
+  if (unavailable(user.cause))
+    return {
+      valid: false,
+      level: 'user',
+      cause: user.cause,
+      error: `GitHub user or organization '${owner}' is missing or inaccessible. Check the spelling and whether the account has been deleted or renamed.`,
+    };
+  if (user.cause) record('user', user.cause);
 
-  // Step 2: Check repository existence
-  try {
-    const repoResult = await ghCmdRetry(() => $({ signal: AbortSignal.timeout(GH_QUERY_TIMEOUT_MS) })`gh api repos/${owner}/${repo} --jq .full_name`, { retryTruncatedReply: true, label: `check repo ${owner}/${repo}` });
-    if (repoResult.code !== 0) {
-      const errorOutput = (repoResult.stderr?.toString() ? repoResult.stderr.toString() : '') + (repoResult.stdout?.toString() ? repoResult.stdout.toString() : '');
-      if (errorOutput.includes('404') || errorOutput.includes('Not Found')) {
-        const bullets = ['• Repository may be private — ensure the bot has been granted access', '• The repository name is spelled correctly', '• The repository has not been deleted, transferred, or never existed'];
-        if (!autoAcceptInvite) {
-          bullets.push('• If Hive Mind bot was recently invited, try using --auto-accept-invite to accept pending invitations');
-        }
-        return {
-          valid: false,
-          error: `Repository '${owner}/${repo}' is not accessible.\n\n💡 Please check:\n${bullets.join('\n')}`,
-          level: 'repo',
-        };
-      }
-      verbose && console.log(`[VERBOSE] Entity check: Could not verify repo '${owner}/${repo}': ${errorOutput.trim()}`);
+  const repository = await readProbe(() => retry(() => $({ ...QUIET_PROBE, signal: AbortSignal.timeout(GH_QUERY_TIMEOUT_MS) })`gh api repos/${owner}/${repo} --jq .full_name`, { retryTruncatedReply: true, label: `check repo ${owner}/${repo}` }), nameMatches(`${owner}/${repo}`));
+  if (unavailable(repository.cause)) {
+    const bullets = ['• Repository may be private — ensure the bot has been granted access', '• The repository name is spelled correctly', '• The repository has not been deleted, transferred, or never existed'];
+    if (!autoAcceptInvite) {
+      bullets.push('• If Hive Mind bot was recently invited, try using --auto-accept-invite to accept pending invitations');
     }
-  } catch (e) {
-    verbose && console.log(`[VERBOSE] Entity check: Repo check error for '${owner}/${repo}': ${e.message}`);
+    return {
+      valid: false,
+      error: `Repository '${owner}/${repo}' is not accessible.\n\n💡 Please check:\n${bullets.join('\n')}`,
+      level: 'repo',
+      cause: repository.cause,
+    };
   }
+  if (repository.cause) record('repo', repository.cause);
 
-  // Step 2.5: Check base branch existence (issue #1959)
-  // When the user passes --base-branch/--target-branch, verify it exists in the
-  // canonical repository up-front. A typo (e.g. an extra trailing character) would
-  // otherwise surface only after cloning as an opaque "Branch operation failed",
-  // and was even misdiagnosed as an "empty repository". Failing here gives the
-  // same fast, explicit feedback we already provide for repo/issue/PR — in the CLI
-  // and in the GitHub comment, and BEFORE the Telegram bot starts the solve run.
   if (baseBranch) {
-    const branchCheck = await checkBaseBranchExists({ owner, repo, baseBranch, verbose });
-    if (!branchCheck.exists) {
+    const branch = await checkBaseBranchExists({ owner, repo, baseBranch, verbose }, { retry });
+    if (!branch.exists)
       return {
         valid: false,
-        error: await buildMissingBaseBranchErrorMessage({ owner, repo, baseBranch, verbose }),
         level: 'branch',
+        cause: branch.cause,
+        error: await buildMissingBaseBranchErrorMessage({ owner, repo, baseBranch, verbose }, { retry }),
       };
-    }
+    if (branch.indeterminate) record('branch', branch.cause);
   }
 
-  // Step 3: Check issue or PR existence (if number is provided)
-  if (number) {
-    if (type === 'pull') {
+  if (!number) return accepted();
+  const pull = type === 'pull';
+  const level = pull ? 'pull' : 'issue';
+  const read = (asPull, fields) =>
+    readProbe(
+      () => (asPull ? prView({ prNumber: number, owner, repo, jsonFields: fields }) : issueView({ issueNumber: number, owner, repo, jsonFields: fields })),
+      ({ data }) => data?.number === Number(number) && (fields === 'number,title' ? typeof data.title === 'string' : typeof data.state === 'string' && (typeof data.body === 'string' || data.body === null))
+    );
+  const { result, cause } = await read(pull, pull ? 'number,state,body' : 'number,title');
+  if (!cause) {
+    if (pull) {
       try {
-        const prResult = await ghPrView({ prNumber: number, owner, repo, jsonFields: 'number,state,body' });
-        if (prResult.code === 0 && prResult.data) return { valid: true, resolvedIssueUrl: await (await import('./issues/pull-request-issue-url.mjs')).lookupPullRequestIssue({ provider, owner, repo, number }, prResult.data) };
-        if (prResult.code !== 0 || !prResult.data) {
-          const errorOutput = prResult.output || '';
-          if (errorOutput.includes('Could not resolve') || errorOutput.includes('not found') || errorOutput.includes('404')) {
-            // Check if an issue with this number exists (common confusion)
-            let suggestion = '';
-            try {
-              const issueCheck = await ghIssueView({ issueNumber: number, owner, repo, jsonFields: 'number,title' });
-              if (issueCheck.code === 0 && issueCheck.data) {
-                suggestion = `\n\n💡 However, Issue #${number} exists: "${issueCheck.data.title}"\n   Did you mean ${issueUrlFor(owner, repo, number)}?`;
-              }
-            } catch {
-              /* ignore */
-            }
-            return {
-              valid: false,
-              error: `Pull request #${number} does not exist in ${owner}/${repo}.${suggestion}\n\n💡 Please check:\n• The PR number is correct\n• The PR has not been deleted`,
-              level: 'pull',
-            };
-          }
-          verbose && console.log(`[VERBOSE] Entity check: Could not verify PR #${number}: ${errorOutput.trim()}`);
-        }
-      } catch (e) {
-        verbose && console.log(`[VERBOSE] Entity check: PR check error for #${number}: ${e.message}`);
-      }
-    } else {
-      // type === 'issue' or default
-      try {
-        const issueResult = await ghIssueView({ issueNumber: number, owner, repo, jsonFields: 'number,title' });
-        if (issueResult.code !== 0 || !issueResult.data) {
-          const errorOutput = issueResult.output || '';
-          if (errorOutput.includes('Could not resolve') || errorOutput.includes('not found') || errorOutput.includes('404')) {
-            // Check if a PR with this number exists (common confusion)
-            let suggestion = '';
-            try {
-              const prCheck = await ghPrView({ prNumber: number, owner, repo, jsonFields: 'number,title' });
-              if (prCheck.code === 0 && prCheck.data) {
-                suggestion = `\n\n💡 However, Pull Request #${number} exists: "${prCheck.data.title}"\n   Did you mean ${pullUrlFor(owner, repo, number)}?`;
-              }
-            } catch {
-              /* ignore */
-            }
-            return {
-              valid: false,
-              error: `Issue #${number} does not exist in ${owner}/${repo}.${suggestion}\n\n💡 Please check:\n• The issue number is correct\n• The issue has not been deleted or transferred`,
-              level: 'issue',
-            };
-          }
-          verbose && console.log(`[VERBOSE] Entity check: Could not verify issue #${number}: ${errorOutput.trim()}`);
-        }
-      } catch (e) {
-        verbose && console.log(`[VERBOSE] Entity check: Issue check error for #${number}: ${e.message}`);
+        const resolvedIssueUrl = await (await import('./issues/pull-request-issue-url.mjs')).lookupPullRequestIssue({ provider, owner, repo, number }, result.data);
+        return { ...accepted(), resolvedIssueUrl };
+      } catch (error) {
+        record('linked-issue', probeFailure(error));
       }
     }
+    return accepted();
   }
-
-  return { valid: true };
+  if (!unavailable(cause)) {
+    record(level, cause);
+    return accepted();
+  }
+  const label = pull ? 'Pull request' : 'Issue';
+  if (cause === 'gone') return { valid: false, level, cause, error: `${label} #${number} in ${owner}/${repo} is no longer available (HTTP 410).` };
+  const alternate = await read(!pull, 'number,title');
+  const suggestion = alternate.result ? `\n\n💡 However, ${pull ? 'Issue' : 'Pull Request'} #${number} exists: "${alternate.result.data.title}"\n   Did you mean ${(pull ? issueUrlFor : pullUrlFor)(owner, repo, number)}?` : '';
+  if (verbose && alternate.cause) console.log(`[VERBOSE] Entity check: alternative lookup returned ${alternate.cause}`);
+  return { valid: false, level, cause, error: `${label} #${number} is missing or inaccessible in ${owner}/${repo}.${suggestion}\n\n💡 Check the number, access permissions and whether the target was deleted or transferred.` };
 }

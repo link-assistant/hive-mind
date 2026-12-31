@@ -391,7 +391,7 @@ export async function fetchPublishedCliCatalogue({ tool, env = process.env, run 
   try {
     const nativeGemini = tool === 'gemini' && (env.GEMINI_AUTH_HOME !== undefined || env.GEMINI_HISTORY_HOME !== undefined);
     const versionProbe = nativeGemini ? (await import('../agents/native/native-gemini-command.mjs')).verifyNativeGeminiCommand : null;
-    const executable = versionProbe ? (await versionProbe({ searchPath: env.PATH })).entrypoint : tool;
+    const executable = versionProbe ? (await versionProbe({ searchPath: env.PATH, env })).entrypoint : tool;
     const { stdout } = await run(executable, ['--version'], { env, encoding: 'utf8', timeout: 10_000, maxBuffer: 64 * 1024 });
     const version = /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/u.test(stdout.trim()) ? stdout.trim() : null;
     if (!version) throw new Error(`The installed ${tool} CLI did not report a release version.`);

@@ -1,8 +1,8 @@
 // Account for envelope processing separately from command work. Only pending
 // non-command events need a second body. Never duplicate authentication text.
 import { parseTelegramCommandPrefix } from '../messages/telegram-command-text.mjs';
-import { isTelegramTargetBadRequestError, stripTelegramMarkdown } from '../messages/telegram-safe-reply.mjs';
-import { matchesEvent, matchesMessage, confirmedMessages } from './receipt-proof.mjs';
+import { isTelegramTargetBadRequestError } from '../messages/telegram-safe-reply.mjs';
+import { matchesEvent, matchesMessage, renderedPayload, confirmedMessages, validMediaGroup } from './receipt-proof.mjs';
 import { bindAcknowledgement } from './acknowledgements.mjs';
 import { uploadStore } from './uploads.mjs';
 import { isDeepStrictEqual } from 'node:util';
@@ -20,8 +20,8 @@ const receiptOf = (method, result, payload, bot) => {
   if (method === 'answerCallbackQuery') return result === true && payload.callback_query_id ? { accepted: true } : undefined;
   if ((method === 'sendMediaGroup') !== Array.isArray(result)) return;
   const messages = Array.isArray(result) ? result : [result];
-  if (method === 'sendMediaGroup' && messages.length !== payload.media.length) return;
-  if (messages.length && messages.every(m => matchesMessage(m, payload, method.startsWith('edit'), method, bot)) && new Set(messages.map(m => m.message_id)).size === messages.length) return { messages: messages.map(m => m.message_id) };
+  if (method === 'sendMediaGroup' && (!validMediaGroup(payload.media) || messages.length !== payload.media.length)) return;
+  if (messages.length && messages.every((m, index) => matchesMessage(m, payload, method.startsWith('edit'), method, bot, { index })) && new Set(messages.map(m => m.message_id)).size === messages.length) return { messages: messages.map(m => m.message_id) };
   if (method.startsWith('editMessage') && (result === unchanged || (result === true && payload.inline_message_id))) return { accepted: true };
 };
 export function createEvents(db, transaction, now, retentionDays, readReceipt) {
@@ -129,6 +129,7 @@ export function createEvents(db, transaction, now, retentionDays, readReceipt) {
   // each native method, all JSON parameters and the original event linkage.
   function adapter(send, immediate) {
     return {
+      destination: ({ intent }) => intent.payload.chat_id,
       async verify(entry, result) {
         const { intent } = entry;
         if (result === undefined && readReceipt) {
@@ -136,21 +137,15 @@ export function createEvents(db, transaction, now, retentionDays, readReceipt) {
           if (messages) return { status: 'confirmed', receipt: { messages } };
         }
         if (result === retryPlain) return { status: 'partial', checkpoint: { plain: true } };
-        const receipt = receiptOf(intent.method, result, intent.payload, entry.owner);
+        const receipt = receiptOf(intent.method, result, renderedPayload(intent.payload, entry.checkpoint), entry.owner);
         if (receipt) return { status: 'confirmed', receipt };
         return { status: intent.method.startsWith('editMessage') && result === undefined ? 'replayable' : 'unknown' };
       },
       async apply({ intent, checkpoint, signal }) {
-        const payload = { ...intent.payload };
+        const payload = renderedPayload({ ...intent.payload }, checkpoint);
         const field = typeof payload.caption === 'string' ? 'caption' : 'text';
-        if (checkpoint?.plain) {
-          delete payload.parse_mode;
-          delete payload.entities;
-          delete payload.caption_entities;
-          payload[field] = stripTelegramMarkdown(payload[field]);
-        }
         try {
-          const result = await deliveryContext.run({ durable: true, stage: 'response', signal }, () => send(intent.method, uploads.restore(payload, intent.tokens), { signal }));
+          const result = await deliveryContext.run({ durable: true, stage: 'response', updateId: intent.id, signal }, () => send(intent.method, uploads.restore(payload, intent.tokens), { signal }));
           if (immediate) immediate.result = result;
           return result;
         } catch (error) {
@@ -166,6 +161,7 @@ export function createEvents(db, transaction, now, retentionDays, readReceipt) {
   }
   async function send(bot, id, call, method, payload = {}, ...args) {
     if (!required.has(method) || deliveryContext.getStore()?.stage) return call(method, payload, ...args);
+    if (method === 'sendMediaGroup' && !validMediaGroup(payload.media)) throw new Error('Invalid Telegram media group size');
     const row = { service: 'bot-api', owner: bot, operation: id == null ? randomUUID() : 'event-' + id, part: 0 };
     // A notification to another destination needs its own ordering and
     // receipt, independent of the reply owed to the original sender.

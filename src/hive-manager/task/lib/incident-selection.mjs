@@ -16,7 +16,7 @@ export function recordedVersion(value) {
 }
 
 function savedTime(value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(value) || timestamp(value) === 'Unknown') {
+  if (typeof value !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(value) || timestamp(value) === 'Unknown' || new Date(value.slice(0, 10) + 'T00:00:00Z').toISOString().slice(0, 10) !== value.slice(0, 10) || Number(value.slice(11, 13)) > 23) {
     throw new Error('Use explicit ISO timestamps with time zones for the saved window.');
   }
   return timestamp(value);
@@ -60,7 +60,8 @@ export function selectIncidents(tasks, selection) {
   const byId = new Map();
   for (const task of tasks) {
     const id = typeof task?.uuid === 'string' && taskUuidPattern.test(task.uuid) ? task.uuid.toLowerCase() : null;
-    if (!id || (wanted && !wanted.has(id))) continue;
+    if (!id) throw new Error('A saved record has no valid execution UUID.');
+    if (wanted && !wanted.has(id)) continue;
     if (byId.has(id)) throw new Error('Saved records contain a duplicate execution UUID.');
     byId.set(id, task);
   }
@@ -87,7 +88,7 @@ export function selectIncidents(tasks, selection) {
       const attempts = taskAttempts(task);
       for (const attempt of attempts.values()) {
         if (!positiveAttempt(attempt.number) || !isFailedAttempt(attempt)) continue;
-        const finishedAt = timestamp(attempt.endTime ?? attempt.finishedAt);
+        const finishedAt = savedTime(attempt.endTime ?? attempt.finishedAt);
         if (finishedAt >= selection.window.from && finishedAt < selection.window.to) add(id, task, attempts, attempt);
       }
     }

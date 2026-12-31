@@ -10,6 +10,12 @@ import { installImageRipgrep } from '../scripts/install-image-ripgrep.mjs';
 
 const execute = promisify(execFile);
 async function fixture(t, { arch = 'x64', version = '0.172.0', platformVersion = `0.172.0-linux-${arch}`, body = '#!/bin/sh\nprintf "ripgrep 14.1.1\\n"\n' } = {}) {
+  const pin = process.env.HIVE_MIND_CODEX_CLI_VERSION;
+  process.env.HIVE_MIND_CODEX_CLI_VERSION = '0.172.0';
+  t.after(() => {
+    if (pin == null) delete process.env.HIVE_MIND_CODEX_CLI_VERSION;
+    else process.env.HIVE_MIND_CODEX_CLI_VERSION = pin;
+  });
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'hive-image-rg-'));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   const codexRoot = path.join(root, 'node_modules/@openai/codex');
@@ -17,7 +23,7 @@ async function fixture(t, { arch = 'x64', version = '0.172.0', platformVersion =
   const source = path.join(platformRoot, `vendor/${arch === 'x64' ? 'x86_64' : 'aarch64'}-unknown-linux-musl/codex-path/rg`);
   await fs.mkdir(codexRoot, { recursive: true });
   await fs.mkdir(path.dirname(source), { recursive: true });
-  await fs.writeFile(path.join(codexRoot, 'package.json'), JSON.stringify({ version }));
+  await fs.writeFile(path.join(codexRoot, 'package.json'), JSON.stringify({ name: '@openai/codex', version }));
   await fs.writeFile(path.join(platformRoot, 'package.json'), JSON.stringify({ version: platformVersion }));
   await fs.writeFile(source, body, { mode: 0o644 });
   return { codexRoot, source, destination: path.join(root, 'bin/rg'), arch };
@@ -59,7 +65,7 @@ test('a linked installation destination cannot overwrite protected state', async
 for (const image of ['Dockerfile', 'Dockerfile.dind', 'coolify/Dockerfile']) {
   test(`${image} installs and exposes the pinned image search command`, async () => {
     const source = await fs.readFile(new URL(`../${image}`, import.meta.url), 'utf8');
-    assert.match(source, /node \/tmp\/hive-mind-source\/scripts\/install-image-ripgrep\.mjs\s*\\\n\s*\/home\/box\/\.hive-native\/install\/global\/node_modules\/@openai\/codex \/home\/box\/\.local\/bin\/rg/u);
+    assert.match(source, /node \/tmp\/hive-mind-source\/scripts\/install-image-ripgrep\.mjs\s*\\\n\s*\/home\/box\/\.bun\/install\/global\/node_modules\/@openai\/codex \/home\/box\/\.local\/bin\/rg/u);
     assert.match(source, /ENV PATH="[^"\n]*\/home\/box\/\.local\/bin/u);
   });
 }

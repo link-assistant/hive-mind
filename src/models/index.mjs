@@ -109,7 +109,8 @@ export const getInstalledCodexModels = async () => {
           timeout: 10_000,
         });
         const parsed = JSON.parse(stdout);
-        const modelSlugs = parsed?.models?.map(model => model?.slug).filter(Boolean);
+        if (parsed?.error || parsed?.success === false || (parsed?.errors && (!Array.isArray(parsed.errors) || parsed.errors.length)) || !Array.isArray(parsed?.models) || !parsed.models.every(model => typeof model?.slug === 'string' && model.slug.trim())) throw new Error('Invalid Codex catalogue');
+        const modelSlugs = parsed.models.map(model => model.slug);
         // Issue #2591: remember which slugs Codex hides from its own picker so
         // listings show what `codex` offers, not gated or internal models.
         if (installedCodexCatalogue === catalogue) {
@@ -117,7 +118,7 @@ export const getInstalledCodexModels = async () => {
           for (const model of parsed?.models ?? []) if (model?.slug && model.visibility === 'hide') installedCodexHiddenModels.add(model.slug);
         }
         traceModelResolution('codex debug models', { models: modelSlugs, hidden: [...installedCodexHiddenModels] });
-        return Array.isArray(modelSlugs) ? [...new Set(modelSlugs)] : null;
+        return [...new Set(modelSlugs)];
       } catch {
         if (installedCodexCatalogue === catalogue) installedCodexCatalogue = undefined;
         return null;

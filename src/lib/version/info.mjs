@@ -11,6 +11,7 @@ import { ghVersionCommand } from '../github/auth/commands.mjs';
 import { getVersion } from './index.mjs';
 import { t } from '../i18n/i18n.mjs';
 import { hasConnectedPlaywrightMcpServer } from '../playwright/mcp.mjs';
+import { sanitizeCredentialText } from '../logging/sanitize/credential-sanitization-core.mjs';
 import { execVersionCommand } from './command.mjs';
 
 import { parseVersion, normalizeDate } from './parsers.mjs';
@@ -144,6 +145,7 @@ async function executeVersionCommand(cmdDef, verbose, runCommand) {
     }
   }
 
+  if (result) result = sanitizeCredentialText(result);
   if (verbose && result) {
     console.log(`[VERBOSE] ${cmdDef.key}: ${result}`);
   } else if (verbose && !result) {
@@ -425,13 +427,14 @@ export async function getVersionInfo(verbose = false, processVersion = null, { r
 
     return versionInfo;
   } catch (error) {
+    const message = sanitizeCredentialText(error?.message || 'Failed to gather version information');
     if (verbose) {
-      console.error('[VERBOSE] Error gathering version info:', error);
+      console.error('[VERBOSE] Error gathering version info:', message);
     }
 
     return {
       success: false,
-      error: error.message || 'Failed to gather version information',
+      error: message,
       gatherTimeMs: Date.now() - startTime,
     };
   }

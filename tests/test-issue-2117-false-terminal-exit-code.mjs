@@ -28,6 +28,7 @@
  * @see https://github.com/link-foundation/start/issues/150
  */
 
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import { parseSessionExitFooter } from '../src/lib/docker/isolation/index.mjs';
 import { initI18n, preloadAllLocales } from '../src/lib/i18n/i18n.mjs';
 import { monitorSessions, resetSessionMonitorForTests, trackSession, getActiveSessionCount, DOCKER_TERMINAL_FOOTER_GRACE_MS, getIsolationSessionStateForTests, __setIsolationRunnerForTests } from '../src/lib/sessions/monitor/index.mjs';
@@ -143,9 +144,9 @@ function makeBot() {
   return {
     edits,
     telegram: {
-      editMessageText: async (chatId, messageId, _inline, text, options) => {
+      editMessageText: withEditReceipt(async (chatId, messageId, _inline, text, options) => {
         edits.push({ chatId, messageId, text, options });
-      },
+      }),
       sendMessage: async () => {
         throw new Error('sendMessage should not be used when messageId is present');
       },

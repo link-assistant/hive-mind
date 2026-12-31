@@ -11,20 +11,26 @@
  * CLEANUP_REQUIRE_BRANCH_DELETION=true  fail if rulesets retain stale branches
  */
 import { appendFileSync } from 'node:fs';
-import { ghApi, ghList } from '../actions.mjs';
+import { ghApi } from '../actions.mjs';
+import { fixtureList } from '../fixtures/pages.mjs';
 import { cleanupStaleFixtures } from '../fixtures/cleanup-task-fixtures.mjs';
 const repository = process.env.GITHUB_REPOSITORY;
-if (!repository) throw new Error('GITHUB_REPOSITORY is required');
+if (!/^[a-z0-9-]+\/[a-z0-9._-]+$/i.test(repository ?? '')) throw new Error('Valid GITHUB_REPOSITORY is required');
 const summaryFile = process.env.GITHUB_STEP_SUMMARY;
 const budgetMinutes = Number(process.env.CLEANUP_TIME_BUDGET_MINUTES || 10);
+const maxAgeHours = Number(process.env.CLEANUP_MAX_AGE_HOURS || 24);
+if (!Number.isFinite(budgetMinutes) || budgetMinutes <= 0 || !Number.isFinite(Date.now() + budgetMinutes * 60_000) || (process.env.CLEANUP_MAX_AGE_HOURS && !process.env.CLEANUP_MAX_AGE_HOURS.trim())) throw new Error('Invalid cleanup time limits');
+for (const flag of ['CLEANUP_DRY_RUN', 'CLEANUP_REQUIRE_BRANCH_DELETION']) {
+  if (!['', 'true', 'false'].includes(process.env[flag] ?? '')) throw new Error('Invalid cleanup flag ' + flag);
+}
 const { errors } = await cleanupStaleFixtures({
   repository,
   api: ghApi,
-  list: ghList,
+  list: fixtureList,
   graphql: (query, variables) => ghApi('graphql', { method: 'POST', body: { query, variables } }),
   dryRun: process.env.CLEANUP_DRY_RUN === 'true',
   requireBranchDeletion: process.env.CLEANUP_REQUIRE_BRANCH_DELETION === 'true',
-  maxAgeHours: Number(process.env.CLEANUP_MAX_AGE_HOURS || 24),
+  maxAgeHours,
   deadline: Date.now() + budgetMinutes * 60_000,
   verbose: process.env.CLEANUP_VERBOSE === 'true',
   appendSummary: text => summaryFile && appendFileSync(summaryFile, text),

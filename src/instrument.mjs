@@ -146,11 +146,11 @@ if (!shouldDisableSentry()) {
     if (process.env.DEBUG === 'true' || process.env.NODE_ENV === 'development') {
       console.log('✅ Sentry initialized successfully');
     }
-  } catch (error) {
+  } catch {
     // Sentry packages not installed or initialization failed - silently continue without Sentry
     // This is expected in some environments (e.g., CI, development without npm install)
     if (process.env.DEBUG === 'true') {
-      console.warn('Warning: Sentry initialization failed:', error.message);
+      console.warn('Warning: Sentry initialization failed');
     }
     Sentry = null;
   }

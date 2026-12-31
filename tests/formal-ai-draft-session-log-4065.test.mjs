@@ -86,6 +86,7 @@ test('the draft script annotates the solve log reason when a newer *.log sits ne
     writeFileSync(
       join(bin, 'docker'),
       `#!/bin/sh
+if [ "$1" = "pull" ]; then echo "Digest: sha256:${'a'.repeat(64)}"; fi
 if [ "$1" = "run" ]; then
   printf '%s\\n' '[2026-11-15T15:49:46.000Z] [INFO] ${FINISHED}' > "$FORMAL_AI_DRAFT_LOG_DIR/solve-2026-11-15T15-30-00-000Z.log"
   touch -t 202611151549.46 "$FORMAL_AI_DRAFT_LOG_DIR/solve-2026-11-15T15-30-00-000Z.log"
@@ -111,3 +112,14 @@ exit 0
     assert.doesNotMatch(result.stdout, /without a session log error/u);
   })
 );
+
+test('a denied session log is not evidence of an error-free session', () => {
+  const fileSystem = {
+    readdirSync() {
+      throw Object.assign(new Error('private-canary'), { code: 'EACCES' });
+    },
+  };
+  const message = draftFailureMessage({ logDir: 'test', status: 5, fileSystem });
+  assert.match(message, /unavailable.*EACCES/);
+  assert.doesNotMatch(message, /private-canary/);
+});

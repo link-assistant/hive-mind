@@ -124,7 +124,7 @@ await test('#1212: ENOSPC during the streamed sanitize fails closed and leaves n
       const handle = await fsPromises.open(file, flags, mode);
       if (file !== destPath) return handle;
       return {
-        write: async () => {
+        writeFile: async () => {
           throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' });
         },
         chmod: mode => handle.chmod(mode),
@@ -154,7 +154,7 @@ await test('#1212: ENOSPC during the --attach-logs sanitize uploads nothing and 
     const handle = await originalOpen(file, flags, mode);
     if (!String(file).endsWith('sanitized.log') || flags !== 'wx') return handle;
     return {
-      write: async () => {
+      writeFile: async () => {
         throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' });
       },
       chmod: m => handle.chmod(m),
@@ -184,7 +184,7 @@ const makeFakeDollar = scripted => {
     calls.push({ raw, options });
     const handler = scripted.find(entry => entry.match.test(raw));
     if (!handler) return Promise.resolve({ code: 1, stdout: '', stderr: 'gh: Not Found (HTTP 404)' });
-    return Promise.resolve(handler.respond);
+    return Promise.resolve(typeof handler.respond === 'function' ? handler.respond({ options }) : handler.respond);
   };
   const $ = (...args) => {
     if (Array.isArray(args[0]) && args[0].raw) return dispatch(args[0].raw, args.slice(1), {});
@@ -198,9 +198,9 @@ const makeFakeDollar = scripted => {
 await test('#2239: a credential in the PR image-link repair PATCH payload is masked before the request', async () => {
   const body = ['![shot](https://github.com/base/repo/blob/feature/docs/shot.png?raw=true)', '', `Debug: GITHUB_TOKEN=${GHP_TOKEN}`].join('\n');
   const $ = makeFakeDollar([
-    { match: /repos\/base\/repo\/pulls\/7$/, respond: { code: 0, stdout: JSON.stringify({ body, head: { ref: 'feature', sha: 'a'.repeat(40), repo: { full_name: 'fork/repo' } }, base: { ref: 'main' } }), stderr: '' } },
-    { match: /repos\/fork\/repo\/contents\/docs\/shot\.png\?ref=feature/, respond: { code: 0, stdout: 'abc123\n', stderr: '' } },
-    { match: /pulls\/7 -X PATCH --input -/, respond: { code: 0, stdout: '{}', stderr: '' } },
+    { match: /repos\/base\/repo\/pulls\/7$/, respond: { code: 0, stdout: JSON.stringify({ number: 7, body, head: { ref: 'feature', sha: 'a'.repeat(40), repo: { full_name: 'fork/repo' } }, base: { ref: 'main' } }), stderr: '' } },
+    { match: /repos\/fork\/repo\/contents\/docs\/shot\.png\?ref=feature/, respond: { code: 0, stdout: 'a'.repeat(40), stderr: '' } },
+    { match: /pulls\/7 -X PATCH --input -/, respond: ({ options }) => ({ code: 0, stdout: JSON.stringify({ number: 7, id: 11, ...JSON.parse(options.stdin) }) }) },
   ]);
   const stats = await repairPullRequestBodyLinks({ $, owner: 'base', repo: 'repo', prNumber: 7 });
   assert.equal(stats.edited, 1, JSON.stringify(stats));

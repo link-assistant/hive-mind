@@ -10,7 +10,7 @@ import { withTarget } from '../../git-hosting/context.mjs';
 import { extractSessionIdFromText, decideLogDestination, resolveLogPath } from './telegram-log-command.mjs';
 import { readLogTailText } from '../../logging/bounded-read.mjs';
 import { parseSessionExitFooter } from '../../docker/isolation/index.mjs';
-import { safeReply, safeSendMessage, safeEditMessageText } from '../messages/telegram-safe-reply.mjs';
+import { safeReply, safeSendMessage, safeEditMessageText, isTelegramMessageNotModifiedError } from '../messages/telegram-safe-reply.mjs';
 import { classifyExitStatus, isFailureSessionStatus } from '../../sessions/status.mjs';
 import { parseCommandArgs } from '../solve/command.mjs';
 
@@ -131,8 +131,9 @@ export function formatTerminalWatchMessage({ sessionId, statusResult = null, log
   // Issue #1927: a completed-but-failed/killed session must not wear a success
   // ✅ — surface the failure so an OOM/SIGKILL is reported, not mistaken for a
   // clean finish. Both titles keep the "Terminal watch complete" phrase.
-  const failed = completed && isFailureSessionStatus(status);
-  const title = !completed ? '🔄 Live terminal watch' : failed ? '❌ Terminal watch complete — session failed' : '✅ Terminal watch complete';
+  const hasExit = Number.isInteger(statusResult?.exitCode);
+  const failed = completed && (isFailureSessionStatus(status) || (hasExit && statusResult.exitCode !== 0));
+  const title = !completed ? '🔄 Live terminal watch' : failed ? '❌ Terminal watch complete — session failed' : hasExit ? '✅ Terminal watch complete' : '⚠️ Terminal watch complete — exit unverified';
   const lines = [title, `Session: \`${sessionId}\``, `Status: \`${status}\``, `Terminal: \`${width}x${height}\``];
   if (repoDescription) lines.push(`Repo: \`${repoDescription}\``);
   if (!completed) lines.push(`Updates: ${updateCount}`);
@@ -166,8 +167,8 @@ export async function resolveTerminalWatchRepository({ sessionInfo = null, statu
       repoVisibility: await withTarget(parsed, () => detectRepositoryVisibility(parsed.owner, parsed.repo)),
       repoDescription: `${parsed.owner}/${parsed.repo}`,
     };
-  } catch (error) {
-    console.error('[ERROR] /terminal_watch: detectRepositoryVisibility failed:', error);
+  } catch {
+    console.error('[ERROR] /terminal_watch: detectRepositoryVisibility failed.');
     return { repoVisibility: null, repoDescription: `${parsed.owner}/${parsed.repo}` };
   }
 }
@@ -212,10 +213,11 @@ function getDisplayedTerminalSnapshot(logText, options) {
  * @returns {{completed: boolean, statusResult: object|null}}
  */
 export function reconcileWatchCompletion(statusResult, logText, isTerminalSessionStatus) {
-  if (statusResult?.status && isTerminalSessionStatus(statusResult.status)) {
-    return { completed: true, statusResult };
-  }
   const footer = parseSessionExitFooter(logText);
+  if (statusResult?.status && isTerminalSessionStatus(statusResult.status)) {
+    // Never upgrade a recorded failure to success from a conflicting footer.
+    if (!footer.finished || isFailureSessionStatus(statusResult.status) || (Number.isInteger(statusResult.exitCode) && statusResult.exitCode !== 0)) return { completed: true, statusResult };
+  }
   if (footer.finished) {
     const corrected = classifyExitStatus(footer.exitCode) || (footer.exitCode === 0 ? 'executed' : 'failed');
     return {
@@ -244,6 +246,7 @@ export function watchTerminalLogSession({ bot, chatId, messageId, sessionId, log
     try {
       const rawStatus = await querySessionStatus(sessionId, verbose);
       const logText = await readLogFile(logPath);
+      if (stopped) return;
       // Issue #1927: cross-check the authoritative log footer so a session killed
       // while `$ --status` still reports `executing` is detected as finished
       // instead of being polled forever with a misleading "running" snapshot.
@@ -254,17 +257,23 @@ export function watchTerminalLogSession({ bot, chatId, messageId, sessionId, log
       const message = formatTerminalWatchMessage({ sessionId, statusResult, logText, options, updateCount, completed, repoDescription });
       const shouldEdit = !lastMessage || snapshotChanged || (completed && message !== lastMessage);
       if (shouldEdit && message !== lastMessage) {
-        await safeEditMessageText(bot.telegram, chatId, messageId, undefined, message, { verbose });
+        try {
+          const receipt = await safeEditMessageText(bot.telegram, chatId, messageId, undefined, message, { verbose });
+          if (receipt?.message_id !== messageId || String(receipt?.chat?.id) !== String(chatId)) throw new Error('Terminal watch edit unconfirmed');
+        } catch (error) {
+          if (!isTelegramMessageNotModifiedError(error)) throw error;
+        }
+        if (stopped) return;
         lastMessage = message;
       }
       lastSnapshot = snapshot;
       if (completed) {
         stopped = true;
-        activeWatches.delete(key);
+        if (activeWatches.get(key) === control) activeWatches.delete(key);
         return;
       }
-    } catch (error) {
-      console.error(`[terminal-watch] Error while watching ${sessionId}:`, error);
+    } catch {
+      console.error(`[terminal-watch] Error while watching ${sessionId}.`);
     }
     if (!stopped) timer = setTimeout(tick, intervalMs);
   };
@@ -273,7 +282,7 @@ export function watchTerminalLogSession({ bot, chatId, messageId, sessionId, log
     stop: () => {
       stopped = true;
       if (timer) clearTimeout(timer);
-      activeWatches.delete(key);
+      if (activeWatches.get(key) === control) activeWatches.delete(key);
     },
   };
   activeWatches.set(key, control);
@@ -299,11 +308,13 @@ async function forwardOrCopyToDm(ctx, sourceMessage) {
     const forwarded = await ctx.telegram.forwardMessage(userId, ctx.chat.id, sourceMessage.message_id);
     return forwarded?.message_id || null;
   } catch (forwardError) {
+    // A transport failure may follow a successful forward.
+    if (![400, 403].includes(forwardError?.response?.error_code ?? forwardError?.code)) return null;
     try {
       const copied = await ctx.telegram.copyMessage(userId, ctx.chat.id, sourceMessage.message_id);
       return copied?.message_id || null;
-    } catch (copyError) {
-      console.error('[ERROR] /terminal_watch: forward/copyMessage to DM failed:', forwardError, copyError);
+    } catch {
+      console.error('[ERROR] /terminal_watch: forward/copyMessage to DM failed.');
       return null;
     }
   }
@@ -327,6 +338,7 @@ async function startWatchFromResolvedSession({ bot, ctx, sessionId, statusResult
   }
 
   const watchMessage = await createWatchMessage({ ctx, targetChatId, replyToMessageId, text: initialText });
+  if (!Number.isSafeInteger(watchMessage?.message_id) || watchMessage.message_id <= 0 || String(watchMessage.chat?.id) !== String(targetChatId)) throw new Error('Watch delivery unconfirmed');
   watchTerminalLogSession({ bot, chatId: targetChatId, messageId: watchMessage.message_id, sessionId, logPath, querySessionStatus, isTerminalSessionStatus, options: watchOptions, repoDescription, verbose, initialStatusResult: statusResult, initialLogText, initialMessage: initialText });
 
   if (!auto && decision.destination === 'dm' && ctx.chat.type !== 'private') {
@@ -347,9 +359,9 @@ export async function startAutoTerminalWatchForSession({ bot, ctx, sessionId, se
     const logPath = resolveLogPath({ statusResult, isolationBackend: decision.isolationBackend });
     if (!logPath) return { started: false, reason: 'Missing log path' };
     return await startWatchFromResolvedSession({ bot, ctx, sessionId, statusResult, sessionInfo, decision, logPath, watchOptions: { width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT, intervalMs: DEFAULT_INTERVAL_MS, maxChars: DEFAULT_MAX_CHARS, ...options }, querySessionStatus: runner.querySessionStatus, isTerminalSessionStatus: runner.isTerminalSessionStatus, repoDescription, auto: true, verbose });
-  } catch (error) {
-    console.error('[terminal-watch] Auto-start failed:', error);
-    return { started: false, reason: error.message || String(error) };
+  } catch {
+    console.error('[terminal-watch] Auto-start failed.');
+    return { started: false, reason: 'Terminal watch unavailable' };
   }
 }
 
@@ -395,19 +407,19 @@ export async function registerTerminalWatchCommand(bot, options) {
       } else {
         try {
           const member = await ctx.telegram.getChatMember(chat.id, ctx.from.id);
-          if (!member || member.status !== 'creator') {
+          if (member?.status !== 'creator' || !ctx.from.id || String(member.user?.id) !== String(ctx.from.id)) {
             await ctx.reply('❌ /terminal_watch is only available to the chat owner or the user who started this session.', { reply_to_message_id: message.message_id });
             return;
           }
-        } catch (error) {
-          console.error('[ERROR] /terminal_watch: getChatMember failed:', error);
+        } catch {
+          console.error('[ERROR] /terminal_watch: getChatMember failed.');
           await ctx.reply('❌ Failed to verify permissions for /terminal_watch.', { reply_to_message_id: message.message_id });
           return;
         }
       }
     }
 
-    if (isChatAuthorized && !isChatAuthorized(chat.id) && (!isTopicAuthorized || !isTopicAuthorized(ctx))) {
+    if ((isChatAuthorized || isTopicAuthorized) && !(await isChatAuthorized?.(chat.id)) && !(await isTopicAuthorized?.(ctx))) {
       const errMsg = buildAuthErrorMessage ? buildAuthErrorMessage(ctx) : `❌ This chat (ID: ${chat.id}) is not authorized.`;
       await ctx.reply(errMsg, { reply_to_message_id: message.message_id });
       return;
@@ -416,9 +428,9 @@ export async function registerTerminalWatchCommand(bot, options) {
     let statusResult;
     try {
       statusResult = await querySessionStatus(sessionId, VERBOSE);
-    } catch (error) {
-      console.error('[ERROR] /terminal_watch: querySessionStatus failed:', error);
-      await ctx.reply(`❌ Failed to query session status: ${error.message || String(error)}`, { reply_to_message_id: message.message_id });
+    } catch {
+      console.error('[ERROR] /terminal_watch: querySessionStatus failed.');
+      await ctx.reply(`❌ Failed to query session status.`, { reply_to_message_id: message.message_id });
       return;
     }
 
@@ -445,8 +457,8 @@ export async function registerTerminalWatchCommand(bot, options) {
     try {
       await startWatchFromResolvedSession({ bot, ctx, sessionId, statusResult, sessionInfo, decision, logPath, watchOptions: parsedArgs.options, querySessionStatus, isTerminalSessionStatus, repoDescription, verbose: VERBOSE });
     } catch (error) {
-      console.error('[ERROR] /terminal_watch: failed to start watch:', error);
-      const friendly = error?.code === 403 || /chat not found|bot can't initiate conversation/i.test(error?.message || '') ? 'I could not send you a DM. Please open a private chat with me and send /start, then try again.' : `Failed to start terminal watch: ${error.message || String(error)}`;
+      console.error('[ERROR] /terminal_watch: failed to start watch.');
+      const friendly = error?.code === 403 || /chat not found|bot can't initiate conversation/i.test(error?.message || '') ? 'I could not send you a DM. Please open a private chat with me and send /start, then try again.' : `Failed to start terminal watch.`;
       await ctx.reply(`❌ ${friendly}`, { reply_to_message_id: message.message_id });
     }
   };

@@ -40,7 +40,7 @@ const OFF_VALUES = ['0', 'false', 'no', 'off', 'never', 'disabled'];
  * @param {string|number|null|undefined} spec
  * @returns {number|null} Milliseconds, `0` for disabled, or `null` when invalid.
  */
-export const parseFormalAiDurationMs = spec => {
+const durationMs = spec => {
   const raw = String(spec ?? '')
     .trim()
     .toLowerCase();
@@ -52,6 +52,11 @@ export const parseFormalAiDurationMs = spec => {
   let total = 0;
   for (const [, value, unit] of compact.matchAll(/(\d+(?:\.\d+)?)(ms|s|m|h|d|w)/g)) total += Number(value) * DURATION_UNITS_MS[unit];
   return Math.round(total);
+};
+
+export const parseFormalAiDurationMs = spec => {
+  const parsed = durationMs(spec);
+  return Number.isSafeInteger(parsed) ? parsed : null;
 };
 
 const resolveDurationMs = (raw, fallback) => {

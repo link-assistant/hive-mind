@@ -15,24 +15,31 @@ function read(path) {
   }
 }
 
-export function processSample(stat, cgroup, wait) {
+export function processSample(stat, cgroup, wait, expectedPid) {
+  const pid = /^([1-9]\d*) \(/.exec(stat)?.[1];
+  if (!pid || (expectedPid !== undefined && Number(pid) !== expectedPid) || stat.lastIndexOf(') ') <= stat.indexOf('(')) return null;
   const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+  if (!/^[A-Za-z]$/.test(fields[0]) || ![fields[11], fields[12], fields[19]].every(value => /^\d+$/.test(value) && Number.isSafeInteger(Number(value)))) return null;
   const ticks = Number(fields[11]) + Number(fields[12]);
   const start = Number(fields[19]);
-  if (!Number.isFinite(ticks + start)) return null;
+  if (!Number.isSafeInteger(ticks)) return null;
   return { ticks, start, container: cgroup.match(/(?:^|[-/])([a-f0-9]{64})(?:\.scope)?$/m)?.[1] ?? null, blockedOutput: /pipe_write|sock_alloc_send|sk_stream_wait_memory|unix_stream_sendmsg|tty_write/.test(wait), uninterruptible: fields[0] === 'D' };
 }
 
 function snapshot() {
   const rows = new Map();
-  for (const pid of readdirSync('/proc')
-    .filter(p => /^\d+$/.test(p))
-    .slice(0, 16384)) {
+  const pids = readdirSync('/proc').filter(p => /^\d+$/.test(p));
+  let skipped = Math.max(0, pids.length - 16384);
+  for (const pid of pids.slice(0, 16384)) {
     const base = '/proc/' + pid;
-    const row = processSample(read(base + '/stat'), read(base + '/cgroup'), read(base + '/wchan'));
-    if (row) rows.set(Number(pid), row);
+    const before = processSample(read(base + '/stat'), '', '', Number(pid));
+    const cgroup = read(base + '/cgroup');
+    const wait = read(base + '/wchan');
+    const row = processSample(read(base + '/stat'), cgroup, wait, Number(pid));
+    if (row && before?.start === row.start && cgroup && wait) rows.set(Number(pid), row);
+    else skipped++;
   }
-  return rows;
+  return { rows, skipped };
 }
 
 export function privateReport(dir, kind, data) {
@@ -49,17 +56,23 @@ async function main() {
     if (!/^[1-9]\d*$/.test(values[key]) || Number(values[key]) > max) throw new Error('Invalid threshold');
   }
   const hz = Number(execFileSync('getconf', ['CLK_TCK'], { encoding: 'utf8' }));
+  if (!Number.isSafeInteger(hz) || hz <= 0) throw new Error('Invalid clock tick rate');
   const first = snapshot();
   const begin = performance.now();
   await sleep(Number(values.seconds) * 1000);
   const last = snapshot();
   const seconds = (performance.now() - begin) / 1000;
   const uptime = Number(read('/proc/uptime').split(' ')[0]);
+  if (!(uptime > 0 && Number.isFinite(uptime))) throw new Error('Unknown host uptime');
+  let skipped = first.skipped + last.skipped;
   const rows = [];
   const totals = new Map();
-  for (const [pid, row] of last) {
-    const before = first.get(pid);
-    if (!before || before.start !== row.start) continue;
+  for (const [pid, row] of last.rows) {
+    const before = first.rows.get(pid);
+    if (!before || before.start !== row.start || before.container !== row.container || before.ticks > row.ticks || row.start >= uptime * hz) {
+      skipped++;
+      continue;
+    }
     const age = uptime - row.start / hz;
     const cpu = Math.round((100 * (row.ticks - before.ticks)) / hz / seconds);
     const average = Math.round((100 * row.ticks) / hz / age);
@@ -69,7 +82,8 @@ async function main() {
     rows.push({ pid, container, cpu, average, hog, blockedOutput, uninterruptible });
   }
   rows.sort((a, b) => b.cpu - a.cpu);
-  const ids = [...totals.keys()].filter(Boolean).slice(0, 100);
+  const containersWithCpu = [...totals.keys()].filter(Boolean);
+  const ids = containersWithCpu.slice(0, 100);
   const tasks = [];
   if (ids.length) {
     try {
@@ -83,6 +97,7 @@ async function main() {
     }
   }
   const report = { tasks, seconds, processes: rows.length, top: rows.slice(0, Number(values.top)), alerts: rows.filter(r => r.hog || r.blockedOutput || r.uninterruptible).slice(0, 100), cpuByContainer: Object.fromEntries(totals) };
+  if (skipped || ids.length < containersWithCpu.length || !rows.length || tasks.some(task => task.unavailable)) report.partial = { skippedSamples: skipped, uninspectedContainers: containersWithCpu.length - ids.length };
   if (values['report-dir']) privateReport(values['report-dir'], 'host', report);
   console.log(JSON.stringify(report));
 }

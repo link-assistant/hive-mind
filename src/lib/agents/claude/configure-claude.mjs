@@ -11,7 +11,8 @@
  * See issues #1627 and #1642.
  */
 
-import fs from 'node:fs/promises';
+import { parseClaudeSettings } from './settings-file.mjs';
+import { readRegularFileText } from '../../config/regular-file.mjs';
 
 import { REQUIRED_CLAUDE_QUIET_ENV, REQUIRED_CLAUDE_QUIET_SETTINGS, REQUIRED_CLAUDE_QUIET_ATTRIBUTION, REQUIRED_CLAUDE_QUIET_PERMISSIONS, ensureClaudeQuietConfig, resolveClaudeSettingsPath } from './quiet-config.mjs';
 import { CLAUDE_PROMPT_CACHE_DEFAULTS, isClaudePromptCacheTtl } from './prompt-cache.mjs';
@@ -52,8 +53,10 @@ export const parseConfigureClaudeArgs = argv => {
     lenv: { enabled: false },
     getenv: { enabled: false },
   });
+  const selected = parsed.settingsPath ?? parsed['settings-path'];
+  if (selected !== undefined && (typeof selected !== 'string' || !selected.trim())) throw new Error('Provide exactly one non-empty --settings-path value.');
   return {
-    settingsPath: parsed.settingsPath || parsed['settings-path'] || null,
+    settingsPath: selected ?? null,
     verify: parsed.verify === true,
     help,
   };
@@ -78,20 +81,9 @@ Examples:
 
 const isPlainObject = value => value && typeof value === 'object' && !Array.isArray(value);
 
-const readSettings = async settingsPath => {
-  try {
-    const content = await fs.readFile(settingsPath, 'utf-8');
-    const parsed = JSON.parse(content);
-    return isPlainObject(parsed) ? parsed : {};
-  } catch (err) {
-    if (err.code === 'ENOENT') return null;
-    throw err;
-  }
-};
-
 export const verifyConfigureClaude = async ({ settingsPath } = {}) => {
   const resolvedPath = resolveSettingsPath(settingsPath);
-  const settings = await readSettings(resolvedPath);
+  const settings = parseClaudeSettings(await readRegularFileText(resolvedPath));
   const missing = {
     file: settings === null,
     settings: [],
@@ -132,6 +124,7 @@ export const runConfigureClaude = async ({ settingsPath, log } = {}) => {
   const logger = log || (async line => console.log(line));
   const quietResult = await ensureClaudeQuietConfig({ settingsPath: resolvedPath, log: logger });
   const disallowedResult = await ensureDisallowedToolsInSettings({ settingsPath: resolvedPath, log: logger });
+  if (!(await verifyConfigureClaude({ settingsPath: resolvedPath })).ok) throw new Error('Claude configuration changed before final verification. Check settings before retrying.');
   return { quietResult, disallowedResult, path: resolvedPath };
 };
 

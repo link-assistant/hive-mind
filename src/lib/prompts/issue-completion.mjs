@@ -27,6 +27,7 @@ export function getIssueCompletionSubPrompt({ owner, repo, issueNumber, prNumber
 export function getRequirementsReportSubPrompt({ owner, repo, issueNumber, prNumber } = {}) {
   const snapshotPath = fileURLToPath(new URL('../../issue-requirements-snapshot.mjs', import.meta.url));
   const quote = value => `'${String(value).replaceAll("'", "'\\''")}'`;
-  const command = `${quote(process.execPath)} ${quote(snapshotPath)} ${quote(`${owner}/${repo}`)} ${issueNumber || '<issue-number>'} ${prNumber || '<pull-request-number>'}`;
+  const reference = (value, placeholder) => (/^[1-9]\d*$/.test(String(value)) && Number.isSafeInteger(Number(value)) ? Number(value) : placeholder);
+  const command = `${quote(process.execPath)} ${quote(snapshotPath)} ${quote(`${owner}/${repo}`)} ${reference(issueNumber, '<issue-number>')} ${reference(prNumber, '<pull-request-number>')}`;
   return promptText('prompt.system.templates.issue-completion-prompts.getRequirementsReportSubPrompt.text5', { command: String(command), REQUIREMENTS_START: String(REQUIREMENTS_START), REQUIREMENTS_END: String(REQUIREMENTS_END) });
 }

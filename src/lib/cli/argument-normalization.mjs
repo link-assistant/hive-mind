@@ -17,7 +17,14 @@ export const splitJoinedGitHubLongOptionArg = value => {
   return [match[1], match[2]];
 };
 
+// Preserve the positional tail byte for byte, including option-looking text.
+export function optionEnd(args) {
+  const end = args.indexOf('--');
+  return end < 0 ? args.length : end;
+}
+
 export const normalizeCliArgs = args => {
   if (!Array.isArray(args)) return [];
-  return args.flatMap(splitJoinedGitHubLongOptionArg);
+  const end = optionEnd(args);
+  return args.slice(0, end).flatMap(splitJoinedGitHubLongOptionArg).concat(args.slice(end));
 };

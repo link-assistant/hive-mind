@@ -20,7 +20,7 @@
 
 import { retryNetwork } from '../network/retry.mjs';
 import { execFile, spawn } from 'node:child_process';
-import fs from 'node:fs';
+import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -41,46 +41,50 @@ export const dockerExecFileAsync = promisify(execFile);
  * first — with `code: 'ETIMEDOUT'` and `continuesInBackground: true` while the
  * pull goes on.
  */
-export const startDetachedDockerPull = (args, options = {}) => retryNetwork(timeoutMs => pullOnce(args, { ...options, timeoutMs }), { timeoutMs: options.timeoutMs });
+export const startDetachedDockerPull = (args, options = {}) => retryNetwork(timeoutMs => pullDockerImageOnce(args, { ...options, timeoutMs }), { timeoutMs: options.timeoutMs });
 
-const pullOnce = (args, { timeoutMs, spawnImpl = spawn, tmpDir = os.tmpdir() } = {}) =>
-  new Promise((resolve, reject) => {
-    const outputDir = fs.mkdtempSync(path.join(tmpDir, 'hive-mind-docker-pull-')); // hive-sync-ok: one small temp dir per pull
-    const outputPath = path.join(outputDir, 'output.log');
-    const cleanup = () => fs.rmSync(outputDir, { recursive: true, force: true }); // hive-sync-ok: one small temp dir per pull
-    const readOutput = () => {
-      try {
-        return fs.readFileSync(outputPath, 'utf8').trim(); // hive-sync-ok: the pull's short progress log
-      } catch {
-        return '';
-      }
-    };
-    const fd = fs.openSync(outputPath, 'w'); // hive-sync-ok: handed to the child as stdout/stderr
-    let child;
-    try {
-      child = spawnImpl('docker', args, { detached: true, stdio: ['ignore', fd, fd] });
-    } catch (error) {
-      fs.closeSync(fd); // hive-sync-ok: closing the descriptor handed to the child
-      cleanup();
-      reject(error);
-      return;
-    }
-    fs.closeSync(fd); // hive-sync-ok: the child holds its own copy of the descriptor
+// Callers with their own retry schedule share the detached child lifecycle.
+export const pullDockerImageOnce = async (args, { timeoutMs, spawnImpl = spawn, tmpDir = os.tmpdir() } = {}) => {
+  const outputDir = await fs.mkdtemp(path.join(tmpDir, 'hive-mind-docker-pull-'));
+  const cleanup = () => fs.rm(outputDir, { recursive: true, force: true }).catch(() => {});
+  let file;
+  let child;
+  try {
+    file = await fs.open(path.join(outputDir, 'output.log'), 'w+');
+    child = spawnImpl('docker', args, { detached: true, stdio: ['ignore', file.fd, file.fd] });
+  } catch (error) {
+    await file?.close().catch(() => {});
+    await cleanup();
+    throw error;
+  }
+
+  return new Promise((resolve, reject) => {
     let settled = false;
     let timer = null;
-    child.on('error', error => {
+    const finish = async (failure, code, signal) => {
       if (timer) clearTimeout(timer);
-      cleanup();
-      if (settled) return;
+      const timedOut = settled;
       settled = true;
-      reject(error);
-    });
-    child.on('exit', (code, signal) => {
-      if (timer) clearTimeout(timer);
-      const output = readOutput();
-      cleanup();
-      if (settled) return;
-      settled = true;
+      let output = '';
+      try {
+        if (!timedOut && !failure) {
+          // Keep the daemon's last status or error, regardless of layer count.
+          const { size } = await file.stat();
+          const buffer = Buffer.alloc(Math.min(size, 65536));
+          const { bytesRead } = await file.read(buffer, 0, buffer.length, size - buffer.length);
+          output = buffer.toString('utf8', 0, bytesRead).trim();
+        }
+      } catch {
+        // Diagnostic output is optional.
+      } finally {
+        await file.close().catch(() => {});
+        await cleanup();
+      }
+      if (timedOut) return;
+      if (failure) {
+        reject(failure);
+        return;
+      }
       if (code === 0) {
         resolve({ stdout: output, stderr: '' });
         return;
@@ -88,7 +92,9 @@ const pullOnce = (args, { timeoutMs, spawnImpl = spawn, tmpDir = os.tmpdir() } =
       const error = new Error(`Command failed: docker ${args.join(' ')}${output ? `\n${output}` : ''}`);
       Object.assign(error, { code, signal, stderr: output, stdout: '' });
       reject(error);
-    });
+    };
+    child.once('error', error => finish(error));
+    child.once('exit', (code, signal) => finish(null, code, signal));
     const ms = Number(timeoutMs);
     if (!Number.isFinite(ms) || ms <= 0) return;
     timer = setTimeout(() => {
@@ -102,6 +108,7 @@ const pullOnce = (args, { timeoutMs, spawnImpl = spawn, tmpDir = os.tmpdir() } =
     }, ms);
     timer.unref?.();
   });
+};
 
 /**
  * Pull through the caller's `run` seam: detached when that is the real

@@ -19,7 +19,7 @@
 #
 # Build: docker build -t konard/hive-mind .
 
-ARG FORMAL_AI_VERSION=0.359.11
+ARG FORMAL_AI_VERSION=0.359.13
 ARG HIVE_MIND_RUST_BUILDER_IMAGE=rust:1.101-slim-bookworm
 ARG HIVE_MIND_BOX_IMAGE=ghcr.io/link-foundation/box:2.10.7
 ARG HIVE_MIND_DOCKER_CLI_IMAGE=docker:29.10.2-cli
@@ -48,7 +48,7 @@ RUN sh /tmp/install-image-crate.sh formal-ai "${FORMAL_AI_VERSION}"
 # state (hive-mind-state.links, transactions log on) next to the indented
 # hive-mind-state.lino file. Without it the bot runs .lino-only.
 FROM ${HIVE_MIND_RUST_BUILDER_IMAGE} AS link-cli-builder
-ARG LINK_CLI_VERSION=3.8.0
+ARG LINK_CLI_VERSION=3.8.2
 RUN apt-get update --error-on=any -o Acquire::Retries=3 && apt-get install -o Acquire::Retries=3 -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
 COPY scripts/install-image-crate.sh /tmp/install-image-crate.sh
 RUN sh /tmp/install-image-crate.sh link-cli "${LINK_CLI_VERSION}"
@@ -70,7 +70,6 @@ COPY --from=docker-client /usr/local/bin/docker /usr/local/bin/docker
 RUN docker --version
 ARG HIVE_MIND_VERSION=latest
 ARG HIVE_MIND_INSTALL_SOURCE=false
-ARG HIVE_MIND_BUILD_CUSTOM_CODEX=false
 # Task-container prerequisite installs stay within the workspace (formal-ai#1159).
 ENV FORMAL_AI_INSTALL_GRANT=workspace
 # Formal AI reads issue PNG attachments with Tesseract (formal-ai#1697).
@@ -255,36 +254,17 @@ RUN clink --version
 # --- Install opam binary ---
 # The Box full image includes the Rocq/Coq opam switch data. Keep an explicit
 # opam binary in ~/.local/bin so verification and interactive use are stable.
-RUN mkdir -p /home/box/.local/bin && \
-    ARCH="$(uname -m)" && \
-    case "$ARCH" in \
-      x86_64)  OPAM_ARCH="x86_64" ;; \
-      aarch64) OPAM_ARCH="arm64" ;; \
-      *)       OPAM_ARCH="$ARCH" ;; \
-    esac && \
-    OPAM_TAG=$(curl -fsSIL --retry 3 --retry-all-errors --connect-timeout 15 --max-time 120 -o /dev/null -w '%{url_effective}' https://github.com/ocaml/opam/releases/latest | sed 's|.*/||') && \
-    curl -fsSL --retry 3 --retry-all-errors --connect-timeout 15 --max-time 120 "https://github.com/ocaml/opam/releases/download/${OPAM_TAG}/opam-${OPAM_TAG}-${OPAM_ARCH}-linux" -o /home/box/.local/bin/opam && \
-    chmod +x /home/box/.local/bin/opam
+ARG OPAM_VERSION=2.6.1
+RUN --mount=type=bind,source=scripts/install-image-opam.sh,target=/tmp/install-image-opam.sh,readonly bash /tmp/install-image-opam.sh "$OPAM_VERSION" /home/box/.local/bin
 
 # --- AI-specific packages installation ---
 # These are the tools that differentiate hive-mind from the generic Box image
 # Global bun packages for AI coding assistants and workflow utilities
 # Every install must fail the build on error — no silent fallbacks (see issue #1505)
 
-# Install the reviewed native adapters separately from the rolling upstream tools.
-ENV HIVE_MIND_IMAGE_NATIVE_BIN=/home/box/.hive-native/bin
-RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
-    codex_version=$(node -p 'require("/tmp/hive-mind-source/src/native-codex/recipe.json").version') && \
-    gemini_version=$(node -p 'require("/tmp/hive-mind-source/src/native-gemini/recipe/manifest.json").version') && \
-    PATH="$PATH:${HIVE_MIND_IMAGE_NATIVE_BIN}" \
-    BUN_INSTALL=/home/box/.hive-native bun install --backend=copyfile -g "@openai/codex@${codex_version}" "@google/gemini-cli@${gemini_version}"
-ARG START_COMMAND_VERSION=1.1.2
+ENV HIVE_MIND_IMAGE_NATIVE_BIN=/home/box/.bun/bin
+ARG START_COMMAND_VERSION=1.2.4
 
-# Agent must search without executing binaries from its shared data directory.
-# Use the architecture-matched executable supplied by the native adapter input.
-RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
-    node /tmp/hive-mind-source/scripts/install-image-ripgrep.mjs \
-      /home/box/.hive-native/install/global/node_modules/@openai/codex /home/box/.local/bin/rg
 
 # Install hive-mind workflow utilities
 # Release builds pass HIVE_MIND_VERSION after npm publish, so Docker installs
@@ -365,7 +345,7 @@ RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
 COPY --chmod=0755 scripts/docker-hive-source.sh /usr/local/bin/hive-source
 RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
     if [ "${HIVE_MIND_INSTALL_SOURCE}" = "true" ]; then \
-      HIVE_MIND_BUILD_CUSTOM_CODEX="${HIVE_MIND_BUILD_CUSTOM_CODEX}" bash /tmp/hive-mind-source/scripts/install-image-package.sh /tmp/hive-mind-source; \
+      bash /tmp/hive-mind-source/scripts/install-image-package.sh /tmp/hive-mind-source; \
     else \
       bun install --backend=copyfile -g "@link-assistant/hive-mind@${HIVE_MIND_VERSION}"; \
     fi && \
@@ -388,9 +368,9 @@ ENV DISABLE_AUTOUPDATER=1
 ARG HIVE_MIND_AGENTIC_CLI_REFRESH=local
 ARG CLAUDE_CODE_VERSION=2.1.358
 ARG CODEX_CLI_VERSION=0.180.0
-ARG QWEN_CODE_VERSION=0.34.0
+ARG QWEN_CODE_VERSION=0.35.1
 ARG GEMINI_CLI_VERSION=0.74.1
-ARG OPENCODE_VERSION=2.6.7
+ARG OPENCODE_VERSION=2.7.0
 ARG COPILOT_CLI_VERSION=1.0.129
 ARG AGENT_CLI_VERSION=0.30.0
 ENV HIVE_MIND_CLAUDE_CODE_VERSION="${CLAUDE_CODE_VERSION}" \
@@ -418,11 +398,11 @@ RUN curl -fsSL --retry 3 --retry-all-errors --connect-timeout 15 --max-time 120 
     install -d -m 0700 /home/box/.gemini/antigravity-cli && \
     agy --version && agy --help 2>&1 | grep -q -- '--input-format'
 
-# Verify and activate the adapters from the installed Hive Mind package.
-RUN --network=none node "$(hive-source)/install-native-gemini.mjs" "$HIVE_MIND_IMAGE_NATIVE_BIN/gemini"
-RUN --network=none if [ "${HIVE_MIND_BUILD_CUSTOM_CODEX}" = "true" ]; then \
-      HIVE_MIND_NATIVE_CODEX_DEBUG=1 node "$(hive-source)/install-native-codex.mjs" "$HIVE_MIND_IMAGE_NATIVE_BIN/codex"; \
-    fi
+# Agent must search without executing binaries from its shared data directory.
+# Use the architecture-matched executable supplied by the upstream Codex installation.
+RUN --mount=type=bind,source=.,target=/tmp/hive-mind-source,readonly \
+    node /tmp/hive-mind-source/scripts/install-image-ripgrep.mjs \
+      /home/box/.bun/install/global/node_modules/@openai/codex /home/box/.local/bin/rg
 COPY --chmod=0755 scripts/image-agentic-cli.sh /home/box/.local/bin/codex
 COPY --chmod=0755 scripts/image-agentic-cli.sh /home/box/.local/bin/gemini
 COPY --chmod=0755 scripts/image-agentic-cli.sh /home/box/.local/bin/opencode
@@ -525,7 +505,7 @@ RUN mkdir -p /home/box/.claude && \
 RUN echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$HOME/.bashrc"
 
 # Required installed-package baseline through Box's task startup, without network access.
-RUN --network=none HIVE_MIND_AGENT_RUNTIME_DEBUG=1 HIVE_MIND_BUILD_CUSTOM_CODEX="${HIVE_MIND_BUILD_CUSTOM_CODEX}" /usr/local/bin/entrypoint.sh node "$(hive-source)/verify-agent-runtime.mjs" --verify-image-versions
+RUN --network=none HIVE_MIND_AGENT_RUNTIME_DEBUG=1 /usr/local/bin/entrypoint.sh node "$(hive-source)/verify-agent-runtime.mjs" --verify-image-versions
 
 # Managed deployments use the XDG config for Git with and without the override.
 RUN rm -f /home/box/.gitconfig

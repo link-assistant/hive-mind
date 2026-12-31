@@ -29,6 +29,7 @@
  */
 
 import fs from 'fs';
+import { randomUUID } from 'node:crypto';
 import os from 'os';
 import path from 'path';
 import { stringify as stringifyToml } from 'smol-toml';
@@ -62,28 +63,7 @@ export const AGENT_CONFIG_MINIMAL_ENV = Object.freeze({
   ...CLAUDE_CLOUD_DISABLE_ENV,
 });
 
-/** Codex `-c` overrides that keep the remote plugin catalog from re-syncing. */
-export const CODEX_REMOTE_PLUGIN_DISABLE_ARGS = Object.freeze(['-c', 'features.remote_plugin=false']);
-
-/**
- * Issue #3785: `remote_plugin = false` alone is not a quiet baseline. Codex
- * 0.164+ (`maybe_start_curated_repo_sync_for_config`) starts the local curated
- * git sync exactly when plugins are enabled and the remote catalog is *not*
- * active, cloning the whole curated marketplace (hundreds of SKILL.md files)
- * into `CODEX_HOME/.tmp/plugins` on every model start. Only
- * `features.plugins = false` prevents that; task scopes that selected plugins
- * re-enable it inside their private CODEX_HOME.
- */
-export const CODEX_PLUGIN_SYNC_DISABLE_ARGS = Object.freeze(['-c', 'features.plugins=false']);
-
-/**
- * Issue #3785: `features.apps` is a stable, default-on Codex feature that adds
- * the hosted ChatGPT connectors MCP server (`codex_apps`, POST
- * chatgpt.com/backend-api/ps/mcp) to every start, so an operator account's
- * connectors would reach tasks (the #2247 leak) despite the Playwright-only
- * baseline. Only a task scope that selected plugins re-enables it privately.
- */
-export const CODEX_HOSTED_APPS_DISABLE_ARGS = Object.freeze(['-c', 'features.apps=false']);
+export { CODEX_HOSTED_APPS_DISABLE_ARGS, CODEX_PLUGIN_SYNC_DISABLE_ARGS, CODEX_REMOTE_PLUGIN_DISABLE_ARGS } from './codex-flags.mjs';
 
 /** Native curated-sync artifacts relative to CODEX_HOME (Codex 0.164+). */
 export const CODEX_CURATED_SYNC_PATHS = Object.freeze(['.tmp/plugins', '.tmp/plugins.sha', '.tmp/plugins.sync.lock']);
@@ -520,16 +500,45 @@ export const auditAgentConfig = ({ tool = 'all', homeDir = os.homedir(), env = {
   return { findings: unique, repairable: unique.filter(f => f.repair), warnOnly: unique.filter(f => !f.repair) };
 };
 
-const applyRepair = (repair, fsImpl) => {
+// The synchronous repair API is shared with the CLI. Bot callers invoke
+// it in a separate process. Never open a live configuration for truncation.
+function fileIdentity(io, target) {
+  const info = io.lstatSync(target, { bigint: true, throwIfNoEntry: false });
+  if (!info) return 'missing';
+  if (!info.isFile() || info.nlink !== 1n) throw new Error('Unsafe configuration target');
+  return [info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs, info.nlink].join(':');
+}
+const applyRepair = (repair, fsImpl, snapshot) => {
+  const target = repair.target;
+  const before = repair.type === 'remove-path' ? null : fileIdentity(fsImpl, target);
+  if (before && snapshot?.has(target) && snapshot.get(target) !== before) throw new Error('Configuration changed before repair');
+  const publish = content => {
+    if (target.endsWith('.toml')) parseAgentConfigToml(content);
+    else {
+      const value = JSON.parse(content);
+      if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid repair output');
+    }
+    const staged = target + '.' + randomUUID() + '.tmp';
+    try {
+      fsImpl.writeFileSync(staged, content, { mode: 0o600, flag: 'wx', flush: true });
+      if (fsImpl.readFileSync(staged, 'utf8') !== content || fileIdentity(fsImpl, target) !== before) throw new Error('Configuration changed during repair');
+      if (before === 'missing') fsImpl.linkSync(staged, target);
+      else fsImpl.renameSync(staged, target);
+    } finally {
+      fsImpl.rmSync(staged, { force: true });
+    }
+    snapshot?.set(target, fileIdentity(fsImpl, target));
+  };
   switch (repair.type) {
     case 'set-claude-cloud-policy': {
-      const data = safeReadJson(fsImpl, repair.target) || {};
+      const data = before === 'missing' ? {} : safeReadJson(fsImpl, repair.target);
+      if (!data || Array.isArray(data)) throw new Error('Refusing to replace malformed configuration');
       Object.assign(data, CLAUDE_CLOUD_DISABLE_SETTINGS);
       data.env = { ...configTable(data, 'env'), ...CLAUDE_CLOUD_DISABLE_ENV };
       // hive-sync-ok: startup admission repair must not yield after validating the pending repair snapshot.
       fsImpl.mkdirSync(path.dirname(repair.target), { recursive: true });
       // hive-sync-ok: startup admission repair must not yield between validated directory creation and the configuration write.
-      fsImpl.writeFileSync(repair.target, `${JSON.stringify(data, null, 2)}\n`);
+      publish(`${JSON.stringify(data, null, 2)}\n`);
       return;
     }
     case 'remove-path': {
@@ -551,13 +560,13 @@ const applyRepair = (repair, fsImpl) => {
         cursor = cursor[key];
       }
       if (cursor && typeof cursor === 'object') delete cursor[repair.keyPath.at(-1)];
-      fsImpl.writeFileSync(repair.target, `${JSON.stringify(data, null, 2)}\n`);
+      publish(`${JSON.stringify(data, null, 2)}\n`);
       return;
     }
     case 'remove-toml-table': {
       const config = safeReadText(fsImpl, repair.target);
       if (config === null) return;
-      fsImpl.writeFileSync(repair.target, removeTomlTable(config, repair.table));
+      publish(removeTomlTable(config, repair.table));
       return;
     }
     case 'delete-toml-key':
@@ -579,7 +588,7 @@ const applyRepair = (repair, fsImpl) => {
         table[repair.key] = repair.value;
         fsImpl.mkdirSync(path.dirname(repair.target), { recursive: true });
       }
-      fsImpl.writeFileSync(repair.target, stringifyToml(data));
+      publish(stringifyToml(data));
       return;
     }
     default:
@@ -594,14 +603,14 @@ const applyRepair = (repair, fsImpl) => {
  * @param {{ fsImpl?: typeof fs }} [options]
  * @returns {{ repaired: object[], failed: Array<{ finding: object, error: string }> }}
  */
-export const repairAgentConfig = (findings, { fsImpl = fs } = {}) => {
+export const repairAgentConfig = (findings, { fsImpl = fs, snapshot } = {}) => {
   const repaired = [];
   const failed = [];
   // Delete-json-key repairs on the same file re-read the file each time, so order does not matter.
   for (const finding of findings) {
     if (!finding.repair) continue;
     try {
-      applyRepair(finding.repair, fsImpl);
+      applyRepair(finding.repair, fsImpl, snapshot);
       repaired.push(finding);
     } catch (error) {
       failed.push({ finding, error: error?.message ?? String(error) });
@@ -681,7 +690,7 @@ export const runAgentConfigAudit = async ({ tool = 'all', homeDir = os.homedir()
   // synchronous legacy repairs rather than applying an obsolete repair plan.
   await validateAgentConfigAuditInputs({ ...auditOptions, previous: auditInputs });
   requireSamePaths();
-  const { repaired, failed } = repairAgentConfig(repairable, { fsImpl });
+  const { repaired, failed } = repairAgentConfig(repairable, { fsImpl, snapshot: auditInputs });
   if (repaired.length) await log(`🧹 Auto-repaired ${repaired.length} global agent configuration item${repaired.length === 1 ? '' : 's'} (disable with --no-agent-config-auto-repair)`);
   for (const finding of repaired) {
     if (verbose) await log(`   ✓ ${finding.repair.type}: ${finding.repair.target}${finding.repair.table ? ` [${finding.repair.table}]` : ''}${finding.repair.keyPath ? ` ${finding.repair.keyPath.join('.')}` : ''}`, { verbose: true });

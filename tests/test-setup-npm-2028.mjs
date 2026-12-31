@@ -4,7 +4,7 @@
  *
  * Locks down the npm version pinning from issue #2028: the release runner must
  * install the npm 11 line (which supports OIDC trusted publishing) and must
- * reject npm 12.x, whose sigstore regression (npm/cli#9722) breaks every
+ * reject npm 12.0.0, whose sigstore regression (npm/cli#9722) breaks every
  * provenance publish.
  *
  * Run with: node tests/test-setup-npm-2028.mjs
@@ -56,9 +56,11 @@ await test('isSupportedNpmVersion accepts npm 11 >= 11.5.1', async () => {
   assert.equal(isSupportedNpmVersion('11.18.0'), true);
 });
 
-await test('isSupportedNpmVersion REJECTS npm 12.x (sigstore regression)', async () => {
+await test('isSupportedNpmVersion rejects broken npm 12.0.0 and accepts the released fix', async () => {
   assert.equal(isSupportedNpmVersion('12.0.0'), false, 'npm 12.0.0 has the sigstore crash');
-  assert.equal(isSupportedNpmVersion('12.1.0'), false);
+  assert.equal(isSupportedNpmVersion('12.0.1'), true);
+  assert.equal(isSupportedNpmVersion('12.2.3'), true);
+  assert.equal(isSupportedNpmVersion('13.0.0'), false);
 });
 
 await test('isSupportedNpmVersion rejects too-old npm', async () => {
@@ -108,10 +110,10 @@ await test('setupNpm skips upgrade when npm already supported', async () => {
 });
 
 await test('setupNpm fails loudly if the install yields an unsupported version', async () => {
-  // Simulate a bad install that somehow leaves npm 12 in place.
+  // Simulate a bad install that somehow leaves npm 12.0.0 in place.
   const runner = makeRunner({ versions: ['10.9.2', '12.0.0'] });
   const result = await setupNpm({ runner, logger: quietLogger });
-  assert.equal(result.ok, false, 'must reject a resulting npm 12.x');
+  assert.equal(result.ok, false, 'must reject a resulting npm 12.0.0');
 });
 
 await test('setupNpm fails when the install command errors', async () => {

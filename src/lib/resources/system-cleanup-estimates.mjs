@@ -119,7 +119,7 @@ async function measurePathBytes(targetPath, execFn) {
   const kib = parseDuBytes(await execFn('du', ['-sk', targetPath]), 1024);
   if (kib != null) return kib;
   try {
-    return fs.statSync(targetPath).size;
+    return (await fs.promises.stat(targetPath)).size;
   } catch {
     return null;
   }
@@ -146,21 +146,21 @@ function parseDurationMs(spec) {
   return total > 0 ? total : null;
 }
 
-function listJournalFiles(roots = JOURNAL_ROOTS) {
+async function listJournalFiles(roots = JOURNAL_ROOTS) {
   const files = [];
   const stack = [...roots];
   while (stack.length > 0) {
     const current = stack.pop();
     let stat;
     try {
-      stat = fs.statSync(current);
+      stat = await fs.promises.lstat(current);
     } catch {
       continue;
     }
     if (stat.isDirectory()) {
       let entries;
       try {
-        entries = fs.readdirSync(current, { withFileTypes: true });
+        entries = await fs.promises.readdir(current, { withFileTypes: true });
       } catch {
         continue;
       }
@@ -175,7 +175,7 @@ function listJournalFiles(roots = JOURNAL_ROOTS) {
 async function estimateJournalBytes({ execFn, journalVacuumTime, journalFiles, now }) {
   const currentBytes = parseJournalDiskUsageBytes(await execFn('journalctl', ['--disk-usage']));
   const durationMs = parseDurationMs(journalVacuumTime);
-  const files = journalFiles ?? listJournalFiles();
+  const files = journalFiles ?? (await listJournalFiles());
   if (!durationMs) {
     return {
       estimatedBytes: null,

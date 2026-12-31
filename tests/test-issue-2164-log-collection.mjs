@@ -12,6 +12,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2164
  */
 
+import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { buildRouterVolumeExportArgs, collectRouterLogs, describeSystemLogLocations, resolveSessionConsoleLogPath } from '../src/lib/router/logs.mjs';
 import { ROUTER_DATA_MOUNT, ROUTER_DATA_VOLUME_NAME, ROUTER_SIDECAR_CONTAINER_NAME } from '../src/lib/router/isolation.mjs';
 import { resolveLogPath } from '../src/lib/telegram/commands/telegram-log-command.mjs';
@@ -67,42 +68,48 @@ assertEqual(exportArgs[exportArgs.length - 1], '/export/', 'and lands in the bin
 
 console.log('\n=== issue #2164: collection prefers the live sidecar, then the volume ===');
 
+const root = await mkdtemp('/tmp/hive-mind-logs-test-');
+const containerId = 'a'.repeat(64);
 const makeDocker = ({ running, cpWorks = true, exportWorks = true }) => {
   const calls = [];
   const run = async (binary, args) => {
     calls.push(args.join(' '));
-    if (args[0] === 'inspect') {
-      if (!running) throw new Error('No such object');
-      return { stdout: 'true|ghcr.io/link-assistant/router:latest|sha256:abc\n' };
+    if (args[0] === 'container') {
+      if (!running) throw Object.assign(new Error('No such object'), { code: 1, stderr: 'Error: No such object: ' + args.at(-1) });
+      return { stdout: JSON.stringify([containerId, '/' + ROUTER_SIDECAR_CONTAINER_NAME, 'sidecar', 'running', [{ Destination: ROUTER_DATA_MOUNT, Name: ROUTER_DATA_VOLUME_NAME, Type: 'volume', RW: true }]]) };
     }
+    if (args[0] === 'volume') return { stdout: ROUTER_DATA_VOLUME_NAME };
     if (args[0] === 'cp' && !cpWorks) throw new Error('cannot copy');
     if (args[0] === 'run' && !exportWorks) throw new Error('no such volume');
+    const destination = args[0] === 'cp' ? args[2] : args.find(arg => arg.endsWith(':/export')).split(':')[0];
+    await writeFile(destination + '/audit.jsonl', '{}');
     return { stdout: '' };
   };
   return { calls, run };
 };
 
 const live = makeDocker({ running: true });
-const fromContainer = await collectRouterLogs({ destination: '/tmp/hive-mind-logs-test', run: live.run });
+const fromContainer = await collectRouterLogs({ destination: root + '/live', run: live.run });
 assertEqual(fromContainer.via, 'container', 'a running sidecar is copied from directly');
 assertEqual(
-  live.calls.some(call => call === `cp ${ROUTER_SIDECAR_CONTAINER_NAME}:${ROUTER_DATA_MOUNT}/. /tmp/hive-mind-logs-test`),
+  live.calls.some(call => call === `cp ${containerId}:${ROUTER_DATA_MOUNT}/. ${root}/live`),
   true,
   'and the volume contents are copied, not the mount point itself'
 );
 
 const stopped = makeDocker({ running: false });
-const fromVolume = await collectRouterLogs({ destination: '/tmp/hive-mind-logs-test', run: stopped.run });
+const fromVolume = await collectRouterLogs({ destination: root + '/stopped', run: stopped.run });
 assertEqual(fromVolume.via, 'volume', 'once the idle reconciler has stopped the sidecar, the volume is read instead');
 assertEqual(fromVolume.collected, true, 'so the request logs remain reachable after the container is gone (R8)');
 
 const brokenCp = makeDocker({ running: true, cpWorks: false });
-assertEqual((await collectRouterLogs({ destination: '/tmp/hive-mind-logs-test', run: brokenCp.run })).via, 'volume', 'a failed container copy falls back to the volume rather than giving up');
+assertEqual((await collectRouterLogs({ destination: root + '/fallback', run: brokenCp.run })).via, 'volume', 'a failed container copy falls back to the volume rather than giving up');
 
 const nothing = makeDocker({ running: false, exportWorks: false });
-const failedCollection = await collectRouterLogs({ destination: '/tmp/hive-mind-logs-test', run: nothing.run });
+const failedCollection = await collectRouterLogs({ destination: root + '/failed', run: nothing.run });
 assertEqual(failedCollection.collected, false, 'a router that was never started collects nothing');
 assertEqual(typeof failedCollection.error, 'string', 'and says so instead of reporting an empty success');
 
+await rm(root, { recursive: true, force: true });
 console.log(`\nResult: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

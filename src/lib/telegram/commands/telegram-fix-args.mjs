@@ -1,6 +1,6 @@
 // Shared by command handling and intake correlation. Keep parsing independent of bot startup.
-import { FIX_MODES, parseFixRepository } from '../../cli/fix/args.mjs';
-import { moveArgumentToFront, parseCommandArgs } from '../solve/command.mjs';
+import { FIX_MODES, fixRepositoryIndex, parseFixRepository } from '../../cli/fix/args.mjs';
+import { parseCommandArgs } from '../solve/command.mjs';
 
 /**
  * `fix` requires a mode and `--ci-cd` was the only one for its first release,
@@ -14,17 +14,18 @@ export function applyFixCommandDefaults(args) {
 }
 
 export function findFixRepositoryArg(args) {
-  return args.find(arg => !arg.startsWith('-') && parseFixRepository(arg)) || null;
+  return args[fixRepositoryIndex(args)] ?? null;
 }
 
 export function buildFixCommandArgs(text) {
   const args = applyFixCommandDefaults(parseCommandArgs(text));
-  const repositoryRaw = findFixRepositoryArg(args);
+  const index = fixRepositoryIndex(args);
+  const repositoryRaw = args[index] ?? null;
   const repository = repositoryRaw ? parseFixRepository(repositoryRaw) : null;
   return {
     // `fix` reads the repository from the first bare argument, so normalize the
     // shorthand (`owner/repo`) to a full URL and move it to the front.
-    args: repository ? moveArgumentToFront(args, repository.url, value => parseFixRepository(value)?.url || value) : args,
+    args: repository ? [repository.url, ...args.slice(0, index), ...args.slice(index + 1)] : args,
     repositoryRaw,
     repository,
   };

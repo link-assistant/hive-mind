@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { assertMountedClaudeVersion, peerMemoryArgs, prepareMountedNativeRuntime, installedHiveSource } from './lib/mounted-native-runtime.mjs';
+import { assertMountedClaudeVersion, peerMemoryArgs, prepareMountedNativeRuntime, installedHiveSource, mountedPeers } from './lib/mounted-native-runtime.mjs';
 
 export async function verifyMountedClaudeHistory({ launcher = fileURLToPath(new URL('../src/cli/hive.mjs', import.meta.url)), nativeBinary, legacy = false, experimental = false, fixtureParent = process.env.HIVE_MOUNT_TEST_FIXTURE || '/mount-fixture', image = process.env.HIVE_MOUNT_TEST_IMAGE || 'node:24-alpine', network = process.env.HIVE_MOUNT_TEST_NETWORK || 'host' } = {}) {
   const exec = promisify(execFile);
@@ -37,6 +37,7 @@ export async function verifyMountedClaudeHistory({ launcher = fileURLToPath(new 
   const names = Array.from({ length: 2 }, () => `hive-claude-history-${randomUUID()}`);
   const dockerEnv = { PATH: process.env.PATH, DOCKER_HOST: 'unix:///var/run/docker.sock' };
   const docker = args => execute('docker', args, { env: dockerEnv, maxBuffer: 262144, signal: AbortSignal.timeout(30_000), killSignal: 'SIGKILL' });
+  const fixtures = mountedPeers(docker);
   const firstPrompt = 'SYNTHETIC-DOCKER-HISTORY-FIRST-3785';
   const modelRequests = [];
   const failures = [];
@@ -133,7 +134,7 @@ export async function verifyMountedClaudeHistory({ launcher = fileURLToPath(new 
     const flags = args.flatMap((arg, index) => (['--volume', '-e'].includes(arg) ? [arg, args[index + 1]] : []));
     const memoryArgs = await peerMemoryArgs({ docker, image, bytes: 402653184, experimental });
     for (const [index, name] of names.entries()) {
-      await docker(['run', '--detach', '--pull', 'never', '--name', name, '--network', network, '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--pids-limit', '64', ...memoryArgs, '--ulimit', 'data=1610612736:1610612736', '--ulimit', 'stack=16777216:16777216', '--ulimit', 'core=0:0', '--user', `${process.getuid()}:${process.getgid()}`, '--tmpfs', '/tmp:rw,exec,size=33554432,mode=1777', '--tmpfs', `/home/box:rw,uid=${process.getuid()},gid=${process.getgid()},mode=700,size=16777216`, '--tmpfs', `/home/box/.claude:rw,uid=${process.getuid()},gid=${process.getgid()},mode=700,size=16777216`, ...flags, '--entrypoint', 'sh', image, '-c', 'exec sleep 120']);
+      await docker(['run', '--label', fixtures.label, '--detach', '--pull', 'never', '--name', name, '--network', network, '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--pids-limit', '64', ...memoryArgs, '--ulimit', 'data=1610612736:1610612736', '--ulimit', 'stack=16777216:16777216', '--ulimit', 'core=0:0', '--user', `${process.getuid()}:${process.getgid()}`, '--tmpfs', '/tmp:rw,exec,size=33554432,mode=1777', '--tmpfs', `/home/box:rw,uid=${process.getuid()},gid=${process.getgid()},mode=700,size=16777216`, '--tmpfs', `/home/box/.claude:rw,uid=${process.getuid()},gid=${process.getgid()},mode=700,size=16777216`, ...flags, '--entrypoint', 'sh', image, '-c', 'exec sleep 120']);
       const privateEnv = { HOME: '/home/box', CLAUDE_CONFIG_DIR: '/home/box/.claude', ...traffic };
       await docker(['exec', name, 'sh', '-c', 'test ! -e /home/box/.claude/settings.json']);
       const script = `printf '%s' "$SYNTHETIC_ONBOARDING" > /home/box/.claude/.claude.json; cd "$SYNTHETIC_WORKSPACE"; exec ${command} "$@"`;
@@ -155,7 +156,7 @@ export async function verifyMountedClaudeHistory({ launcher = fileURLToPath(new 
         assert.equal(resumed.session_id, session);
         assert.equal(modelRequests.length, index + 2);
       }
-      await docker(['rm', '-f', name]);
+      await fixtures.cleanup(names);
     }
     assert.deepEqual(failures, []);
     assert.equal(await fs.readFile(auth, 'utf8'), credential);
@@ -165,15 +166,12 @@ export async function verifyMountedClaudeHistory({ launcher = fileURLToPath(new 
     assert.ok(files.some(filename => filename.endsWith(`${session}.jsonl`)));
     console.log(legacy ? 'REPRODUCED: conventional-source Docker peers cannot resume selected native history; one model request.' : 'PASS: actual Claude root and two disposable Docker peers resume selected history with the original message; three model requests, private settings and unchanged credential identity.');
   } finally {
-    let remaining;
     try {
-      await Promise.allSettled(names.map(name => docker(['rm', '-f', name])));
-      remaining = await docker(['ps', '--all', ...names.flatMap(name => ['--filter', `name=^/${name}$`]), '--format', '{{.Names}}']);
+      await fixtures.cleanup(names);
     } finally {
       server.closeAllConnections();
       await new Promise(resolve => server.close(resolve));
     }
-    assert.equal(remaining.stdout.trim(), '', 'Native history peers remain; retain the fixture.');
     await fs.rm(root, { recursive: true, force: true });
   }
 }

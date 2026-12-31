@@ -354,8 +354,8 @@ export function draftFailureMessage({ logDir, status, fileSystem = { readdirSync
       .map(name => ({ name, mtimeMs: fileSystem.statSync(join(logDir, name)).mtimeMs }));
     const name = selectSessionLog(entries);
     if (name) text = fileSystem.readFileSync(join(logDir, name), 'utf8');
-  } catch {
-    // No log is itself the finding; the fallback message says so.
+  } catch (error) {
+    if (error?.code !== 'ENOENT') return `docker run exited ${status}. Session log unavailable (${/^[A-Z0-9_]{1,20}$/.test(error?.code) ? error.code : 'read error'})`;
   }
   return draftFailureReason(text) || `docker run exited ${status} without a session log error`;
 }
@@ -383,8 +383,9 @@ export function isIssuePullRequestHead(headRefName, issueNumber) {
 
 /** solve prints these two lines together after verifying its new PR and before launching the agent. */
 export function createdDraftPullRequestNumber(output, repository) {
-  const match = /^(?:\[[^\]\r\n]+\] )?✅ PR created: +#([1-9]\d*)\r?\n(?:\[[^\]\r\n]+\] )?📍 PR URL: +(https:\/\/github\.com\/\S+)\r?$/mu.exec(output);
-  if (!match) return null;
+  const reports = output.matchAll(/^(?:\[[^\]\r\n]+\] )?✅ PR created: +#([1-9]\d*)\r?\n(?:\[[^\]\r\n]+\] )?📍 PR URL: +(https:\/\/github\.com\/\S+)\r?$/gmu);
+  const match = reports.next().value;
+  if (!match || !reports.next().done || !Number.isSafeInteger(Number(match[1]))) return null;
   const [, number, url] = match;
   return url.toLowerCase() === `https://github.com/${repository.toLowerCase()}/pull/${number}` ? Number(number) : null;
 }

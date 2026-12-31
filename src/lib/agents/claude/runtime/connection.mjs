@@ -6,7 +6,7 @@ if (typeof globalThis.use === 'undefined') {
 }
 const { $ } = await use('command-stream');
 import { log } from '../../../../lib.mjs';
-import { reportError } from '../../../telemetry/sentry.mjs';
+import { sanitizeTerminalText } from '../../../logging/sanitize/credential-sanitization-core.mjs';
 import { timeouts, retryLimits, resolveClaudeThinkLevel, getThinkingLevelToTokens, getTokensToThinkingLevel, supportsThinkingBudget, DEFAULT_MAX_THINKING_BUDGET } from '../../../config/config.mjs';
 import { createTransientRetryBudget, waitWithCountdown } from '../../tools/runtime/retry.mjs';
 import { buildAuthFailureClaim, createAuthFailureRetry } from '../../../auth/auth-failure-retry.mjs'; // Issue #4053
@@ -18,6 +18,27 @@ import { assertRouterTaskAuthentication } from '../../../router/auth-guard.mjs';
 import { createRouterConnectionRunner, isConnectionProbeInterruption } from '../../../router/command-stream.mjs';
 import { buildClaudePromptCacheEnv } from '../prompt-cache.mjs';
 import { detectSubscriptionError, formatSubscriptionErrorReport, SUBSCRIPTION_ERROR_KINDS } from '../../../limits/subscription-error.mjs';
+
+// Keep error identity separate from its printable message. A provider can
+// return a denial inside a nominally successful result on either stream.
+const checkForJsonError = text => {
+  for (const line of text.split('\n')) {
+    if (!line.trimStart().startsWith('{')) continue;
+    let record;
+    try {
+      record = JSON.parse(line);
+    } catch {
+      if (/"(?:error|is_error|type)"\s*:/u.test(line)) return { type: 'incomplete', message: 'Malformed Claude response' };
+      continue;
+    }
+    if (record.type === 'error' || record.is_error === true || record.error || record.terminal_reason === 'api_error' || record.subtype?.startsWith?.('error')) {
+      const type = record.error?.type || record.api_error_code || record.type || 'unknown';
+      const message = stringifyErrorValue(record.error?.message ?? record.error ?? record.result, { fallback: 'Claude reported an error' });
+      return { type: sanitizeTerminalText(String(type)), message: sanitizeTerminalText(message) };
+    }
+  }
+  return null;
+};
 
 export const validateClaudeConnection = async (model = 'haiku', { useRouter = false, onOrganizationHold } = {}) => {
   const runConnection = createRouterConnectionRunner({ $, tool: 'claude', useRouter, log, env: () => ({ ...process.env, ...buildClaudePromptCacheEnv(), ...buildGeolocationEnv() }) });
@@ -119,33 +140,14 @@ export const validateClaudeConnection = async (model = 'haiku', { useRouter = fa
       if (await reportOrganizationHold(result)) return false;
       const stdout = result.stdout?.toString() || '';
       const stderr = result.stderr?.toString() || '';
-      const checkForJsonError = text => {
-        try {
-          if (text.includes('"error"') && text.includes('"type"')) {
-            const jsonMatch = text.match(/\{.*"error".*\}/);
-            if (jsonMatch) {
-              const errorObj = JSON.parse(jsonMatch[0]);
-              return stringifyErrorValue(errorObj.error, { fallback: jsonMatch[0] }); // Issue #2141: the `error` field is usually an object
-            }
-          }
-        } catch (e) {
-          if (global.verboseMode) {
-            reportError(e, {
-              context: 'claude_json_error_parse',
-              level: 'debug',
-            });
-          }
-        }
-        return null;
-      };
       const jsonError = checkForJsonError(stdout) || checkForJsonError(stderr);
       const isOverloadError = (stdout.includes('API Error: 500') && stdout.includes('Overloaded')) || (stdout.includes('API Error: 529') && stdout.includes('Overloaded')) || (stderr.includes('API Error: 500') && stderr.includes('Overloaded')) || (stderr.includes('API Error: 529') && stderr.includes('Overloaded')) || (jsonError && (jsonError.type === 'api_error' || jsonError.type === 'overloaded_error') && jsonError.message === 'Overloaded');
       if (isOverloadError) {
         if (await retryAfterOverload('during validation')) return await attemptValidation();
         return false;
       }
-      const exitCode = result.code ?? result.exitCode ?? 0; // Bun shell compat
-      if (exitCode !== 0) {
+      const exitCode = result.code ?? result.exitCode; // Bun shell compat
+      if (exitCode !== 0 || result.signal || result.killed || result.success === false || result.ok === false) {
         // Issue #4053: a generic 401/403 (e.g. a Cloudflare challenge page during a provider
         // incident) is re-checked before validation fails; explicit wordings stay terminal.
         const failureText = `${stdout}\n${stderr}`.trim();
@@ -154,12 +156,12 @@ export const validateClaudeConnection = async (model = 'haiku', { useRouter = fa
           if (authRetry.retry) return await attemptValidation();
         }
         if (jsonError) {
-          await log(`❌ Claude CLI authentication failed: ${jsonError.type} - ${jsonError.message}`, {
+          await log(`❌ Claude CLI failed: ${jsonError.type} - ${jsonError.message}`, {
             level: 'error',
           });
         } else {
           await log(`❌ Claude CLI failed with exit code ${exitCode}`, { level: 'error' });
-          if (stderr) await log(`   Error: ${stderr.trim()}`, { level: 'error' });
+          if (stderr) await log(`   Error: ${sanitizeTerminalText(stderr.trim())}`, { level: 'error' });
         }
         if (stderr.includes('Please run /login') || (jsonError && jsonError.type === 'forbidden')) {
           for (const line of authRemedyLines) await log(line, { level: 'error' });
@@ -167,14 +169,14 @@ export const validateClaudeConnection = async (model = 'haiku', { useRouter = fa
         return false;
       }
       if (jsonError) {
-        if ((jsonError.type === 'api_error' || jsonError.type === 'overloaded_error') && jsonError.message === 'Overloaded') {
-          if (await retryAfterOverload('in response')) return await attemptValidation();
-          return false;
-        }
         await log(`❌ Claude CLI returned error: ${jsonError.type} - ${jsonError.message}`, { level: 'error' });
         if (jsonError.type === 'forbidden') {
           for (const line of authRemedyLines) await log(line, { level: 'error' });
         }
+        return false;
+      }
+      if (!stdout.trim()) {
+        await log('❌ Claude CLI returned no connection response', { level: 'error' });
         return false;
       }
       await log('✅ Claude CLI connection validated successfully');
@@ -187,7 +189,7 @@ export const validateClaudeConnection = async (model = 'haiku', { useRouter = fa
         if (await retryAfterOverload('during validation')) return await attemptValidation();
         return false;
       }
-      await log(`❌ Failed to validate Claude CLI connection: ${error.message}`, { level: 'error' });
+      await log(`❌ Failed to validate Claude CLI connection: ${sanitizeTerminalText(errorStr)}`, { level: 'error' });
       await log('   💡 Make sure Claude CLI is installed and accessible', { level: 'error' });
       return false;
     }

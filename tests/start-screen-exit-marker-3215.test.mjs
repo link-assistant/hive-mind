@@ -9,6 +9,7 @@
  * status in a file the monitor reads; a session without one says it is no
  * longer tracked instead of claiming it ended.
  */
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { spawnSync } from 'node:child_process';
@@ -28,7 +29,7 @@ test('marker paths keep only shell-safe characters and the suffix records $?', a
   try {
     const markerPath = getScreenExitMarkerPath("solve-owner-re'po;rm -rf-1", { tmpDir });
     assert.equal(path.basename(markerPath), 'solve-owner-re_po_rm_-rf-1.exit');
-    prepareScreenExitMarker(markerPath);
+    await prepareScreenExitMarker(markerPath);
     const run = spawnSync('bash', ['-c', `(exit 7)${buildScreenExitMarkerSuffix(markerPath)}; exit 0`]);
     assert.equal(run.status, 0);
     assert.equal(await readScreenExitMarker(markerPath), 7);
@@ -77,9 +78,9 @@ function screenBot() {
     edits,
     bot: {
       telegram: {
-        editMessageText: async (_chatId, _messageId, _inline, message) => {
+        editMessageText: withEditReceipt(async (_chatId, _messageId, _inline, message) => {
           edits.push(message);
-        },
+        }),
         sendMessage: async () => ({ chat: { id: 1 }, message_id: 1 }),
       },
     },
@@ -159,7 +160,7 @@ test('bot: the screen launch path stores the marker path on the tracked session'
   const execute = buildExecuteAndUpdateMessage({
     resolveIsolation: async () => null,
     VERBOSE: false,
-    executeStartScreen: async () => ({ success: true, output: 'Started solve in detached screen session: solve-o-r-5\nExit status file: /tmp/hive-mind-screen-exit/solve-o-r-5.exit\n' }),
+    executeStartScreen: async () => ({ success: true, output: `Started solve in detached screen session: solve-o-r-5\nExit status file: ${getScreenExitMarkerPath('solve-o-r-5')}\n` }),
     trackSession: (name, info) => tracked.push({ name, info }),
     formatExecutingWorkSessionMessage: () => 'executing',
   });
@@ -167,7 +168,7 @@ test('bot: the screen launch path stores the marker path on the tracked session'
   await execute(ctx, { chat: { id: 1 }, message_id: 3 }, 'solve', ['https://github.com/o/r/issues/5'], '');
   assert.equal(tracked.length, 1);
   assert.equal(tracked[0].name, 'solve-o-r-5');
-  assert.equal(tracked[0].info.exitMarkerPath, '/tmp/hive-mind-screen-exit/solve-o-r-5.exit');
+  assert.equal(tracked[0].info.exitMarkerPath, getScreenExitMarkerPath('solve-o-r-5'));
 });
 
 const hasScreen = spawnSync('sh', ['-c', 'command -v screen']).status === 0;

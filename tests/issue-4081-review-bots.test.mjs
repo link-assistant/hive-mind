@@ -292,13 +292,13 @@ test('review gate: bounded wait, restart reasons and the start-up description', 
   assert.equal(createReviewGate({ options: resolveReviewGateOptions({ reviewBots: 'none' }) }).describeReviewBots(), 'none (--review-bots none)');
 });
 
-test('review gate: unreadable activity fails open, and --review-bots none reads nothing', async () => {
+test('review gate: unreadable activity is unknown, and --review-bots none reads nothing', async () => {
   const logs = [];
   const broken = createReviewGate({ owner: OWNER, repo: REPO, prNumber: PR, commandRunner: gateGitHub({ fail: true }), options: resolveReviewGateOptions({ reviewBotsWaitMinutes: 15 }), log: async message => logs.push(message) });
   const state = await broken.checkReviewBots();
   assert.equal(state.ok, false);
   assert.deepEqual(state.pending, []);
-  assert.match(logs.join('\n'), /not waiting for them/);
+  assert.match(logs.join('\n'), /status is unknown/);
   const off = createReviewGate({ owner: OWNER, repo: REPO, prNumber: PR, commandRunner: async () => assert.fail('no read with --review-bots none'), options: resolveReviewGateOptions({ reviewBots: 'none' }) });
   assert.deepEqual((await off.checkReviewBots()).pending, []);
   assert.equal(resolveReviewGateOptions({}).reviewBotsWaitMinutes, 0, 'direct callers do not wait unless asked');
@@ -309,7 +309,7 @@ test('watch loop wiring: review app findings block "Ready to merge", and pending
   const source = await readFile(new URL('../src/lib/github/merge/auto-merge.mjs', import.meta.url), 'utf8');
   assert.match(source, /!hasNewReviewThreads && !hasNewReviewBotFindings &&/);
   const waitIndex = source.indexOf("'Waiting for review bots:'");
-  assert.ok(waitIndex > 0 && waitIndex < source.indexOf("'PR IS MERGEABLE!'"), 'the wait comes before "Ready to merge" and auto-merge');
+  assert.ok(waitIndex > 0 && waitIndex < source.indexOf("'Provider checks complete. Checking merge policy.'"), 'the wait comes before "Ready to merge" and auto-merge');
   assert.match(source, /reviewGate\.collectHolds\(threadState, botState\)/);
   assert.match(source, /reviewBots: reviewGate\.options\.reviewBots/);
   assert.match(source, /reviewGate\.restartReasons\(threadState, botState\)/);
@@ -343,3 +343,10 @@ for (const tool of tools) {
     assert.doesNotMatch(prompts.buildSystemPrompt({ ...params, argv: { reviewBots: 'none' } }), /review apps such as/, `${tool} with --review-bots none`);
   });
 }
+
+test('review app prompts and the merge gate agree on explicit zero and fractional windows', () => {
+  for (const argv of [{ reviewBotsWaitMinutes: 0 }, { 'review-bots-wait-minutes': '0' }, { reviewBotsWaitMinutes: 4.9 }, { reviewBotsWaitMinutes: -1 }]) {
+    const minutes = resolveReviewGateOptions(argv).reviewBotsWaitMinutes;
+    assert.ok(getReviewBotsSubPrompt({ ...params, argv }).includes('wait up to ' + minutes + ' minutes'));
+  }
+});

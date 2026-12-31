@@ -1,4 +1,5 @@
 import copy
+import errno
 import importlib.util
 import json
 import os
@@ -25,6 +26,7 @@ def load(name):
 
 global_tools = load('global-tools')
 services = load('tool-services')
+from lib import deployment, paths
 
 
 class GlobalTools(unittest.TestCase):
@@ -164,6 +166,21 @@ command = "unapproved-content"
         self.assertNotIn('hooks', result)
         self.assertNotIn('config_server', result)
 
+    def test_partial_cross_device_quarantine_keeps_source(self):
+        file = self.write('.claude/plugins/item', 'selected')
+        plan, = self.plan()
+        plan.prepare(self.root)
+        with (patch.object(global_tools.os, 'rename', side_effect=OSError(errno.EXDEV, 'cross device')),
+              patch.object(paths.shutil, 'copyfileobj', return_value=None)):
+            with self.assertRaisesRegex(ValueError, 'quarantine'):
+                plan.apply()
+        self.assertEqual(file.read_text(), 'selected')
+
+    def test_missing_mount_data_cannot_clear_quarantine(self):
+        for container in [{}, {'Mounts': [{'Type': 'bind', 'Destination': '/root'}]}]:
+            with self.assertRaises(ValueError):
+                global_tools.validate_mounts(container)
+
     def test_mount_source_cannot_redirect_a_config_into_a_task_scope(self):
         with self.assertRaises(ValueError):
             global_tools.validate_mounts({'Mounts': [
@@ -186,6 +203,20 @@ def snapshot():
 
 
 class ToolServices(unittest.TestCase):
+    def test_incomplete_docker_observations_stop_cleanup(self):
+        cid = 'a' * 64
+        expected = {'Id': cid, 'Name': '/fixture', 'Config': {}}
+        self.assertEqual(list(services.running_containers(lambda *args: cid if args[0] == 'ps' else json.dumps([expected]))), [expected])
+        for rows in ([], [dict(expected, Id='b' * 64)], [expected, expected]):
+            with self.assertRaises(ValueError):
+                list(services.running_containers(lambda *args: cid if args[0] == 'ps' else json.dumps(rows)))
+        container = {'Id': cid, 'Name': '/example', 'State': {'Running': 'false', 'Paused': False, 'Pid': 2}, 'Config': {}}
+        with (patch.object(deployment, 'docker', return_value=json.dumps([container])),
+              patch.object(deployment, 'cgroup', return_value='0::/docker/' + cid),
+              patch.object(deployment, 'process_stat', return_value=('init', ['3'] * 20))):
+            with self.assertRaises(ValueError):
+                deployment.root_container('example')
+
     def test_known_signatures_and_unknown_modes(self):
         self.assertEqual(services.classify(['codex', 'app-server', 'daemon', 'pid-update-loop'], 'codex', '/tools/codex'), ('codex', 'updater'))
         self.assertEqual(services.classify(['claude', '--chrome-native-host'], 'claude', '/tools/claude'), ('claude', 'browser-helper'))

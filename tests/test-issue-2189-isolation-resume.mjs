@@ -139,7 +139,7 @@ echo 'Error: Session "hive-solve-1" is still running. Use \`$ --attach u-1\` to 
 exit 1
 `;
 
-const resumed = await withStubStartCommand(successStub, () => resumeIsolatedSession('u-1', { command: 'solve https://github.com/o/r/issues/1 --resume abc-123' }));
+const resumed = await withStubStartCommand(successStub, () => resumeIsolatedSession(snapshot.uuid, { command: 'solve https://github.com/o/r/issues/1 --resume abc-123' }));
 assert(resumed.success === true, `a successful resume is reported as success (error: ${resumed.error})`);
 assert(resumed.sessionName === 'hive-solve-1-resume-1' && resumed.uuid === '11111111-2222-3333-4444-555555555555', 'the parsed session name and preserved UUID reach the caller');
 

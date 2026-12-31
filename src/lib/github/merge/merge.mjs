@@ -1,6 +1,8 @@
 #!/usr/bin/env node
+import { isOutOfBandRun } from '../../../ci-state/lib/states.mjs';
+import { ghJson, listRecords } from '../automation/actions.mjs';
 import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
-import { checkIdentity, checksForHead, statusesForHead } from '../../../ci-state/lib/provider.mjs';
+import { runnerCapacityDiagnostic, checkIdentity, checksForHead, statusesForHead, workflowInventory, workflowRunsForRef } from '../../../ci-state/lib/provider.mjs';
 import { currentHost } from '../../git-hosting/context.mjs';
 import { repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 /**
@@ -34,7 +36,7 @@ import { summarizeCheckStates } from '../../../ci-state/lib/states.mjs';
 // Issue #2182: draft detection and merge-failure classification live in one
 // pure module shared by every merge call site.
 import { classifyMergeError, evaluatePullRequestMergeability } from './merge-error-classification.mjs';
-import { ghPaginated, runLinkGh } from '../issues/issue-link-verification.mjs';
+import { checkMergePrerequisites, prerequisiteHold, asMergeBlocker } from './merge-prerequisites.mjs';
 import { checkIssueCompletionBeforeMerge } from '../issues/completion.mjs';
 import { isRequirementsReportEnabled } from '../../prompts/issue-completion.mjs';
 // Issues #3354/#3357: the one post-merge closing implementation for every merge path.
@@ -61,7 +63,9 @@ const exec = (cmd, opts = {}) =>
 
 // Issue #1413: Import ready tag sync, timeline, and label constant from separate module
 // to keep this file under the 1500 line limit
-import { syncReadyTags, getLinkedPRsFromTimeline, READY_LABEL } from './ready-sync.mjs';
+import { runLinkGh } from '../issues/issue-link-verification.mjs';
+import { extractDeclaredClosingReferences } from '../linking.mjs';
+import { editOnce, mergeRead, mergeRepository, mergeDiagnostic, listMergeEntities, syncReadyTags, getLinkedPRsFromTimeline, READY_LABEL } from './ready-sync.mjs';
 export { syncReadyTags, getLinkedPRsFromTimeline, READY_LABEL };
 
 // Issue #2072: the long CI polling loops live in their own module (file size limit).
@@ -69,225 +73,70 @@ export { syncReadyTags, getLinkedPRsFromTimeline, READY_LABEL };
 import { waitForCI, waitForBranchCI } from './ci-wait.mjs';
 export { waitForCI, waitForBranchCI };
 
-/**
- * Check if 'ready' label exists in repository
- * @param {string} owner - Repository owner
- * @param {string} repo - Repository name
- * @param {boolean} verbose - Whether to log verbose output
- * @returns {Promise<{exists: boolean, label: Object|null}>}
- */
-export async function checkReadyLabelExists(owner, repo, verbose = false) {
+// A missing label is established only by a complete read. A 404 can also
+// indicate that repository access was denied.
+export async function checkReadyLabelExists(owner, repo, verbose = false, run = runLinkGh) {
+  const pages = await mergeRead(run, ['api', 'repos/' + mergeRepository(owner, repo) + '/labels', '--paginate', '--slurp']);
+  const labels = listRecords(pages);
+  if (labels.some(label => typeof label.name !== 'string' || !label.name.trim())) throw new Error('Malformed repository label inventory');
+  const label = labels.find(row => row.name.toLowerCase() === READY_LABEL.name) ?? null;
+  if (verbose) console.log('[VERBOSE] /merge: Ready label present: ' + Boolean(label));
+  return { exists: Boolean(label), label };
+}
+
+export async function createReadyLabel(owner, repo, verbose = false, run = runLinkGh) {
   try {
-    const { stdout } = await exec(`gh api repos/${owner}/${repo}/labels/${READY_LABEL.name} 2>/dev/null || echo ""`);
-    if (stdout.trim()) {
-      const label = JSON.parse(stdout.trim());
-      // Check if the response is an error (404 Not Found returns JSON with "message" field)
-      if (label.message === 'Not Found' || label.status === '404') {
-        if (verbose) {
-          console.log(`[VERBOSE] /merge: 'ready' label does not exist in ${owner}/${repo}`);
-        }
-        return { exists: false, label: null };
-      }
-      // Valid label has a 'name' field
-      if (label.name) {
-        if (verbose) {
-          console.log(`[VERBOSE] /merge: 'ready' label exists in ${owner}/${repo}`);
-        }
-        return { exists: true, label };
-      }
-      // Unknown response format, treat as not found
-      if (verbose) {
-        console.log(`[VERBOSE] /merge: Unexpected response format when checking label in ${owner}/${repo}`);
-      }
-      return { exists: false, label: null };
-    }
-    if (verbose) {
-      console.log(`[VERBOSE] /merge: 'ready' label does not exist in ${owner}/${repo}`);
-    }
-    return { exists: false, label: null };
+    const error = await editOnce(run, ['api', 'repos/' + mergeRepository(owner, repo) + '/labels', '-X', 'POST', '-f', 'name=' + READY_LABEL.name, '-f', 'description=' + READY_LABEL.description, '-f', 'color=' + READY_LABEL.color]);
+    const { label } = await checkReadyLabelExists(owner, repo, verbose, run);
+    return label ? { success: true, created: !error, label, error: null } : { success: false, label: null, error: error || 'Ready label creation could not be verified' };
   } catch (error) {
-    if (verbose) {
-      console.log(`[VERBOSE] /merge: Error checking label: ${error.message}`);
-    }
-    return { exists: false, label: null };
+    return { success: false, label: null, error: mergeDiagnostic(error) };
   }
 }
 
-/**
- * Create 'ready' label in repository
- * @param {string} owner - Repository owner
- * @param {string} repo - Repository name
- * @param {boolean} verbose - Whether to log verbose output
- * @returns {Promise<{success: boolean, label: Object|null, error: string|null}>}
- */
-export async function createReadyLabel(owner, repo, verbose = false) {
-  try {
-    // Use gh api with -f flags to pass fields directly (avoids shell heredoc compatibility issues)
-    const { stdout } = await exec(`gh api repos/${owner}/${repo}/labels -X POST -H "Accept: application/vnd.github+json" -f name="${READY_LABEL.name}" -f description="${READY_LABEL.description}" -f color="${READY_LABEL.color}"`);
-    const label = JSON.parse(stdout.trim());
-
-    if (verbose) {
-      console.log(`[VERBOSE] /merge: Created 'ready' label in ${owner}/${repo}`);
-    }
-
-    return { success: true, label, error: null };
-  } catch (error) {
-    if (verbose) {
-      console.log(`[VERBOSE] /merge: Failed to create label: ${error.message}`);
-    }
-    return { success: false, label: null, error: error.message };
-  }
+export async function checkLabelPermissions(owner, repo, verbose = false, run = runLinkGh) {
+  const { canMerge, ...result } = await checkMergePermissions(owner, repo, verbose, run);
+  return { canManageLabels: canMerge, ...result };
 }
 
-/**
- * Check if we have admin/write permissions to manage labels
- * @param {string} owner - Repository owner
- * @param {string} repo - Repository name
- * @param {boolean} verbose - Whether to log verbose output
- * @returns {Promise<{canManageLabels: boolean, permission: string|null}>}
- */
-export async function checkLabelPermissions(owner, repo, verbose = false) {
-  try {
-    const { stdout } = await exec(`gh api repos/${owner}/${repo} --jq .permissions`);
-    const permissions = JSON.parse(stdout.trim());
-
-    const canManageLabels = permissions.admin === true || permissions.push === true || permissions.maintain === true;
-
-    if (verbose) {
-      console.log(`[VERBOSE] /merge: Repository permissions for ${owner}/${repo}: ${JSON.stringify(permissions)}`);
-      console.log(`[VERBOSE] /merge: Can manage labels: ${canManageLabels}`);
-    }
-
-    return {
-      canManageLabels,
-      permission: permissions.admin ? 'admin' : permissions.maintain ? 'maintain' : permissions.push ? 'push' : 'read',
-    };
-  } catch (error) {
-    if (verbose) {
-      console.log(`[VERBOSE] /merge: Error checking permissions: ${error.message}`);
-    }
-    return { canManageLabels: false, permission: null };
-  }
-}
-
-/**
- * Ensure 'ready' label exists, creating it if we have permissions
- * @param {string} owner - Repository owner
- * @param {string} repo - Repository name
- * @param {boolean} verbose - Whether to log verbose output
- * @returns {Promise<{success: boolean, created: boolean, error: string|null}>}
- */
-export async function ensureReadyLabel(owner, repo, verbose = false) {
+export async function ensureReadyLabel(owner, repo, verbose = false, run = runLinkGh) {
   if (currentHost().name === 'bitbucket') return { success: true, created: false }; // Account-scoped comment labels.
-  // Check if label already exists
-  const { exists } = await checkReadyLabelExists(owner, repo, verbose);
-  if (exists) {
-    return { success: true, created: false, error: null };
-  }
-
-  // Check permissions before trying to create
-  const { canManageLabels } = await checkLabelPermissions(owner, repo, verbose);
-  if (!canManageLabels) {
-    return {
-      success: false,
-      created: false,
-      error: `No permission to create labels in ${owner}/${repo}. Please ask a repository admin to create the 'ready' label.`,
-    };
-  }
-
-  // Create the label
-  const createResult = await createReadyLabel(owner, repo, verbose);
-  if (createResult.success) {
-    return { success: true, created: true, error: null };
-  }
-
-  return { success: false, created: false, error: createResult.error };
-}
-
-/**
- * Fetch all open PRs with 'ready' label
- * @param {string} owner - Repository owner
- * @param {string} repo - Repository name
- * @param {boolean} verbose - Whether to log verbose output
- * @returns {Promise<Array<Object>>} Array of PR objects sorted by creation date
- */
-export async function fetchReadyPullRequests(owner, repo, verbose = false) {
   try {
-    const { stdout } = await exec(`gh pr list --repo ${owner}/${repo} --label "${READY_LABEL.name}" --state open --json number,title,url,createdAt,headRefName,author,mergeable,mergeStateStatus --limit 100`);
-
-    const prs = JSON.parse(stdout.trim() || '[]');
-
-    if (verbose) {
-      console.log(`[VERBOSE] /merge: Found ${prs.length} open PRs with 'ready' label in ${owner}/${repo}`);
-    }
-
-    // Sort by creation date (oldest first)
-    prs.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
-
-    return prs;
+    const { exists } = await checkReadyLabelExists(owner, repo, verbose, run);
+    if (exists) return { success: true, created: false, error: null };
+    const permissions = await checkLabelPermissions(owner, repo, verbose, run);
+    if (!permissions.canManageLabels) return { success: false, created: false, error: permissions.error || 'No permission to create labels in ' + owner + '/' + repo + ". Please ask a repository admin to create the 'ready' label." };
+    const result = await createReadyLabel(owner, repo, verbose, run);
+    return { success: result.success, created: result.created === true, error: result.error };
   } catch (error) {
-    if (verbose) {
-      console.log(`[VERBOSE] /merge: Error fetching PRs: ${error.message}`);
-    }
-    return [];
+    return { success: false, created: false, error: mergeDiagnostic(error) };
   }
 }
 
-/**
- * Fetch all open issues with 'ready' label and find their linked PRs
- * @param {string} owner - Repository owner
- * @param {string} repo - Repository name
- * @param {boolean} verbose - Whether to log verbose output
- * @returns {Promise<Array<Object>>} Array of {issue, pr} objects sorted by creation date
- */
-export async function fetchReadyIssuesWithPRs(owner, repo, verbose = false) {
-  try {
-    // Fetch open issues with 'ready' label
-    const { stdout: issuesJson } = await exec(`gh issue list --repo ${owner}/${repo} --label "${READY_LABEL.name}" --state open --json number,title,url,createdAt --limit 100`);
+export async function fetchReadyPullRequests(owner, repo, verbose = false, run = runLinkGh) {
+  const prs = await listMergeEntities('pr', owner, repo, run);
+  if (verbose) console.log('[VERBOSE] /merge: Found ' + prs.length + ' ready PRs');
+  return prs;
+}
 
-    const issues = JSON.parse(issuesJson.trim() || '[]');
-
-    if (verbose) {
-      console.log(`[VERBOSE] /merge: Found ${issues.length} open issues with 'ready' label in ${owner}/${repo}`);
+export async function fetchReadyIssuesWithPRs(owner, repo, verbose = false, run = runLinkGh) {
+  const issues = await listMergeEntities('issue', owner, repo, run);
+  if (!issues.length) return [];
+  const prs = await listMergeEntities('pr', owner, repo, run, false);
+  const links = new Map(issues.map(issue => [issue.number, []]));
+  // Parse each PR once in creation order, regardless of issue count.
+  for (const pr of prs) {
+    for (const ref of extractDeclaredClosingReferences(pr.body)) {
+      if (!ref.owner || (ref.owner + '/' + ref.repo).toLowerCase() === (owner + '/' + repo).toLowerCase()) links.get(Number(ref.number))?.push(pr);
     }
-
-    // For each issue, find linked PRs using the closing keyword search
-    const result = [];
-    for (const issue of issues) {
-      try {
-        // Search for PRs that reference this issue with closing keywords
-        const { stdout: searchJson } = await exec(`gh pr list --repo ${owner}/${repo} --search "in:body closes #${issue.number} OR fixes #${issue.number} OR resolves #${issue.number}" --state open --json number,title,url,createdAt,headRefName,author,mergeable,mergeStateStatus --limit 5`);
-
-        const linkedPRs = JSON.parse(searchJson.trim() || '[]');
-
-        // The issue's own PR, oldest first: a parent's plan PR that also closes
-        // this issue is on another issue's branch and is never picked (#2891).
-        linkedPRs.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
-        const pr = selectSessionPullRequest(linkedPRs, issue.number, { rejected: other => verbose && console.log(`[VERBOSE] /merge: Issue #${issue.number}: skipping PR #${other.number}, its branch ${other.headRefName} belongs to another issue`) });
-        if (pr) {
-          // Use minimum of issue and PR creation dates for sorting
-          result.push({ issue, pr, sortDate: new Date(Math.min(new Date(issue.createdAt), new Date(pr.createdAt))) });
-          if (verbose) console.log(`[VERBOSE] /merge: Issue #${issue.number} linked to PR #${pr.number}`);
-        } else if (verbose) {
-          console.log(`[VERBOSE] /merge: Issue #${issue.number} has no linked open PR of its own`);
-        }
-      } catch (err) {
-        if (verbose) {
-          console.log(`[VERBOSE] /merge: Error finding linked PR for issue #${issue.number}: ${err.message}`);
-        }
-      }
-    }
-
-    // Sort by the minimum creation date
-    result.sort((a, b) => a.sortDate - b.sortDate);
-
-    return result;
-  } catch (error) {
-    if (verbose) {
-      console.log(`[VERBOSE] /merge: Error fetching issues: ${error.message}`);
-    }
-    return [];
   }
+  const result = [];
+  for (const issue of issues) {
+    const pr = selectSessionPullRequest(links.get(issue.number), issue.number);
+    if (pr) result.push({ issue, pr, sortDate: new Date(Math.min(Date.parse(issue.createdAt), Date.parse(pr.createdAt))) });
+  }
+  if (verbose) console.log('[VERBOSE] /merge: Found ' + result.length + ' ready issues with linked PRs');
+  return result.sort((a, b) => a.sortDate - b.sortDate);
 }
 
 /**
@@ -537,12 +386,11 @@ export async function checkPRMergeable(owner, repo, prNumber, verbose = false, o
  * @param {boolean} verbose - Whether to log verbose output
  * @returns {Promise<{canMerge: boolean, permission: string|null, error?: string}>}
  */
-export async function checkMergePermissions(owner, repo, verbose = false) {
+export async function checkMergePermissions(owner, repo, verbose = false, run = runLinkGh) {
   try {
-    const { stdout } = await exec(`gh api repos/${owner}/${repo} --jq '.permissions'`);
-    const permissions = JSON.parse(stdout.trim());
+    const permissions = await mergeRead(run, ['api', 'repos/' + mergeRepository(owner, repo), '--jq', '.permissions']);
 
-    const writeLevels = ['admin', 'maintain', 'push'];
+    const writeLevels = currentHost().name === 'bitbucket' ? ['push'] : currentHost().name === 'gitlab' ? ['admin', 'push'] : ['admin', 'maintain', 'push'];
     const granted = writeLevels.find(level => permissions?.[level] === true);
     if (!granted && !writeLevels.every(level => permissions?.[level] === false)) throw new Error('Missing or invalid repository permissions');
     const canMerge = Boolean(granted);
@@ -588,6 +436,11 @@ export async function mergePullRequest(owner, repo, prNumber, options = {}, verb
     // Issue #2406: with the experimental --requirements-report (#3469), nor one without a current, complete requirements report.
     const links = await checkIssueCompletionBeforeMerge({ owner, repo, prNumber, issueNumber: options.issueNumber, closedIssuePolicy: options.closedIssuePolicy, logger: async message => console.log(message), verbose, allowCrossRepositoryClosing: issueClosingOptions(options).allowCrossRepositoryClosing, requirementsReport: isRequirementsReportEnabled(options) });
     if (links.blocker) return { success: false, error: links.blocker.message, category: links.blocker.reason, terminal: true, recoverable: false, resolution: links.blocker.resolution, blocker: links.blocker };
+    if (Object.hasOwn(options, 'checkedHeadSha') && (!options.checkedHeadSha || links.headSha !== options.checkedHeadSha)) return { success: false, error: 'Pull request head changed since CI verification. Recheck the new revision.', unverified: true };
+    if ((options.checkMergePrerequisites ?? options['check-merge-prerequisites']) !== false) {
+      const hold = prerequisiteHold(await checkMergePrerequisites({ owner, repo, prNumber, issueNumber: options.issueNumber ?? links.snapshot.primaryIssue?.number, snapshot: links.snapshot }));
+      if (hold) return { success: false, error: hold.message, category: hold.reason, terminal: true, recoverable: false, resolution: hold.resolution, blocker: asMergeBlocker(hold) };
+    }
     let mergeArgs = `--repo ${owner}/${repo}`;
     // Issue #2406: merge exactly the commit that was verified, not one pushed since.
     if (links.headSha) mergeArgs += ` --match-head-commit ${links.headSha}`;
@@ -607,17 +460,34 @@ export async function mergePullRequest(owner, repo, prNumber, options = {}, verb
       mergeArgs += ' --delete-branch';
     }
 
-    const { stdout } = await exec(`gh pr merge ${prNumber} ${mergeArgs}`);
+    let writeError, merged;
+    try {
+      await exec(`gh pr merge ${prNumber} ${mergeArgs}`);
+    } catch (error) {
+      writeError = error;
+    }
+    // Exit zero can mean queued, and the merge may have landed despite
+    // a lost reply. Read the exact PR before issuing any closing writes.
+    try {
+      const { stdout } = await exec(`gh pr view ${prNumber} --repo ${owner}/${repo} --json number,state,headRefOid,baseRefName,mergeCommit`);
+      merged = JSON.parse(stdout);
+    } catch (error) {
+      return { success: false, unverified: true, error: diagnoseFailure('Merge readback', error, { secondary: writeError ? [writeError] : [] }).message };
+    }
+    if (merged?.number !== Number(prNumber) || merged?.headRefOid !== links.headSha || merged?.baseRefName !== links.snapshot.pr.base?.ref || merged?.state !== 'MERGED' || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(merged?.mergeCommit?.oid)) {
+      if (writeError && merged?.state === 'OPEN' && merged.number === Number(prNumber) && merged.headRefOid === links.headSha) throw writeError;
+      return { success: false, unverified: true, error: 'Merge not confirmed for the checked revision and base. Inspect the pull request before retrying.' };
+    }
+    if (writeError) console.warn('Merge confirmed on readback despite a failed command response.', diagnoseFailure('Merge response', writeError).message);
     // Issue #3355: verify every intended issue closed; close (or, when switched off, report) the rest.
     const issueClosing = await closeIssuesAfterMerge(links.snapshot, options, { logger: async message => console.warn(message) });
     for (const line of formatIssueClosingReport(issueClosing)) console.log(line);
 
     if (verbose) {
       console.log(`[VERBOSE] /merge: Successfully merged PR #${prNumber}`);
-      if (stdout) console.log(`[VERBOSE] /merge: stdout: ${stdout.trim()}`);
     }
 
-    return { success: true, error: null, issueClosing, unclosedIssues: unclosedIssueKeys(issueClosing) };
+    return { success: true, mergeCommitSha: merged.mergeCommit.oid, error: null, issueClosing, unclosedIssues: unclosedIssueKeys(issueClosing) };
   } catch (error) {
     // Issue #2182: classify the failure so watch loops can stop (or self-heal)
     // instead of retrying an impossible merge every 120 seconds forever.
@@ -692,21 +562,18 @@ export async function getActiveBranchRuns(owner, repo, branch = 'main', verbose 
   const seen = new Set();
   const runs = [];
   for (const status of ACTIVE_RUN_STATUSES) {
-    const { stdout } = await exec(`gh api "repos/${owner}/${repo}/actions/runs?branch=${branch}&status=${status}&per_page=100" --paginate --slurp`);
-    const pages = JSON.parse(stdout.trim() || '[]');
-    for (const page of pages) {
-      for (const run of page.workflow_runs || []) {
-        if (seen.has(run.id)) continue;
-        seen.add(run.id);
-        runs.push({
-          id: run.id,
-          name: run.name,
-          status: run.status,
-          event: run.event || null,
-          created_at: run.created_at,
-          html_url: run.html_url,
-        });
-      }
+    const { stdout } = await exec(`gh api "repos/${owner}/${repo}/actions/runs?branch=${encodeURIComponent(branch)}&status=${status}&per_page=100" --paginate --slurp`);
+    for (const run of workflowRunsForRef(JSON.parse(stdout), { branch })) {
+      if (seen.has(run.id)) continue;
+      seen.add(run.id);
+      runs.push({
+        id: run.id,
+        name: run.name,
+        status: run.status,
+        event: run.event || null,
+        created_at: run.created_at,
+        html_url: run.html_url,
+      });
     }
   }
 
@@ -731,7 +598,7 @@ export async function getActiveBranchRuns(owner, repo, branch = 'main', verbose 
  * @param {boolean} verbose - Whether to log verbose output
  * @returns {Promise<string>} Default branch name (e.g., 'main' or 'master')
  */
-export async function getDefaultBranch(owner, repo, verbose = false) {
+export async function getDefaultBranch(owner, repo, verbose = false, { throwOnError = false } = {}) {
   try {
     const { stdout } = await exec(`gh api repos/${owner}/${repo} --jq '.default_branch'`);
     const branch = stdout.trim();
@@ -740,8 +607,10 @@ export async function getDefaultBranch(owner, repo, verbose = false) {
       console.log(`[VERBOSE] /merge: Default branch for ${owner}/${repo}: ${branch}`);
     }
 
-    return branch || 'main';
+    if (!branch || branch === 'null' || /\s/.test(branch)) throw new Error('Missing default branch');
+    return branch;
   } catch (error) {
+    if (throwOnError) throw error;
     if (verbose) {
       console.log(`[VERBOSE] /merge: Error getting default branch, falling back to 'main': ${error.message}`);
     }
@@ -760,7 +629,7 @@ export async function getDefaultBranch(owner, repo, verbose = false) {
  */
 export async function getCheckRunAnnotations(owner, repo, checkRunId, verbose = false, { strict = false } = {}) {
   try {
-    const annotations = await ghPaginated(runLinkGh, `repos/${owner}/${repo}/check-runs/${checkRunId}/annotations`);
+    const annotations = listRecords(await ghJson(['api', `repos/${owner}/${repo}/check-runs/${checkRunId}/annotations`, '--paginate', '--slurp']));
     if (verbose) {
       console.log(`[VERBOSE] /merge: Check run ${checkRunId} has ${annotations.length} annotations`);
     }
@@ -769,7 +638,7 @@ export async function getCheckRunAnnotations(owner, repo, checkRunId, verbose = 
   } catch (error) {
     if (strict) throw error;
     if (verbose) {
-      console.log(`[VERBOSE] /merge: Error fetching annotations for check run ${checkRunId}: ${error.message}`);
+      console.log(`[VERBOSE] /merge: ${diagnoseFailure('Check run annotations', error).message}`);
     }
     return [];
   }
@@ -785,9 +654,8 @@ export async function getCheckRunAnnotations(owner, repo, checkRunId, verbose = 
  */
 export async function getRepoVisibility(owner, repo, verbose = false) {
   try {
-    const { stdout } = await exec(`gh api repos/${owner}/${repo} --jq '{isPrivate: .private, visibility: .visibility}'`);
-    const info = JSON.parse(stdout.trim());
-
+    const info = await ghJson(['api', `repos/${owner}/${repo}`, '--jq', '{isPrivate: .private, visibility: .visibility}']);
+    if (info?.message || info?.error || !['private', 'public', 'internal'].includes(info?.visibility) || info.isPrivate !== (info.visibility !== 'public')) throw new Error('Inconsistent repository visibility');
     if (verbose) {
       console.log(`[VERBOSE] /merge: Repository ${owner}/${repo} visibility: ${info.visibility}, private: ${info.isPrivate}`);
     }
@@ -798,7 +666,7 @@ export async function getRepoVisibility(owner, repo, verbose = false) {
     };
   } catch (error) {
     if (verbose) {
-      console.log(`[VERBOSE] /merge: Error checking repository visibility: ${error.message}`);
+      console.log(`[VERBOSE] /merge: ${diagnoseFailure('Repository visibility', error).message}`);
     }
     // Assume private if we can't determine (safer default)
     return { isPrivate: true, visibility: null };
@@ -819,19 +687,19 @@ export const BILLING_LIMIT_ERROR_PATTERN = 'The job was not started because rece
  * @param {string} repo - Repository name
  * @param {number} prNumber - Pull request number
  * @param {boolean} verbose - Whether to log verbose output
+ * @param {string|null} expectedSha - Head used for the CI decision
  * @returns {Promise<{isBillingLimitError: boolean, message: string|null, affectedJobs: string[], allJobsAffected: boolean}>}
  */
-export async function checkForBillingLimitError(owner, repo, prNumber, verbose = false) {
+export async function checkForBillingLimitError(owner, repo, prNumber, verbose = false, expectedSha = null) {
+  if (currentHost().name !== 'github') return { isBillingLimitError: false, message: null, affectedJobs: [], allJobsAffected: false };
   try {
-    const { stdout: prJson } = await exec(`gh pr view ${prNumber} --repo ${owner}/${repo} --json headRefOid`);
-    const prData = JSON.parse(prJson.trim());
-    const sha = prData.headRefOid;
-
-    const { stdout: runsJson } = await exec(`gh api "repos/${owner}/${repo}/actions/runs?head_sha=${sha}&per_page=100" --paginate --slurp`);
-    const runIds = JSON.parse(runsJson.trim())
-      .flatMap(page => page.workflow_runs)
-      .map(run => run.id);
-
+    const prData = await ghJson(['pr', 'view', String(prNumber), '--repo', `${owner}/${repo}`, '--json', 'headRefOid']);
+    const sha = prData?.headRefOid;
+    if (prData?.errors || typeof sha !== 'string' || !/^[0-9a-f]{40}$/.test(sha) || (expectedSha !== null && sha !== expectedSha)) throw new Error('Unverified billing check head');
+    const runs = listRecords(await ghJson(['api', `repos/${owner}/${repo}/actions/runs?head_sha=${sha}&per_page=100`, '--paginate', '--slurp']), 'workflow_runs');
+    if (runs.some(run => run.head_sha !== sha)) throw new Error('Workflow does not match billing check head');
+    // Unrelated dispatches and schedules cannot explain a PR failure.
+    const runIds = runs.filter(run => !isOutOfBandRun(run)).map(run => run.id);
     if (verbose) {
       console.log(`[VERBOSE] /merge: Found ${runIds.length} workflow runs for PR #${prNumber} at SHA ${sha.substring(0, 7)}`);
     }
@@ -842,23 +710,25 @@ export async function checkForBillingLimitError(owner, repo, prNumber, verbose =
 
     for (const runId of runIds) {
       try {
-        const { stdout: jobsJson } = await exec(`gh api repos/${owner}/${repo}/actions/runs/${runId}/jobs --paginate --slurp`);
-        const jobs = JSON.parse(jobsJson.trim()).flatMap(page => page.jobs);
-
+        const jobs = listRecords(await ghJson(['api', `repos/${owner}/${repo}/actions/runs/${runId}/jobs`, '--paginate', '--slurp']), 'jobs');
         for (const job of jobs) {
+          if (job.head_sha !== sha || job.run_id !== runId || !Array.isArray(job.steps) || !job.name || (job.runner_id !== null && !Number.isSafeInteger(job.runner_id))) throw new Error('Incomplete or mismatched workflow job');
           totalJobs++;
 
           // Check for billing limit indicators:
           // 1. Conclusion is failure
           // 2. Steps array is empty (no steps were executed)
           // 3. Runner ID is 0 or null (no runner was assigned)
-          const hasNoSteps = !job.steps || job.steps.length === 0;
+          const hasNoSteps = job.steps.length === 0;
           const hasNoRunner = job.runner_id === 0 || job.runner_id === null;
 
-          if (job.conclusion === 'failure' && hasNoSteps && hasNoRunner) {
+          if (['failure', 'cancelled', 'timed_out', 'startup_failure'].includes(job.conclusion) && hasNoSteps && hasNoRunner) {
             // Fetch annotations to confirm billing limit error
             const annotations = await getCheckRunAnnotations(owner, repo, job.id, verbose, { strict: true });
 
+            if (annotations.some(a => typeof a?.message !== 'string')) throw new Error('Invalid job annotation');
+            if (annotations.some(a => runnerCapacityDiagnostic(a.message))) return { isBillingLimitError: false, runnerCapacity: job.name, sha };
+            if (job.conclusion !== 'failure') continue;
             const billingAnnotation = annotations.find(a => a.message?.includes(BILLING_LIMIT_ERROR_PATTERN));
 
             if (billingAnnotation) {
@@ -873,7 +743,7 @@ export async function checkForBillingLimitError(owner, repo, prNumber, verbose =
       } catch (error) {
         unavailable ??= diagnoseFailure('Billing evidence', error);
         if (verbose) {
-          console.log(`[VERBOSE] /merge: Error checking jobs for run ${runId}: ${error.message}`);
+          console.log(`[VERBOSE] /merge: Error checking jobs for run ${runId}: ${unavailable.message}`);
         }
       }
     }
@@ -894,7 +764,7 @@ export async function checkForBillingLimitError(owner, repo, prNumber, verbose =
     };
   } catch (error) {
     if (verbose) {
-      console.log(`[VERBOSE] /merge: Error checking for billing limit: ${error.message}`);
+      console.log(`[VERBOSE] /merge: ${diagnoseFailure('Billing evidence', error).message}`);
     }
     return {
       isBillingLimitError: false,
@@ -1129,11 +999,9 @@ export async function getDetailedCIStatus(owner, repo, prNumber, verbose = false
 export async function getWorkflowRunsForSha(owner, repo, sha, verbose = false, { throwOnError = false } = {}) {
   try {
     const { stdout } = await exec(`gh api "repos/${owner}/${repo}/actions/runs?head_sha=${sha}&per_page=100" --paginate --slurp`);
-    const runs = JSON.parse(stdout.trim() || '[]')
-      .flatMap(page => page.workflow_runs || [])
+    const runs = workflowRunsForRef(JSON.parse(stdout), { sha })
       // Issue #4048: event/checkSuiteId tell out-of-band (workflow_dispatch, schedule) runs apart;
       // createdAt/runStartedAt let callers detect runs that have been queued for hours.
-      .filter(run => run.head_sha === sha)
       .map(run => ({ sha: run.head_sha, provider: 'github-actions', id: run.id, status: run.status, conclusion: run.conclusion, name: run.name, html_url: run.html_url, path: run.path, event: run.event || null, checkSuiteId: run.check_suite_id ?? null, createdAt: run.created_at || null, runStartedAt: run.run_started_at || null, updatedAt: run.updated_at || null }));
 
     if (verbose) {
@@ -1229,8 +1097,7 @@ export async function getActiveRepoWorkflows(owner, repo, verbose = false) {
   // retries are exhausted, the error MUST propagate so callers can decide
   // whether to abort or continue — never default to "no workflows".
   const { stdout } = await exec(`gh api "repos/${owner}/${repo}/actions/workflows" --paginate --slurp`);
-  const allWorkflows = JSON.parse(stdout.trim() || '[]')
-    .flatMap(page => page.workflows || [])
+  const allWorkflows = workflowInventory(JSON.parse(stdout), `${owner}/${repo}`)
     .filter(workflow => workflow.state === 'active')
     .map(workflow => ({ id: workflow.id, name: workflow.name, state: workflow.state, path: workflow.path }));
 

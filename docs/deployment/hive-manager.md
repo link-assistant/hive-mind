@@ -40,7 +40,7 @@ try {
 | `collectTaskEvidence(tasks, { uuid, attempt })` | Returns a bounded attempt log summary. Omit `attempt` in either selection function to use the latest attempt.                                                                                         | `tasks report --collect UUID`    |
 | `previewTaskRecordRepair({ uuids, appFolder })` | Reads the start-command store and inspects running Docker snapshots. Returns `eligible` with a container name or `ambiguous` per matching UUID. No eligible snapshot yields no outcome for that UUID. | `tasks repair-records [UUID...]` |
 
-Pass the `executions` array from start-command's JSON task list or an existing snapshot to the inspection functions. `collectTaskEvidence` reads the `logPath` provided by the selected record. Give it trusted records from your task host. Record repair preview requires the start-command 0.44.0 through 0.48.0 or 1.0.0 executable (`$`) and Docker on `PATH`. `appFolder` defaults to `START_APP_FOLDER` or `~/.start-command`. An empty or omitted `uuids` array considers all records.
+Pass the `executions` array from start-command's JSON task list or an existing snapshot to the inspection functions. `collectTaskEvidence` reads the `logPath` provided by the selected record. Give it trusted records from your task host. Record repair preview requires the start-command 0.44.0–0.48.0, 1.0.0–1.0.4, 1.1.0–1.1.2, 1.2.1 or 1.2.2 executable (`$`) and Docker on `PATH`. `appFolder` defaults to `START_APP_FOLDER` or `~/.start-command`. An empty or omitted `uuids` array considers all records.
 
 Use the `HiveManagerError.code` property to handle invalid selections (`INVALID_INPUT`, `TASK_NOT_FOUND`, `ATTEMPT_NOT_FOUND`, `TASK_WINDOW_UNAVAILABLE`) and repair dependencies or read failures (`START_COMMAND_UNAVAILABLE`, `TASK_RECORDS_UNAVAILABLE`, `DOCKER_INSPECTION_FAILED`). An ambiguous match is a preview outcome. Only `tasks repair-records --apply` adopts a snapshot and attaches a watcher, after rechecking eligibility. Operators continue to own deployment profiles, schedules, incident routes and secrets. Deployment apply, adoption and publication approval use their existing CLI flags.
 
@@ -165,9 +165,7 @@ HIVE_MIND_ALLOW_STOCK_CODEX=1 node src/verify-agent-runtime.mjs
 
 Run this from a Hive Mind checkout or the installed package directory. Codex
 must resolve to the package-manager entry point. Use stock mode with standard
-Codex storage. Deployments that select Hive Mind's native Codex storage paths
-require the custom adapter, which an image contains only when built with
-`--build-arg HIVE_MIND_BUILD_CUSTOM_CODEX=true` (issue #4248). Config audits accept the verified packaged
+Codex storage. See [migration instructions](../upstream-agents.md). Config audits accept the verified packaged
 stock tree or the tree produced by the selected stock package. If a prior
 installation left an incompatible tree, stop Codex processes, then move
 `skills/.system` out of the affected Codex home so Codex can recreate it. Keep
@@ -234,7 +232,7 @@ Each package operation is available locally and inside a managed deployment. Use
 
 ### Profile-scoped auto-fix
 
-Run `deploy auto-fix` on the Linux Docker daemon host with Node.js 24.15.0 or later and a local Docker Unix socket. Use the same manager release on the host and in the existing deployment. The task checks run as the deployment's `box` user. Docker task recovery needs access to the task daemon and its storage from that instance. Record repair also needs start-command 0.44.0 through 0.48.0 or 1.0.0. Run apply and status as root with `flock`. The optional daemon startup needs systemd and the default system socket. Pass your deployment profile and any OpenSSH routing options as usual. The profile file is read on the selected host.
+Run `deploy auto-fix` on the Linux Docker daemon host with Node.js 24.15.0 or later and a local Docker Unix socket. Use the same manager release on the host and in the existing deployment. The task checks run as the deployment's `box` user. Docker task recovery needs access to the task daemon and its storage from that instance. Record repair also needs start-command 0.44.0–0.48.0, 1.0.0–1.0.4, 1.1.0–1.1.2, 1.2.1 or 1.2.2. Run apply and status as root with `flock`. The optional daemon startup needs systemd and the default system socket. Pass your deployment profile and any OpenSSH routing options as usual. The profile file is read on the selected host.
 
 The preview returns JSON and reads host uptime, bounded journal counts and Docker state. It checks host memory and available blocks and inodes on the host, deployment state, receipt and daemon filesystems. It inventories tasks from the saved execution store, including observed watchers and previously recorded attachments, and shows active Docker task containers with missing records. Watcher observation is a point-in-time process check. An unobserved watcher on an executing record calls for operator review. The lifecycle leaves existing task containers and watchers in place.
 
@@ -315,7 +313,7 @@ Codex waits share a registry beside the canonical login. A login change, periodi
 
 `tasks report` tallies execution states and lists recent failures with exit and memory evidence in JSON. Use `tasks attach ID --read-only` to follow a live task, `tasks resume ID` to restart the stored execution, or `tasks resume-all` to reconcile running records and watchers. `tasks cleanup-dry-run [ID]` previews stale record or task container cleanup and `tasks cleanup [ID]` performs it. `tasks alias` and `tasks rename` manage task names. `tasks upload-log ID` invokes the sanitized upload workflow. The installed [start-command](https://github.com/link-foundation/start) version determines which actions and arguments are supported.
 
-Use `tasks list --limit NUMBER` for the latest entries in the selected output format. Hive Mind images include a start-command backport for detached Docker tasks. With start-command 1.0.4 or 1.1.0–1.1.2, `tasks status`, `$ --status` and `$ --list` repair a pending launch after the local launcher exits. The query checks Docker’s execution and session labels, container identity and exit times, then saves the exit code and timestamps and clears `launchPending` under the store lock. If the launcher is active, Docker cannot confirm the exit, the record has changed or the lock is busy, the query leaves the reservation intact.
+Use `tasks list --limit NUMBER` for the latest entries in the selected output format. Hive Mind images use stock start-command 1.2.2. For 1.2.1, use the compatibility script below to preserve the recovered container start time. With start-command 1.0.4 or 1.1.0–1.1.2, `tasks status`, `$ --status` and `$ --list` repair a pending launch after the local launcher exits. The query checks Docker’s execution and session labels, container identity and exit times, then saves the exit code and timestamps and clears `launchPending` under the store lock. If the launcher is active, Docker cannot confirm the exit, the record has changed or the lock is busy, the query leaves the reservation intact.
 
 In 1.1.0–1.1.2 each poll journals removal and pause observations without acquiring the execution lock. Readers see them immediately and the next writer saves them in the execution store. In 1.0.4 a poll skips the write when the store is busy. The Links mirror uses a separate lock. Docker saves retry lock acquisition before stopping a launch. If the terminal save also fails, a stop receipt lets a later query reconcile that reservation after removal. Use `START_DEBUG=1` for diagnostic output. For `LAUNCH_PERSISTENCE_FAILED`, run `tasks report --incident ID` with either the session or execution ID and inspect the lock error alongside the Docker exit.
 
@@ -349,6 +347,8 @@ For stopped overlay task containers on the daemon host, use `hive-manager deploy
 
 Run `hive-manager deploy tasks cleanup-preserved NEW_DIRECTORY` to verify the stored files and check the live container identity. Pass `--apply SHA256` with the preview's approval digest to remove only that stopped container. Use `tasks backup-container` when you need a flattened filesystem export.
 
+By default, `deploy disk` and `deploy tasks preserve-layer` read task records from the selected deployment. Use `--local-records` to select the daemon host’s store explicitly. A failed deployment read never switches stores. Before removal the manager checks for added or modified layer files. If the layer changed, preserve it again in a new directory. An uncertain removal requires checking the full container ID before retrying.
+
 `tasks recover-failed` previews first retries for detached Docker tasks with confirmed memory exhaustion. It skips active or paused families, tasks still tracked by the Telegram bot, operator stops recorded by start-command, and failures superseded by newer successes. Let the bot reconcile after a restart and use `tasks status UUID` to check the latest attempt before applying a plan.
 
 Select a known Telegram solve alias that exited 127 or a later confirmed memory failure by execution UUID and failed attempt number. Choose `--max-resumes` to match the deployment policy. The default is 1, and the maximum is 10. Recorded automatic restarts count toward the cap. These commands review a second attempt and allow one more retry.
@@ -365,7 +365,7 @@ Keep the deployment's [Control Center recovery and reporting runbook](https://gi
 
 `tasks check-uploads` samples same-user Linux upload and sanitization processes. The defaults flag processes at least 30 minutes old, averaging at least 80% of one CPU over three seconds, with no observed I/O progress. `--terminate PID` signals the selected process after rechecking its identity and progress.
 
-Run `tasks repair-records [UUID]` when a detached Docker resume is running and its stored execution still shows an older terminal attempt. The preview checks the exact labels, start timestamp, snapshot and original command. Apply with `--apply` to adopt an eligible snapshot and attach a completion watcher. This repair supports the execution stores from start-command 0.44.0 through 0.48.0 or 1.0.0. Use `tasks resume-all` for records already marked executing.
+Run `tasks repair-records [UUID]` when a detached Docker resume is running and its stored execution still shows an older terminal attempt. The preview checks the exact labels, start timestamp, snapshot and original command. Apply with `--apply` to adopt an eligible snapshot and attach a completion watcher. This repair supports the execution stores from start-command 0.44.0–0.48.0, 1.0.0–1.0.4, 1.1.0–1.1.2, 1.2.1 or 1.2.2. Use `tasks resume-all` for records already marked executing.
 
 `tasks report --group` counts recurring failures across recorded attempts, including failures from tasks that later succeeded. It groups by execution backend, failure classification and exit code. `tasks report --incident UUID --attempt NUMBER --destination OWNER/REPO` previews an incident for one confirmed failure. The default attempt is the latest. Add `--follow-up ISSUE_NUMBER` when the failure belongs on an existing open issue. Use `--publish REVIEW_DIGEST` after reviewing the JSON output to create the issue or post the approved comment. The report contains the execution ID, times, backend, exit status and classification. Upload an execution log separately with `tasks upload-log ID` if needed.
 
@@ -447,6 +447,8 @@ Operators integrating a Control Center caller can use `planIncidentBatch` and `a
 ### Telegram queue recovery review
 
 After a restart, save the previous and current verbose logs in a private directory. Use `deploy logs --timestamps` with `--until` and `--since` around the restart. Both files need the queue initialization line. Run `tasks recover-queue --previous previous.log --current current.log` after the bot has reconciled. Review candidates against the live queue, execution records, and dependency state.
+
+Check both `pending` and `unresolved`. The latter lists conflicting IDs and possible matches under another ID. Even identical text can represent distinct requests. Verify each against the durable receipt before replay. A log preview cannot establish completeness.
 
 Keep the original request in the authorized chat or a restricted local copy. For local review, rerun the command with `--include-commands` and, if saving its output, create the file with `umask 077`. Compare the matched text against the originating message and confirm the target, tool, arguments, prompt, and intended dependencies with the request owner. If the original is missing or ambiguous, retrieve it from the authorized chat or have the owner confirm the complete request before resubmission. Resubmit once through that chat and confirm it appears in the queue or execution store. Use execution and attempt identifiers and sanitized evidence in incident reports. Keep raw requests and queue logs in the restricted review materials.
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import './fix-receipt.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
 
 // Resolve the log destination before startup diagnostics and strict parsing.

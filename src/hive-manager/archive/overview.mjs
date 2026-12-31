@@ -29,7 +29,7 @@ function inventoryRow() {
 function parseLegacyInventory(markdown) {
   const lines = markdown.split(/\r?\n/);
   const header = lines.findIndex(line => line.trim() === tableHeader);
-  if (header < 0) throw new Error('The legacy README needs a source inventory table.');
+  if (header < 0 || !/^\|(?:\s*:?-+:?\s*\|){4}$/.test(lines[header + 1]?.trim()) || lines.slice(header + 1).some(line => line.trim() === tableHeader)) throw new Error('The legacy README needs a source inventory table.');
   const rows = new Map();
   for (let i = header + 2; i < lines.length && lines[i].startsWith('|'); i++) {
     const [column, claude, codex, size, extra] = lines[i]
@@ -49,22 +49,26 @@ function parseLegacyInventory(markdown) {
 
 export async function renderArchiveOverview(legacyReadme, manifests) {
   const rows = parseLegacyInventory(legacyReadme);
-  const seen = new Set();
+  const seen = new Map();
   for await (const { repository, sessions } of manifests) {
     if (!archiveRepoPattern.test(repository ?? '') || repository !== repository.toLowerCase() || !Array.isArray(sessions) || sessions.length > 100) throw new Error('Invalid archive batch manifest.');
     const row = rows.get(repository) ?? inventoryRow();
     for (const session of sessions) {
       const { tool, archive, revision, sourceBytes, toolResults = [] } = session ?? {};
-      if (!toolNames.includes(tool) || !new RegExp(`^${tool}-[a-f0-9]{64}\\.jsonl$`).test(archive ?? '') || (revision !== undefined && !archiveRevisionPattern.test(revision)) || !Array.isArray(toolResults) || toolResults.length > 100) throw new Error('Invalid archive batch session.');
+      if (typeof archive !== 'string' || !toolNames.includes(tool) || !new RegExp(`^${tool}-[a-f0-9]{64}\\.jsonl$`).test(archive ?? '') || (revision !== undefined && (typeof revision !== 'string' || !archiveRevisionPattern.test(revision))) || !Array.isArray(toolResults) || toolResults.length > 100) throw new Error('Invalid archive batch session.');
       row.batches.add(tool);
       const key = `${repository}/${archive}.${revision}`;
-      if (revision && seen.has(key)) continue;
-      if (revision) seen.add(key);
-      for (const bytes of [sourceBytes, ...toolResults.map(result => result?.sourceBytes)]) {
+      const sizes = [sourceBytes, ...toolResults.map(result => result?.sourceBytes)];
+      if (revision && seen.has(key)) {
+        if (seen.get(key) !== JSON.stringify(sizes)) throw new Error('Conflicting source sizes for a repeated archive revision.');
+        continue;
+      }
+      if (revision) seen.set(key, JSON.stringify(sizes));
+      for (const bytes of sizes) {
         if (!Number.isSafeInteger(bytes) || bytes < 0 || !Number.isSafeInteger(row.bytes + bytes)) throw new Error('Invalid source size in archive batch.');
         row.bytes += bytes;
       }
-      row[tool]++;
+      if (!Number.isSafeInteger(++row[tool])) throw new Error('Invalid archive session count.');
     }
     if (sessions.length) rows.set(repository, row);
   }

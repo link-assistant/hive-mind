@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import '../lib/docker/isolation/task-exec.mjs';
 import { issueUrlFor, selectCliTarget } from '../lib/git-hosting/context.mjs';
 import { SHARE_GEOLOCATION_OPTION } from '../lib/prompts/geolocation-policy.mjs';
 import { promptText } from '../lib/prompts/prompt-text.mjs';
@@ -8,7 +9,7 @@ import crypto from 'crypto';
 import path from 'path';
 // Issue #3552: the shared runner retries every gh call through the one GitHub retry loop.
 import { runCommand } from '../lib/github/fix/github.mjs';
-import { fetchIssue, createChildIssue, linkChildIssue, updateParentIssue } from '../lib/github/task/children.mjs';
+import { fetchIssue, publishSplit, recoverSplitTasks, splitSource } from '../lib/github/task/children.mjs';
 import { promises as fs } from 'fs';
 import { buildStartAgentArgs, resolveStartAgentCommand } from '../lib/cli/tasks/agent-command.mjs';
 import { parseTaskArguments } from '../lib/cli/tasks/config.mjs';
@@ -151,15 +152,19 @@ async function runSplitMode() {
   const parentIssue = await fetchIssue(parsedIssue);
   // Issue #3684: a parent with the split section was split by an earlier run;
   // splitting it again would file and link a second set of child issues.
-  const existingSplit = parseParentSplitSection(parentIssue.body);
+  const source = splitSource(parentIssue);
+  const existingSplit = parseParentSplitSection(source.body);
   if (existingSplit) {
     await log(`♻️  #${parentIssue.number} was already split into ${existingSplit.length} task(s) by an earlier run; nothing to do (remove its "Split Tasks" section to split it again)`);
     const existingIssues = existingSplit.map(issue => ({ ...issue, url: issueUrlFor(parentIssue.owner, parentIssue.repo, issue.number) }));
     return { parentIssue, tasks: [], createdIssues: [], existingIssues, alreadySplit: true, dryRun: Boolean(argv.dryRun) };
   }
-  const prompt = buildTaskSplitPrompt({ issue: parentIssue, splitCount: argv.splitCount });
-  const output = await runAgentPrompt(prompt, buildTaskSplitSystemPrompt(), parentIssue);
-  const tasks = normalizeSplitTasks(extractTaskSplitJson(output), argv.splitCount);
+  let tasks = await recoverSplitTasks(parentIssue, argv.splitCount);
+  if (!tasks) {
+    const prompt = buildTaskSplitPrompt({ issue: { ...parentIssue, body: source.body }, splitCount: argv.splitCount });
+    const output = await runAgentPrompt(prompt, buildTaskSplitSystemPrompt(), parentIssue);
+    tasks = normalizeSplitTasks(extractTaskSplitJson(output), argv.splitCount, { strict: true });
+  }
 
   if (argv.dryRun) {
     return {
@@ -170,14 +175,7 @@ async function runSplitMode() {
     };
   }
 
-  const createdIssues = [];
-  for (let i = 0; i < tasks.length; i++) {
-    createdIssues.push(await createChildIssue(parentIssue, tasks[i], i, tasks.length));
-  }
-  for (const childIssue of createdIssues) {
-    await linkChildIssue(parentIssue, childIssue);
-  }
-  await updateParentIssue(parentIssue, createdIssues);
+  const createdIssues = await publishSplit(parentIssue, tasks, { log });
 
   return {
     parentIssue,

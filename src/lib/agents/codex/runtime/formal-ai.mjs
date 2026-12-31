@@ -13,6 +13,8 @@
  * @see https://github.com/link-assistant/hive-mind/issues/3212
  */
 
+import { parse } from 'smol-toml';
+import { readTaskConfig, writeTaskConfig } from '../task-config-file.mjs';
 import { withAgentLimit } from '../agent-limit.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -34,42 +36,26 @@ const notConfigured = detail => {
   return error;
 };
 
-const unquote = value => value.trim().replace(/^["']|["']$/g, '');
-
-/**
- * Read the provider selection out of a Codex config.toml: the root-level
- * `model_provider` / `model_catalog_json` keys and every
- * `[model_providers.<id>]` table. Line-wise on purpose; Codex appends
- * `[projects."…"]` trust tables and the like, which are irrelevant here.
- */
+// Parse the same TOML structure Codex consumes. A multiline string can
+// contain a convincing provider block without configuring a provider.
 export const readCodexProviderConfig = text => {
-  const config = { modelProvider: null, modelCatalogJson: null, providers: {} };
-  let section = '';
-  for (const rawLine of String(text || '').split(/\r?\n/)) {
-    const line = rawLine.replace(/\s+#.*$/, '').trim();
-    if (!line || line.startsWith('#')) continue;
-    const header = line.match(/^\[\[?([^\]]+)\]\]?$/);
-    if (header) {
-      section = header[1].trim().replace(/"/g, '');
-      continue;
-    }
-    const assignment = line.match(/^([A-Za-z0-9_.-]+)\s*=\s*(.+)$/);
-    if (!assignment) continue;
-    const [, key, value] = assignment;
-    if (section === '' && key === 'model_provider') config.modelProvider = unquote(value);
-    if (section === '' && key === 'model_catalog_json') config.modelCatalogJson = unquote(value);
-    const provider = section.match(/^model_providers\.(.+)$/);
-    if (provider) {
-      config.providers[provider[1]] ||= {};
-      config.providers[provider[1]][key] = unquote(value);
-    }
+  try {
+    const config = parse(text, { integersAsBigInt: 'asNeeded' });
+    return {
+      modelProvider: typeof config.model_provider === 'string' ? config.model_provider : null,
+      modelCatalogJson: typeof config.model_catalog_json === 'string' ? config.model_catalog_json : null,
+      providers: config.model_providers ?? {},
+    };
+  } catch {
+    throw notConfigured('Codex configuration is invalid TOML.');
   }
-  return config;
 };
 
 const originOf = value => {
   try {
-    return new URL(value).origin;
+    const url = new URL(value);
+    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return null;
+    return url.origin;
   } catch {
     return null;
   }
@@ -91,14 +77,14 @@ export const pinFormalAiCodexHome = async ({ toolInvocation, capabilityPreflight
   }
   let formalConfig;
   try {
-    formalConfig = await fsImpl.readFile(path.join(formalCodexHome, 'config.toml'), 'utf8');
+    formalConfig = await readTaskConfig(path.join(formalCodexHome, 'config.toml'), fsImpl);
   } catch (error) {
     throw notConfigured(`could not read the generated Codex config ${path.join(formalCodexHome, 'config.toml')} (${error.message})`);
   }
   const remoteSafeConfig = setTomlTableBoolean({ config: formalConfig, table: 'features', key: 'remote_plugin', value: false });
   // Issue #3785: plugins stay off unless the verified scope selected some.
   const safeFormalConfig = setTomlTableBoolean({ config: remoteSafeConfig, table: 'features', key: 'plugins', value: (capabilityPreflight.plugins?.length || 0) > 0 });
-  await fsImpl.writeFile(path.join(scopedCodexHome, 'config.toml'), capabilityPreflight.agentLimit ? withAgentLimit(safeFormalConfig, capabilityPreflight.agentLimit) : safeFormalConfig);
+  await writeTaskConfig(path.join(scopedCodexHome, 'config.toml'), capabilityPreflight.agentLimit ? withAgentLimit(safeFormalConfig, capabilityPreflight.agentLimit) : safeFormalConfig, fsImpl);
   toolInvocation.env.CODEX_HOME = scopedCodexHome;
   await log(`   🧭 Formal AI config copied from ${formalCodexHome}`, { verbose: true });
   await log(`   🧭 Formal AI pinned to verified Codex capability state: ${scopedCodexHome}`, { verbose: true });
@@ -118,9 +104,9 @@ const findModelMetadataProblem = async ({ codexHome, catalogPath, model, fsImpl 
   try {
     const catalog = JSON.parse(await fsImpl.readFile(resolved, 'utf8'));
     const slugs = (catalog?.models || []).map(entry => entry?.slug);
-    return slugs.includes(model) ? null : `${resolved} does not list "${model}" (lists: ${slugs.join(', ') || 'none'})`;
+    return slugs.includes(model) ? null : `the catalog does not list "${model}"`;
   } catch (error) {
-    return `${resolved} could not be read (${error.message})`;
+    return `the catalog could not be read (${error.code || 'invalid metadata'})`;
   }
 };
 
@@ -140,23 +126,25 @@ export const assertFormalAiCodexConfig = async ({ toolInvocation, model = 'forma
   const configPath = path.join(codexHome, 'config.toml');
   let text;
   try {
-    text = await fsImpl.readFile(configPath, 'utf8');
+    text = await readTaskConfig(configPath, fsImpl);
   } catch (error) {
     throw notConfigured(`${configPath} could not be read (${error.message})`);
   }
   const config = readCodexProviderConfig(text);
   const providerId = config.modelProvider;
+  if (providerId && !/^[a-z0-9_-]+$/iu.test(providerId)) throw notConfigured('Invalid model_provider identifier.');
   if (!providerId || CODEX_BUILT_IN_PROVIDERS.has(providerId)) {
     throw notConfigured(`${configPath} selects model_provider "${providerId ?? '(unset)'}", so Codex would send the request to its built-in OpenAI/ChatGPT backend`);
   }
-  const baseUrl = config.providers[providerId]?.base_url;
+  const baseUrl = Object.hasOwn(config.providers, providerId) ? config.providers[providerId]?.base_url : null;
   if (!baseUrl) throw notConfigured(`${configPath} selects model_provider "${providerId}" but has no [model_providers.${providerId}] base_url`);
   const expectedOrigin = toolInvocation.baseUrl ? originOf(toolInvocation.baseUrl) : null;
-  if (expectedOrigin && originOf(baseUrl) !== expectedOrigin) {
-    throw notConfigured(`${configPath} routes model_provider "${providerId}" to ${baseUrl}, not to the Formal AI server ${toolInvocation.baseUrl}`);
+  const actualOrigin = typeof baseUrl === 'string' ? originOf(baseUrl) : null;
+  if (!expectedOrigin || actualOrigin !== expectedOrigin) {
+    throw notConfigured(`${configPath} routes model_provider "${providerId}" to ${actualOrigin || '[invalid origin]'}. Expected the Formal AI server ${expectedOrigin || '[invalid origin]'}`);
   }
   const metadataProblem = await findModelMetadataProblem({ codexHome, catalogPath: config.modelCatalogJson, model, fsImpl });
-  await log(`   🧭 Formal AI provider "${providerId}" → ${baseUrl} (${configPath})`, { verbose: true });
+  await log(`   🧭 Formal AI provider "${providerId}" → ${actualOrigin} (${configPath})`, { verbose: true });
   if (metadataProblem) {
     await log(`⚠️ Formal AI: model metadata for "${model}" is not registered for Codex: ${metadataProblem}. Codex will use fallback metadata.`, { level: 'warning' });
   } else {

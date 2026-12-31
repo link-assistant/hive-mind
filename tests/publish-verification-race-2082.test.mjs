@@ -136,7 +136,7 @@ const run = harness =>
 
 {
   const transientFailure = { code: 1, stdout: '', stderr: 'npm error code ECONNRESET\n' };
-  const harness = createRunner({ publishResults: [transientFailure, PUBLISH_SUCCESS] });
+  const harness = createRunner({ viewFailures: 1, publishResults: [transientFailure, PUBLISH_SUCCESS] });
   const result = await run(harness);
 
   assert.equal(result.ok, true, 'a transient publish failure is retried and can still succeed');

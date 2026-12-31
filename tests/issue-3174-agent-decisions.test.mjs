@@ -218,3 +218,35 @@ test('(d) link-assistant/calculator#227: the plan PR wording keeps #229 to #246 
   // Those seven are then a conflict for a human: the guard does not let the merge through silently.
   assert.equal((await checkIssueLinksBeforeMerge({ ...context, run: f.run })).blocker.reason, 'missing_closing_references');
 });
+
+test('partial edit history cannot authorize restoring a removed reference', async () => {
+  const page = (nodes, hasNextPage = false) => ({ data: { repository: { pullRequest: { userContentEdits: { nodes, pageInfo: { hasNextPage, endCursor: 'next' } } } } } });
+  for (const pages of [[], [page([], true)], [page([{}])], [page([], true), page([], true), page([])]]) {
+    const f = fixture({ prNumber: 10, tree: { 1: [2], 2: [] }, body: 'Agent text. Fixes #1', linked: [1] });
+    const result = await repairRequiredIssueLinks({ owner: 'o', repo: 'r', issueNumber: 1, prNumber: 10, run: args => (args.some(arg => String(arg).includes('userContentEdits')) ? json(pages) : f.run(args)) });
+    assert.equal(result.checked, false);
+    assert.equal(f.edits, 0);
+  }
+});
+
+test('link repair rejects interrupted reads and lost description text even when the expected links remain', async () => {
+  for (const interrupted of [true, false]) {
+    const f = fixture({ prNumber: 10, tree: { 1: [] }, body: 'Preserve this text.' });
+    const result = await repairRequiredIssueLinks({
+      owner: 'o',
+      repo: 'r',
+      issueNumber: 1,
+      prNumber: 10,
+      run: async args => {
+        const reply = await f.run(args);
+        if (args[1]?.endsWith('/pulls/10')) {
+          if (interrupted) return { ...reply, signal: 'SIGTERM' };
+          if (f.edits) return json({ ...f.pr, body: 'Fixes #1' });
+        }
+        return reply;
+      },
+    });
+    assert.equal(result.checked, false);
+    assert.equal(f.edits, interrupted ? 0 : 1);
+  }
+});

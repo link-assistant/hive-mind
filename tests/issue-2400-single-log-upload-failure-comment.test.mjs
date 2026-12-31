@@ -135,7 +135,7 @@ await test('Docker isolation: the comment says the path is inside the container 
   const sessionId = 'eebf035f-bdd1-450e-958c-2f6bce262b9e';
   const location = describeLogFileLocation({ env: { HIVE_MIND_PARENT_SESSION_ID: sessionId }, detectContext: () => ({ inContainer: true, runtime: 'docker' }) });
   assert.deepStrictEqual(location, { kind: 'isolated-container', sessionId });
-  const body = buildLogUploadFailureComment({ failureReason: SANITIZATION_FAILURE, logSizeBytes: 8 * 1024 * 1024, logFile: LOG_FILE, location });
+  const body = buildLogUploadFailureComment({ failureReason: 'Network unavailable after successful sanitization', logSizeBytes: 8 * 1024 * 1024, logFile: LOG_FILE, location });
   assert.ok(!body.includes('kept on the machine that ran this session'), 'must not claim the file is on the host');
   assert.ok(body.includes(`isolated Docker container of session \`${sessionId}\``), body);
   assert.ok(body.includes('exists only inside the container'), body);

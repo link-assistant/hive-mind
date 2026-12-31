@@ -34,6 +34,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2154
  */
 
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import assert from 'assert/strict';
 
 import { parseStartCommandExecutionUuid } from '../src/lib/docker/isolation/index.mjs';
@@ -145,7 +146,7 @@ await test('the Telegram launch path records the execution UUID the runner repor
     },
     formatStartingWorkSessionMessage,
   };
-  const ctx = { from: { id: 7 }, chat: { id: 42 }, telegram: { editMessageText: async () => {} } };
+  const ctx = { from: { id: 7 }, chat: { id: 42 }, telegram: { editMessageText: withEditReceipt(async () => {}) } };
 
   await buildExecuteAndUpdateMessage(deps)(ctx, { chat: { id: 42 }, message_id: 100 }, 'solve', ['https://github.com/o/r/issues/1'], 'Issue: x', 'docker', 'claude');
 
@@ -169,7 +170,7 @@ await test('a session whose banner was never parsed learns its execution UUID fr
   trackSession(SESSION, sessionInfo, false);
   assert.equal(sessionInfo.executionUuid, undefined, 'precondition: the correlation is unknown');
 
-  const bot = { telegram: { editMessageText: async () => {}, sendMessage: async () => {} } };
+  const bot = { telegram: { editMessageText: withEditReceipt(async () => {}), sendMessage: async () => {} } };
   await monitorSessions(bot, false, {
     statusProvider: async () => ({ exists: true, uuid: EXECUTION, status: 'executing', exitCode: null, isolation: 'docker' }),
     exitFromLog: () => ({ finished: false, exitCode: null, endTime: null }),

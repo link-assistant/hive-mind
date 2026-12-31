@@ -38,3 +38,9 @@ test('a matrix after a successful release runs and says why', { timeout: 10_000 
   assert.match(result.output, /should_run=true/);
   assert.deepEqual(result.logs, ['Matrix runs: shipped Formal AI 0.352.1; Checks and release run 37983302098 concluded success on main']);
 });
+
+test('a different run’s metadata cannot suppress a matrix', () => {
+  const result = probe('stale');
+  assert.match(result.output, /should_run=true/);
+  assert.equal(result.metadata.previousTag, null);
+});

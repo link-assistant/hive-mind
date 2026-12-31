@@ -40,7 +40,7 @@ import { FORMAL_AI_MEMORY_MOUNT, FORMAL_AI_MEMORY_VOLUME_NAME, FORMAL_AI_SIDECAR
 import { unloadIdleFormalAiSidecar } from '../src/lib/formal-ai/unload.mjs';
 import { FORMAL_AI_BOOTSTRAP_VERSION, FORMAL_AI_MINIMUM_VERSION } from '../src/lib/formal-ai/version.mjs';
 import { buildDockerIsolationStartArgs } from '../src/lib/docker/isolation/index.mjs';
-import { BOX_OWNER, ROOT_OWNER, createDockerSimulator } from './formal-ai-docker-simulator.mjs';
+import { BOX_OWNER, ROOT_OWNER, createDockerSimulator, sidecarId } from './formal-ai-docker-simulator.mjs';
 
 const SIDECAR_IMAGE = `${FORMAL_AI_IMAGE_REPOSITORY}:${FORMAL_AI_BOOTSTRAP_VERSION}`;
 const FIXTURE = fs.readFileSync(new URL('./fixtures/formal-ai-sidecar-logging-failure-3583.txt', import.meta.url), 'utf8');
@@ -65,8 +65,8 @@ const collect = () => {
 const callsMatching = (docker, pattern) => docker.calls.filter(call => pattern.test(call));
 const isProbe = call => call.startsWith('run --rm') && call.includes('--user box') && call.includes('--entrypoint sh');
 const isChown = call => call.startsWith('run --rm') && call.includes('--entrypoint chown');
-const archiveIndex = docker => docker.calls.findIndex(call => call === `logs --timestamps ${FORMAL_AI_SIDECAR_CONTAINER_NAME}`);
-const rmIndex = docker => docker.calls.findIndex(call => call.startsWith('rm ') && call.endsWith(FORMAL_AI_SIDECAR_CONTAINER_NAME));
+const archiveIndex = docker => docker.calls.findIndex(call => call === `logs --timestamps ${sidecarId}`);
+const rmIndex = docker => docker.calls.findIndex(call => call.startsWith('rm ') && call.endsWith(sidecarId));
 const archivesIn = env => (fs.existsSync(env.HIVE_MIND_LOG_DIR) ? fs.readdirSync(env.HIVE_MIND_LOG_DIR).filter(name => name.startsWith('formal-ai-sidecar-')) : []);
 
 /** A daemon on which `chown` cannot change anything, e.g. a volume on a read-only or root-squashed filesystem. */
@@ -358,7 +358,8 @@ test('archives are rotated, and HIVE_MIND_FORMAL_AI_SIDECAR_LOG_KEEP=0 turns the
   const docker = makeDocker();
   for (const session of ['a', 'b', 'c']) {
     await acquireFormalAiSidecar({ sessionId: session, env, run: docker.run, ...fast });
-    await stopFormalAiSidecar({ env, run: docker.run });
+    await assert.rejects(stopFormalAiSidecar({ env, run: docker.run }), /leases/);
+    await releaseFormalAiSidecar({ sessionId: session, env, run: docker.run });
   }
   assert.deepEqual(archivesIn(env).sort(), ['formal-ai-sidecar-2026-10-20T08-00-01-000Z.log', 'formal-ai-sidecar-2026-10-20T08-00-02-000Z.log'], 'the oldest start is pruned');
   assert.deepEqual(await pruneFormalAiSidecarLogs({ dir: path.join(env.HIVE_MIND_LOG_DIR, 'missing'), keep: 1 }), []);
@@ -366,7 +367,7 @@ test('archives are rotated, and HIVE_MIND_FORMAL_AI_SIDECAR_LOG_KEEP=0 turns the
   const off = makeEnv({ HIVE_MIND_FORMAL_AI_SIDECAR_LOG_KEEP: '0' });
   const quiet = makeDocker();
   await acquireFormalAiSidecar({ sessionId: 'a', env: off, run: quiet.run, ...fast });
-  await stopFormalAiSidecar({ env: off, run: quiet.run });
+  await releaseFormalAiSidecar({ sessionId: 'a', env: off, run: quiet.run });
   assert.equal(archiveIndex(quiet), -1);
   assert.deepEqual(archivesIn(off), []);
 });
@@ -403,4 +404,13 @@ test('with the real runner the log is streamed to disk rather than buffered', as
   });
   assert.equal(failed.archived, false, 'a failed copy is reported, never thrown');
   assert.match(failed.error, /exited with code 1/);
+});
+
+test('an unavailable Formal AI log leaves an actionable warning on a successful lease', async () => {
+  const env = makeEnv();
+  const docker = makeDocker();
+  const run = (command, args, options) => (args[0] === 'logs' ? { code: 1, stdout: '' } : docker.run(command, args, options));
+  const lease = await acquireFormalAiSidecar({ sessionId: 'test', env, run, ...fast });
+  assert.match(lease.loggingWarning, /startup logs were unavailable/);
+  assert.equal((await readFormalAiSidecarState({ env })).loggingWarning, lease.loggingWarning);
 });

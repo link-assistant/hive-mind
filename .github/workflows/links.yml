@@ -12,6 +12,7 @@ on:
       - 'scripts/check-web-archive.mjs'
       - 'scripts/install-lychee.sh'
       - 'scripts/recheck-broken-links.mjs'
+      - 'src/lib/github/automation/links.mjs'
       - '.github/workflows/links.yml'
   pull_request:
     branches-ignore: ['e2e/**']
@@ -24,6 +25,7 @@ on:
       - 'scripts/check-web-archive.mjs'
       - 'scripts/install-lychee.sh'
       - 'scripts/recheck-broken-links.mjs'
+      - 'src/lib/github/automation/links.mjs'
       - '.github/workflows/links.yml'
   workflow_dispatch:
     inputs:
@@ -122,6 +124,7 @@ jobs:
         # pass as "no broken links".
         run: |
           mkdir -p lychee
+          rm -f lychee/out.md lychee/recovered.txt
           set +e
           lychee --mode task --format markdown --output lychee/out.md \
             --verbose \
@@ -152,6 +155,22 @@ jobs:
           fi
           if [ "$exit_code" -ne 0 ] && [ "$exit_code" -ne 2 ]; then
             echo "::error title=lychee failed::lychee exited with code $exit_code (2 means broken links); see the output above."
+            exit 1
+          fi
+          if ! awk -F'|' -v code="$exit_code" '
+            /^# Summary[[:space:]]*$/ { summaries++ }
+            /^\|/ && $2 ~ /[[:space:]](Total|Errors|Timeouts|Unknown)[[:space:]]*$/ {
+              key = $2
+              gsub(/[^a-zA-Z]/, "", key)
+              if (++seen[key] > 1 || NF != 4 || $3 !~ /^[[:space:]]*[0-9]+[[:space:]]*$/) invalid = 1
+              count[key] = $3 + 0
+            }
+            END {
+              failures = count["Errors"] + count["Timeouts"] + count["Unknown"]
+              if (invalid || summaries != 1 || !seen["Errors"] || count["Total"] <= 0 ||
+                  failures > count["Total"] || (code == 0) != (failures == 0)) exit 1
+            }' lychee/out.md; then
+            echo "::error title=lychee failed::Incomplete summary or counts inconsistent with exit $exit_code."
             exit 1
           fi
 
@@ -190,6 +209,7 @@ jobs:
       - name: Fail if broken links were found
         if: >-
           !cancelled() &&
+          steps.lychee.outcome == 'success' &&
           steps.lychee.outputs.exit_code != 0 &&
           steps.recheck.outputs.all_recovered != 'true'
         run: |

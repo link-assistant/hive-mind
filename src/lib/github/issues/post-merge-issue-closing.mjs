@@ -1,3 +1,4 @@
+import { responseEvidence, networkFailure } from '../../network/policy.mjs';
 import { getProvider } from '../../git-hosting/index.mjs';
 import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { currentHost } from '../../git-hosting/context.mjs';
@@ -93,8 +94,16 @@ export const describeSkipReason = reason => SKIP_REASONS[reason] || DEFERRAL_REA
  * does before a merge (for the sweeper and `close-linked-issues`). Foreign
  * references the guard would block are reported, never closed.
  */
-export async function fetchMergedPullRequestSnapshot({ owner, repo, prNumber, issueNumber = null, run = runLinkGh, allowCrossRepositoryClosing = true }) {
-  const snapshot = await fetchPullRequestIssueScope({ owner, repo, prNumber, issueNumber, run });
+export async function fetchMergedPullRequestSnapshot({ owner, repo, prNumber, issueNumber = null, run = runLinkGh, allowCrossRepositoryClosing = true, deleted = {}, mergedAt = new Date().toISOString() }) {
+  const retired = [];
+  const tombstones = {
+    known: deleted,
+    record: key => {
+      deleted[key] = mergedAt;
+      retired.push(key);
+    },
+  };
+  const snapshot = await fetchPullRequestIssueScope({ owner, repo, prNumber, issueNumber, run, tombstones });
   const { head } = splitRepairBlock(snapshot.pr.body || '');
   const foreign = await splitForeignReferences({ ...snapshot, head, repository: { owner, repo }, allow: allowCrossRepositoryClosing, run });
   const blocked = new Set(foreign.blocked.map(issueKey));
@@ -106,7 +115,7 @@ export async function fetchMergedPullRequestSnapshot({ owner, repo, prNumber, is
   const open = extractOpenIssueMentions(head, owner, repo);
   const slug = `${owner}/${repo}`.toLowerCase();
   for (const key of await fetchClosingIssueReferences({ owner, repo, prNumber, run })) {
-    if (known.has(key)) continue;
+    if (known.has(key) || deleted[key]) continue;
     const [nameWithOwner, number] = key.split('#');
     const parts = nameWithOwner.split('/');
     const issueRepo = parts.pop();
@@ -114,7 +123,7 @@ export async function fetchMergedPullRequestSnapshot({ owner, repo, prNumber, is
     split.deferred.push({ owner: issueOwner, repo: issueRepo, number: Number(number) });
     split.reasons.set(key, nameWithOwner === slug && open.has(Number(number)) ? 'description' : 'not_closed_by_description');
   }
-  return { ...snapshot, issues: split.required, deferred: split.deferred, reasons: split.reasons, foreignBlocked: foreign.blocked };
+  return { ...snapshot, retired, issues: split.required, deferred: split.deferred, reasons: split.reasons, foreignBlocked: foreign.blocked };
 }
 
 const defaultSleep = interruptibleDelay;
@@ -167,15 +176,21 @@ export function buildClosingComment({ issue, pr, repository, mergeSha, defaultBr
  * reason } for issues already closed as not planned or a duplicate, `failed`
  * entries are { key, error }. Never throws.
  */
-export async function closeIntendedIssuesAfterMerge(snapshot, { mode = 'close', run = runLinkGh, logger = async () => {}, sleep = defaultSleep, timeoutMs = Number(process.env.HIVE_MIND_POST_MERGE_CLOSE_TIMEOUT_MS ?? POST_MERGE_TIMEOUT_MS), backoffMs = POST_MERGE_BACKOFF_MS, closeParents = true, wait = true, waitFromMerge = false, now = Date.now() } = {}) {
+export async function closeIntendedIssuesAfterMerge(snapshot, { deleted = {}, mode = 'close', run = runLinkGh, logger = async () => {}, sleep = defaultSleep, timeoutMs = Number(process.env.HIVE_MIND_POST_MERGE_CLOSE_TIMEOUT_MS ?? POST_MERGE_TIMEOUT_MS), backoffMs = POST_MERGE_BACKOFF_MS, closeParents = true, wait = true, waitFromMerge = false, now = Date.now() } = {}) {
   const result = { mode, pr: null, mergeSha: null, intended: [], closed: [], alreadyClosed: [], closedNotCompleted: [], failed: [], skippedKeptOpen: [], stillOpen: [], parents: null };
   if (!snapshot?.pr) return result;
+  for (const key of snapshot.retired ?? []) {
+    (result.deleted ??= []).push(key);
+    await logger(`Linked issue ${key} deleted (HTTP 410), skipping closure`);
+  }
   const { intended, skippedKeptOpen } = selectIntendedIssues(snapshot);
   Object.assign(result, { intended: intended.map(issueKey), skippedKeptOpen });
   if (!intended.length) return result;
   const repository = snapshot.repository;
   const fail = async (issue, error) => {
-    result.failed.push({ key: issueKey(issue), error: error.message });
+    const { status } = responseEvidence(error);
+    const cause = status === 404 ? 'not-found-or-inaccessible' : networkFailure(error).code;
+    result.failed.push({ key: issueKey(issue), error: error.message, ...(cause !== 'unknown' && { cause }) });
     await logger(`Could not close linked issue ${issueKey(issue)} after the merge: ${error.message}`, { level: 'warning' });
   };
   let pr;
@@ -192,7 +207,7 @@ export async function closeIntendedIssuesAfterMerge(snapshot, { mode = 'close', 
   result.pr = pr.html_url || null;
   result.mergeSha = pr.merge_commit_sha || null;
   // Poll while GitHub may still close the issues itself.
-  let pending = intended;
+  let pending = intended.filter(issue => !deleted[issueKey(issue)]);
   const onDefaultBranch = pr.base.ref === defaultBranch;
   const sinceMerge = waitFromMerge ? Math.max(0, now - (Date.parse(pr.merged_at || '') || 0)) : 0;
   for (let elapsed = sinceMerge, attempt = 0; ; attempt++) {
@@ -205,7 +220,14 @@ export async function closeIntendedIssuesAfterMerge(snapshot, { mode = 'close', 
         else if (reason && reason !== 'completed') result.closedNotCompleted.push({ key: issueKey(issue), reason });
         else result.alreadyClosed.push(issueKey(issue));
       } catch (error) {
-        await fail(issue, error);
+        // Only a direct issue read can retire a target. A missing account,
+        // a private repository or a deleted PR does not prove issue deletion.
+        if (responseEvidence(error).status === 410) {
+          const key = issueKey(issue);
+          deleted[key] = pr.merged_at || new Date(now).toISOString();
+          (result.deleted ??= []).push(key);
+          await logger(`Linked issue ${key} deleted (HTTP 410), skipping closure`);
+        } else await fail(issue, error);
       }
     }
     pending = open;

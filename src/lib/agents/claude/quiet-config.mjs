@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import fs from 'node:fs/promises';
+import { updateClaudeSettings } from './settings-file.mjs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -11,7 +11,7 @@ import { CLAUDE_AUTO_MODE_DISABLE_PERMISSIONS, CLAUDE_MEMORY_DISABLE_ENV, CLAUDE
 // governed by the same kind of policy module, for the same reason.
 import { CLAUDE_AUXILIARY_DISABLE_ENV } from '../auxiliary-model-calls-policy.mjs';
 import { CLAUDE_CLOUD_DISABLE_ENV, CLAUDE_CLOUD_DISABLE_SETTINGS } from './cloud-policy.mjs';
-import { agentConfigAuditScopes } from '../config/audit-paths.mjs';
+import { agentConfigAuditScopes } from '../config/audit-scopes.mjs';
 import { buildClaudePromptCacheEnv, CLAUDE_PROMPT_CACHE_DEFAULTS, isClaudePromptCacheTtl } from './prompt-cache.mjs';
 
 export const REQUIRED_CLAUDE_QUIET_ENV = Object.freeze({
@@ -98,18 +98,12 @@ export const resolveClaudeSettingsPath = (settingsPath, { homeDir = os.homedir()
 
 export const ensureClaudeQuietConfig = async ({ settingsPath, log, workLanguage = null } = {}) => {
   const resolvedPath = resolveClaudeSettingsPath(settingsPath);
-  let settings;
-  try {
-    const content = await fs.readFile(resolvedPath, 'utf-8');
-    const parsed = JSON.parse(content);
-    settings = isPlainObject(parsed) ? parsed : {};
-  } catch (err) {
-    if (err.code !== 'ENOENT' && log) {
-      await log(`⚠️  Could not read ${resolvedPath}: ${err.message}`, { verbose: true });
-    }
-    settings = {};
-  }
+  const result = await updateClaudeSettings(resolvedPath, settings => mergeQuietSettings(settings, resolvedPath, workLanguage));
+  if (log) await log(`🧭 Claude Code quiet config ${result.changed ? 'updated' : 'verified'} at ${resolvedPath}: ${formatClaudeQuietConfigSummary(result.settings)}`);
+  return result;
+};
 
+function mergeQuietSettings(settings, resolvedPath, workLanguage) {
   const updatedSettingsKeys = [];
   for (const [key, value] of Object.entries(REQUIRED_CLAUDE_QUIET_SETTINGS)) {
     if (settings[key] !== value) {
@@ -174,18 +168,6 @@ export const ensureClaudeQuietConfig = async ({ settingsPath, log, workLanguage 
   }
 
   const changed = updatedSettingsKeys.length > 0 || updatedEnvKeys.length > 0 || updatedLanguage;
-  try {
-    if (changed) {
-      await fs.mkdir(path.dirname(resolvedPath), { recursive: true });
-      await fs.writeFile(resolvedPath, JSON.stringify(settings, null, 2));
-    }
-    if (log) {
-      await log(`🧭 Claude Code quiet config ${changed ? 'updated' : 'verified'} at ${resolvedPath}: ${formatClaudeQuietConfigSummary(cacheSettings)}`);
-    }
-  } catch (err) {
-    if (log) await log(`⚠️  Could not write ${resolvedPath}: ${err.message}`, { verbose: true });
-  }
-
   return {
     path: resolvedPath,
     changed,
@@ -198,4 +180,4 @@ export const ensureClaudeQuietConfig = async ({ settingsPath, log, workLanguage 
     permissions: { ...REQUIRED_CLAUDE_QUIET_PERMISSIONS },
     env: { ...REQUIRED_CLAUDE_QUIET_ENV },
   };
-};
+}

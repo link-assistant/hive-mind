@@ -88,8 +88,8 @@ const makeFakeShell = state => {
       posted.push(JSON.parse(options.stdin).body);
       return ok(JSON.stringify({ id: 9000 + posted.length }));
     }
-    if (command.startsWith('gh api') && command.includes('/reviews')) return ok('[]');
-    if (command.startsWith('gh api') && command.includes('/comments')) return ok(JSON.stringify(command.includes('/pulls/') ? [] : state.comments || []));
+    if (command.startsWith('gh api') && command.includes('/reviews')) return ok('[[]]');
+    if (command.startsWith('gh api') && command.includes('/comments')) return ok(JSON.stringify([command.includes('/pulls/') ? [] : state.comments || []]));
     if (command.startsWith('gh pr diff')) return ok(state.diff);
     if (command.startsWith('gh pr view')) return ok(JSON.stringify({ title: state.title ?? 'Title', body: state.body ?? '', isDraft: state.isDraft, state: 'OPEN' }));
     if (command.startsWith('gh pr ready')) {

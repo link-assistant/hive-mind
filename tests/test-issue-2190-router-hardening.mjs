@@ -75,18 +75,25 @@ assertEqual(resolveRouterUpstreamNetwork({ HIVE_MIND_ROUTER_UPSTREAM_NETWORK: RO
 // A fake docker for acquire. `networkMode` is what `inspect --format
 // {{.HostConfig.NetworkMode}}` answers, i.e. the network the container was
 // created on; `bridgeConnect` decides whether attaching the upstream works.
+const sidecarId = 'f'.repeat(64);
 const makeDocker = ({ networkMode = ROUTER_SIDECAR_NETWORK_NAME, running = false, bridgeConnect = 'ok' } = {}) => {
   const calls = [];
   let containerRunning = running;
+  let stopped = false;
   const run = async (binary, args) => {
     calls.push(args.join(' '));
     const [verb, second] = args;
+    if (verb === 'container') {
+      if (![sidecarId, ROUTER_SIDECAR_CONTAINER_NAME].includes(args.at(-1)) || (!containerRunning && !stopped)) throw Object.assign(new Error('gone'), { code: 1, stderr: 'Error: No such container: ' + args.at(-1) });
+      return { stdout: JSON.stringify([sidecarId, '/' + ROUTER_SIDECAR_CONTAINER_NAME, 'sidecar', containerRunning ? 'running' : 'exited', '2026-10-20T08:00:00Z']) };
+    }
+    if (verb === 'network' && second === 'inspect' && args.includes('--')) throw Object.assign(new Error('gone'), { code: 1, stderr: 'Error: No such network: ' + args.at(-1) });
     if (verb === 'run') {
       containerRunning = true;
       return { stdout: 'container-id\n' };
     }
     if (verb === 'inspect') {
-      if (!containerRunning) throw new Error('No such object');
+      if (!containerRunning) throw Object.assign(new Error('No such object'), { code: 1, stderr: 'Error: No such object: ' + args[1] });
       if (args.includes('{{.HostConfig.NetworkMode}}')) return { stdout: `${networkMode}\n` };
       if (args.includes(ROUTER_STORAGE_INSPECT_FORMAT)) return { stdout: JSON.stringify({ env: ['DATA_DIR=/data/router', 'AUDIT_LOG=/data/router/audit.jsonl'], mounts: [{ Type: 'volume', Name: 'hive-mind-router-data', Destination: '/data/router', RW: true }] }) };
       return { stdout: 'true|ghcr.io/link-assistant/router:latest|sha256:abc\n' };
@@ -98,12 +105,13 @@ const makeDocker = ({ networkMode = ROUTER_SIDECAR_NETWORK_NAME, running = false
       if (bridgeConnect === 'fail') throw new Error('network bridge not found');
       return { stdout: '' };
     }
-    if (verb === 'volume' && second === 'inspect') return { stdout: 'ok\n' };
+    if (verb === 'volume' && second === 'inspect') return { stdout: args.at(-1) };
     if (verb === 'exec' && args.includes('bun')) return { stdout: '' };
     if (verb === 'exec' && args.includes('issue')) return { stdout: `la_sk_h.${Buffer.from(JSON.stringify({ sub: 'bbbbbbbb-0000-4000-8000-00000000000b' })).toString('base64url')}.s\n` };
     if (verb === 'stop' || verb === 'rm') {
       containerRunning = false;
-      return { stdout: '' };
+      stopped = verb === 'stop';
+      return { stdout: args.at(-1) };
     }
     return { stdout: '' };
   };
@@ -137,7 +145,7 @@ const releaseWith = async (docker, sessionId = 'session-2190') => {
     false,
     'loopback is never probed: the router does not bind it any more'
   );
-  assertEqual(docker.calls.filter(call => call.startsWith('rm --force')).length, 0, 'a router created on the internal network is kept');
+  assertEqual(docker.calls.filter(call => call.startsWith('rm ')).length, 0, 'a router created on the internal network is kept');
   await releaseWith(docker);
 }
 
@@ -154,7 +162,7 @@ const releaseWith = async (docker, sessionId = 'session-2190') => {
   assertEqual(carries(acquired.error, "could not be connected to its upstream network 'bridge'"), true, 'a router that cannot reach its upstream is reported rather than handed to a task');
   assertEqual(acquired.token, null, 'and no token is issued on it');
   assertEqual(
-    docker.calls.some(call => call === `rm --force ${ROUTER_SIDECAR_CONTAINER_NAME}`),
+    docker.calls.some(call => call === `rm -- ${sidecarId}`),
     true,
     'the routeless container is removed, so the next acquire starts clean'
   );
@@ -168,7 +176,7 @@ const releaseWith = async (docker, sessionId = 'session-2190') => {
   const logs = [];
   const acquired = await acquireWith(docker, { log: async message => logs.push(message) });
   assertEqual(acquired.error, null, 'acquiring against a legacy router succeeds');
-  const rmIndex = docker.calls.findIndex(call => call === `rm --force ${ROUTER_SIDECAR_CONTAINER_NAME}`);
+  const rmIndex = docker.calls.findIndex(call => call === `rm -- ${sidecarId}`);
   const runIndex = docker.calls.findIndex(call => call.startsWith('run '));
   assertEqual(rmIndex >= 0 && runIndex > rmIndex, true, 'by replacing it: the legacy container is removed and a new one created on the internal network');
   assertEqual(
@@ -189,7 +197,7 @@ const releaseWith = async (docker, sessionId = 'session-2190') => {
   const second = await acquireRouterSidecar({ sessionId: 'second', env: testEnv, run: legacy.run, homeDir: stateDir, resolveCodexMounts: async () => [], existsSync: target => target.endsWith('.claude'), healthAttempts: 1, sleepImpl: async () => {}, log: async message => logs.push(message) });
   assertEqual(second.error, null, 'a second task still gets a token');
   assertEqual(
-    legacy.calls.some(call => call.startsWith('rm --force')),
+    legacy.calls.some(call => call.startsWith('rm ')),
     false,
     'but a legacy router with a live lease is not restarted under the task holding it'
   );
@@ -242,7 +250,16 @@ const router = { baseUrl: 'https://link-assistant-router', token: 'la_sk_x', ext
 {
   const { spawn, children } = makeSpawn();
   const released = [];
-  const watcher = watchRouterTaskContainer({ router, sessionId: 'task-a', env: {}, spawn, release: async args => released.push(args) });
+  const watcher = watchRouterTaskContainer({
+    router,
+    sessionId: 'task-a',
+    env: {},
+    spawn,
+    release: async args => {
+      released.push(args);
+      return { revoked: true };
+    },
+  });
   assertEqual(children[0].args.join(' '), 'docker wait task-a', 'the watcher waits on the task container itself, not on the solve process');
   assertEqual(released.length, 0, 'nothing is revoked while the container runs');
   children[0].stdout.emit('data', '137\n');
@@ -257,7 +274,16 @@ const router = { baseUrl: 'https://link-assistant-router', token: 'la_sk_x', ext
 {
   const { spawn, children } = makeSpawn();
   const released = [];
-  const watcher = watchRouterTaskContainer({ router, sessionId: 'task-b', env: {}, spawn, release: async args => released.push(args) });
+  const watcher = watchRouterTaskContainer({
+    router,
+    sessionId: 'task-b',
+    env: {},
+    spawn,
+    release: async args => {
+      released.push(args);
+      return { revoked: true };
+    },
+  });
   children[0].stderr.emit('data', 'Error response from daemon: No such container: task-b\n');
   children[0].emit('close', 1);
   const outcome = await watcher.done;
@@ -268,7 +294,16 @@ const router = { baseUrl: 'https://link-assistant-router', token: 'la_sk_x', ext
 {
   const { spawn, children } = makeSpawn();
   const released = [];
-  const watcher = watchRouterTaskContainer({ router, sessionId: 'task-c', env: {}, spawn, release: async args => released.push(args) });
+  const watcher = watchRouterTaskContainer({
+    router,
+    sessionId: 'task-c',
+    env: {},
+    spawn,
+    release: async args => {
+      released.push(args);
+      return { revoked: true };
+    },
+  });
   watcher.stop();
   assertEqual(children[0].killed, true, 'stopping the watcher ends its docker wait');
   children[0].emit('close', null);
@@ -280,7 +315,16 @@ const router = { baseUrl: 'https://link-assistant-router', token: 'la_sk_x', ext
 {
   const { spawn, children } = makeSpawn();
   const released = [];
-  const watcher = watchRouterTaskContainer({ router, sessionId: 'task-d', env: {}, spawn, release: async args => released.push(args) });
+  const watcher = watchRouterTaskContainer({
+    router,
+    sessionId: 'task-d',
+    env: {},
+    spawn,
+    release: async args => {
+      released.push(args);
+      return { revoked: true };
+    },
+  });
   children[0].emit('error', new Error('spawn docker ENOENT'));
   const outcome = await watcher.done;
   assertEqual(released.length, 0, 'a docker wait that could not run says nothing about the container, so the maintenance tick keeps the job');

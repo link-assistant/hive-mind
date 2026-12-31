@@ -20,6 +20,7 @@
  *  5. exit-time forced finalization extends the last session's slice.
  */
 
+import { publicationGit } from './helpers/publication-git.mjs';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, readdir, rm, writeFile, appendFile, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -121,10 +122,14 @@ try {
   await mkdir(repositoryPath, { recursive: true });
 
   const commits = [];
+  const verification = publicationGit(repositoryPath);
   const fakeGit =
     ({ cwd }) =>
     async (strings, ...values) => {
       const command = strings.reduce((text, part, index) => `${text}${part}${values[index] ?? ''}`, '');
+      const check = verification(command, values);
+      if (check) return check;
+      if (command === 'git rev-parse HEAD') return { code: 0, stdout: 'a'.repeat(40) };
       if (command.startsWith('git commit')) commits.push({ cwd, command });
       return { code: command.startsWith('git diff --cached --quiet') || command.startsWith('git check-ignore') ? 1 : 0, stdout: '', stderr: '' };
     };

@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+import { completeGitOutput } from '../git/verified-output.mjs';
+import { readLogVisibility } from './logs/visibility.mjs';
+import { notePublishedLog } from '../../recovery/terminal.mjs';
 import { probeCommand } from '../runtime/probe-deadline.mjs';
 import { interruptibleDelay } from '../runtime/interruptible-sleep.mjs';
 import { repositoryUrl as hostingRepositoryUrl, pullUrlFor as hostingPullUrl, issueUrlFor as hostingIssueUrl } from '../git-hosting/context.mjs';
@@ -28,7 +31,7 @@ import { emitSolveProgress, getLastSolveProgress } from '../cli/solve/progress.m
 // Issue #2189: bracket the log-upload phase with resource samples. The incident
 // log's last sample was `after_agent`, ten minutes before the heap OOM, so the
 // phase that actually died left no telemetry at all.
-import { recordResourceSnapshot, RESOURCE_PHASE_LOG_UPLOAD_START, RESOURCE_PHASE_LOG_UPLOAD_END } from '../cli/solve/resource-diagnostics.mjs';
+import { recordResourceSnapshot, RESOURCE_PHASE_LOG_UPLOAD_START, RESOURCE_PHASE_LOG_UPLOAD_END } from '../cli/solve/resource-sampling.mjs';
 import { formatResetTimeWithRelative } from '../limits/usage-limit.mjs'; // See: https://github.com/link-assistant/hive-mind/issues/1236
 // Import model info helpers (Issue #1225)
 import { isAntigravityTool } from '../agents/antigravity/runtime.mjs';
@@ -51,8 +54,7 @@ import { isInstallationToken, repositoryWriteAccess } from './repositories/write
 import { buildGitHubPullRequestUrl, buildGitHubPullRequestUrlOrNull, isGitHubUrlType, normalizeGitHubUrl } from './urls/url-parser.mjs';
 export { buildGitHubPullRequestUrl, buildGitHubPullRequestUrlOrNull, isGitHubUrlType, normalizeGitHubUrl, parseGitHubUrl };
 // Issue #1625: Named marker constants (single source of truth) + in-memory tracking for tool-posted comments. See lib/github/comments/tool-comments.mjs for design.
-import { hasNetworkEof } from '../runtime/errors/transient-errors.mjs';
-import { SOLUTION_DRAFT_LOG_MARKER, SOLUTION_DRAFT_FAILED_MARKER, SOLUTION_DRAFT_FINISHED_WITH_ERRORS_MARKER, USAGE_LIMIT_REACHED_MARKER, NOW_WORKING_SESSION_IS_ENDED_MARKER, postTrackedComment, postTrackedCommentFromFile, buildSessionEndFooter, monitoringFollowsSession } from './comments/tool-comments.mjs';
+import { SOLUTION_DRAFT_LOG_MARKER, SOLUTION_DRAFT_FAILED_MARKER, SOLUTION_DRAFT_FINISHED_WITH_ERRORS_MARKER, USAGE_LIMIT_REACHED_MARKER, NOW_WORKING_SESSION_IS_ENDED_MARKER, postTrackedComment, buildSessionEndFooter, monitoringFollowsSession } from './comments/tool-comments.mjs';
 export const maskGitHubToken = maskToken; // Alias for backward compatibility
 export const escapeCodeBlocksInLog = logContent => logContent.replace(/```/g, '\\`\\`\\`'); // Escape ``` in logs
 // Issue #2189: the old "too large" message always rendered megabytes, so a 200 KB
@@ -510,8 +512,8 @@ let lastLogAttachOutcome = { attached: false, failureCommentPosted: false };
 export const getLastLogAttachOutcome = () => ({ ...lastLogAttachOutcome });
 
 // Remember a lost log comment response across the final upload safety net.
-let uncertainLogComment = null;
-const logCommentKey = options => [options.owner, options.repo, options.targetType, options.targetNumber, options.logFile, global.aiSessionsFinished || 0].join(':');
+const uncertainLogComments = new Set();
+const pendingLogComments = new Map();
 
 /**
  * Attach the session log to a pull request or issue.
@@ -528,26 +530,41 @@ export async function attachLogToGitHub(options) {
   if (options.memoryAttachment) return attachLogToGitHubOnce(options);
   // The safety net can run immediately after a lost POST reply. Do not send
   // the same session log again when the first comment may already exist.
-  const key = logCommentKey(options);
-  if (key === uncertainLogComment) {
-    await options.log('⚠️  Previous log comment delivery is unconfirmed after EOF. Skipping a possible duplicate.');
+  const coveredSessions = global.aiSessionsFinished || 0;
+  const key = JSON.stringify([currentHost().name, options.owner, options.repo, options.targetType, String(options.targetNumber), options.logFile, coveredSessions]);
+  if (uncertainLogComments.has(key)) {
+    await options.log('⚠️  Previous log delivery is unconfirmed. Skipping a possible duplicate.');
     return false;
   }
+  const pendingKey = JSON.stringify([key, options.sessionId, options.errorMessage, options.isUsageLimit, options.leadingSection, options.customTitle, options.monitoringContinues]);
+  if (pendingLogComments.has(pendingKey)) return pendingLogComments.get(pendingKey);
+  const job = attachSessionLog(options, key, coveredSessions);
+  pendingLogComments.set(pendingKey, job);
+  try {
+    return await job;
+  } finally {
+    pendingLogComments.delete(pendingKey);
+  }
+}
+
+async function attachSessionLog(options, key, coveredSessions) {
   // Issue #2563: every upload renders cost estimation, context and tokens usage and models used, also when its caller has no usage data.
   rememberLogUsage(options);
   lastLogAttachOutcome = { attached: false, failureCommentPosted: false };
-  const outcome = { uploadFailureCommentPosted: false };
+  const outcome = { uploadFailureCommentPosted: false, key };
+  const snapshot = withLatestLogUsage(options);
   // Issue #4091: the size this upload covers (an interrupt uploads only what came after it), and a phase marker for the Telegram status.
   const coveredBytes = options?.logFile ? await statLogSize(options.logFile) : null;
   const progress = getLastSolveProgress();
   if (progress && !['waiting-limits', 'verifying', 'sleeping', 'finished'].includes(progress.phase)) emitSolveProgress({ phase: 'uploading-log', since: new Date().toISOString() });
-  const attached = await attachLogToGitHubOnce(withLatestLogUsage(options), outcome);
+  const attached = await attachLogToGitHubOnce(snapshot, outcome);
   if (attached === true && coveredBytes != null) noteUploadedLogSize(options.logFile, coveredBytes);
+  if (attached === true) recordLogAttached(global, coveredSessions);
+  if (coveredSessions !== (global.aiSessionsFinished || 0)) return attached;
   lastLogAttachOutcome = { attached: attached === true, failureCommentPosted: Boolean(options?.errorMessage) && !options?.isUsageLimit && (attached === true || outcome.uploadFailureCommentPosted) };
   global.latestLogAttachFailed = attached !== true;
   // Issue #2400: once the log is attached, a later failure is news again.
   if (attached === true) forgetLogUploadFailureReports(options);
-  if (attached === true) recordLogAttached();
   return attached;
 }
 
@@ -593,6 +610,18 @@ async function attachLogToGitHubOnce(options, outcome = {}) {
   const sessionEndFooter = isUsageLimit && isAutoResumeEnabled ? '' : buildSessionEndFooter({ monitoringContinues });
   const targetName = targetType === 'pr' ? 'Pull Request' : 'Issue';
   let uploadPhaseEntered = false;
+  async function sampleUpload(phase, label) {
+    try {
+      await recordResources({ phase, log, label });
+    } catch {
+      // A diagnostic sink can itself fail, including the logger used for samples.
+      try {
+        await log(`  Resource sample unavailable for ${phase}`, { verbose: true });
+      } catch {
+        // Keep the upload receipt authoritative when both diagnostics fail.
+      }
+    }
+  }
   // Issue #2301: every path that leaves the pull request without the log says so there, instead of posting nothing.
   const failureAction = normalizeFailureActionSection(failureActionSection ?? buildIssueFailureActionSection(targetType));
   const failureReport = { logSizeBytes: 0, isPublic: false, attempts: null, failureAction: errorMessage ? failureAction : '' };
@@ -628,7 +657,7 @@ async function attachLogToGitHubOnce(options, outcome = {}) {
     // heap climbing against its own limit instead of guessing from a machine
     // that still had 10 GB of RAM free.
     uploadPhaseEntered = true;
-    await recordResources({ phase: RESOURCE_PHASE_LOG_UPLOAD_START, log, label: `log upload start, ${formatLogSizeForHumans(logStats.size)} log` });
+    await sampleUpload(RESOURCE_PHASE_LOG_UPLOAD_START, `log upload start, ${formatLogSizeForHumans(logStats.size)} log`);
     // Issue #1173: gh-upload-log handles large files; skip inline comment for files > fileMaxSize
     const useLargeFileMode = logStats.size > githubLimits.fileMaxSize;
     if (useLargeFileMode && verbose) {
@@ -640,7 +669,7 @@ async function attachLogToGitHubOnce(options, outcome = {}) {
     let modelUsageForComment = null;
     if (!isAntigravityTool(tool) && totalCostUSD === null && sessionId && tempDir && !errorMessage) {
       try {
-        const { calculateSessionTokens } = await import('../agents/tools/claude.mjs');
+        const { calculateSessionTokens } = await import('../agents/claude/runtime/session-tokens.mjs');
         const tokenUsage = await calculateSessionTokens(sessionId, tempDir, resultModelUsage);
         if (tokenUsage) {
           if (tokenUsage.totalCostUSD !== null && tokenUsage.totalCostUSD !== undefined) {
@@ -751,9 +780,8 @@ async function attachLogToGitHubOnce(options, outcome = {}) {
         // Check if repository is public or private Issue #1173: Use public upload for public repos, private for private repos
         let isPublicRepo = false;
         try {
-          const repoVisibilityResult = await $(QUIET_PROBE)`gh api repos/${owner}/${repo} --jq .visibility`;
-          if (repoVisibilityResult.code === 0) {
-            const visibility = repoVisibilityResult.stdout.toString().trim();
+          const visibility = await readLogVisibility($, owner, repo);
+          if (visibility) {
             isPublicRepo = visibility === 'public';
             if (verbose) {
               await log(`  🔍 Repository visibility: ${visibility}, log upload will be ${isPublicRepo ? 'public' : 'private'}`, { verbose: true });
@@ -790,6 +818,8 @@ async function attachLogToGitHubOnce(options, outcome = {}) {
           ...(uploadRetryDelaysMs ? { retryDelaysMs: uploadRetryDelaysMs, partRetryDelaysMs: uploadRetryDelaysMs } : {}),
         });
         failureReport.attempts = uploadResult.attempts;
+        failureReport.sanitizationBlocked = uploadResult.sanitizationBlocked;
+        if (uploadResult.uncertain && outcome.key) uncertainLogComments.add(outcome.key);
         if (uploadResult.success) {
           // Use rawUrl for direct file access (single chunk) or url for repository (multiple chunks) Requirements: 1 chunk = direct raw link, >1 chunks = repo link Private repository raw URLs can contain short-lived tokens, so keep private uploads on the stable repository/tree page URL.
           const logUrl = selectLogUploadUrl({ uploadResult, isPublicRepo });
@@ -865,16 +895,9 @@ ${logLinks('View complete solution draft log')}
 ${sessionEndFooter}`;
           }
           if (leadingSection) logUploadComment = `${leadingSection}\n\n${logUploadComment}`;
-          const tempCommentFile = `/tmp/log-upload-comment-${targetType}-${Date.now()}.md`;
-          await writeSanitizedPublicationFile(tempCommentFile, logUploadComment);
-          // Issue #1625: post via postTrackedCommentFromFile so the returned comment ID is registered in-memory and excluded from the "did the AI post anything?" check.
-          let posted;
-          try {
-            posted = await postTrackedCommentFromFile({ $, owner, repo, targetNumber, targetType, bodyFile: tempCommentFile });
-          } finally {
-            await fs.unlink(tempCommentFile).catch(() => {});
-          }
+          const posted = await postTrackedComment({ $, owner, repo, targetNumber, targetType, body: logUploadComment, verifyReceipt: true });
           if (posted.ok) {
+            await notePublishedLog(options, posted);
             const status = getLogUploadTerminalStatus({ errorMessage, errorDuringExecution, isUsageLimit });
             await log(`  ${status.emoji} ${status.label} uploaded to ${targetName} as ${isPublicRepo ? 'public' : 'private'} ${uploadTypeLabel}${chunkInfo}${posted.commentId ? ` (comment id=${posted.commentId})` : ''}`);
             await log(`  🔗 Log URL: ${logUrl}`);
@@ -883,7 +906,7 @@ ${sessionEndFooter}`;
             global.logAttachedToGitHub = true;
             return true;
           } else {
-            if (hasNetworkEof(posted.stderr)) uncertainLogComment = logCommentKey(options);
+            if (outcome.key) uncertainLogComments.add(outcome.key);
             await log(`  ❌ Failed to post comment with log link: ${posted.stderr?.toString() || 'unknown error'}`);
             return false;
           }
@@ -907,7 +930,7 @@ ${sessionEndFooter}`;
       }
     } else {
       // Comment fits within limit
-      const regularOk = await attachRegularComment(options, logComment);
+      const regularOk = await attachRegularComment(options, logComment, outcome);
       // Issue #1952: see note above — mark a successful attach for the --attach-logs safety net.
       if (regularOk) {
         global.logAttachedToGitHub = true;
@@ -924,41 +947,26 @@ ${sessionEndFooter}`;
     // Issue #2189: the closing sample must run on every exit path, including the
     // failure ones — an upload that died half way through is exactly the case
     // whose memory profile we need.
-    if (uploadPhaseEntered) {
-      try {
-        await recordResources({ phase: RESOURCE_PHASE_LOG_UPLOAD_END, log, label: 'log upload end' });
-      } catch {
-        /* telemetry must never change the outcome of the upload */
-      }
-    }
+    if (uploadPhaseEntered) await sampleUpload(RESOURCE_PHASE_LOG_UPLOAD_END, 'log upload end');
   }
 }
 /**
  * Helper to attach a regular comment when it fits within limits
  */
-async function attachRegularComment(options, logComment) {
+async function attachRegularComment(options, logComment, outcome) {
   const fs = (await use('fs')).promises;
   const { targetType, targetNumber, owner, repo, $, log, logFile, errorMessage, errorDuringExecution, isUsageLimit } = options;
   const targetName = targetType === 'pr' ? 'Pull Request' : 'Issue';
-  const ghCommand = targetType === 'pr' ? 'pr' : 'issue';
-  void ghCommand;
   const logStats = await fs.stat(logFile);
-  const tempFile = `/tmp/log-comment-${targetType}-${Date.now()}.md`;
-  await writeSanitizedPublicationFile(tempFile, logComment);
-  // Issue #1625: track the posted comment ID so it's excluded from the AI-authored-comment check in --auto-attach-solution-summary.
-  let posted;
-  try {
-    posted = await postTrackedCommentFromFile({ $, owner, repo, targetNumber, targetType, bodyFile: tempFile });
-  } finally {
-    await fs.unlink(tempFile).catch(() => {});
-  }
+  const posted = await postTrackedComment({ $, owner, repo, targetNumber, targetType, body: logComment, verifyReceipt: true });
   if (posted.ok) {
+    await notePublishedLog(options, posted);
     const status = getLogUploadTerminalStatus({ errorMessage, errorDuringExecution, isUsageLimit });
     await log(`  ${status.emoji} ${status.label} uploaded to ${targetName} as comment${posted.commentId ? ` (id=${posted.commentId})` : ''}`);
     await log(`  📊 Log size: ${Math.round(logStats.size / 1024)}KB`);
     return true;
   } else {
-    if (hasNetworkEof(posted.stderr)) uncertainLogComment = logCommentKey(options);
+    if (outcome.key) uncertainLogComments.add(outcome.key);
     await log(`  ❌ Failed to upload log to ${targetName}: ${posted.stderr?.toString() || 'unknown error'}`);
     return false;
   }
@@ -1142,6 +1150,22 @@ export async function fetchProjectIssues(projectNumber, owner, statusFilter) {
 }
 // Re-export batch operations from separate module
 export const batchCheckPullRequestsForIssues = batchCheckPRs;
+// A failed or partial read can still contain a syntactically valid object.
+function viewResult(result, number, fields) {
+  const stdout = result.stdout?.toString() ?? '';
+  const stderr = result.stderr?.toString() ?? '';
+  let data = null;
+  if (completeGitOutput(result) && !stderr.includes('Could not resolve')) {
+    try {
+      const record = JSON.parse(stdout);
+      const checkNumber = fields.split(',').includes('number') || record?.number !== undefined;
+      if (record && typeof record === 'object' && !Array.isArray(record) && Object.keys(record).length && record.error == null && (record.errors == null || (Array.isArray(record.errors) && !record.errors.length)) && (!checkNumber || record.number === Number(number))) data = record;
+    } catch {
+      // Leave data unavailable and return an explicit failure to the caller.
+    }
+  }
+  return { code: data ? 0 : result.code || 1, stdout, stderr, output: stdout + stderr, data, captureStatus: result.captureStatus, signal: result.signal };
+}
 /**
  * Universal function to view a pull request using gh pr view
  * @param {Object} options - Configuration options
@@ -1151,27 +1175,10 @@ export const batchCheckPullRequestsForIssues = batchCheckPRs;
  * @param {string} [options.jsonFields='headRefName,body,number,mergeStateStatus,state,headRepositoryOwner'] - JSON fields to return
  * @returns {Promise<{code: number, stdout: string, stderr: string, data: Object|null}>}
  */
-export async function ghPrView({ prNumber, owner, repo, signal = AbortSignal.timeout(BOT_GH_QUERY_TIMEOUT_MS), jsonFields = 'headRefName,body,number,mergeStateStatus,state,headRepositoryOwner' }) {
+export async function ghPrView({ prNumber, owner, repo, run = $, signal = AbortSignal.timeout(BOT_GH_QUERY_TIMEOUT_MS), jsonFields = 'headRefName,body,number,mergeStateStatus,state,headRepositoryOwner' }) {
   try {
-    const prResult = await probeCommand($, { ...QUIET_PROBE, signal })`gh pr view ${prNumber} --repo ${owner}/${repo} --json ${jsonFields}`;
-    const stdout = prResult.stdout.toString();
-    const stderr = prResult.stderr?.toString() ? prResult.stderr.toString() : '';
-    const code = prResult.code || 0;
-    let data = null;
-    if (code === 0 && stdout && !(stderr && stderr.includes('Could not resolve'))) {
-      try {
-        data = JSON.parse(stdout);
-      } catch {
-        // If JSON parsing fails, data remains null
-      }
-    }
-    return {
-      code,
-      stdout,
-      stderr,
-      data,
-      output: stdout + stderr,
-    };
+    const prResult = await probeCommand(run, { ...QUIET_PROBE, signal })`gh pr view ${prNumber} --repo ${owner}/${repo} --json ${jsonFields}`;
+    return viewResult(prResult, prNumber, jsonFields);
   } catch (error) {
     return {
       code: error.code || 1,
@@ -1191,27 +1198,10 @@ export async function ghPrView({ prNumber, owner, repo, signal = AbortSignal.tim
  * @param {string} [options.jsonFields='number,title'] - JSON fields to return
  * @returns {Promise<{code: number, stdout: string, stderr: string, data: Object|null}>}
  */
-export async function ghIssueView({ issueNumber, owner, repo, jsonFields = 'number,title' }) {
+export async function ghIssueView({ issueNumber, owner, repo, run = $, jsonFields = 'number,title' }) {
   try {
-    const issueResult = await probeCommand($, { ...QUIET_PROBE, signal: AbortSignal.timeout(BOT_GH_QUERY_TIMEOUT_MS) })`gh issue view ${issueNumber} --repo ${owner}/${repo} --json ${jsonFields}`;
-    const stdout = issueResult.stdout.toString();
-    const stderr = issueResult.stderr?.toString() ? issueResult.stderr.toString() : '';
-    const code = issueResult.code || 0;
-    let data = null;
-    if (code === 0 && stdout && !(stderr && stderr.includes('Could not resolve'))) {
-      try {
-        data = JSON.parse(stdout);
-      } catch {
-        // If JSON parsing fails, data remains null
-      }
-    }
-    return {
-      code,
-      stdout,
-      stderr,
-      data,
-      output: stdout + stderr,
-    };
+    const issueResult = await probeCommand(run, { ...QUIET_PROBE, signal: AbortSignal.timeout(BOT_GH_QUERY_TIMEOUT_MS) })`gh issue view ${issueNumber} --repo ${owner}/${repo} --json ${jsonFields}`;
+    return viewResult(issueResult, issueNumber, jsonFields);
   } catch (error) {
     return {
       code: error.code || 1,
@@ -1267,7 +1257,7 @@ export async function detectRepositoryVisibility(owner, repo) {
   try {
     // Issue #1536: retry on transient network errors
     const visibilityResult = await ghCmdRetry(() => probeCommand($, { ...QUIET_PROBE, signal: AbortSignal.timeout(BOT_GH_QUERY_TIMEOUT_MS) })`gh api repos/${owner}/${repo} --jq .visibility`, { retryTruncatedReply: true, label: `visibility ${owner}/${repo}` });
-    if (visibilityResult.code === 0) {
+    if (completeGitOutput(visibilityResult) && ['public', 'private', 'internal'].includes(visibilityResult.stdout.toString().trim())) {
       const visibility = visibilityResult.stdout.toString().trim();
       const isPublic = visibility === 'public';
       if (global.verboseMode) {

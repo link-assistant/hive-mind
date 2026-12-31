@@ -14,8 +14,13 @@ set -euo pipefail
 echo "Testing that log files contain version and command at the start..."
 set +e
 timeout 30s ./src/cli/solve.mjs "https://example.com/not-a-github-repository" --dry-run --skip-tool-check --skip-claude-check 2>&1 | tee test-log-output.txt
-SOLVE_STATUS=${PIPESTATUS[0]}
+statuses=("${PIPESTATUS[@]}")
 set -e
+SOLVE_STATUS=${statuses[0]}
+if [ "${statuses[1]}" -ne 0 ]; then
+  echo "solve log capture failed with exit ${statuses[1]}" >&2
+  exit 1
+fi
 
 # Use a deterministic validation failure so the smoke test never depends on a
 # live fixture repository. The precise status/reason distinguishes that expected

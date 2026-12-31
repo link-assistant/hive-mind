@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Keep explicitly selected native storage on the verified adapter while the
-# stock CLI can be replaced independently by Bun.
+# The upstream tools do not implement split storage. Never fall back to a different account.
 set -eu
 tool=${0##*/}
 case "$tool" in
@@ -8,17 +7,15 @@ case "$tool" in
     if [[ ${HIVE_MIND_ALLOW_STOCK_CODEX-1} != 1 || -v CODEX_AUTH_HOME || -v HIVE_MIND_CODEX_AUTH_IDENTITY ||
           -v CODEX_ROLLOUT_HOME || -v CODEX_SESSION_INDEX_HOME ||
           -v CODEX_MESSAGE_HISTORY_HOME || -v CODEX_ROLLOUT_MAINTENANCE_HOME ]]; then
-      if [[ ! -x /home/box/.hive-native/bin/codex ]]; then
-        echo 'The selected Codex options require an image built with HIVE_MIND_BUILD_CUSTOM_CODEX=true.' >&2
-        exit 1
-      fi
-      exec /home/box/.hive-native/bin/codex "$@"
+      echo "Unsupported split Codex storage. Back up the selected profile, migrate it to CODEX_HOME and unset the split selectors." >&2
+      exit 1
     fi
+    hive_src=$(hive-source)
+    node "$hive_src/lib/agents/native/verify-image-command.mjs" "$tool" "/home/box/.bun/bin/$tool"
     case "${1-}" in
       -V|--version|-h|--help|update) exec /home/box/.bun/bin/codex "$@" ;;
     esac
     if [[ ${CODEX_HOME:-$HOME/.codex} == "$HOME/.codex" ]]; then
-      hive_src=$(dirname "$(dirname "$(readlink -f "$(command -v hive)")")")
       sqlite_config=$(node "$hive_src/codex-state/operator.mjs")
       export CODEX_SQLITE_HOME="$HOME/.codex/.hive-mind-sqlite"
       stock_args=(-c cli_auth_credentials_store=file
@@ -40,8 +37,11 @@ case "$tool" in
   gemini)
     if [[ -v GEMINI_AUTH_HOME || -v HIVE_MIND_GEMINI_AUTH_IDENTITY ||
           -v GEMINI_HISTORY_HOME || -v HIVE_MIND_GEMINI_HISTORY_IDENTITY ]]; then
-      exec /home/box/.hive-native/bin/gemini "$@"
+      echo "Unsupported split Gemini storage. Back up the selected profile, migrate it to ~/.gemini and unset the split selectors." >&2
+      exit 1
     fi
+    hive_src=$(hive-source)
+    node "$hive_src/lib/agents/native/verify-image-command.mjs" "$tool" "/home/box/.bun/bin/$tool"
     ;;
   opencode)
     case "${1-}" in

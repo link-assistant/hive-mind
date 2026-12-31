@@ -312,6 +312,8 @@ en
       exit
         code "exit code {{code}}"
       pending "pending"
+      untracked "untracked"
+      inventory "Cannot verify Docker tasks. Check daemon access."
       processing "processing"
       paused "paused"
       processes "{{count}} processes"
@@ -385,6 +387,14 @@ en
         chat "messages per chat, 1m"
         group "messages per group, 1m"
         other "other API requests, 1s"
+    stale "Stale estimate"
+    unknown "Unknown"
+    signedout "Signed out"
+    authenticated "Signed in"
+    telegram_current_chat "This chat · {{count}} messages in 1m"
+    telegram_retry_causes "Retries · transport {{transport}}, server {{server}}, throttle {{throttle}}"
+    busiest "Local estimate for the busiest group"
+    unmeasured "Reading unavailable. Check the metrics source."
     temporarily
       unavailable "{{provider}} limits are temporarily unavailable ({{reason}}). They will be retried on the next /limits call."
     trial
@@ -453,6 +463,7 @@ en
         only
           in
             groups "❌ The /queue command only works in group chats. Please add this bot to a group and make it an admin."
+      checking "🔎 Checking access and queue limits. Checks resume automatically after an API limit resets."
       disabled "❌ The solve command is disabled on this bot instance."
       rejected """
         ❌ Solve command rejected.
@@ -785,6 +796,15 @@ en
       waiting_for_ci_default_branch "⏳ Waiting for CI/CD on the default branch to finish..."
       issue_label "Issue"
     solve_progress
+      cloning "📥 Cloning repository"
+      clone_retry "⏳ Retrying clone"
+      clone_failed "❌ Clone failed"
+      reusing "📂 Reusing checkout"
+      fetching "📥 Fetching updates"
+      checkout "🔧 Preparing checkout"
+      last_transfer "Since last transfer update"
+      silent "No new progress reported"
+      clone_time "Clone time"
       awaiting_log "⏳ Awaiting log"
       watching "⏳ Monitoring"
       elapsed "⏳ Monitoring for {{minutes}}m {{seconds}}s"
@@ -803,6 +823,7 @@ en
         hive_incomplete "Hive session ended with issues still waiting; check the log for blockers"
         no_changes "Work session finished without changes; see the pull request comment for the reason"
         failed "Work session failed (exit code: {{exitCode}})"
+        setup_expired "Docker setup timed out before the command started (exit code 124)."
         command_not_found "command not found (the program the session was asked to run does not exist)"
         command_not_executable "command not executable (the program the session was asked to run cannot be executed)"
         merged_but_failed "Pull request merged, but the work session exited with code: {{exitCode}}"

@@ -33,8 +33,6 @@ Hive-mind поддерживает бесплатные модели от дву
 
 На 2026-12-09 в каталоге OpenCode Zen была `muse-ember-1.1-free` с нулевой ценой входных и выходных токенов. Модель `tinsel-alpha-free` больше не отображалась в публичном каталоге.
 
-На 2026-12-09 в каталоге OpenCode Zen была `muse-ember-1.1-free` с нулевой ценой входных и выходных токенов. Модель `tinsel-alpha-free` больше не отображалась в публичном каталоге.
-
 ## Исторический список моделей OpenCode Zen
 
 ### 2. opencode/minimax-m2.5-free
@@ -75,10 +73,11 @@ Hive-mind поддерживает бесплатные модели от дву
 
 ### 5. Другие бесплатные модели OpenCode Zen (Issue #2591)
 
-Бесплатно предоставляются живым каталогом OpenCode Zen на 2026-12-09. Каждый краткий псевдоним соответствует `opencode/<alias>` как для `--tool agent`, так и для `--tool opencode`:
+Бесплатно предоставляются живым каталогом OpenCode Zen на 2026-12-30. Каждый краткий псевдоним соответствует `opencode/<alias>` как для `--tool agent`, так и для `--tool opencode`:
 
 | Краткий псевдоним             | Идентификатор модели                   |
 | ----------------------------- | -------------------------------------- |
+| `crux-alpha-free`             | `opencode/crux-alpha-free`             |
 | `deepseek-v4.1-flash-free`    | `opencode/deepseek-v4.1-flash-free`    |
 | `flint-v1.1-free`             | `opencode/flint-v1.1-free`             |
 | `hy4-flash-free`              | `opencode/hy4-flash-free`              |

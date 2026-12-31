@@ -1,3 +1,6 @@
+import { optionEnd } from '../argument-normalization.mjs';
+import { partitionRawCliArgs } from '../option-forwarding.mjs';
+import { SOLVE_CLI_OPTION_DEFINITIONS } from '../solve/forwarded-args.mjs';
 import { parseCloudUrl } from '../../git-hosting/hosts.mjs';
 /**
  * Mode-agnostic `/fix` argument handling (issues #1733 and #2184).
@@ -57,10 +60,10 @@ export function parseFixRepository(value) {
     return null;
   }
 
-  pathPart = pathPart.replace(/\.git$/i, '').replace(/\/+$/, '');
+  pathPart = pathPart.replace(/\/+$/, '').replace(/\.git$/i, '');
 
-  const segments = pathPart.split('/').filter(Boolean);
-  if (segments.length !== 2) return null;
+  const segments = pathPart.split('/');
+  if (segments.length !== 2 || segments.some(part => /^\.+$/.test(part))) return null;
 
   const [owner, repo] = segments;
   if (!/^[A-Za-z0-9._-]+$/.test(owner) || !/^[A-Za-z0-9._-]+$/.test(repo)) return null;
@@ -103,6 +106,22 @@ export const FIX_CI_WAIT_DEFAULT_TIMEOUT_MINUTES = 60;
  */
 export const FIX_DEPENDABOT_WAIT_DEFAULT_TIMEOUT_MINUTES = 30;
 
+// A model, branch or workspace may look exactly like owner/repo. Use the
+// forwarded command's option definitions and move only the positional index.
+// A bare orchestrator switch is valid before a URL. Its optional endpoint
+// cannot itself be a repository.
+export function fixRepositoryIndex(args) {
+  const definitions = {
+    ...SOLVE_CLI_OPTION_DEFINITIONS,
+    'use-orchestrator': { type: 'boolean' },
+    isolation: { type: 'string' },
+    ...Object.fromEntries(FIX_OWNED_VALUE_FLAGS.map(flag => [flag.slice(2), { type: 'number' }])),
+  };
+  const { positionalIndexes } = partitionRawCliArgs(args.slice(0, optionEnd(args)), definitions);
+  const matches = positionalIndexes.filter(i => parseFixRepository(args[i]));
+  return matches.length === 1 ? matches[0] : -1;
+}
+
 function parseCiWaitTimeoutMinutes(value) {
   const text = String(value ?? '').trim();
   if (!/^\d+(?:\.\d+)?$/.test(text)) return null;
@@ -121,6 +140,7 @@ function parseCiWaitTimeoutMinutes(value) {
  */
 export function partitionFixArgs(rawArgs) {
   const args = Array.isArray(rawArgs) ? rawArgs : [];
+  const targetIndex = fixRepositoryIndex(args);
   const result = {
     repository: null,
     repositoryRaw: null,
@@ -219,8 +239,7 @@ export function partitionFixArgs(rawArgs) {
       result.version = true;
       continue;
     }
-    // First bare GitHub repository argument becomes the target.
-    if (!result.repository && !arg.startsWith('-')) {
+    if (index === targetIndex) {
       const repository = parseFixRepository(arg);
       if (repository) {
         result.repository = repository;

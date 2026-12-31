@@ -1,3 +1,5 @@
+import { sanitizeTerminalText } from '../logging/sanitize/credential-sanitization-core.mjs';
+import { interruptibleDelay } from '../runtime/interruptible-sleep.mjs';
 import { retryGitHubOperation } from './operation-retry.mjs';
 
 // Inject the shared logger and clock so the retry layer can load without
@@ -29,7 +31,7 @@ export function createCommandRetries({ log, sleep }) {
    */
   const ghRetry = async (fn, options = {}) => {
     const { maxAttempts = 3, delay = 1000, backoff = 2, label = 'gh command', retryTruncatedReply } = options;
-    return retryGitHubOperation(fn, { label, noun: '', maxAttempts, networkMaxAttempts: options.maxAttempts ?? Infinity, networkRetryBudgetMs: options.networkRetryBudgetMs, signal: options.signal, delayMs: delay, backoff, sharedBudget: true, retryTruncatedReply, sleep, log: retryLog(log), rateLimit: await sharedBudgetRateLimit(label) });
+    return retryGitHubOperation(fn, { label, noun: '', maxAttempts, networkMaxAttempts: options.maxAttempts ?? Infinity, networkRetryBudgetMs: options.networkRetryBudgetMs, signal: options.signal, delayMs: delay, backoff, sharedBudget: true, retryTruncatedReply, sleep, log: retryLog(log), rateLimit: await sharedBudgetRateLimit(label, options.signal) });
   };
 
   /**
@@ -38,7 +40,7 @@ export function createCommandRetries({ log, sleep }) {
    *
    * @param {string} label
    */
-  const sharedBudgetRateLimit = async label => {
+  const sharedBudgetRateLimit = async (label, signal) => {
     const { isRateLimitError, parseRateLimitReset, fetchNextRateLimitReset, computeRateLimitWait } = await import('./rate-limit.mjs');
     return {
       isRateLimited: isRateLimitError,
@@ -47,7 +49,8 @@ export function createCommandRetries({ log, sleep }) {
         const { waitMs, deadline, bufferMs, jitterMs } = computeRateLimitWait(reset);
         const resetSummary = reset ? `reset at ${reset.toISOString()}` : 'reset time unknown';
         await log(`⏳ ${label}: GitHub API rate limit hit (attempt ${attempt}/${maxAttempts}). Waiting ${Math.round(waitMs / 60000)} min (${resetSummary}; buffer ${Math.round(bufferMs / 60000)} min + jitter ${Math.round(jitterMs / 1000)}s) until ${deadline.toISOString()}.`, { level: 'warn' });
-        await sleep(waitMs);
+        if (signal) await interruptibleDelay(waitMs, { signal });
+        else await sleep(waitMs);
       },
     };
   };
@@ -97,11 +100,11 @@ export function createCommandRetries({ log, sleep }) {
       isFailedResult: isNonZeroResult,
       sleep,
       log: retryLog(log),
-      rateLimit: await sharedBudgetRateLimit(label),
+      rateLimit: await sharedBudgetRateLimit(label, options.signal),
       // Log stderr to log file for parity (issue #1536)
       afterAttempt: async ({ outcome, threw }) => {
         const stderr = threw ? '' : outcome?.stderr?.toString().trim();
-        if (stderr && outcome.code !== 0) await log(`   [stderr] ${stderr}`, { level: 'warn' });
+        if (stderr && outcome.code !== 0) await log(`   [stderr] ${sanitizeTerminalText(stderr)}`, { level: 'warn' });
       },
     });
   };
@@ -158,6 +161,7 @@ export function createCommandRetries({ log, sleep }) {
         // transport (repairing the gh state if needed) before the next attempt.
         if (description.category === 'github-anonymous-rate-limit') {
           const { ensureAuthenticatedGitTransport } = await import('./repositories/git-auth-transport.mjs');
+          if (options.signal?.aborted) throw options.signal.reason ?? new globalThis.DOMException('Operation cancelled', 'AbortError');
           await ensureAuthenticatedGitTransport({ log: logFn, repair: true, reason: `${label} rejected as unauthenticated` });
         }
       },

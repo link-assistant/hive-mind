@@ -294,7 +294,7 @@ export function parseResetTime(timeStr, tz = null, detectedAt = Date.now()) {
 
   const providerReset = parseProviderResetTime(timeStr.trim(), detectedAt);
   if (providerReset) return providerReset;
-  const now = dayjs();
+  const now = dayjs(detectedAt);
 
   // Normalize "Sept" to "Sep" for dayjs compatibility
   const normalized = timeStr.replace(/\bSept\b/gi, 'Sep');
@@ -330,40 +330,25 @@ export function parseResetTime(timeStr, tz = null, detectedAt = Date.now()) {
     }
   }
 
-  // Try time-only format: "8:00 PM" or "8:00PM"
-  const timeOnlyFormats = ['h:mm A', 'h:mmA'];
-
-  for (const format of timeOnlyFormats) {
-    let parsed;
-    if (tz) {
-      try {
-        parsed = dayjs.tz(normalized, format, tz);
-      } catch {
-        parsed = dayjs(normalized, format);
-      }
-    } else {
-      parsed = dayjs(normalized, format);
-    }
-
-    if (parsed.isValid()) {
-      // For time-only, set to today's date
-      parsed = parsed.year(now.year()).month(now.month()).date(now.date());
-
-      // Re-apply timezone after setting date components
-      if (tz) {
-        try {
-          const dateStr = parsed.format('YYYY-MM-DD HH:mm');
-          parsed = dayjs.tz(dateStr, tz);
-        } catch {
-          // Keep the parsed value
+  const clock = normalized.trim().match(/^(1[0-2]|0?[1-9]):([0-5]\d)\s*(am|pm)$/i);
+  if (clock) {
+    const hour = (Number(clock[1]) % 12) + (clock[3].toLowerCase() === 'pm' ? 12 : 0);
+    const zoned = ms => (tz ? dayjs(ms).tz(tz) : dayjs(ms));
+    try {
+      const local = zoned(detectedAt);
+      // Use UTC only as a calendar. Try both offsets around a transition,
+      // choosing the first future occurrence on a fold and skipping a gap.
+      const today = Date.UTC(local.year(), local.month(), local.date(), hour, Number(clock[2]));
+      for (let day = 0; day < 3; day++) {
+        const wall = today + day * 86400000;
+        const offsets = new Set([-1, 0, 1].map(delta => zoned(wall + delta * 86400000).utcOffset()));
+        for (const offset of [...offsets].sort((a, b) => b - a)) {
+          const instant = wall - offset * 60000;
+          if (instant >= detectedAt && zoned(instant).utcOffset() === offset) return zoned(instant);
         }
       }
-
-      // If the time is in the past today, assume tomorrow
-      if (parsed.isBefore(now)) {
-        parsed = parsed.add(1, 'day');
-      }
-      return parsed;
+    } catch {
+      if (tz) return parseResetTime(timeStr, null, detectedAt);
     }
   }
 

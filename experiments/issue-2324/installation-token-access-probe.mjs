@@ -12,7 +12,7 @@ const cases = [
 ];
 const results = [];
 for (const fixture of cases) {
-  const context = vm.createContext({ console, process: { env: { GH_TOKEN: fixture.token } } });
+  const context = vm.createContext({ console, AbortSignal: globalThis.AbortSignal, process: { env: { GH_TOKEN: fixture.token } } });
   // command-stream's `$` is called as a tag or, with options (issue #4221's QUIET_PROBE), as `$(options)` returning a tag.
   const run = async () => ({ code: 0, stdout: JSON.stringify(fixture.permissions), stderr: '' });
   const dollar = (first, ...rest) => (Array.isArray(first) ? run(first, ...rest) : run);
@@ -36,7 +36,7 @@ for (const fixture of cases) {
   synthetic('./lib/git-hosting/context.mjs', { currentHost: () => ({ name: 'github' }), repositoryUrl: (owner, repo) => 'https://github.com/' + owner + '/' + repo });
   synthetic('./lib/github/rate-limit.mjs', { wrapDollarWithGhRetry: dollar => dollar });
   synthetic('./lib.mjs', { log, ghCmdRetry });
-  synthetic('./lib/github/index.mjs', { detectRepositoryVisibility: async () => ({ isPublic: true }) });
+  synthetic('./lib/github/index.mjs', { detectRepositoryVisibility: async () => ({ isPublic: true, visibility: 'public' }) });
   const link = async (name, referrer) => {
     const url = new URL(name, referrer.identifier);
     if (!modules.has(url.href)) modules.set(url.href, new vm.SourceTextModule(readFileSync(url, 'utf8'), { context, identifier: url.href }));

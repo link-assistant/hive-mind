@@ -42,7 +42,7 @@ test('a recovered poll delivers a saved limits response without repeating its co
     if (offline) throw Object.assign(new Error('Client network socket disconnected before secure TLS connection was established'), { name: 'FetchError', code: 'ECONNRESET' });
     accepted.push(payload);
     sent.resolve();
-    return { message_id: 23, chat, message_thread_id: 15, reply_to_message: { message_id: 11 } };
+    return { message_id: 23, text: payload.text, chat, message_thread_id: 15, reply_to_message: { message_id: 11 } };
   });
   async function boot() {
     const bot = new Telegraf('fixture');

@@ -51,6 +51,10 @@ async function requestCatalogue(url, token, fetchImpl, timeoutMs) {
       traceModelResolution('configured Codex provider catalogue returned an error', { status: response.status });
       return null;
     }
+    if (payload?.error || payload?.success === false || (payload?.errors && (!Array.isArray(payload.errors) || payload.errors.length))) {
+      traceModelResolution('configured Codex provider reported a catalogue error');
+      return null;
+    }
     const native = Array.isArray(payload?.models);
     const entries = native ? payload.models : payload?.data;
     if (!Array.isArray(entries) || !entries.every(entry => modelId(native ? entry?.slug : entry?.id))) return null;

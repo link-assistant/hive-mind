@@ -5538,10 +5538,30 @@
     "reason": "Report effective memory and headroom subject to inherited limits and sibling usage. The CLI completes both probes before setting a failing exit status. Diagnostics go to stderr in JSON mode. Preserve immediate exit for library callers requesting it.",
     "test": "tests/issue-2838-container-budget.test.mjs"
   },
+  "src/models/aliases.mjs": {
+    "digest": "d9b7ff2951b83fd0b590a1d3",
+    "reason": "Family aliases preserve advertised spelling and version ordering. Optional traces are sanitized before logging and remain off by default.",
+    "test": "tests/codex-launch-4289.test.mjs"
+  },
   "src/models/catalog.mjs": {
     "digest": "1833be48fa52f76a0762cc0d",
     "reason": "Validate free short and qualified aliases for both OpenCode and Agent against the same published Zen catalogue, retaining historical names and defaults.",
     "test": "tests/model-catalogue-freshness-4162.test.mjs"
+  },
+  "src/models/codex-provider.mjs": {
+    "digest": "6b286ef2df56fd793c2b1894",
+    "reason": "Configured discovery distinguishes a known empty catalogue from invalid transport, redirects, error envelopes and malformed IDs. Failed reads use only the short cache and return no new model authority.",
+    "test": "tests/issue-4283-codex-provider.test.mjs"
+  },
+  "src/models/codex-selection.mjs": {
+    "digest": "087d05eaca86a671076410b8",
+    "reason": "Exclude previous attempts and stop cyclic provider fallback chains. A missing catalogue permits the explicitly configured model only, whereas a known empty result rejects defaults.",
+    "test": "tests/issue-4283-codex-provider.test.mjs"
+  },
+  "src/models/index.mjs": {
+    "digest": "55dcb74c09485623323919e1",
+    "reason": "An interrupted CLI, invalid catalogue or provider error does not publish partial model IDs. Invalidate the failed in-flight entry for a future probe. Optional metadata is nullable without implying a free model and invalid launch selections exit through the caller.",
+    "test": "tests/issue-4283-codex-provider.test.mjs"
   },
   "src/orchestrator/lib/client.mjs": {
     "digest": "ad18f2073182ab249e6ca1c5",
@@ -5628,14 +5648,24 @@
     "reason": "Match the Qwen fallback to the reviewed image version. Validate installed agents and refuse deployment on missing, unknown or mismatched versions.",
     "test": "tests/issue-3785-data-runtime-versions.test.mjs"
   },
+  "src/x-bot/lib/api.mjs": {
+    "digest": "5a79f62ae1819a262fb0a1fd",
+    "reason": "Read each mentions page under the network budget with stable cursor and valid IDs. Reject partial API errors and invalid paging. Paid replies need a matching text and post ID, with an ambiguous receipt left unconfirmed.",
+    "test": "tests/x-bot.test.mjs"
+  },
+  "src/x-bot/lib/commands.mjs": {
+    "digest": "19037b7d728a10b33bf069f0",
+    "reason": "Allow only an exact command, single unambiguous expansion, correct author and configured repository. Malformed command text is ignored before it can enter the queue.",
+    "test": "tests/x-bot.test.mjs"
+  },
   "src/x-bot/lib/journal-worker.mjs": {
     "digest": "66e4ea08bb6d73ab45f870b0",
     "reason": "Move journal work off the polling loop. Keep saved cursors and cooldowns across worker restarts. Distinguish absent environment files from other failures.",
     "test": "tests/x-bot.test.mjs"
   },
   "src/x-bot/lib/poller.mjs": {
-    "digest": "3b852c2803c9e09d97fa2575",
-    "reason": "Move journal work off the polling loop. Keep saved cursors and cooldowns across worker restarts. Distinguish absent environment files from other failures.",
+    "digest": "0abf6b0ede7cd48a34eb3a4f",
+    "reason": "Move journal work off the polling loop. Keep saved cursors and cooldowns across worker restarts. Distinguish absent environment files from other failures. The claimed paid write stays consumed on unknown delivery and the diagnostic omits raw response details.",
     "test": "tests/x-bot.test.mjs"
   },
   "src/youtrack/index.mjs": {

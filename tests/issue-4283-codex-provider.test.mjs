@@ -298,3 +298,39 @@ test('Telegram honors deployment and user choices ahead of Astra and the provide
   assert.equal(await validateRuntimeModelInArgs(local, 'codex', { env: { HIVE_MIND_DEFAULT_MODEL: 'gpt-6.1-sol' }, codexProvider: null }), null);
   assert.deepEqual(local, [target, '--model', 'gpt-6.1-sol', '--', '--model', 'prompt']);
 });
+
+test('a provider error envelope cannot authorize partial models on HTTP 200', async t => {
+  const { env } = await fixture(t, { payload: { ...nativeModels(catalogue), error: { message: 'unavailable' } } });
+  assert.equal((await getConfiguredCodexProvider({ env })).models, null);
+});
+test('configured fallback ignores cycles without retrying a previously attempted model', async () => {
+  const { selectConfiguredCodexFallback } = await import('../src/models/codex-selection.mjs');
+  let reads = 0;
+  const chain = {
+    get a() {
+      assert.ok(++reads <= 1);
+      return 'b';
+    },
+    b: 'a',
+  };
+  assert.equal(selectConfiguredCodexFallback({ models: [{ id: 'c' }] }, 'a', [], chain), 'c');
+});
+test('failed CLI catalogues are discarded and a fresh probe can recover', async t => {
+  const { getInstalledCodexModels, invalidateInstalledCodexModels } = await import('../src/models/index.mjs');
+  const original = process.env.CODEX_PATH;
+  const home = await mkdtemp(join(tmpdir(), 'cli-models-'));
+  const binary = join(home, 'codex');
+  t.after(async () => {
+    invalidateInstalledCodexModels();
+    if (original === undefined) delete process.env.CODEX_PATH;
+    else process.env.CODEX_PATH = original;
+    await rm(home, { recursive: true, force: true });
+  });
+  process.env.CODEX_PATH = binary;
+  invalidateInstalledCodexModels();
+  const install = payload => writeFile(binary, "#!/bin/sh\necho '" + JSON.stringify(payload) + "'\n", { mode: 0o700 });
+  await install({ error: 'partial', models: [{ slug: 'unconfirmed' }] });
+  assert.equal(await getInstalledCodexModels(), null);
+  await install({ models: [{ slug: 'verified' }] });
+  assert.deepEqual(await getInstalledCodexModels(), ['verified']);
+});

@@ -21,6 +21,7 @@ export function commandParser({ X_BOT_USERNAME: username, X_BOT_ID: botId, X_ALL
   });
 
   return mention => {
+    if (typeof mention?.text !== 'string') return null;
     const author = mention.author_id;
     if (!isId(author) || author === botId || (users.size && !users.has(author))) return null;
     const match = /^@(\w+)\s+solve\s+(\S+)$/i.exec(mention.text?.trim());
@@ -28,7 +29,12 @@ export function commandParser({ X_BOT_USERNAME: username, X_BOT_ID: botId, X_ALL
 
     // Bind the expansion to this command's exact token. Do not follow t.co
     // redirects or pass arbitrary flags, URL suffixes or repaired input on.
-    const link = mention.entities?.urls?.find(entity => entity.url === match[2])?.expanded_url ?? match[2];
+    const urls = mention.entities?.urls ?? [];
+    if (!Array.isArray(urls)) return null;
+    const matches = urls.filter(entity => entity?.url === match[2]);
+    if (matches.length > 1) return null;
+    const link = matches[0]?.expanded_url ?? match[2];
+    if (typeof link !== 'string') return null;
     if (/^https:\/\/(?:gitlab\.com|bitbucket\.org)\//i.test(link)) {
       const cloud = parseCloudUrl(link);
       if (!cloud?.valid || !['pull', 'issue'].includes(cloud.type)) return null;

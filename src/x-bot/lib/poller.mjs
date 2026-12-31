@@ -52,8 +52,8 @@ export async function openPoller({ directory, botId, sinceId = initialCursor(Dat
       try {
         await x.reply(mention, status);
         log(`[x-bot] Replied to ${mention} (${status})`);
-      } catch (error) {
-        log(`[x-bot] Reply to ${mention} unconfirmed, will not resend (${error.message})`);
+      } catch {
+        log(`[x-bot] Reply to ${mention} unconfirmed, will not resend`);
       }
     }
   }

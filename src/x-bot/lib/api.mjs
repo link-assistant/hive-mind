@@ -1,4 +1,4 @@
-import { fetchWithRetry } from '../../lib/network/retry.mjs';
+import { fetchJsonWithRetry } from '../../lib/network/retry.mjs';
 
 export const isId = value => typeof value === 'string' && /^[1-9]\d{0,18}$/.test(value);
 
@@ -20,9 +20,12 @@ export function xClient({ botId, token }, fetchImpl = globalThis.fetch) {
   if (!isId(botId) || !token?.trim()) throw new Error('Set X_BOT_ID and an OAuth 2.0 user X_ACCESS_TOKEN');
   const headers = { Authorization: `Bearer ${token}` };
   async function request(url, options = {}) {
-    const response = await fetchWithRetry(url, { headers, redirect: 'error', ...options }, { fetchImpl, retryRateLimit: false });
-    if (!response.ok) throw new Error(`X HTTP ${response.status}`);
-    return response.json();
+    const { response, data } = await fetchJsonWithRetry(url, { headers, redirect: 'error', ...options }, { fetchImpl, retryRateLimit: false });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error(`X HTTP ${response.status}`);
+    }
+    return data;
   }
 
   return {
@@ -37,24 +40,30 @@ export function xClient({ botId, token }, fetchImpl = globalThis.fetch) {
       const mentions = [];
       const tokens = new Set();
       for (;;) {
-        const { data = [], meta, errors } = await request(url);
-        if (errors?.length || !Array.isArray(data) || !data.every(item => isId(item.id))) throw new Error('Invalid X mentions response');
+        const { data, meta, errors, error } = (await request(url)) ?? {};
+        if (error || (errors && (!Array.isArray(errors) || errors.length))) throw new Error('Invalid X mentions response');
+        if (data === undefined && meta?.result_count === 0 && !meta.next_token) break;
+        if (!Array.isArray(data) || !data.every(item => isId(item?.id)) || (meta?.result_count !== undefined && meta.result_count !== data.length)) throw new Error('Invalid X mentions response');
         mentions.push(...data);
         const next = meta?.next_token;
-        if (!next) return mentions.sort((a, b) => a.id.length - b.id.length || a.id.localeCompare(b.id));
+        if (next == null) break;
+        if (typeof next !== 'string' || !next.trim()) throw new Error('Invalid X pagination token');
         if (tokens.has(next)) throw new Error('Repeated X pagination token');
         tokens.add(next);
         url.searchParams.set('pagination_token', next);
       }
+      return mentions.sort((a, b) => a.id.length - b.id.length || a.id.localeCompare(b.id));
     },
     async reply(mentionId, status) {
       const text = replyText(status);
       if (!text || !isId(mentionId)) throw new Error('Invalid reply');
-      await request('https://api.x.com/2/tweets', {
+      const result = await request('https://api.x.com/2/tweets', {
         method: 'POST',
         headers: { ...headers, 'Content-Type': 'application/json' },
         body: JSON.stringify({ text, reply: { in_reply_to_tweet_id: mentionId } }),
       });
+      if (!isId(result?.data?.id) || result.data.text !== text || result.error || (result.errors && (!Array.isArray(result.errors) || result.errors.length))) throw new Error('X reply unconfirmed');
+      return result.data.id;
     },
   };
 }

@@ -49,7 +49,9 @@ export function selectConfiguredCodexDefault({ model, models }) {
 export function selectConfiguredCodexFallback({ models }, model, previousModels, fallbackChain) {
   const tried = new Set([model, ...previousModels].filter(Boolean).map(codexVersionSpelling));
   const eligible = eligibleProviderIds(models).filter(id => !tried.has(codexVersionSpelling(id)));
-  for (let current = model; Object.hasOwn(fallbackChain, current);) {
+  const visited = new Set();
+  for (let current = model; Object.hasOwn(fallbackChain, current) && !visited.has(current);) {
+    visited.add(current);
     const candidate = fallbackChain[current];
     const advertised = findCodexModelId(candidate, eligible);
     if (advertised) return advertised;

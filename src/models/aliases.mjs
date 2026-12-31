@@ -11,12 +11,13 @@
  * live catalogue reported by an installed CLI (`codex debug models`), so a family
  * introduced after this release gets its alias without a code change.
  *
- * This is a leaf module with no imports so ./catalog.mjs and
+ * Keep imports independent of bootstrap so ./catalog.mjs and
  * ../lib/agents/codex/runtime/options.mjs can use it without the `use-m` bootstrap.
  *
  * @see https://github.com/link-assistant/hive-mind/issues/2591
  */
 
+import { sanitizeCredentialText } from '../lib/logging/sanitize/credential-sanitization-core.mjs';
 import { ANTIGRAVITY_MODEL_TIERS, parseAntigravityModelId } from '../lib/agents/antigravity/runtime.mjs';
 
 // gpt-<generation>-<family>: gpt-6-astra, gpt-6.1-sol, gpt-5.6-terra
@@ -246,5 +247,5 @@ export const isModelResolutionTraceEnabled = () => Boolean(process.env.HIVE_MIND
 
 export const traceModelResolution = (message, details = undefined) => {
   if (!isModelResolutionTraceEnabled()) return;
-  console.error(`[model-resolution] ${message}${details === undefined ? '' : ` ${JSON.stringify(details)}`}`);
+  console.error(sanitizeCredentialText(`[model-resolution] ${message}${details === undefined ? '' : ` ${JSON.stringify(details)}`}`));
 };

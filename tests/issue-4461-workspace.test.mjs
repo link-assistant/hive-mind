@@ -144,3 +144,48 @@ test('Compose runs one restoration before the installed solver even when command
   await runService();
   assert.doesNotMatch(await readFile(join(root, 'profiles'), 'utf8'), /--watch/);
 });
+
+test('image builds never publish an unverified opam after a denied release lookup', async t => {
+  const { root, put, invoke } = await workspace(t);
+  await put('uname', '#!/bin/sh\necho x86_64');
+  await put(
+    'curl',
+    `#!/bin/bash
+echo "$*" >> "$HOME/requests"
+case "$*" in
+  *releases/latest*|*releases/download/2.6.1/*) exit 22 ;;
+  *releases/assets/*) [[ -z "$DENY_API" ]] || exit 22 ;;
+esac
+while [[ "$1" != -o ]]; do shift || exit 1; done
+printf '#!/bin/sh\\ntouch "$HOME/ran"\\necho 2.6.1\\n' > "$2"`
+  );
+  for (const file of ['Dockerfile', 'Dockerfile.dind', 'coolify/Dockerfile']) {
+    const source = await readFile(file, 'utf8');
+    const [block] = source.match(/^ARG OPAM_VERSION=.+\nRUN --mount=type=bind,source=scripts\/install-image-opam\.sh,.+$/m);
+    await put(
+      'build',
+      block
+        .replace(/^ARG /m, '')
+        .replace(/^RUN (?:--mount=\S+ )?/m, '')
+        .replaceAll('/home/box', '"$HOME"')
+        .replace('/tmp/install-image-opam.sh', 'scripts/install-image-opam.sh')
+    );
+    await put('.local/bin/opam', 'previous');
+    await put('requests', '');
+    await assert.rejects(invoke('build'), /opam checksum verification failed/);
+    assert.equal(await readFile(join(root, '.local/bin/opam'), 'utf8'), 'previous');
+    await assert.rejects(stat(join(root, 'ran')), { code: 'ENOENT' });
+    const requests = (await readFile(join(root, 'requests'), 'utf8')).trim().split('\n');
+    assert.equal(requests.length, 2);
+    assert.ok(requests[0].includes('https://github.com/ocaml/opam/releases/download/2.6.1/opam-2.6.1-x86_64-linux'));
+    assert.ok(requests[1].includes('https://api.github.com/repos/ocaml/opam/releases/assets/618596372'));
+    assert.ok(requests[1].includes('Accept: application/octet-stream'));
+  }
+  await assert.rejects(invoke('build', { DENY_API: '1' }), { code: 22 });
+  assert.equal(await readFile(join(root, '.local/bin/opam'), 'utf8'), 'previous');
+  await assert.rejects(invoke('scripts/install-image-opam.sh', {}, ['unknown', root]), /Missing opam release checksums/);
+  await put('sha256sum', '#!/bin/sh\ngrep -q "^b533d393a6967150d6ef41cb3d71e147e93ecbabeb59e921aa412c0ae79ebe3d  "');
+  await invoke('build');
+  assert.equal((await stat(join(root, 'ran'))).isFile(), true);
+  assert.match(await readFile(join(root, '.local/bin/opam'), 'utf8'), /echo 2.6.1/);
+});

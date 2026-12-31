@@ -167,15 +167,15 @@
     "test": "tests/issue-4461-ci-gates.test.mjs"
   },
   "Dockerfile": {
-    "digest": "38273cd30a28d29e9a1ba423",
-    "reason": "Pin the stock Qwen release alongside the other image agents. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.2 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. Require stock Qwen Code 0.35.1 with the same CLI and supported Node runtime.",
+    "digest": "db2ee8bc6acc60fe5bd853fc",
+    "reason": "Pin the stock Qwen release alongside the other image agents. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.2 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. Require stock Qwen Code 0.35.1 with the same CLI and supported Node runtime. Track the reviewed opam release across all three images.",
     "test": "tests/test-issue-2187-current-dependency-pins.mjs"
   },
   "Dockerfile.dind": {
-    "digest": "665bc467069ea2a8e401a80a",
+    "digest": "eaf5817db5bb44a55a0e32b5",
     "upstream": "https://github.com/link-foundation/box/issues/133",
     "affected": "Older box-dind snapshots without PR 134 and standalone containerd PID files",
-    "reason": "Use the reviewed stock Qwen release. Only remove stale daemon PID records before boot, with the separate dind-stale-pid-cleanup-3214 regression. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.2 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release. Delegate the two managed PID files to the installed Box entrypoint when its upstream fix is present. Retain scoped compatibility cleanup for older bases and standalone containerd. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. Require stock Qwen Code 0.35.1 with the same CLI and supported Node runtime.",
+    "reason": "Use the reviewed stock Qwen release. Only remove stale daemon PID records before boot, with the separate dind-stale-pid-cleanup-3214 regression. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.2 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release. Delegate the two managed PID files to the installed Box entrypoint when its upstream fix is present. Retain scoped compatibility cleanup for older bases and standalone containerd. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. Require stock Qwen Code 0.35.1 with the same CLI and supported Node runtime. Track the reviewed opam release across all three images.",
     "test": "tests/test-issue-2187-current-dependency-pins.mjs",
     "removeWhen": "Retire older custom bases and verify both restart and snapshot recovery for standalone as well as managed records without the wrapper.",
     "fixed": "https://github.com/link-foundation/box/blob/v2.10.7/ubuntu/24.04/dind/dind-entrypoint.sh#L372-L391"
@@ -201,8 +201,8 @@
     "test": "tests/issue-4461-repository-operations.test.mjs"
   },
   "coolify/Dockerfile": {
-    "digest": "512267cd3ac35f6a0983ef2b",
-    "reason": "Check the same reviewed Qwen distribution as standard and DinD. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.2 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. Require stock Qwen Code 0.35.1 with the same CLI and supported Node runtime.",
+    "digest": "38a71dcf6d8f51c18772c854",
+    "reason": "Check the same reviewed Qwen distribution as standard and DinD. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.2 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. Require stock Qwen Code 0.35.1 with the same CLI and supported Node runtime. Track the reviewed opam release across all three images.",
     "test": "tests/test-issue-2187-current-dependency-pins.mjs"
   },
   "coolify/docker-compose.yml": {
@@ -950,6 +950,11 @@
     "digest": "d23195f69ad8ce7905695ef5",
     "reason": "Reuse both installed OCR languages only after a successful language listing. Missing or unreadable data triggers the signed Ubuntu install including additional requested packages. Preserve transaction errors before cleanup.",
     "test": "tests/ci-apt-4350.test.mjs"
+  },
+  "scripts/install-image-opam.sh": {
+    "digest": "785755debc67ec6239fcf501",
+    "reason": "Retry only transient reads and fall back once to the release asset API. Require the pinned Linux digest and version before replacing opam. A denial or mismatch leaves the existing binary intact.",
+    "test": "tests/issue-4461-workspace.test.mjs"
   },
   "scripts/install-image-package.sh": {
     "digest": "f43ebdba8625820f2180abd0",
@@ -3687,8 +3692,8 @@
     "removeWhen": "Retire the group stall check after the hosted service refreshes an existing grouped PR with newly outdated dependencies across scheduled runs. Keep the repository review deadline independent."
   },
   "src/lib/github/automation/dependency-freshness.mjs": {
-    "digest": "6f29cc0e18d18239dc14e0ed",
-    "reason": "Compare deployment tool versions with the resolved inventory. Reject unreviewed changes even when a tool is installed outside the main lock.",
+    "digest": "18d0532e92e9d96319c9d574",
+    "reason": "Compare deployment tool versions with the resolved inventory. Reject unreviewed changes even when a tool is installed outside the main lock. Track the reviewed opam release across all three images.",
     "test": "tests/issue-4461-dependencies.test.mjs"
   },
   "src/lib/github/automation/dispatch-checks.mjs": {

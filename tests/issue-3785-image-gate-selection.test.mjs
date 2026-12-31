@@ -33,6 +33,7 @@ test('the real detector requires image checks for packaged runtime and gate upda
     ['scripts/install-image-formal-ai-ocr.sh', true],
     ['scripts/install-image-ubuntu.sh', true],
     ['scripts/install-image-package.sh', true],
+    ['scripts/install-image-opam.sh', true],
     ['scripts/install-image-ripgrep.mjs', true],
     ['scripts/verify-dind-exec-defaults.sh', true],
     ['experiments/issue-3785/probe-formal-ai-codex-auth.mjs', true],

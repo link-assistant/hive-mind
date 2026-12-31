@@ -240,6 +240,7 @@ const ARG_SOURCES = {
   HIVE_MIND_NODE_VERSION: { kind: 'node', name: 'nodejs/node' },
   HIVE_MIND_VERSION: { kind: 'npm', name: '@link-assistant/hive-mind' },
   LINK_CLI_VERSION: { kind: 'crate', name: 'link-cli' }, // Issue #4143: `clink` for the bot state doublets store
+  OPAM_VERSION: { kind: 'github', name: 'ocaml/opam' },
   OPENCODE_VERSION: { kind: 'npm', name: '@opencode/cli' },
   QWEN_CODE_VERSION: { kind: 'npm', name: '@qwen-code/qwen-code' },
   START_COMMAND_VERSION: { kind: 'npm', name: 'start-command' },

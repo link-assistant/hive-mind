@@ -254,16 +254,8 @@ RUN clink --version
 # --- Install opam binary ---
 # The Box full image includes the Rocq/Coq opam switch data. Keep an explicit
 # opam binary in ~/.local/bin so verification and interactive use are stable.
-RUN mkdir -p /home/box/.local/bin && \
-    ARCH="$(uname -m)" && \
-    case "$ARCH" in \
-      x86_64)  OPAM_ARCH="x86_64" ;; \
-      aarch64) OPAM_ARCH="arm64" ;; \
-      *)       OPAM_ARCH="$ARCH" ;; \
-    esac && \
-    OPAM_TAG=$(curl -fsSIL --retry 3 --retry-all-errors --connect-timeout 15 --max-time 120 -o /dev/null -w '%{url_effective}' https://github.com/ocaml/opam/releases/latest | sed 's|.*/||') && \
-    curl -fsSL --retry 3 --retry-all-errors --connect-timeout 15 --max-time 120 "https://github.com/ocaml/opam/releases/download/${OPAM_TAG}/opam-${OPAM_TAG}-${OPAM_ARCH}-linux" -o /home/box/.local/bin/opam && \
-    chmod +x /home/box/.local/bin/opam
+ARG OPAM_VERSION=2.6.1
+RUN --mount=type=bind,source=scripts/install-image-opam.sh,target=/tmp/install-image-opam.sh,readonly bash /tmp/install-image-opam.sh "$OPAM_VERSION" /home/box/.local/bin
 
 # --- AI-specific packages installation ---
 # These are the tools that differentiate hive-mind from the generic Box image

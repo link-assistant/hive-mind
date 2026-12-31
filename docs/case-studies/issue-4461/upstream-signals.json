@@ -101,9 +101,9 @@
   },
   "QwenLM/qwen-code": {
     "releases": [
+      ["sdk-typescript-v0.1.66", "c97920162703259a0e06"],
       ["v0.35.1", "36cada9caf74449dafcc"],
-      ["v0.35.0-nightly.20261230.f36ce0fa", "54b1b9958a0cabb9fb09"],
-      ["bun-aot-preview-v0.35.0", "b7b1d8c65f1998931284"]
+      ["v0.35.0-nightly.20261230.f36ce0fa", "54b1b9958a0cabb9fb09"]
     ],
     "issues": [
       [187, "56f224a33e782eec379e"],
@@ -2543,6 +2543,20 @@
       ["v0.6.3", "1d3620201188bc15c882"]
     ],
     "issues": [[105, "c87cae48f7c57bb316f7"]]
+  },
+  "ocaml/opam": {
+    "releases": [
+      ["2.6.1", "37a0f37c8e15b989eaa6"],
+      ["2.6.0", "30e55301b8bf570dc6a3"],
+      ["2.6.0-rc1", "3dfc3ac4e3590a69d577"]
+    ],
+    "issues": [
+      [3766, "22938f72bb5649c66beb"],
+      [5395, "d994ef85575b4eec9a26"],
+      [2976, "011055710992069078b1"],
+      [3537, "d87a25f1c61bb6a41bde"],
+      [6427, "d659759a7eeb0ff88417"]
+    ]
   },
   "oven-sh/bun": {
     "releases": [

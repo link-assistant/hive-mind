@@ -777,3 +777,11 @@ On 969d09978 inject ENOSPC into synchronous and asynchronous audit appends for b
 ### Checks on 075f8582a
 
 The [Docker preflight](https://github.com/link-assistant/hive-mind/actions/runs/52883802169/job/163719261189) again reported two Docker Hub cancellation denials at lines 267–268. Both uploads remain unconfirmed. The [upstream comparison](https://github.com/link-assistant/hive-mind/actions/runs/52883810243) reported no changes among mapped sources. The missing @dotenvx/providers source remains open.
+
+### Image verification on 3a903b978
+
+The [Coolify build](https://github.com/link-assistant/hive-mind/actions/runs/52885290032/job/163723788734) logged HTTP 403 at lines 2659–2667 and exited at 2697. The pipeline took the successful status of sed after curl failed to resolve the release. It tried another download and wrote directly to the target. The [same image definition passed previously](https://github.com/link-assistant/hive-mind/actions/runs/52883802169/job/163718736999). The logs do not establish why GitHub denied the request.
+
+Run the unverified opam case in tests/issue-4461-workspace.test.mjs with a denied redirect and a second endpoint returning executable test bytes. The old build succeeded. All three definitions now reject mismatched bytes without execution or replacement. The synthetic API fallback, rejection and success cases passed. An independent Linux x86_64 public download passed the real digest and reported 2.6.1. Other architectures have published digests but were not executed locally. All 47 focused checks passed and the freshness gate accepted 253 of 254 declarations with the router exception in #3395.
+
+The [registry preflight](https://github.com/link-assistant/hive-mind/actions/runs/52885299384/job/163724843662) again reported authorization failures at lines 277–278. Success of an image build cannot establish removal of an earlier upload.

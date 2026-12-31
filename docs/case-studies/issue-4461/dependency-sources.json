@@ -21,6 +21,7 @@
   "github:helm/helm": ["helm/helm", "4.3.3"],
   "github:link-foundation/box": ["link-foundation/box", "2.10.7"],
   "github:nektos/act": ["nektos/act", "0.2.99"],
+  "github:ocaml/opam": ["ocaml/opam", "2.6.1"],
   "github:oven-sh/bun": ["oven-sh/bun", "1.5.0"],
   "github:peter-evans/create-pull-request": ["peter-evans/create-pull-request", "8.1.5"],
   "github:rhysd/actionlint": ["rhysd/actionlint", "1.7.12"],

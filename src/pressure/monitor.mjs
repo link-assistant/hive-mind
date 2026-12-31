@@ -64,6 +64,29 @@ export function historyWindow() {
       series.set(id, samples);
       return trend(samples, 'bytes', direction);
     },
+    // Only transfer recent capacity samples. Monotonic clocks have different
+    // origins across processes, so translate elapsed time at the handover.
+    snapshot(rows, host, time) {
+      return rows.slice(0, 32).map(({ id, total, kind }) => ({
+        id,
+        total,
+        kind,
+        samples: (series.get(host + ':' + id) || []).map(sample => [Math.round(time - sample.time), sample.bytes]),
+      }));
+    },
+    restore(snapshot, rows, host, at, time) {
+      const elapsed = at - snapshot?.at;
+      if (snapshot?.host !== host || !(elapsed >= 0 && elapsed <= 15000) || !Array.isArray(snapshot.history)) return;
+      for (const { id, kind, total } of rows) {
+        const record = snapshot.history.find(item => item?.id === id && item.kind === kind && item.total === total);
+        if (!Array.isArray(record?.samples) || record.samples.length > 120) continue;
+        for (const pair of record.samples) {
+          if (!Array.isArray(pair)) continue;
+          const [age, bytes] = pair;
+          if (Number.isSafeInteger(age) && age >= 0 && elapsed + age <= 600000 && Number.isSafeInteger(bytes) && bytes >= 0 && bytes <= total) this.add(host + ':' + id, time - elapsed - age, bytes, -1);
+        }
+      }
+    },
     reset(id) {
       series.delete(id);
     },
@@ -79,7 +102,8 @@ export function controller({ sessions, pause, unpause, signal, collect = measure
   let journal, demand, stableSince, previous, previousHost, lastAlert;
   return async function tick() {
     journal ??= (await read('actions')) || [];
-    demand ??= (await read('current'))?.demand || [];
+    const priorState = previous === undefined ? await read('current') : null;
+    demand ??= priorState?.demand || [];
     const { rows, gaps, host, incomplete, busy } = await collect();
     const all = sessions();
     const tracked = all.filter(({ sessionInfo: i }) => i.isolationBackend === 'docker' && i.executionUuid && !i.retainedForResume && !i.stopDeliveredAt && !i.recoveryWait && !i.terminalObservation && !i.completionNotifiedAt);
@@ -91,6 +115,7 @@ export function controller({ sessions, pause, unpause, signal, collect = measure
       history = historyWindow();
       stableSince = undefined;
     }
+    if (priorState) history.restore(priorState, rows, host, at, time);
     previousHost = host;
     previous = time;
     for (const row of rows) Object.assign(row, history.add(host + ':' + row.id, time - (at - row.at), row.free, -1));
@@ -147,7 +172,7 @@ export function controller({ sessions, pause, unpause, signal, collect = measure
       plan.alerts.push('Waiting for verified worker activity on ' + recovery.waiting);
       delete plan.resume;
     }
-    const state = { at, config, host, stable, gaps, recovery, demand, ...plan };
+    const state = { at, config, host, stable, gaps, recovery, demand, history: history.snapshot(rows, host, time), ...plan };
     await save('current', state);
     const alert = JSON.stringify([plan.pause, plan.alerts, plan.ready, host]);
     if (alert !== lastAlert && (!plan.ready || plan.alerts.length)) console.warn('[capacity]', describe(state, false, at));

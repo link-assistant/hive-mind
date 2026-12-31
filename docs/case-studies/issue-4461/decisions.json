@@ -6410,7 +6410,7 @@
     "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/pressure/monitor.mjs": {
-    "digest": "201098118cb4d2c37f3233e6",
+    "digest": "884ea27de903e9ebcef067d4",
     "reason": " #4468 Check projected disk and RAM against the recovery reserve after startup, exclude terminal records and avoid spending stale samples.",
     "test": "tests/issue-4468-pressure.test.mjs"
   },

@@ -217,3 +217,46 @@ test('private log and WAL blocks are scoped by device, ignoring aliases and unre
   assert.equal(diskActivity({ id: 'host-2', roles: ['database'] }, { rate: 5 }, activity).rate, 7);
   assert.equal(diskActivity({ id: 'host-3', roles: ['logs'] }, { rate: 5 }, activity).rate, undefined);
 });
+
+test('quick bot handover retains a sustained host forecast without trusting another host or a clock reset', async () => {
+  let at = 60000,
+    free = 30,
+    host = 'original';
+  const records = {};
+  const start = () => {
+    const boot = at;
+    return controller({
+      clock: () => at - boot,
+      now: () => at,
+      sessions: () => [],
+      stats: async () => new Map(),
+      collect: async () => ({ host, rows: [{ ...row(free), at }], gaps: [] }),
+      read: async name => records[name],
+      save: async (name, value) => {
+        records[name] = JSON.parse(JSON.stringify(value));
+      },
+    });
+  };
+  const tick = start();
+  for (let i = 0; i < 5; i++) {
+    free -= 0.25;
+    await tick();
+    at += 5000;
+  }
+  assert.equal(records.current.ready, false);
+  const snapshot = records.current;
+  const restored = await start()();
+  assert.equal(restored.ready, false);
+  assert.equal(restored.reports[0].confidence, 'sustained');
+  assert.ok(restored.reports[0].rate > 2 * GB);
+  for (const [name, instant] of [
+    ['other', at],
+    ['original', 100],
+    ['original', at + 16000],
+  ]) {
+    records.current = snapshot;
+    host = name;
+    at = instant;
+    assert.equal((await start()()).reports[0].rate, 0);
+  }
+});

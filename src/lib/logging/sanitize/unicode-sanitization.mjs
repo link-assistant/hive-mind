@@ -48,20 +48,29 @@ export const sanitizeUnicode = text => {
  * @returns {any} The value with all string leaves sanitized
  */
 export const sanitizeObjectStrings = value => {
-  if (typeof value === 'string') {
-    return sanitizeUnicode(value);
-  }
-  if (Array.isArray(value)) {
-    return value.map(sanitizeObjectStrings);
-  }
-  if (typeof value === 'object' && value !== null) {
-    const result = {};
-    for (const [key, val] of Object.entries(value)) {
-      result[key] = sanitizeObjectStrings(val);
+  if (!value || typeof value !== 'object') return typeof value === 'string' ? sanitizeUnicode(value) : value;
+  // Agent frames may be deeply nested. Keep traversal off the call stack and
+  // treat every JSON key, including __proto__, as an own data property.
+  const copy = node => (Array.isArray(node) ? new Array(node.length) : {});
+  const result = copy(value);
+  const seen = new WeakMap([[value, result]]);
+  const pending = [value];
+  while (pending.length) {
+    const node = pending.pop();
+    const target = seen.get(node);
+    for (const [key, child] of Object.entries(node)) {
+      let next = child;
+      if (child && typeof child === 'object') {
+        if (!seen.has(child)) {
+          seen.set(child, copy(child));
+          pending.push(child);
+        }
+        next = seen.get(child);
+      } else if (typeof child === 'string') next = sanitizeUnicode(child);
+      Object.defineProperty(target, key, { value: next, enumerable: true, writable: true, configurable: true });
     }
-    return result;
   }
-  return value;
+  return result;
 };
 
 export default { sanitizeUnicode, sanitizeObjectStrings };

@@ -56,6 +56,12 @@ import { previousRecordSeparator, wrappedBase64HoldStart } from './sanitize/enco
 import { findCredentialFindings } from './sanitize/sensitive-data-sanitizer.mjs';
 import { sanitizeForPublication } from './sanitize/token-sanitization.mjs';
 
+export function logByteRange(size, { startByte, endByte }) {
+  const limit = !Number.isFinite(endByte) ? size : Math.max(0, Math.min(Math.floor(endByte), size));
+  const first = Number.isFinite(startByte) && startByte > 0 ? Math.min(Math.floor(startByte), limit) : 0;
+  return { first, limit };
+}
+
 /** Bytes read from the source per iteration. */
 export const DEFAULT_SANITIZE_CHUNK_BYTES = 1024 * 1024;
 
@@ -124,8 +130,7 @@ export async function forEachLogBlock(sourcePath, onBlock, options = {}) {
   const source = await fsImpl.open(sourcePath, 'r');
   try {
     stats.sourceSize = (await source.stat()).size;
-    const limit = endByte === null || !Number.isFinite(endByte) ? stats.sourceSize : Math.max(0, Math.min(Math.floor(endByte), stats.sourceSize));
-    const first = Number.isFinite(startByte) && startByte > 0 ? Math.min(Math.floor(startByte), limit) : 0;
+    const { first, limit } = logByteRange(stats.sourceSize, { startByte, endByte });
 
     const buffer = Buffer.alloc(step);
     const decoder = new StringDecoder('utf8');
@@ -158,14 +163,14 @@ export async function forEachLogBlock(sourcePath, onBlock, options = {}) {
         await emit(pending.slice(0, boundary));
         pending = pending.slice(boundary);
       }
-      if (onProgress) onProgress({ bytesRead: stats.bytesRead, sourceSize: stats.sourceSize, blocks: stats.blocks });
+      if (onProgress) await onProgress({ bytesRead: stats.bytesRead, sourceSize: stats.sourceSize, blocks: stats.blocks });
     }
 
     pending += decoder.end();
     await emit(pending);
     return stats;
   } finally {
-    await source.close().catch(() => {});
+    await source.close().catch(() => console.warn('Could not close the log input after sanitization.'));
   }
 }
 
@@ -232,6 +237,9 @@ export async function sanitizeLogFileToFile(options = {}) {
     );
 
     await dest.chmod(0o600);
+    const completed = dest;
+    dest = null;
+    await completed.close();
     return { ...stats, charsWritten };
   } catch (error) {
     if (destCreated) {
@@ -241,11 +249,13 @@ export async function sanitizeLogFileToFile(options = {}) {
         /* closing a failed handle is best effort */
       }
       dest = null;
-      await fsImpl.unlink(destPath).catch(() => {});
+      try {
+        await fsImpl.unlink(destPath);
+      } catch (cleanup) {
+        if (cleanup?.code !== 'ENOENT') console.warn('Unable to remove partial sanitized log. Check temporary file permissions.');
+      }
     }
     throw error;
-  } finally {
-    if (dest) await dest.close().catch(() => {});
   }
 }
 

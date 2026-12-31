@@ -4188,14 +4188,39 @@
     "test": "tests/issue-4082-prompt-logging.test.mjs"
   },
   "src/lib/logging/sanitize-stream.mjs": {
-    "digest": "06f58e32deb7d2bbc1b4fe10",
-    "reason": "Keep sanitized stream boundaries across chunks and prevent truncation from fabricating a complete worker event. Abort on premature EOF and use complete writes before allowing publication.",
-    "test": "tests/issue-4461-attachment-coverage.test.mjs"
+    "digest": "dd3540b24313d6dd49a1ceb5",
+    "reason": "Keep sanitized stream boundaries across chunks and prevent truncation from fabricating a complete worker event. Abort on premature EOF and use complete writes before allowing publication. Await progress hooks and destination close before confirming the artifact. Cleanup owns only a destination created by this attempt. Failure to remove a partial file warns without masking the original error.",
+    "test": "tests/issue-4461-sanitizer.test.mjs"
+  },
+  "src/lib/logging/sanitize-worker.mjs": {
+    "digest": "dbceb8d150fbe8966d4bf1ba",
+    "reason": "Only startup failure allows the streaming fallback, which retains exclusive creation. A completed worker needs a prior ready event and integer statistics covering the requested interval. No retry after an uncertain write, crash or OOM. Shutdown failures warn without replacing the scan outcome.",
+    "test": "tests/issue-4461-sanitizer.test.mjs"
+  },
+  "src/lib/logging/sanitize/credential-sanitization-core.mjs": {
+    "digest": "295bef6329c1e9faa6977bc1",
+    "reason": "The terminal sink replaces failed scans with a fixed withholding marker and an allowlisted error code. Publication still fails closed on detector refusal. The optional residual count exposes no token values.",
+    "test": "tests/issue-4292-terminal-sanitization.test.mjs"
+  },
+  "src/lib/logging/sanitize/encoded-credential-detection.mjs": {
+    "digest": "1eecdf8ad6c407c2867f4309",
+    "reason": "Base64 and hex decoding are bounded probes. Invalid candidates yield no decode and malformed percent escapes retain individually decodable bytes. Long-run detection tests cover scanner equivalence and bounded holdback. No decoder result alone authorizes publication.",
+    "test": "tests/issue-4049-long-run-sanitization.test.mjs"
+  },
+  "src/lib/logging/sanitize/sensitive-data-sanitizer.mjs": {
+    "digest": "9a54bcfe3c3784484bd06666",
+    "reason": "Detector load errors propagate to the caller. Only optional value-free debug trace failures are ignored. The credential cache is bounded and keyed by the complete secret set and mode. Track upstream #173 for long-value performance and remove this note when the released scanner passes the timing control.",
+    "test": "tests/authorization-code-span-placeholder-4050.test.mjs"
   },
   "src/lib/logging/sanitize/token-sanitization.mjs": {
     "digest": "1422ba9c3a8b04c1dda8a98c",
     "reason": "Only a requested Codex trace preserves telemetry account fields. Existing credential masking and residual checks remain mandatory, ordinary logs still redact identifiers.",
     "test": "tests/issue-3723-codex-evidence.test.mjs"
+  },
+  "src/lib/logging/sanitize/unicode-sanitization.mjs": {
+    "digest": "9107140da6293675e9f5c756",
+    "reason": "Use iterative traversal for parsed agent frames. Preserve own data keys including __proto__ without inheriting success flags. Orphaned surrogate replacement leaves valid pairs and non-string leaves unchanged.",
+    "test": "tests/issue-4461-sanitizer.test.mjs"
   },
   "src/lib/logging/work-session-formatting.mjs": {
     "digest": "98cc5137d2e3ea054d7454e6",
@@ -5282,6 +5307,11 @@
     "digest": "a02a95daab531c3b0fb3b215",
     "reason": "Workspace cleanup checks tracked and untracked changes, submodules, upstream identity and an explicit zero ahead count. Missing or malformed Git evidence retains caches. Parse only per-path deletion receipts, retaining failures for diagnostics.",
     "test": "tests/workspace-cache-prune-2293.test.mjs"
+  },
+  "src/log-sanitize-worker-entry.mjs": {
+    "digest": "cef22d0bbcf999e796885a28",
+    "reason": "The worker entry requires a parent port. Signal readiness before opening any file, return statistics only after the destination closes, and pass stage, rule and block diagnostics back on failure. The parent rejects missing receipts and never replays a started worker.",
+    "test": "tests/issue-4461-sanitizer.test.mjs"
   },
   "src/memory-check.mjs": {
     "digest": "1f34e0e905af7391768c90bf",

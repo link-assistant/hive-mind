@@ -759,7 +759,7 @@
   "src/lib/logging/compaction-report.mjs": "191b091b5ac75308 http=4 identity=3",
   "src/lib/logging/growth.mjs": "b22ce30f39a38e55 hosting=1",
   "src/lib/logging/sanitize-stream.mjs": "65d3ca9504d4f902 dependency=2 process=1",
-  "src/lib/logging/sanitize-worker.mjs": "e4e1670bb8d6d6e9 agent=1 dependency=3 identity=1",
+  "src/lib/logging/sanitize-worker.mjs": "617a5ebb9b7c7793 agent=1 dependency=3 identity=1",
   "src/lib/logging/sanitize/credential-sanitization-core.mjs": "c8b5c854a668ee9e bot=1 dependency=1 process=1",
   "src/lib/logging/sanitize/encoded-credential-detection.mjs": "961fdad8503dd679 process=2",
   "src/lib/logging/sanitize/sensitive-data-sanitizer.mjs": "f11658210ec82bde agent=1 dependency=1",

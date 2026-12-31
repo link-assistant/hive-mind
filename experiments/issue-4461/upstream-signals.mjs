@@ -2,8 +2,10 @@ import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFile, appendFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
+import process from 'node:process';
+import console from 'node:console';
 import { fileURLToPath } from 'node:url';
-import { dependencies, indexPath, validRepo } from './dependency-sources.mjs';
+import { dependencies, indexPath, gitLabProject, validRepo } from './dependency-sources.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex').slice(0, 20);
 export function changedDependencies(index, inventory) {
@@ -11,7 +13,7 @@ export function changedDependencies(index, inventory) {
   for (const key of new Set([...Object.keys(index), ...inventory.keys()])) {
     const [repo, ...versions] = index[key] || [];
     const actual = inventory.get(key);
-    if (!actual || (repo !== null && !validRepo(repo)) || JSON.stringify(versions) !== JSON.stringify([...actual.keys()].sort())) changes.push(key);
+    if (!actual || (repo !== null && !validRepo(repo) && !gitLabProject(repo)) || JSON.stringify(versions) !== JSON.stringify([...actual.keys()].sort())) changes.push(key);
   }
   return changes;
 }
@@ -36,18 +38,78 @@ export function summarize(repo, repository, search) {
 async function fetchGroup(repos) {
   // Public metadata only. GraphQL can return partial results with HTTP 200.
   const args = ['api', 'graphql', '--paginate', '-f', 'query=' + queryFor(repos)];
-  let stdout;
+  let stdout, failure;
   try {
     ({ stdout } = await promisify(execFile)('gh', args, { maxBuffer: 8388608 }));
   } catch (error) {
-    if (!error.stdout) throw new Error('GitHub metadata unavailable for ' + repos.length + ' dependencies');
+    // gh errors include raw response text. Only retain the status in public CI.
+    failure = new Error('gh exited with ' + (Number.isInteger(error.code) ? error.code : 'unknown status'));
     stdout = error.stdout;
   }
-  const { data, errors } = JSON.parse(stdout);
+  let response;
+  if (stdout) {
+    try {
+      response = JSON.parse(stdout);
+    } catch {
+      failure = new Error('Invalid gh response');
+    }
+  }
+  if (!response) throw new Error('GitHub metadata unavailable for ' + repos.length + ' dependencies', { cause: failure });
+  const { data, errors } = response;
   if (!data || errors?.some(e => e.type !== 'NOT_FOUND')) throw new Error('Incomplete GitHub metadata for ' + repos.length + ' dependencies');
   return Object.fromEntries(repos.map((repo, i) => [repo, summarize(repo, data['r' + i], data['s' + i])]));
 }
-export async function signals(index, fetchPage = fetchGroup) {
+// GitLab has no sort by upvotes. Do not rank a partial issue list or
+// forward a GitHub credential to the public project API.
+async function gitLabSignals(project, get) {
+  const endpoint = 'https://gitlab.com/api/v4/projects/' + encodeURIComponent(project);
+  const signal = globalThis.AbortSignal.timeout(30000);
+  async function read(path) {
+    const response = await get(endpoint + path, { redirect: 'error', signal });
+    if (!response.ok) throw new Error('GitLab metadata unavailable');
+    const rows = await response.json();
+    if (!Array.isArray(rows)) throw new Error('Invalid GitLab response');
+    return { rows, next: response.headers.get('x-next-page') };
+  }
+  try {
+    const releases = (await read('/releases?per_page=3')).rows.map(row => {
+      if (!row?.tag_name || typeof row.tag_name !== 'string') throw new Error('Invalid release');
+      return [row.tag_name, row.description ? hash(row.description) : null];
+    });
+    const tags = [];
+    if (!releases.length) {
+      for (const tag of (await read('/repository/tags?per_page=3')).rows) {
+        if (!tag?.name || typeof tag.name !== 'string' || !/^[0-9a-f]{40,64}$/.test(tag.target)) throw new Error('Invalid tag');
+        tags.push([tag.name, hash(JSON.stringify([tag.target, tag.message]))]);
+      }
+    }
+    const seen = new Set();
+    const items = [];
+    for (let page = 1; page <= 6; page++) {
+      const { rows, next } = await read('/issues?state=opened&order_by=created_at&sort=asc&per_page=100&page=' + page);
+      // Some responses omit pagination headers. Probe one extra page if the last page was full.
+      if (rows.length > 100 || (page === 6 && rows.length)) break;
+      for (const issue of rows) {
+        if (!Number.isSafeInteger(issue?.iid) || issue.iid < 1 || seen.has(issue.iid) || issue.confidential !== false || !Number.isSafeInteger(issue.upvotes) || issue.upvotes < 0 || typeof issue.title !== 'string') throw new Error('Incomplete issue evidence');
+        seen.add(issue.iid);
+        items.push(issue);
+      }
+      if (!next && rows.length < 100) {
+        const issues = items
+          .sort((a, b) => b.upvotes - a.upvotes || b.iid - a.iid)
+          .slice(0, 5)
+          .map(item => [item.iid, hash(JSON.stringify([item.title, item.description]))]);
+        return { releases, tags, issues };
+      }
+      if (next && (next !== String(page + 1) || rows.length !== 100)) break;
+    }
+  } catch {
+    // Keep the provider gap visible without publishing upstream response text.
+    return { unavailable: true };
+  }
+  return { unavailable: true };
+}
+export async function signals(index, fetchPage = fetchGroup, get = globalThis.fetch) {
   const repos = [
     ...new Set(
       Object.values(index)
@@ -56,12 +118,18 @@ export async function signals(index, fetchPage = fetchGroup) {
     ),
   ].sort();
   const result = {};
-  for (let i = 0; i < repos.length; i += 8) {
-    const group = repos.slice(i, i + 8);
+  const github = [];
+  for (const repo of repos) {
+    const project = gitLabProject(repo);
+    if (project) result[repo] = await gitLabSignals(project, get);
+    else github.push(repo);
+  }
+  for (let i = 0; i < github.length; i += 8) {
+    const group = github.slice(i, i + 8);
     const page = await fetchPage(group);
     for (const name of group) result[name] = page[name] ?? { unavailable: true };
   }
-  return result;
+  return Object.fromEntries(repos.map(repo => [repo, result[repo]]));
 }
 // GitHub does not guarantee stable ordering among issues tied on reactions.
 // Keep the original rankings in the report but compare by identity.

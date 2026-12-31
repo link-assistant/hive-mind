@@ -1058,6 +1058,21 @@
     "releases": [],
     "issues": [[22, "e6060c9ef0eebcb02497"]]
   },
+  "gitlab.com/catamphetamine/libphonenumber-js": {
+    "releases": [],
+    "tags": [
+      ["v1.13.19", "9b357a4e45c47bd08165"],
+      ["v1.13.18", "5049bb591d1d679a3bd9"],
+      ["v1.13.17", "984d79bfdd4cbe5913ce"]
+    ],
+    "issues": [
+      [157, "63d84cc8a90e70c8f53c"],
+      [39, "83b82ac0a7eb98067790"],
+      [166, "6e3c98ec3f0c682e64b3"],
+      [132, "a71ccad3a8bad711b9b7"],
+      [58, "9fd141ffbf9fa8471f47"]
+    ]
+  },
   "gkz/levn": {
     "releases": [],
     "issues": [[6, "0a3397c243ba6e039f2f"]]
@@ -1967,9 +1982,9 @@
   },
   "link-foundation/start": {
     "releases": [
+      ["rust-v1.3.5", "451f70890dde82789b20"],
       ["rust-v1.3.4", "8381ea8d0732da8b6e51"],
-      ["js-v1.2.4", "760f7a3a7613d27ef6c9"],
-      ["js-v1.2.3", "962420ea510ac5cf175e"]
+      ["js-v1.2.4", "760f7a3a7613d27ef6c9"]
     ],
     "issues": []
   },

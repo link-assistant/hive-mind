@@ -735,3 +735,9 @@ An import-only wrapper returned null from scan, so changing its target from read
 ### December 31 UTC · Monitor output
 
 [Run on 04ce473bc](https://github.com/link-assistant/hive-mind/actions/runs/52874772493/job/163690678873) listed two failures at combined log lines 98888–98890. The Git probe assertion at 80489 was addressed in 6f449a286. Line 83929 also flagged a raw stdout truthiness check in the Telegram top monitor. The default execFile returns text. A fixture with a non-text object exposing matchAll could authorize a stop. The new test reproduced that call. Require nonblank text before looking for the process identity. The stopped target remains available after a failed lookup.
+
+### December 31 UTC · Dependency coverage and registry receipts
+
+The [source](https://github.com/link-assistant/hive-mind/actions/runs/52878799868) and [Docker](https://github.com/link-assistant/hive-mind/actions/runs/52878795284) reports on a5feb1442 showed only a new Rust release for Start. The images use the JavaScript package at 1.2.4. The GitLab project URL previously returned null. The anonymous lookup now tracks three tags and the top five issues by votes from 73 public open issues. See the case study for applicability and the remaining unknown package. All 13 dependency and sanitizer tests passed, including duplicate, truncated, confidential and denied pages, missing headers and the 500-issue boundary.
+
+[Preflight lines 280–281](https://github.com/link-assistant/hive-mind/actions/runs/52878799868/job/163702575155) still warn for Docker Hub. The existing credential was denied a cancellation token with HTTP 401. The probe preserves the uncertainty. Neither that denial nor an accepted upload start verifies cancellation. Historical upload sessions and registry access policy are outside this checkout.

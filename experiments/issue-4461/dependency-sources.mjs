@@ -2,15 +2,23 @@
 // importing dependencies or running install scripts, including other platforms.
 import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
+import process from 'node:process';
+import console from 'node:console';
 import { fileURLToPath } from 'node:url';
 import { collectDependencyRecords } from '../../src/lib/github/automation/dependency-freshness.mjs';
 
 export const indexPath = 'docs/case-studies/issue-4461/dependency-sources.json';
 export const validRepo = name => typeof name === 'string' && /^[a-zA-Z0-9][\w-]*\/[\w.-]+$/.test(name) && !name.includes('..');
+export const gitLabProject = source => {
+  const project = typeof source === 'string' && source.startsWith('gitlab.com/') && source.slice('gitlab.com/'.length);
+  return validRepo(project) ? project : null;
+};
 export function repository(pkg) {
   for (const source of [pkg.repository?.url, pkg.repository, pkg.homepage, pkg.bugs?.url]) {
     if (typeof source !== 'string') continue;
-    const repo = source.match(/^(?:(?:git\+)?(?:https?|git|ssh):\/\/(?:git@)?github\.com[/:]|git@github\.com:|github:)?([\w-]+\/[\w.-]+)(?:[\/#]|$)/i)?.[1]?.replace(/\.git$/i, '');
+    const gitlab = source.match(/^(?:git\+)?https:\/\/(gitlab\.com\/[\w-]+\/[\w.-]+)\/?(?:#readme)?$/i)?.[1]?.replace(/\.git$/i, '');
+    if (gitLabProject(gitlab)) return gitlab;
+    const repo = source.match(/^(?:(?:git\+)?(?:https?|git|ssh):\/\/(?:git@)?github\.com[/:]|git@github\.com:|github:)?([\w-]+\/[\w.-]+)(?:[/#]|$)/i)?.[1]?.replace(/\.git$/i, '');
     if (validRepo(repo)) return repo;
   }
   return null;
@@ -60,7 +68,7 @@ async function source(id, versions) {
   const version = [...versions.keys()][0];
   if (!/^(@[\w.-]+\/)?[\w.-]+$/.test(name) || !/^\d[\w.+-]*$/.test(version)) return null;
   const url = 'https://registry.npmjs.org/' + name.replace('/', '%2f') + '/' + version;
-  const response = await fetch(url, { signal: AbortSignal.timeout(15000), redirect: 'error' });
+  const response = await globalThis.fetch(url, { signal: globalThis.AbortSignal.timeout(15000), redirect: 'error' });
   if (!response.ok) throw new Error('Package metadata unavailable for ' + name + ' (' + response.status + ')');
   const pkg = await response.json();
   if (pkg.name !== name || pkg.version !== version) throw new Error('Mismatched metadata for ' + name);

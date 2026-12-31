@@ -20,7 +20,7 @@ test('every resolved version and deployment pin has an owner or an explicit cove
   assert.deepEqual(compare(previous, previous), {});
   assert.deepEqual(
     Object.keys(index).filter(key => index[key][0] === null),
-    ['npm:@dotenvx/providers', 'npm:libphonenumber-js']
+    ['npm:@dotenvx/providers']
   );
   for (const required of ['npm:command-stream', 'npm:@openai/codex', 'github:actions/checkout', 'container:docker', 'crate:link-cli', 'node:nodejs/node']) assert.ok(index[required]?.[0]);
 });
@@ -130,4 +130,52 @@ test('Telegram cutover remains isolated, integrity pinned and exercised before u
       .map(line => line.trim()),
     ['node scripts/npm-install-with-retry.mjs ci --prefix ' + dir + ' --ignore-scripts --no-audit --no-fund', 'node ' + dir + '/cutover.mjs']
   );
+});
+
+test('GitLab manifests use anonymous project reads, ranked issues and a tag fallback', async () => {
+  const { Response } = globalThis;
+  const project = 'owner/repo';
+  const source = 'gitlab.com/' + project;
+  assert.equal(repository({ repository: { url: 'git+https://' + source + '.git' } }), source);
+  assert.equal(repository({ homepage: 'https://gitlab.com/owner/repo?private_token=secret' }), null);
+  assert.throws(() => queryFor([source]), /Invalid repository/);
+  const issue = iid => ({ iid, confidential: false, upvotes: iid, title: 'secret-title', description: 'private-body' });
+  const read = async (url, init) => {
+    assert.ok(url.startsWith('https://gitlab.com/api/v4/projects/owner%2Frepo/'));
+    assert.equal(init.headers, undefined);
+    assert.equal(init.redirect, 'error');
+    if (url.includes('/releases?')) return Response.json([]);
+    if (url.includes('/repository/tags?')) return Response.json([{ name: 'v2', target: 'a'.repeat(40), message: 'secret-notes' }]);
+    if (url.endsWith('page=1'))
+      return Response.json(
+        Array.from({ length: 100 }, (_, i) => issue(i + 1)),
+        { headers: { 'x-next-page': '2' } }
+      );
+    return Response.json([issue(101)]);
+  };
+  const run = get => signals({ phone: [source] }, () => assert.fail('GitHub cannot resolve a GitLab project'), get);
+  const result = await run(read);
+  assert.deepEqual(
+    result[source].issues.map(row => row[0]),
+    [101, 100, 99, 98, 97]
+  );
+  assert.equal(result[source].tags[0][0], 'v2');
+  assert.deepEqual(result[source].releases, []);
+  assert.doesNotMatch(JSON.stringify(result), /secret|private/);
+  const full = async (url, init) => {
+    if (url.includes('/releases?')) return Response.json([{ tag_name: 'v3', description: 'secret' }]);
+    if (!url.includes('/issues?')) return read(url, init);
+    const page = Number(new URL(url).searchParams.get('page'));
+    return Response.json(page === 6 ? [] : Array.from({ length: 100 }, (_, i) => issue((page - 1) * 100 + i + 1)));
+  };
+  const exact = await run(full);
+  assert.equal(exact[source].releases[0][0], 'v3');
+  assert.deepEqual(exact[source].tags, []);
+  assert.equal(exact[source].issues[0][0], 500);
+  const truncated = await run((url, init) => (url.endsWith('page=6') ? Response.json([issue(501)]) : full(url, init)));
+  assert.deepEqual(truncated[source], { unavailable: true });
+  for (const failure of [() => Response.json({ error: 'private' }), () => Response.json([issue(99)]), () => Response.json([{ ...issue(101), confidential: true }]), () => Response.json([], { status: 403 })]) {
+    const partial = await run((url, init) => (url.endsWith('page=2') ? failure() : read(url, init)));
+    assert.deepEqual(partial[source], { unavailable: true });
+  }
 });

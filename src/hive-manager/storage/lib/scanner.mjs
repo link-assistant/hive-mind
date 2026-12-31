@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { output } from './process.mjs';
+import { isCodexHistory } from './files.mjs';
 import { absolute, overlaps } from './docker.mjs';
 
 const dssRelease = '0.17.0';
@@ -89,5 +90,5 @@ export function scanPaths(text, exclude, debug = false, remote = false) {
   }
   if (result?.status !== 'complete' || result.errors !== 0) throw new Error('Disk-space-saviour scan was incomplete.');
   if (!Array.isArray(result.paths) || result.paths.some(path => !absolute(path) || path === '/' || path.includes('\uFFFD'))) throw new Error('Invalid disk-space-saviour result.');
-  return [...new Set(result.paths)].filter(path => !exclude.some(root => overlaps(root, path)));
+  return [...new Set(result.paths)].filter(path => !isCodexHistory(path) && !exclude.some(root => overlaps(root, path)));
 }

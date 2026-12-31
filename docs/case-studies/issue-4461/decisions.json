@@ -1862,8 +1862,8 @@
     "test": "tests/hive-manager-storage-4109.test.mjs"
   },
   "src/hive-manager/storage/lib/files.mjs": {
-    "digest": "214527aeea098c1f69265225",
-    "reason": "Linux descriptor walks enforce mount, traversal and link boundaries. Missing or changed leaves are ineligible and a fresh identity check precedes unlink. The test covers image-only, changed, active and approved files. An external rename can still race the last check.",
+    "digest": "c18ddd90baae4dc87dd606fa",
+    "reason": "Linux descriptor walks enforce mount, traversal and link boundaries. Missing or changed leaves are ineligible and a fresh identity check precedes unlink. The test covers image-only, changed, active and approved files. An external rename can still race the last check. #4468 Reject cache candidates inside Codex history during scanner intake, directory walks and approved removal even after the last mount disappears.",
     "test": "tests/hive-manager-storage-4109.test.mjs"
   },
   "src/hive-manager/storage/lib/process.mjs": {
@@ -1877,8 +1877,8 @@
     "test": "tests/hive-manager-storage-4109.test.mjs"
   },
   "src/hive-manager/storage/lib/scanner.mjs": {
-    "digest": "e9a1d2689e2bb1b4e8e95b5a",
-    "reason": "Download a bounded archive with limited retries and verify its digest before extraction. The scanner runs without persistence and with deadlines, exclusion boundaries and disconnect cancellation. Reject missing error counts, invalid results or unsafe paths before file approval. Remote debug output is limited to counts and booleans.",
+    "digest": "c7255a430334be9cda9eda9b",
+    "reason": "Download a bounded archive with limited retries and verify its digest before extraction. The scanner runs without persistence and with deadlines, exclusion boundaries and disconnect cancellation. Reject missing error counts, invalid results or unsafe paths before file approval. Remote debug output is limited to counts and booleans. #4468 Reject cache candidates inside Codex history during scanner intake, directory walks and approved removal even after the last mount disappears.",
     "test": "tests/hive-manager-storage-4109.test.mjs"
   },
   "src/hive-manager/storage/main.mjs": {

@@ -42,6 +42,9 @@ export function forecast(rows, tasks, { now = Date.now(), config = policy(), hol
   let canResume = ready && stable;
   const scopes = new Set();
   const candidates = tasks.filter(task => task.automatic && task.paused && !task.held && !task.stopped);
+  // Ordinary starts and history allocations compete for the same pool
+  // until the recovery batch has cleared.
+  const staged = recovering || candidates.length > 0;
   const rank = new Map(candidates.map(task => [task.id, 0]));
   for (const row of rows) {
     const { id, free, total, at, rate, peak = 0, freeFiles, files, kind = 'disk' } = row;
@@ -76,7 +79,7 @@ export function forecast(rows, tasks, { now = Date.now(), config = policy(), hol
     }
     for (const task of selected) pauses.add(task.id);
     const projected = free - startup - Math.max(peak, rate * config.horizon);
-    if (emergency || predicted || projected <= warning || ((recovering || candidates.length) && free <= exit)) ready = false;
+    if (emergency || predicted || projected <= (staged ? exit : warning)) ready = false;
     if (emergency || predicted || projected <= exit) canResume = false;
     if (emergency || (predicted && (memory || !selected.length || free - remaining * config.horizon <= threshold))) alerts.push(id + (memory ? ' RAM reserve threatened. Frozen processes retain RAM.' : ' Verify external writes and capacity.'));
     for (const task of candidates.filter(task => task.scopes.includes(id))) {
@@ -86,5 +89,5 @@ export function forecast(rows, tasks, { now = Date.now(), config = policy(), hol
     reports.push({ id, roles: row.roles, kind, free, at, rate, short: row.short, long: row.long, peak, minutes, threshold, freeFiles, confidence: row.confidence, emergency, predicted, remaining, selected: selected.map(task => task.id) });
   }
   const resume = canResume && ready && !pauses.size ? candidates.filter(task => task.scopes.length && task.scopes.every(key => scopes.has(key)) && rank.get(task.id) < 1).sort((a, b) => rank.get(a.id) - rank.get(b.id) || a.since - b.since || a.id.localeCompare(b.id))[0]?.id : undefined;
-  return { ready, hold, reports, alerts, pause: [...pauses], resume };
+  return { ready, staged, hold, reports, alerts, pause: [...pauses], resume };
 }

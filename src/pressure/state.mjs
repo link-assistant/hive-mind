@@ -29,11 +29,11 @@ export async function barrier({ recovery = false, extra = 0, execution, supervis
   if (allocation && state.reports.some(row => row.at <= allocation.at)) return 'Waiting for a sample after the last allocation.';
   if (recovery && state.recovery?.waiting) return 'Waiting for verified worker activity before another recovery.';
   if (execution && state.recovery?.candidates?.length && execution !== state.recovery.next) return 'Waiting for the selected recovery attempt.';
-  if (!state.ready || (recovery && !state.stable && !supervised)) return 'Waiting for stable disk and RAM headroom.';
+  const automatic = !supervised && (recovery || state.staged || Boolean(state.recovery?.waiting));
+  if (!state.ready || (automatic && !state.stable)) return 'Waiting for stable disk and RAM headroom.';
   for (const report of state.reports) {
     if (!(Date.now() - report.at <= 15000 && Date.now() >= report.at)) return 'Waiting for fresh capacity measurements.';
     const { config } = state;
-    const automatic = recovery && !supervised;
     const projected = report.free - Math.max(report.peak, report.rate * config.horizon);
     if (report.kind === 'disk') {
       if (!(projected - Math.max(extra, config.startup) > (automatic ? config.resume : config.warn))) return 'Insufficient physical storage for this allocation.';

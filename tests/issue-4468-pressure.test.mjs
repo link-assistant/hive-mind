@@ -260,3 +260,31 @@ test('quick bot handover retains a sustained host forecast without trusting anot
     assert.equal((await start()()).reports[0].rate, 0);
   }
 });
+
+test('ordinary arrivals and SQLite copies preserve the recovery reserve while a batch is staged', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'staged-admission-'));
+  const previous = process.env.HIVE_MIND_STATE_DIR;
+  process.env.HIVE_MIND_STATE_DIR = dir;
+  t.after(async () => {
+    if (previous === undefined) delete process.env.HIVE_MIND_STATE_DIR;
+    else process.env.HIVE_MIND_STATE_DIR = previous;
+    await rm(dir, { recursive: true, force: true });
+  });
+  async function plan(free, recovering = true, tasks = [], stable = true) {
+    const at = Date.now();
+    const config = policy();
+    const disk = { ...row(free), at };
+    await saveState('current', { at, config, stable, ...forecast([disk], tasks, { now: at, config, stable, recovering }) });
+  }
+  await plan(21.1);
+  assert.ok(await barrier());
+  await plan(21.1, false, [{ ...task('stopped-by-policy', 0.03), automatic: true, paused: true }]);
+  assert.ok(await barrier());
+  await plan(25, true, [], false);
+  assert.ok(await barrier());
+  await plan(25);
+  assert.equal(await barrier(), null);
+  assert.match(await barrier({ extra: 5 * GB }), /Insufficient/);
+  await plan(21.1, false);
+  assert.equal(await barrier(), null);
+});

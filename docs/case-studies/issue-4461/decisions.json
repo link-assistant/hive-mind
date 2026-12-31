@@ -6415,8 +6415,8 @@
     "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/pressure/policy.mjs": {
-    "digest": "90ea68144bd6f662511f97df",
-    "reason": " #4468 Check projected disk and RAM against the recovery reserve after startup, exclude terminal records and avoid spending stale samples.",
+    "digest": "5b2bc35421c211fffb3b9bb2",
+    "reason": " #4468 Share projected recovery disk and RAM reserves with queue arrivals and database copies until staged recovery clears.",
     "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/pressure/recovery.mjs": {
@@ -6425,8 +6425,8 @@
     "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/pressure/state.mjs": {
-    "digest": "57305949f6fb829c58553258",
-    "reason": " #4468 Check projected disk and RAM against the recovery reserve after startup, exclude terminal records and avoid spending stale samples.",
+    "digest": "323be0c4f64ccbfc2f21a572",
+    "reason": " #4468 Share projected recovery disk and RAM reserves with queue arrivals and database copies until staged recovery clears.",
     "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/protect-branch.mjs": {

@@ -83,3 +83,45 @@ test('a last write during the mount recheck invalidates retirement even if the w
   t.after(() => shared.close());
   assert.equal(shared.prepare('SELECT count(*) AS n FROM facts').get().n, 2);
 });
+
+test('a confirmed unchanged merge cannot starve recovery by invalidating every fresh sample', async t => {
+  const { homeDir } = await setup(t);
+  const { saveState, barrier } = await import('../src/pressure/state.mjs');
+  const { policy, GB } = await import('../src/pressure/policy.mjs');
+  const previous = process.env.HIVE_MIND_STATE_DIR;
+  process.env.HIVE_MIND_STATE_DIR = join(homeDir, 'bot');
+  t.after(() => {
+    if (previous === undefined) delete process.env.HIVE_MIND_STATE_DIR;
+    else process.env.HIVE_MIND_STATE_DIR = previous;
+  });
+  async function sample() {
+    const at = Date.now();
+    await saveState('current', { at, ready: true, stable: true, config: policy(), reports: [{ at, kind: 'disk', free: 50 * GB, peak: 0, rate: 0 }] });
+  }
+  await sample();
+  const merge = () => finishCodexTask({ homeDir, sessionId, retain: true });
+  assert.equal(await merge(), true);
+  assert.match(await barrier({ recovery: true }), /after the last allocation/);
+  await new Promise(resolve => setTimeout(resolve, 5));
+  await sample();
+  assert.equal(await merge(), true);
+  assert.equal(await barrier({ recovery: true }), null);
+});
+
+test('unconfirmed or quarantined history blocks recovery and respects settlement backoff', async t => {
+  const { homeDir, work } = await setup(t);
+  const { prepareCodexForkCompletionCleanup } = await import('../src/lib/sessions/monitor/codex-sqlite-cleanup.mjs');
+  const sessionInfo = { tool: 'codex', terminalObservation: { exitCode: 137 } };
+  let checks = 0;
+  const runner = { inspectDockerContainerState: async () => (++checks === 2 ? 'running' : 'exited'), listRunningDockerNames: async () => [] };
+  const prepare = () => prepareCodexForkCompletionCleanup({ sessionInfo, homeDir, runner, action: { applies: true, containerName: sessionId } });
+  assert.equal(await prepare(), false);
+  const receipt = join(work, '..', '.settlement.json');
+  const failed = await readFile(receipt, 'utf8');
+  assert.equal(await prepare(), false);
+  assert.equal(await readFile(receipt, 'utf8'), failed);
+  await rm(receipt);
+  await mkdir(join(work, '.quarantine-test'));
+  assert.equal(await prepare(), false);
+  assert.equal(sessionInfo.terminalObservation.database, 'quarantined');
+});

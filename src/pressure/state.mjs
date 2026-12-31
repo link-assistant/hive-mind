@@ -59,7 +59,7 @@ export async function withCapacity(options, operation) {
         try {
           return await operation();
         } finally {
-          await saveState('allocation', { at: Date.now() }).catch(() => console.warn('[capacity] Allocation time unavailable'));
+          if (!options?.allocated || options.allocated()) await saveState('allocation', { at: Date.now() }).catch(() => console.warn('[capacity] Allocation time unavailable'));
         }
       }),
     { mode: 'pid', timeoutMs: 30000, heartbeatMs: 5000 }

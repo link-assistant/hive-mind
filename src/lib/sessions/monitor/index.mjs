@@ -840,7 +840,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       // Merge before any recovery can start another writer. Retained
       // containers keep their mount and an advanced merge baseline.
       const onFinalizing = text => editTaskStatus(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, text, buildSessionNotificationOptions(sessionInfo, verbose));
-      if (dockerTaskContainerAction.applies) await prepareCodexForkCompletionCleanup({ action: dockerTaskContainerAction, sessionInfo, logEvent, onFinalizing, persist: () => persistSessionSnapshot(sessionName, sessionInfo), launchUnobserved, homeDir: options.homeDir, verbose, runner: options.isolationRunner || (await getIsolationRunner()) });
+      const historyReady = !dockerTaskContainerAction.applies || (await prepareCodexForkCompletionCleanup({ action: dockerTaskContainerAction, sessionInfo, logEvent, onFinalizing, persist: () => persistSessionSnapshot(sessionName, sessionInfo), launchUnobserved, homeDir: options.homeDir, verbose, runner: options.isolationRunner || (await getIsolationRunner()) }));
       // Issue #1688/#1905: Resolve the created PR from GitHub or, when its
       // linked-issue API lags, from the completed solve log.
       let pullRequestUrl = null;
@@ -1089,6 +1089,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       // issue #2887: so is an in-place recovery whose command never started (126/127).
       if (shouldAttemptKillRecovery || (canRecover && !killReport.skippedReason && (isDiskRefusedRecovery({ sessionInfo, exitCode: finalExitCode }) || detectFailedInPlaceStart({ sessionInfo, exitCode: finalExitCode })))) {
         const diagnostics = killReport.sections.length ? `Original solve / container exit: ${finalExitCode}\n${killReport.sections.join('\n')}` : null;
+        if (historyReady === false) return;
         const recovered = await runKillRecoveryForCompletion({
           recoveryAdmission: (memory || killReport.infrastructure) && shouldAttemptKillRecovery && options.recoveryQueue ? { queue: options.recoveryQueue, signal: options.signal, now: options.recoveryNow, read: options.readRecoveryMemory } : null,
           exitCode: finalExitCode,

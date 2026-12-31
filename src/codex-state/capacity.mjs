@@ -21,6 +21,6 @@ export async function databaseCapacity(sqlite, work) {
   await requireCapacity({ extra });
 }
 
-export async function allocate(operation) {
-  return withCapacity({}, operation);
+export async function allocate(operation, allocated) {
+  return withCapacity({ allocated }, operation);
 }

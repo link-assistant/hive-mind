@@ -1,4 +1,5 @@
 /** Codex SQLite fork settlement for retained and launch-unobserved tasks. */
+import { readSettlement } from '../../../codex-state/settlement.mjs';
 import { finishCodexTask } from '../../../codex-state/forks.mjs';
 import { awaitForkRemoval, dockerForkRoot, writerMayBeAlive } from '../../docker/isolation/failed-launch-cleanup.mjs';
 
@@ -10,7 +11,8 @@ export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, l
     logEvent?.('session_history_finalized', { ...identity, ...timing });
   };
   const options = { homeDir, onTiming, sessionId: action.containerName, verbose: verbose || process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' };
-  if (!(await dockerForkRoot(options))) return;
+  const root = await dockerForkRoot(options);
+  if (!root) return;
   const inspect = async () => runner.inspectDockerContainerState?.(action.containerName, verbose);
   const state = await inspect().catch(() => null);
   // A stale footer or an observation timestamp alone cannot prove removal.
@@ -22,8 +24,11 @@ export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, l
     if ((await inspect().catch(() => null)) !== 'removed' || (await writerMayBeAlive(action.containerName, runner))) return action.deferCodexFork();
     return finishCodexTask({ ...options, verifyWriter: async () => (await inspect()) === 'removed' && !(await writerMayBeAlive(action.containerName, runner, true)) });
   };
-  if (launchUnobserved || action.containerRemoved || !['created', 'exited', 'dead'].includes(state)) return;
-  if (await writerMayBeAlive(action.containerName, runner)) return;
+  if (launchUnobserved || !['created', 'exited', 'dead', 'removed'].includes(state)) return false;
+  const blocked = () => writerMayBeAlive(action.containerName, runner, state === 'removed');
+  if (await blocked()) return false;
+  const previous = await readSettlement(root);
+  if (previous && (['exhausted', 'quarantined'].includes(previous.status) || previous.retryAt > Date.now())) return false;
   // Only edit the original task card. A monitor restart may repeat the
   // merge, but must never send another message or overwrite a final receipt.
   const observed = sessionInfo?.terminalObservation;
@@ -35,7 +40,7 @@ export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, l
     } catch {
       logEvent?.('session_finalization_edit_failed', identity);
     }
-    if (await writerMayBeAlive(action.containerName, runner)) return;
+    if (await blocked()) return false;
   }
   // Merge for a potential recovery. Recheck the delta after removal, since
   // a kept container may have been started again during notification.
@@ -49,15 +54,19 @@ export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, l
       observed.database = 'finalizing';
       observed.waitMs = Date.now() - observed.waitStartedAt;
     }
-    return (await inspect()) === state && !(await writerMayBeAlive(action.containerName, runner));
+    return (await inspect()) === state && !(await blocked());
   };
-  const ready = await finishCodexTask({ ...options, retain: true, verifyWriter });
+  const merged = await finishCodexTask({ ...options, retain: true, verifyWriter });
+  const receipt = await readSettlement(root);
+  const ready = merged && receipt?.status === 'retained' && receipt.owner === action.containerName && (await verifyWriter());
   if (observed) {
-    observed.database = ready ? 'settled' : 'unconfirmed';
+    observed.database = ready ? 'settled' : receipt?.status === 'quarantined' ? 'quarantined' : 'unconfirmed';
+    if (!ready) logEvent?.('session_history_blocked', { ...identity, cause: receipt?.cause, retryAt: receipt?.retryAt });
     await persist?.();
   }
   if (!ready) {
     delete action.removeCodexFork;
     delete action.deferCodexFork;
   }
+  return ready;
 }

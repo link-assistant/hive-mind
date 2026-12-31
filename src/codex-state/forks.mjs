@@ -54,56 +54,60 @@ export async function mergeTaskDatabases({ sqlite, sessionId, retain = false, de
   if (!original) return false;
   let outcome = 'absent';
   let databases;
-  return allocate(() =>
-    withCodexStorage(
-      sqlite,
-      async ({ lockFd, assertCurrent }) => {
-        const fork = await exists();
-        if (!fork) return false;
-        if (fork.ino !== original.ino || fork.dev !== original.dev) throw new Error('Codex fork replaced during admission');
-        for (const directory of [baseline, work]) {
-          if ((await fs.realpath(directory)) !== directory || !(await fs.lstat(directory)).isDirectory()) throw new Error('Unsafe Codex SQLite fork.');
-        }
-        // A poll may have waited for a different maintenance operation. Recheck
-        // ownership under the lock before opening either database for a merge.
-        if (verifyWriter && !(await verifyWriter(fork))) throw new Error('Codex fork ownership changed while waiting for the history lock.');
-        await databaseCapacity(sqlite, work);
-        outcome = 'unchanged';
-        const merged = await mergeGeneration({ root, baseline, work, sqlite }, async () => {
-          outcome = 'merged';
-          databases = await runMaintenance({ operation: 'merge', sqlite, root, baseline, work, sessionId, verbose }, lockFd, warn, { signal });
-        });
-        await assertCurrent();
-        if ((await fs.readdir(work)).some(name => name.startsWith('.quarantine-'))) {
-          outcome = 'quarantined';
-          warn(`Retaining ${root} for recovery of quarantined history.`);
-        } else if (!retain) {
-          const remove = () => fs.rm(root, { recursive: true, force: true });
-          if (deferCleanup) {
-            deferCleanup(() =>
-              mergeTaskDatabases({
-                sqlite,
-                sessionId,
-                warn,
-                onTiming,
-                verbose,
-                verifyWriter: async current => current.ino === fork.ino && current.dev === fork.dev && (!verifyWriter || (await verifyWriter(current))),
-              })
-            );
-          } else {
-            if (verifyWriter && !(await verifyWriter(fork))) throw new Error('Codex writer ownership changed before final cleanup.');
-            const current = await exists();
-            if (current?.dev !== fork.dev || current.ino !== fork.ino) throw new Error('Codex fork replaced before final cleanup.');
-            await assertCurrent();
-            if (!merged || (await generation(work)) !== merged) throw new Error('Codex work changed before final cleanup. Retaining the fork.');
-            await writeEvidence(path.join(sqlite, '.maintenance', 'settled'), sessionId + '.json', { sessionId, outcome, dev: fork.dev, ino: fork.ino, verifiedAt: Date.now() });
-            await remove();
+  let allocated = false;
+  return allocate(
+    () =>
+      withCodexStorage(
+        sqlite,
+        async ({ lockFd, assertCurrent }) => {
+          const fork = await exists();
+          if (!fork) return false;
+          if (fork.ino !== original.ino || fork.dev !== original.dev) throw new Error('Codex fork replaced during admission');
+          for (const directory of [baseline, work]) {
+            if ((await fs.realpath(directory)) !== directory || !(await fs.lstat(directory)).isDirectory()) throw new Error('Unsafe Codex SQLite fork.');
           }
-        }
-        return true;
-      },
-      { signal, onTiming: timing => onTiming?.({ ...timing, sessionId, ...(databases && { databases }), outcome: timing.outcome === 'completed' ? outcome : timing.outcome }) }
-    )
+          // A poll may have waited for a different maintenance operation. Recheck
+          // ownership under the lock before opening either database for a merge.
+          if (verifyWriter && !(await verifyWriter(fork))) throw new Error('Codex fork ownership changed while waiting for the history lock.');
+          await databaseCapacity(sqlite, work);
+          outcome = 'unchanged';
+          const merged = await mergeGeneration({ root, baseline, work, sqlite }, async () => {
+            allocated = true;
+            outcome = 'merged';
+            databases = await runMaintenance({ operation: 'merge', sqlite, root, baseline, work, sessionId, verbose }, lockFd, warn, { signal });
+          });
+          await assertCurrent();
+          if ((await fs.readdir(work)).some(name => name.startsWith('.quarantine-'))) {
+            outcome = 'quarantined';
+            warn(`Retaining ${root} for recovery of quarantined history.`);
+          } else if (!retain) {
+            const remove = () => fs.rm(root, { recursive: true, force: true });
+            if (deferCleanup) {
+              deferCleanup(() =>
+                mergeTaskDatabases({
+                  sqlite,
+                  sessionId,
+                  warn,
+                  onTiming,
+                  verbose,
+                  verifyWriter: async current => current.ino === fork.ino && current.dev === fork.dev && (!verifyWriter || (await verifyWriter(current))),
+                })
+              );
+            } else {
+              if (verifyWriter && !(await verifyWriter(fork))) throw new Error('Codex writer ownership changed before final cleanup.');
+              const current = await exists();
+              if (current?.dev !== fork.dev || current.ino !== fork.ino) throw new Error('Codex fork replaced before final cleanup.');
+              await assertCurrent();
+              if (!merged || (await generation(work)) !== merged) throw new Error('Codex work changed before final cleanup. Retaining the fork.');
+              await writeEvidence(path.join(sqlite, '.maintenance', 'settled'), sessionId + '.json', { sessionId, outcome, dev: fork.dev, ino: fork.ino, verifiedAt: Date.now() });
+              await remove();
+            }
+          }
+          return true;
+        },
+        { signal, onTiming: timing => onTiming?.({ ...timing, sessionId, ...(databases && { databases }), outcome: timing.outcome === 'completed' ? outcome : timing.outcome }) }
+      ),
+    () => allocated
   );
 }
 

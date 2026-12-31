@@ -757,3 +757,7 @@ The private network journal keeps one outcome per part, including the lease gene
 Reproduce with tests/issue-4452-recovery.test.mjs and tests/issue-4452-traffic.test.mjs using synthetic Telegram, GitHub, GitLab and Bitbucket responses. The lifecycle gate requires the denial and cancellation cases by name. After reviewing the changed network operation and refreshing its fingerprint, 246 tests passed with no skips or TODOs. The bot check covered 558 reachable modules. These are local observations.
 
 The [earlier Docker run](https://github.com/link-assistant/hive-mind/actions/runs/52876847962) on 228351190 reported the screen stdout check at combined log line 78289 and listed only tests/test-command-stream-1x-results.mjs at 93249. Commit a5feb1442 addresses that path.
+
+## December 31 Qwen Code patch
+
+At a5feb1442 the [Pipeline Status job](https://github.com/link-assistant/hive-mind/actions/runs/52878799868/job/163716489307) reported stale Qwen Code 0.35.0 in all three Dockerfiles at lines 419–423 (combined log 87475–87479). Version 0.35.1 shipped while the run was in progress. Align the runtime verifier, image pins and dependency evidence. Reproduce with `node scripts/check-dependency-freshness.mjs` and check the pins with `node --test tests/test-issue-2187-current-dependency-pins.mjs`.

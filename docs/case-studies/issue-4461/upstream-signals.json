@@ -101,9 +101,9 @@
   },
   "QwenLM/qwen-code": {
     "releases": [
+      ["v0.35.1", "36cada9caf74449dafcc"],
       ["v0.35.0-nightly.20261230.f36ce0fa", "54b1b9958a0cabb9fb09"],
-      ["bun-aot-preview-v0.35.0", "b7b1d8c65f1998931284"],
-      ["sdk-typescript-v0.1.65", "6221fb1e219089988669"]
+      ["bun-aot-preview-v0.35.0", "b7b1d8c65f1998931284"]
     ],
     "issues": [
       [187, "56f224a33e782eec379e"],

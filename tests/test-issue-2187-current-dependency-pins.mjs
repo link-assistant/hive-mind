@@ -34,7 +34,7 @@ const expected = {
   node: '26.15.1',
   opencode: '2.7.0',
   prettier: '3.10.3',
-  qwenCode: '0.35.0',
+  qwenCode: '0.35.1',
   sentry: '11.30.0',
   sentryProfiler: '2.5.0',
   startCommand: '1.2.4',

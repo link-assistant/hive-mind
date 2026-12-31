@@ -96,6 +96,8 @@ When an agent version changes, compare the exact registry release and its `dist.
 
 [Qwen Code 0.35.0](https://github.com/QwenLM/qwen-code/releases/tag/v0.35.0) shipped during the December 30 CI run. The npm release retains the `qwen` command and requires Node 22 or later. The image pins Node 26.15.1. The release changes headless flushing and legacy OAuth refresh after sign-out. Keep the adapter's bounded output and cancellation handling and check the installed CLI in all image variants. The five sampled open issue fingerprints were unchanged. The 0.26.1 credential and 0.27.0 ownership probes reproduce historical behavior only.
 
+[Qwen Code 0.35.1](https://github.com/QwenLM/qwen-code/releases/tag/v0.35.1) shipped on December 31. The npm package still exports `qwen` through `cli-entry.js` and requires Node 22 or later. The SDK stream-JSON approval default changed to Ask. The direct CLI calls in `src/lib/agents/tools/qwen.mjs` explicitly select `--yolo` for JSON and stream-JSON. Keep those existing flags. The five sampled issue fingerprints were unchanged.
+
 ## Checking review coverage
 
 Run `node scripts/failure-inventory.mjs` to require a decision for every file with a finding, including unchanged files. The previous `--strict` invocation has the same effect. Each executable file digest covers its full source with normalized line endings. Changing the operation inside a try block therefore invalidates a review even when the catch stays identical. Package manifests and lockfiles use their dependency and execution contracts so a release version bump alone can proceed. With `FAILURE_BASE` set, the gate also compares removed paths and earlier decisions against Git. Keep the original triage inventory unchanged.

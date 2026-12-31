@@ -166,7 +166,7 @@
   "npm:@pkgr/core": ["un-ts/pkgr", "0.3.6"],
   "npm:@pnpm/deps.graph-sequencer": ["pnpm/pnpm", "1100.0.1"],
   "npm:@qwen-code/audio-capture": ["QwenLM/qwen-code", "0.26.1"],
-  "npm:@qwen-code/qwen-code": ["QwenLM/qwen-code", "0.26.1", "0.35.0"],
+  "npm:@qwen-code/qwen-code": ["QwenLM/qwen-code", "0.26.1", "0.35.1"],
   "npm:@resvg/resvg-js": ["yisibl/resvg-js", "2.6.2"],
   "npm:@resvg/resvg-js-android-arm-eabi": ["yisibl/resvg-js", "2.6.2"],
   "npm:@resvg/resvg-js-android-arm64": ["yisibl/resvg-js", "2.6.2"],

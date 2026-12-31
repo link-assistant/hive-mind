@@ -10,6 +10,7 @@ import process from 'node:process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, URL } from 'node:url';
 import { promisify } from 'node:util';
+import { change } from '../src/pressure/docker.mjs';
 import { checkDockerLauncher } from '../src/lib/docker/daemon-preflight.mjs';
 import * as runner from '../src/lib/docker/isolation/index.mjs';
 import { createSessionPauseControls } from '../src/lib/sessions/pause.mjs';
@@ -56,6 +57,20 @@ try {
   const originalPid = await pid();
   assert.ok(originalPid > 0);
   assert.match(await cli(['--cleanup-dry-run']), /No stale records found/u);
+
+  // Verify the same immutable identity used by automatic pressure control.
+  const target = { name, execution: status.uuid, containerId: await docker(['inspect', '--format', '{{.Id}}', name]) };
+  const receipts = [];
+  const control = { current: () => true, persist: async outcome => receipts.push(outcome) };
+  await assert.rejects(change({ ...target, execution: 'stale' }, true, control), /identity changed/);
+  await change(target, true, control);
+  const before = await log();
+  await delay(1200);
+  assert.equal(await log(), before);
+  await change(target, false, control);
+  await until(log, value => value !== before, 'pressure unpause did not restore progress');
+  assert.deepEqual(receipts, ['pending', 'confirmed', 'pending', 'confirmed']);
+  assert.equal(await pid(), originalPid);
 
   // Reproduce the externally paused task from the issue before testing the
   // Telegram control path. The real status probe must see the paused container.

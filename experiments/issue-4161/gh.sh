@@ -82,7 +82,7 @@ if [ "$1" = api ]; then
       fi
       ;;
     *'/issues?'*)
-      printf '%s\n' '[{"number":16,"title":"First","html_url":"https://github.com/fixture/repo/issues/16","created_at":"2026-01-01T12:00:00Z"},{"number":18,"title":"Second","html_url":"https://github.com/fixture/repo/issues/18","created_at":"2026-01-02T12:00:00Z"}]'
+      printf '%s\n' '[[{"number":16,"state":"open","title":"First","html_url":"https://github.com/fixture/repo/issues/16","created_at":"2026-01-01T12:00:00Z"},{"number":18,"state":"open","title":"Second","html_url":"https://github.com/fixture/repo/issues/18","created_at":"2026-01-02T12:00:00Z"}]]'
       ;;
     *'/comments'* | *'/commits'* | *'/reviews'*) printf '%s\n' '[]' ;;
     'repos/fixture/repo') printf '%s\n' '{"name":"repo","default_branch":"main","private":false,"visibility":"public"}' ;;

@@ -319,8 +319,8 @@ test('deleted references recover the primary issue from the branch, never the PR
 });
 
 test('repository mode includes all 105 open issues while selecting only 100 native attachments', async () => {
-  const entries = Array.from({ length: 105 }, (_, i) => ({ number: i + 1, id: i + 1000, title: `Issue ${i + 1}` }));
-  const prepared = await prepareRepositoryModeIssue({ repository, run: async () => json(entries) });
+  const entries = Array.from({ length: 105 }, (_, i) => ({ number: i + 1, id: i + 1000, state: 'open', html_url: `https://github.com/link-assistant/agent/issues/${i + 1}`, title: `Issue ${i + 1}` }));
+  const prepared = await prepareRepositoryModeIssue({ repository, run: async () => json([entries.slice(0, 100), entries.slice(100)]) });
   assert.equal(prepared.selected.length, 100);
   assert.equal(prepared.allIssues.length, 105);
   assert.equal(prepared.skipped, 0);

@@ -26,8 +26,9 @@ function issueEntry(number, { pullRequest = false } = {}) {
   return {
     id: number * 10,
     number,
+    state: 'open',
     title: `Issue ${number}`,
-    html_url: `https://github.com/link-assistant/router/issues/${number}`,
+    html_url: `https://github.com/link-assistant/router/${pullRequest ? 'pull' : 'issues'}/${number}`,
     created_at: `2026-09-${String(number).padStart(2, '0')}T00:00:00Z`,
     ...(pullRequest ? { pull_request: { url: `https://api.github.com/repos/link-assistant/router/pulls/${number}` } } : {}),
   };
@@ -36,7 +37,7 @@ function issueEntry(number, { pullRequest = false } = {}) {
 function issueListRunner(entries, calls = []) {
   return async (command, args) => {
     calls.push([command, ...args]);
-    return { code: 0, stdout: JSON.stringify(entries), stderr: '' };
+    return { code: 0, stdout: JSON.stringify([entries]), stderr: '' };
   };
 }
 
@@ -49,6 +50,7 @@ test('Telegram preflight classifies an empty repository as no-work', async () =>
   assert.equal(result.totalOpen, 0);
   assert.equal(result.repository.fullName, 'link-assistant/router');
   assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].slice(-2), ['--paginate', '--slurp']);
   assert.match(calls[0][2], /issues\?state=open/);
 });
 
@@ -106,7 +108,8 @@ test('Telegram preflight failures fall through to the normal solve path', async 
   });
 
   assert.equal(handled, false);
-  assert.deepEqual(errors, ['GitHub unavailable']);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /Issue lookup failed.*GitHub unavailable/);
 });
 
 test('Telegram answers no-work before reserving queue capacity or starting a session', async () => {

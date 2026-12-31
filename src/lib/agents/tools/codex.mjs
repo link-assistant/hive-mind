@@ -101,6 +101,37 @@ export const createCodexTokenUsage = requestedModelId => ({
   tokenFieldAvailability: createCodexTokenFieldAvailability(),
 });
 import { upsertCodexSubAgentCall, upsertCodexCommandExecution, upsertCodexFileChange, upsertCodexMcpToolCall, upsertCodexWebSearch, upsertCodexTodoList, upsertCodexItemError } from '../codex/items.mjs';
+// The protocol parser already rejects stderr echoes, partial JSON and
+// primitive values. Hold only this chunk's parsed events until the command
+// checks finish. A failed observer must neither block its sibling nor cause
+// the event to be replayed. Handler errors can contain private agent output.
+export function createCodexEventObservers({ interactiveHandler, progressMonitor, log, observeRetry }) {
+  let pending = [];
+  const warned = new Set();
+  async function deliver(name, send) {
+    try {
+      await send();
+    } catch {
+      if (warned.has(name)) return;
+      warned.add(name);
+      await log('⚠️ Codex ' + name + ' update failed. Delivery is unverified. Check the session before retrying.');
+    }
+  }
+  return {
+    observe(data) {
+      observeRetry(data);
+      if (interactiveHandler || progressMonitor) pending.push(data);
+    },
+    async flush() {
+      const batch = pending;
+      pending = [];
+      for (const data of batch) {
+        if (interactiveHandler) await deliver('interactive', () => interactiveHandler.processEvent(data));
+        if (progressMonitor) await deliver('progress', () => progressMonitor.processStreamEvent(data));
+      }
+    },
+  };
+}
 // Issue #2136: `codex exec --json` writes its NDJSON protocol to **stdout** only.
 // Its stderr carries OTEL tracing text (RUST_LOG=debug under --verbose), and each
 // `codex.tool_result` record dumps the raw stdout of the command codex just ran —
@@ -858,6 +889,7 @@ const runTask = async (params, taskEnv) => {
       // NDJSON record. Parsing each raw chunk dropped both halves of a split
       // record (token usage, session id, auth errors). Buffer whole lines so
       // the line-oriented Codex parser never sees a partial record.
+      const observers = createCodexEventObservers({ interactiveHandler, progressMonitor, log, observeRetry: retryProgress.observe });
       const codexStdoutLines = createLineBuffer();
       const codexStderrLines = createLineBuffer();
       const codexStderrLog = createCodexStderrLog({ tracePath: codexTracePathFor(getLogFile()) }); // Issue #2293
@@ -871,25 +903,10 @@ const runTask = async (params, taskEnv) => {
           await codexAttribution.observeText(output); // Issue #3279: before any commit the turn makes
           await toolCallLoopGuard.observeOutput(output);
           await codexTurnGuard.observeStdout(output);
-          codexJsonState = parseCodexExecJsonOutput(output, codexJsonState, mappedModel, { source: 'stdout', onEvent: retryProgress.observe });
+          codexJsonState = parseCodexExecJsonOutput(output, codexJsonState, mappedModel, { source: 'stdout', onEvent: observers.observe });
           await retryProgress.flushLog();
           await baseBranchCommandIntervention.handleCommandExecutions(codexJsonState.commandExecutions);
-          if (interactiveHandler || progressMonitor) {
-            for (const rawLine of output.split('\n')) {
-              const line = rawLine.trim();
-              if (!line) continue;
-              try {
-                const data = sanitizeObjectStrings(JSON.parse(line));
-                // Issue #1968: skip bare `null`/primitive lines so the handlers
-                // below never receive a non-object event (see parseCodexExecJsonOutput).
-                if (data === null || typeof data !== 'object') continue;
-                if (interactiveHandler) await interactiveHandler.processEvent(data);
-                if (progressMonitor) await progressMonitor.processStreamEvent(data);
-              } catch {
-                // Ignore non-JSON lines
-              }
-            }
-          }
+          await observers.flush();
           if (codexJsonState.sessionId && codexJsonState.sessionId !== sessionId) {
             sessionId = codexJsonState.sessionId;
             await log(`📌 Session ID: ${sessionId}`);
@@ -941,9 +958,10 @@ const runTask = async (params, taskEnv) => {
           if (argv.verbose) await log(remaining, { stream: 'stdout' });
           await codexAttribution.observeText(remaining);
         }
-        codexJsonState = parseCodexExecJsonOutput(remaining, codexJsonState, mappedModel, { source, onEvent: retryProgress.observe });
+        codexJsonState = parseCodexExecJsonOutput(remaining, codexJsonState, mappedModel, { source, onEvent: observers.observe });
         await retryProgress.flushLog();
         await baseBranchCommandIntervention.handleCommandExecutions(codexJsonState.commandExecutions);
+        await observers.flush();
       }
       if (codexJsonState.sessionId && codexJsonState.sessionId !== sessionId) {
         sessionId = codexJsonState.sessionId;

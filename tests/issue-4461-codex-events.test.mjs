@@ -1,7 +1,7 @@
 /** @hive-mind-test-suite default,pr-essential */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseCodexExecJsonOutput } from '../src/lib/agents/tools/codex.mjs';
+import { createCodexEventObservers, parseCodexExecJsonOutput } from '../src/lib/agents/tools/codex.mjs';
 
 const parse = (...events) => parseCodexExecJsonOutput(events.map(event => JSON.stringify(event)).join('\n'), {}, 'gpt-5.5');
 
@@ -89,4 +89,43 @@ test('trace appends refuse linked files and create private logs', async t => {
     }
     assert.equal(await readFile(target, 'utf8'), 'untouched');
   }
+});
+
+test('Codex dispatches each stdout event to both observers despite handler failures and a final unterminated line', async () => {
+  const interactive = [],
+    progress = [],
+    retries = [],
+    messages = [];
+  const observers = createCodexEventObservers({
+    interactiveHandler: {
+      processEvent(data) {
+        interactive.push(data.type);
+        throw new Error('private-interactive');
+      },
+    },
+    progressMonitor: {
+      async processStreamEvent(data) {
+        progress.push(data.type);
+        if (data.type !== 'turn.completed') throw new Error('private-progress');
+      },
+    },
+    log: async message => messages.push(message),
+    observeRetry: data => retries.push(data.type),
+  });
+  let state = {};
+  for (const [source, output] of [
+    ['stdout', 'null\nnot JSON\n{"type":"thread.started"}\n{"type":"turn.started"}\n'],
+    ['stderr', '{"type":"turn.failed"}'],
+    ['stdout', '{"type":"turn.completed"}'],
+  ]) {
+    state = parseCodexExecJsonOutput(output, state, 'gpt-5.5', { source, onEvent: observers.observe });
+    await observers.flush();
+  }
+  await observers.flush();
+  for (const seen of [interactive, progress, retries]) assert.deepEqual(seen, ['thread.started', 'turn.started', 'turn.completed']);
+  assert.equal(messages.length, 2);
+  assert.match(messages[0], /interactive.*unverified/i);
+  assert.match(messages[1], /progress.*unverified/i);
+  assert.doesNotMatch(messages.join(' '), /private/);
+  assert.equal(state.telemetryEventCounts['turn.failed'], 1);
 });

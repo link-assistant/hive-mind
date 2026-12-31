@@ -34,7 +34,7 @@ jobs:
       - name: Check native macOS host probes and the APFS and Docker scope fixtures
         run: |
           node scripts/npm-install-with-retry.mjs ci --ignore-scripts
-          node --test tests/resource-scope-4313.test.mjs
+          node --test tests/resource-scope-4313.test.mjs tests/issue-4468-metrics.test.mjs
   commander-distribution:
     runs-on: ubuntu-24.04
     timeout-minutes: 5

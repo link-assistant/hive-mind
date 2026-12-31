@@ -5,3 +5,5 @@
 Report confirmed Docker stop dispatch separately from exit and isolate controller handover checks.
 
 Recover queued commands interrupted by bot shutdown before dispatch. Use start-command 1.2.5 and Agent 0.32.1 in packaged images.
+
+Support optional read-only host metrics over mutual TLS through hive-manager.

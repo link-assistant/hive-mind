@@ -28,7 +28,7 @@ Usage: hive-manager [--host HOST] [SSH options] COMMAND [ARGS]
   deploy                Configure, deploy and maintain a Hive Mind instance
   in-place              Control the supervised bot inside this instance
   auth                  Sign in to Claude, Codex or GitHub without opening the agent UI
-  host-metrics          Publish atomic host snapshots [FILE] [--once] [--verbose]
+  host-metrics          Manage host service (install, start, status, probe, diagnostics, restart, upgrade, rollback, stop, remove) or publish [FILE] [--once] [--verbose]
   cleanup               Reclaim stale task state, processes and Docker resources
   configure-claude      Apply or verify Hive Mind Claude settings
   audit-config          Check global agent settings and optionally repair them

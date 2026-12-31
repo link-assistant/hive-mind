@@ -122,9 +122,9 @@
     "test": "tests/release-preflight-2221.test.mjs"
   },
   ".github/workflows/release.yml": {
-    "digest": "57a175c141762adfe6798811",
-    "reason": "Compare source and version inventory before the live upstream review. Propagate query and artifact errors, flag missing repositories for review and retain only issue numbers, tags and fingerprints. Run the offline Anygram import, status verification and rollback rehearsal without SDK credentials before the upstream comparison. Installation and assertions are mandatory with fail-fast shell behavior. Source lanes have separate VM budgets. Require a complete artifact set and successful matrix, conditional integration and aggregate exits before either publication path. Fork checks have read access only. Pipeline Status directly observes both new jobs and the source verifier respects cancellation. Only the synthetic gzip fixture joins the exit receipts for retrieval by a separate VM. Enabled integration uploads per-file exit evidence even on failure, separately from the fixture cleanup report. Check host and selected Docker storage before extracting image layers. Report independent transient headroom and refuse unverified capacity.",
-    "test": "tests/source-shards-4466.test.mjs"
+    "digest": "29a889c89300558904edc7cc",
+    "reason": "Compare source and version inventory before the live upstream review. Propagate query and artifact errors, flag missing repositories for review and retain only issue numbers, tags and fingerprints. Run the offline Anygram import, status verification and rollback rehearsal without SDK credentials before the upstream comparison. Installation and assertions are mandatory with fail-fast shell behavior. Source lanes have separate VM budgets. Require a complete artifact set and successful matrix, conditional integration and aggregate exits before either publication path. Fork checks have read access only. Pipeline Status directly observes both new jobs and the source verifier respects cancellation. Only the synthetic gzip fixture joins the exit receipts for retrieval by a separate VM. Enabled integration uploads per-file exit evidence even on failure, separately from the fixture cleanup report. Check host and selected Docker storage before extracting image layers. Report independent transient headroom and refuse unverified capacity. #4468 Require dispatch, matching exit and exclusive polling ownership through activation and rollback.",
+    "test": "tests/issue-4466-stop.test.mjs"
   },
   ".github/workflows/security.yml": {
     "digest": "085915b75986584c379e6148",
@@ -137,9 +137,9 @@
     "test": "tests/sentry-release-4238.test.mjs"
   },
   ".github/workflows/upstream-agents.yml": {
-    "digest": "92990dd7009b9ce8488a9190",
-    "reason": "Exercise actual macOS resource probes alongside Linux coverage. Check distribution integrity before CLI tests, preserve failed fetch outcomes and require explicit schema fixture review. The upstream-agents suite checks the distribution rules. Keep the macOS 15 probe on Intel for automatic checks while ARM runners fail to acquire jobs. Exercise the ARM runner on manual dispatch and test both page sizes in every run. Limit the native probe checkout to runtime sources, scripts, locales and tests after fetching the full archive exhausted the job. Checkout failures still fail the job before npm or the host checks.",
-    "test": "tests/resource-scope-4313.test.mjs"
+    "digest": "2e71bcd26838792098d491a7",
+    "reason": "Exercise actual macOS resource probes alongside Linux coverage. Check distribution integrity before CLI tests, preserve failed fetch outcomes and require explicit schema fixture review. The upstream-agents suite checks the distribution rules. Keep the macOS 15 probe on Intel for automatic checks while ARM runners fail to acquire jobs. Exercise the ARM runner on manual dispatch and test both page sizes in every run. Limit the native probe checkout to runtime sources, scripts, locales and tests after fetching the full archive exhausted the job. Checkout failures still fail the job before npm or the host checks. #4468 Reject stale, public or untrusted host readings. Preserve independent capacity and report missing counters.",
+    "test": "tests/issue-4468-metrics.test.mjs"
   },
   ".github/workflows/workflows.yml": {
     "digest": "60b11ea91c2c0f4e9f211416",
@@ -167,22 +167,22 @@
     "test": "tests/issue-4461-ci-gates.test.mjs"
   },
   "Dockerfile": {
-    "digest": "e062849214917c7124a1866e",
-    "reason": "Pin the stock Qwen release alongside the other image agents. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.2 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. Require stock Qwen Code 0.35.1 with the same CLI and supported Node runtime. Track the reviewed opam release across all three images. Keep the Agent CLI at 0.32.0 across all image and runtime checks.",
+    "digest": "bab257010b48dfd7c4bb74a7",
+    "reason": "Pin the stock Qwen release alongside the other image agents. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.2 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. Require stock Qwen Code 0.35.1 with the same CLI and supported Node runtime. Track the reviewed opam release across all three images. Keep the Agent CLI at 0.32.0 across all image and runtime checks. #4468 Check compatible packaged versions and leave native watcher handling to the released launcher.",
     "test": "tests/test-issue-2187-current-dependency-pins.mjs"
   },
   "Dockerfile.dind": {
-    "digest": "dd6b676bc08d0bbb942cb5bb",
+    "digest": "efa1b3ad3c82473c42454716",
     "upstream": "https://github.com/link-foundation/box/issues/133",
     "affected": "Older box-dind snapshots without PR 134 and standalone containerd PID files",
-    "reason": "Use the reviewed stock Qwen release. Only remove stale daemon PID records before boot, with the separate dind-stale-pid-cleanup-3214 regression. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.2 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release. Delegate the two managed PID files to the installed Box entrypoint when its upstream fix is present. Retain scoped compatibility cleanup for older bases and standalone containerd. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. Require stock Qwen Code 0.35.1 with the same CLI and supported Node runtime. Track the reviewed opam release across all three images. Keep the Agent CLI at 0.32.0 across all image and runtime checks.",
+    "reason": "Use the reviewed stock Qwen release. Only remove stale daemon PID records before boot, with the separate dind-stale-pid-cleanup-3214 regression. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.2 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release. Delegate the two managed PID files to the installed Box entrypoint when its upstream fix is present. Retain scoped compatibility cleanup for older bases and standalone containerd. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. Require stock Qwen Code 0.35.1 with the same CLI and supported Node runtime. Track the reviewed opam release across all three images. Keep the Agent CLI at 0.32.0 across all image and runtime checks. #4468 Check compatible packaged versions and leave native watcher handling to the released launcher.",
     "test": "tests/test-issue-2187-current-dependency-pins.mjs",
     "removeWhen": "Retire older custom bases and verify both restart and snapshot recovery for standalone as well as managed records without the wrapper.",
     "fixed": "https://github.com/link-foundation/box/blob/v2.10.7/ubuntu/24.04/dind/dind-entrypoint.sh#L372-L391"
   },
   "Dockerfile.e2e": {
-    "digest": "1b8e1983607525fa19dfc2fb",
-    "reason": "Install stock packages across image variants. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. Keep the Agent CLI at 0.32.0 across all image and runtime checks.",
+    "digest": "242458ffe81ef691a5652066",
+    "reason": "Install stock packages across image variants. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. Keep the Agent CLI at 0.32.0 across all image and runtime checks. #4468 Check compatible packaged versions and leave native watcher handling to the released launcher.",
     "test": "tests/test-issue-2187-current-dependency-pins.mjs"
   },
   "Dockerfile.formal-ai": {
@@ -201,8 +201,8 @@
     "test": "tests/issue-4461-repository-operations.test.mjs"
   },
   "coolify/Dockerfile": {
-    "digest": "29881546bb111d2f14149ec5",
-    "reason": "Check the same reviewed Qwen distribution as standard and DinD. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.2 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. Require stock Qwen Code 0.35.1 with the same CLI and supported Node runtime. Track the reviewed opam release across all three images. Keep the Agent CLI at 0.32.0 across all image and runtime checks.",
+    "digest": "0333c9497d9e671a6ac61c67",
+    "reason": "Check the same reviewed Qwen distribution as standard and DinD. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.2 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. Require stock Qwen Code 0.35.1 with the same CLI and supported Node runtime. Track the reviewed opam release across all three images. Keep the Agent CLI at 0.32.0 across all image and runtime checks. #4468 Check compatible packaged versions and leave native watcher handling to the released launcher.",
     "test": "tests/test-issue-2187-current-dependency-pins.mjs"
   },
   "coolify/docker-compose.yml": {
@@ -504,14 +504,14 @@
     "test": "tests/issue-4452-codex-agents.test.mjs"
   },
   "experiments/issue-4452-container.mjs": {
-    "digest": "fe062d14084756b3feb29df1",
-    "reason": "Inspect the actual handover container. Verify controller identity after replacement and preserve the earlier session on uncertain state.",
-    "test": "tests/issue-4452-handover.test.mjs"
+    "digest": "824ecf5a7ff8f03149f6a4e7",
+    "reason": "Inspect the actual handover container. Verify controller identity after replacement and preserve the earlier session on uncertain state. #4468 Require dispatch, matching exit and exclusive polling ownership through activation and rollback.",
+    "test": "tests/issue-4466-stop.test.mjs"
   },
   "experiments/issue-4452-handover.mjs": {
-    "digest": "8de7aefef44140b217d4086a",
-    "reason": "Use simulated external effects with real session storage and process transitions. Require an explicit checkpoint before trusting handover.",
-    "test": "tests/issue-4452-handover.test.mjs"
+    "digest": "1eff873e22255eef003db324",
+    "reason": "Use simulated external effects with real session storage and process transitions. Require an explicit checkpoint before trusting handover. #4468 Require dispatch, matching exit and exclusive polling ownership through activation and rollback.",
+    "test": "tests/issue-4466-stop.test.mjs"
   },
   "experiments/issue-4452-launch.mjs": {
     "digest": "f65f52cc65899df60d1a25b3",
@@ -594,9 +594,9 @@
     "test": "tests/issue-4461-inventory.test.mjs"
   },
   "experiments/issue-4461/start-watchers.mjs": {
-    "digest": "e8aac560ee531975659369fe",
-    "reason": "Reject mismatched watcher PID, execution or log. Distinguish unknown native ownership from verified reattachment.",
-    "test": "experiments/issue-4461/start-compat.sh"
+    "digest": "10466d8f3aadc871ab9ff335",
+    "reason": "Reject mismatched watcher PID, execution or log. Distinguish unknown native ownership from verified reattachment. #4468 Check compatible packaged versions and leave native watcher handling to the released launcher.",
+    "test": "tests/test-issue-2187-current-dependency-pins.mjs"
   },
   "experiments/issue-4461/stock-cli/package-lock.json": {
     "digest": "f630af70a66879edaba063d1",
@@ -704,9 +704,9 @@
     "test": "tests/helm-release-2082.test.mjs"
   },
   "package-lock.json": {
-    "digest": "20a238ae4cc4bace56c779ac",
-    "reason": "Reject unreviewed lock version changes and retain source gaps for inspection. Monitor transitive and optional packages too. Reconcile the 8.20.0 loader integrity and registry version against the public release and the pin index. The 0.27.0 Agent Commander registry release removes the conversation tarball. The 0.7.0 codec alias must match the reviewed archive and alias name. Regenerate only the transitive bare-stream lock entry and integrity within the allowed range, checked by dependency freshness. Pin the reviewed Agent Commander 0.28.0 registry archive. Verify distribution integrity and four monitor fixtures on both versions. The 0.29.0 Agent Commander integrity, owner and CLI version match the installed distribution. Commander 0.30.0 separates reasoning events. Verify package integrity and keep process evidence independent of content.",
-    "test": "tests/dependency-freshness-3282.test.mjs"
+    "digest": "bb380300b35477b333365baf",
+    "reason": "Reject unreviewed lock version changes and retain source gaps for inspection. Monitor transitive and optional packages too. Reconcile the 8.20.0 loader integrity and registry version against the public release and the pin index. The 0.27.0 Agent Commander registry release removes the conversation tarball. The 0.7.0 codec alias must match the reviewed archive and alias name. Regenerate only the transitive bare-stream lock entry and integrity within the allowed range, checked by dependency freshness. Pin the reviewed Agent Commander 0.28.0 registry archive. Verify distribution integrity and four monitor fixtures on both versions. The 0.29.0 Agent Commander integrity, owner and CLI version match the installed distribution. Commander 0.30.0 separates reasoning events. Verify package integrity and keep process evidence independent of content. #4468 Check compatible packaged versions and leave native watcher handling to the released launcher.",
+    "test": "tests/test-issue-2187-current-dependency-pins.mjs"
   },
   "package.json": {
     "digest": "8e17ffd1bc08afbd7b1acfc7",
@@ -846,9 +846,9 @@
     "test": "tests/dependabot-health-4430.test.mjs"
   },
   "scripts/detect-code-changes.mjs": {
-    "digest": "cf4e402caf631b29b57415a9",
-    "reason": "Retry transient fetches before comparing changes. Changes to CLI probes invalidate cached image evidence. Recheck isolated workflow probes, the handover image and dependency or review JSON even for an incremental change with no source edits.",
-    "test": "tests/issue-3785-image-gate-selection.test.mjs"
+    "digest": "8142430c9438e22f2ab59b14",
+    "reason": "Retry transient fetches before comparing changes. Changes to CLI probes invalidate cached image evidence. Recheck isolated workflow probes, the handover image and dependency or review JSON even for an incremental change with no source edits. #4468 Require dispatch, matching exit and exclusive polling ownership through activation and rollback.",
+    "test": "tests/issue-4466-stop.test.mjs"
   },
   "scripts/dind/clear-stale-dind-pids.sh": {
     "digest": "15052e06ddd0ecaad7f80f5d",
@@ -1442,9 +1442,9 @@
     "test": "tests/issue-4461-gate.test.mjs"
   },
   "src/cli/telegram-bot.mjs": {
-    "digest": "bc94b0ab91e206e2f406ec7b",
-    "reason": "Acknowledge aliases before slow admission and retain Docker selection. On supervised shutdown report a failed final queue checkpoint to the controller. The checkpoint is exercised by test-issue-4143-state-recovery.test.mjs. Direct hive admission and queue conflicts must update the initial card without a continuation send. The organizer adapter forwards the business connection and topic options selected by progress delivery. The bound helper removes thread IDs only for Telegram edits. Only a current successful intake poll announces readiness. Unresolved launch credentials, discovery failures and Telegram endpoint errors are logged by category.",
-    "test": "tests/issue-4452-traffic.test.mjs"
+    "digest": "50ec98e284f9b9e65d531dd5",
+    "reason": "Acknowledge aliases before slow admission and retain Docker selection. On supervised shutdown report a failed final queue checkpoint to the controller. The checkpoint is exercised by test-issue-4143-state-recovery.test.mjs. Direct hive admission and queue conflicts must update the initial card without a continuation send. The organizer adapter forwards the business connection and topic options selected by progress delivery. The bound helper removes thread IDs only for Telegram edits. Only a current successful intake poll announces readiness. Unresolved launch credentials, discovery failures and Telegram endpoint errors are logged by category. #4468 Keep confirmed pre-dispatch shutdown distinct from user cancellation and unknown launch outcomes.",
+    "test": "tests/issue-4468-reload.test.mjs"
   },
   "src/cli/telegram-intake.mjs": {
     "digest": "e4428015aef22d7f29f5ebf6",
@@ -1692,9 +1692,9 @@
     "test": "tests/hive-manager-backup-4133.test.mjs"
   },
   "src/hive-manager/cli.sh": {
-    "digest": "e6db25a83c543b50d700ca2b",
-    "reason": "Read the bundled command as a literal heredoc for macOS Bash 3.2, tolerating EOF with no NUL. Keep host snapshots distinct from Docker storage and local fallbacks. Missing samples cannot establish admission on another filesystem. Allow preservation of stopped exit-zero tasks. Retain generation, archive, checkpoint and execution checks before explicit removal. Automatic rollback requires the unique trial ID in the locked rollout journal. A stale or lost reply cannot undo an operator update. Manual rollback still accepts earlier journals.",
-    "test": "tests/hive-manager-4311.test.mjs"
+    "digest": "70ce2fae60e25690f4ced939",
+    "reason": "Read the bundled command as a literal heredoc for macOS Bash 3.2, tolerating EOF with no NUL. Keep host snapshots distinct from Docker storage and local fallbacks. Missing samples cannot establish admission on another filesystem. Allow preservation of stopped exit-zero tasks. Retain generation, archive, checkpoint and execution checks before explicit removal. Automatic rollback requires the unique trial ID in the locked rollout journal. A stale or lost reply cannot undo an operator update. Manual rollback still accepts earlier journals. #4468 Reject stale, public or untrusted host readings. Preserve independent capacity and report missing counters.",
+    "test": "tests/issue-4468-metrics.test.mjs"
   },
   "src/hive-manager/host-report.mjs": {
     "digest": "801c17daa22a44423d80545d",
@@ -1877,11 +1877,11 @@
     "test": "tests/hive-manager-storage-4109.test.mjs"
   },
   "src/hive-manager/task/apply-start-command-fixes.sh": {
-    "digest": "c1b2e605b5d99692477bc1ee",
+    "digest": "36d6e2c85b2e07a03359ab0a",
     "upstream": "https://github.com/link-foundation/start/issues/313",
     "affected": "0.48.0, 1.0.0–1.0.2, 1.0.4, 1.1.0–1.1.2, 1.2.1",
-    "reason": "Only apply the listed backports on recognized launcher versions. Stock 1.2.2 passes the recovered timestamp probe without patching. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. Apply the observation lock change only to pre-journal releases.",
-    "test": "experiments/issue-4461/start-compat.sh",
+    "reason": "Only apply the listed backports on recognized launcher versions. Stock 1.2.2 passes the recovered timestamp probe without patching. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. Apply the observation lock change only to pre-journal releases. #4468 Check compatible packaged versions and leave native watcher handling to the released launcher.",
+    "test": "tests/test-issue-2187-current-dependency-pins.mjs",
     "removeWhen": "Retire each version when no longer supported or the stock launcher passes ownership, persistence, cleanup and timestamp probes."
   },
   "src/hive-manager/task/check-browser.mjs": {
@@ -1970,9 +1970,9 @@
     "test": "tests/hive-manager-storage-4109.test.mjs"
   },
   "src/hive-manager/task/lib/record-repair.mjs": {
-    "digest": "8532cb65178292ed9ed45578",
-    "reason": "Keep launcher record repairs limited to known releases. A new package needs separate version review. Load the execution UUID validator from its dependency-free definition so the image preflight can inspect repair versions before package installation. The 1.2.2 store passed the same observed repair, identity and timestamp probes as the retained fallbacks. Read-only preview shares the bounded deployment store reader. Reject malformed or repeated IDs before inspection and require a running state, attributed command, newer start and matching snapshot before adoption. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry.",
-    "test": "tests/hive-manager-library-4116.test.mjs"
+    "digest": "a814b459145d07e83b3f2557",
+    "reason": "Keep launcher record repairs limited to known releases. A new package needs separate version review. Load the execution UUID validator from its dependency-free definition so the image preflight can inspect repair versions before package installation. The 1.2.2 store passed the same observed repair, identity and timestamp probes as the retained fallbacks. Read-only preview shares the bounded deployment store reader. Reject malformed or repeated IDs before inspection and require a running state, attributed command, newer start and matching snapshot before adoption. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. #4468 Check compatible packaged versions and leave native watcher handling to the released launcher.",
+    "test": "tests/test-issue-2187-current-dependency-pins.mjs"
   },
   "src/hive-manager/task/lib/recovery-command.mjs": {
     "digest": "2d2dd4b73cd95d54d189fc49",
@@ -2124,9 +2124,24 @@
     "test": "tests/issue-4461-cli-evidence.test.mjs"
   },
   "src/host-metrics.mjs": {
-    "digest": "0ebc95af041b24f253885421",
-    "reason": "Each failed probe has an explicit warning. Read counters independently so a partial sample cannot authorize admission for missing metrics. Atomically replace the snapshot and reject container execution.",
-    "test": "tests/resource-scope-4313.test.mjs"
+    "digest": "5fe79488a8a61d322fa6ac19",
+    "reason": "Each failed probe has an explicit warning. Read counters independently so a partial sample cannot authorize admission for missing metrics. Atomically replace the snapshot and reject container execution. #4468 Reject stale, public or untrusted host readings. Preserve independent capacity and report missing counters.",
+    "test": "tests/issue-4468-metrics.test.mjs"
+  },
+  "src/host-metrics/manage.mjs": {
+    "digest": "ce3ef36788897e0e5456a829",
+    "reason": " #4468 Reject stale, public or untrusted host readings. Preserve independent capacity and report missing counters.",
+    "test": "tests/issue-4468-metrics.test.mjs"
+  },
+  "src/host-metrics/network.mjs": {
+    "digest": "857959bb13278acf108b6bb3",
+    "reason": " #4468 Reject stale, public or untrusted host readings. Preserve independent capacity and report missing counters.",
+    "test": "tests/issue-4468-metrics.test.mjs"
+  },
+  "src/host-metrics/sample.mjs": {
+    "digest": "f73266aeec4c1b506b493073",
+    "reason": " #4468 Reject stale, public or untrusted host readings. Preserve independent capacity and report missing counters.",
+    "test": "tests/issue-4468-metrics.test.mjs"
   },
   "src/install-native-codex.mjs": {
     "digest": "a0054996f7592704053e41b2",
@@ -3332,9 +3347,9 @@
     "test": "tests/issue-4461-docker.test.mjs"
   },
   "src/lib/docker/isolation/index.mjs": {
-    "digest": "9b25c3f5d5c58bb237deaae1",
-    "reason": "Keep failed resource updates fatal. Older launchers use existing tracking semantics. Shared IDs require collision-safe execution history. Container preparation checks the current grant and usable model token before assembling credentials. Reject stale credentials without falling back to native mounts. Carry cancellation through pre-launch preparation and report validated history contention separately from credential failures. Surface image refresh or inspection warnings even without verbose logging. Local launch stays available after registry failure. If the launcher masks Docker info failure before observing a container, diagnose the current server independently without relaunching or claiming the initial cause. Retire this branch with verified link-foundation/start#318 diagnostics. If hook publication fails, omit the unavailable mount, retain transport settings and emit one actionable warning without exposing host details. Covered by issue-4461-git-guard.test.mjs. Report lost or signalled stop helpers separately from explicit refusals and reject missing exit status. Surface a changed worker image even without verbose launch tracing. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. Verify execution identity and replay the same durable stop intent across Docker controllers.",
-    "test": "tests/issue-4466-stop.test.mjs"
+    "digest": "4eac2e07be17de19d5f0e997",
+    "reason": "Keep failed resource updates fatal. Older launchers use existing tracking semantics. Shared IDs require collision-safe execution history. Container preparation checks the current grant and usable model token before assembling credentials. Reject stale credentials without falling back to native mounts. Carry cancellation through pre-launch preparation and report validated history contention separately from credential failures. Surface image refresh or inspection warnings even without verbose logging. Local launch stays available after registry failure. If the launcher masks Docker info failure before observing a container, diagnose the current server independently without relaunching or claiming the initial cause. Retire this branch with verified link-foundation/start#318 diagnostics. If hook publication fails, omit the unavailable mount, retain transport settings and emit one actionable warning without exposing host details. Covered by issue-4461-git-guard.test.mjs. Report lost or signalled stop helpers separately from explicit refusals and reject missing exit status. Surface a changed worker image even without verbose launch tracing. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. Verify execution identity and replay the same durable stop intent across Docker controllers. #4468 Keep confirmed pre-dispatch shutdown distinct from user cancellation and unknown launch outcomes.",
+    "test": "tests/issue-4468-reload.test.mjs"
   },
   "src/lib/docker/isolation/inventory.mjs": {
     "digest": "789a12b4d0cef4e7049e3e39",
@@ -3362,9 +3377,9 @@
     "test": "tests/snapshot-cleanup-2889.test.mjs"
   },
   "src/lib/docker/isolation/resume-watchers.mjs": {
-    "digest": "b8d5133e8b2a4c7d95c09ae4",
-    "reason": "Probe every stored execution. On Linux check the Docker output and matching pipe reader, attempt timestamp, number and log before suppressing a duplicate watcher. Vanished or inaccessible unrelated descriptors supply no evidence. Reject duplicate input and unknown effects, preserve disabled tracking and older CLI paths. Remove the intervention when link-foundation/start#314 and the duplicate-follower control pass in the supported launcher. Delegate ownership to the pinned 1.2.2 marker and lock. Preserve the pre-1.2.2 interception until those installations retire. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry.",
-    "test": "tests/recovery-4446.test.mjs"
+    "digest": "1ca66729e07ff219d3aac320",
+    "reason": "Probe every stored execution. On Linux check the Docker output and matching pipe reader, attempt timestamp, number and log before suppressing a duplicate watcher. Vanished or inaccessible unrelated descriptors supply no evidence. Reject duplicate input and unknown effects, preserve disabled tracking and older CLI paths. Remove the intervention when link-foundation/start#314 and the duplicate-follower control pass in the supported launcher. Delegate ownership to the pinned 1.2.2 marker and lock. Preserve the pre-1.2.2 interception until those installations retire. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. #4468 Check compatible packaged versions and leave native watcher handling to the released launcher.",
+    "test": "tests/test-issue-2187-current-dependency-pins.mjs"
   },
   "src/lib/docker/isolation/resume.mjs": {
     "digest": "6b62421321b8708255c1d839",
@@ -5185,9 +5200,9 @@
     "test": "tests/issue-3048-cpu-admission.test.mjs"
   },
   "src/lib/resources/resource-scope.mjs": {
-    "digest": "fc839b31fe5e95fb698c5b4f",
-    "reason": "Reject expired samples, impossible storage totals and nonnumeric timestamps. Keep host samples and Docker storage separate. Missing evidence from one store cannot authorize admission on the other.",
-    "test": "tests/resource-scope-4313.test.mjs"
+    "digest": "5333a34b2172d55aadeb2f92",
+    "reason": "Reject expired samples, impossible storage totals and nonnumeric timestamps. Keep host samples and Docker storage separate. Missing evidence from one store cannot authorize admission on the other. #4468 Reject stale, public or untrusted host readings. Preserve independent capacity and report missing counters.",
+    "test": "tests/issue-4468-metrics.test.mjs"
   },
   "src/lib/resources/system-cleanup-estimates.mjs": {
     "digest": "cf879fc9745bf90f018cce2e",
@@ -5540,9 +5555,9 @@
     "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/monitor/index.mjs": {
-    "digest": "2bc6345b28beec33a4dd79d2",
-    "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification. Completion and stop corrections edit a known task card. A missing receipt cannot advance the delivery latch. Skip tracked launches during legacy reconciliation. Read immutable preservation evidence before offering automatic Docker cleanup. The terminal probe is timestamped before diagnostics, persisted by attempt and correlated with the notification latch. Pass the current log offset to all three diagnostic replays. Only link a confirmed memory comment for its recorded target. Quota checks discard measurements superseded by a new execution or container. An unverified sample cannot authorize a stop by mutable name and produces a retry warning. Delegate bounded filesystem sampling to the monitor filesystem module, passing the live session map and persistence hook to recheck ownership after asynchronous probes. The pre-launch log capture requires known resume bounds even when timestamp-based footer checks are available. Persist the terminal notice and retry uncertain comment effects on retained sessions even while the container remains stopped. Memory policy recovery requires a valid kill count or independent evidence. Retained tasks retry the outstanding range even after a confirmed warning. They never reopen an unfrozen log. Save the matched PR with the bounded terminal receipt before lookup. Only a confirmed interruption spends a restart. Retain the existing blocker notice. Report history finalization separately from terminal detection and notification. Include the observed execution, queue and attempt on launch failure and removal so history can reject ambiguous matches. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061.",
-    "test": "tests/issue-4466-stop.test.mjs"
+    "digest": "965af5d6d9d360cfc9187de4",
+    "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification. Completion and stop corrections edit a known task card. A missing receipt cannot advance the delivery latch. Skip tracked launches during legacy reconciliation. Read immutable preservation evidence before offering automatic Docker cleanup. The terminal probe is timestamped before diagnostics, persisted by attempt and correlated with the notification latch. Pass the current log offset to all three diagnostic replays. Only link a confirmed memory comment for its recorded target. Quota checks discard measurements superseded by a new execution or container. An unverified sample cannot authorize a stop by mutable name and produces a retry warning. Delegate bounded filesystem sampling to the monitor filesystem module, passing the live session map and persistence hook to recheck ownership after asynchronous probes. The pre-launch log capture requires known resume bounds even when timestamp-based footer checks are available. Persist the terminal notice and retry uncertain comment effects on retained sessions even while the container remains stopped. Memory policy recovery requires a valid kill count or independent evidence. Retained tasks retry the outstanding range even after a confirmed warning. They never reopen an unfrozen log. Save the matched PR with the bounded terminal receipt before lookup. Only a confirmed interruption spends a restart. Retain the existing blocker notice. Report history finalization separately from terminal detection and notification. Include the observed execution, queue and attempt on launch failure and removal so history can reject ambiguous matches. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. #4468 Keep confirmed pre-dispatch shutdown distinct from user cancellation and unknown launch outcomes.",
+    "test": "tests/issue-4468-reload.test.mjs"
   },
   "src/lib/sessions/monitor/isolation-state.mjs": {
     "digest": "e83f41b6cb6bb004c1a91039",
@@ -5605,8 +5620,8 @@
     "test": "tests/unobserved-docker-exit-2303.test.mjs"
   },
   "src/lib/sessions/pause.mjs": {
-    "digest": "6d3754305ef8905aa8633d1e",
-    "reason": "Surface persistence failure during launch as a sanitized restart warning. Keep pending intent distinct from stop delivery. Persist stop intent and attempt count before signalling. Reconcile execution, session and available container identity after a helper interruption. One retry only against the original live target, with observed exit separate from delivered stop. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. Keep signal authorization and dispatch receipts scoped to the requested resume attempt.",
+    "digest": "27781d75bbffcfabef0a3c2e",
+    "reason": "Surface persistence failure during launch as a sanitized restart warning. Keep pending intent distinct from stop delivery. Persist stop intent and attempt count before signalling. Reconcile execution, session and available container identity after a helper interruption. One retry only against the original live target, with observed exit separate from delivered stop. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. Keep signal authorization and dispatch receipts scoped to the requested resume attempt. #4468 Require dispatch, matching exit and exclusive polling ownership through activation and rollback.",
     "test": "tests/issue-4466-stop.test.mjs"
   },
   "src/lib/sessions/progress.mjs": {
@@ -5815,9 +5830,9 @@
     "test": "tests/telegram-dry-run-4394.test.mjs"
   },
   "src/lib/telegram/isolation.mjs": {
-    "digest": "e787ac059c53cfaf97f61574",
-    "reason": "Keep launch and recovery state across handover. Distinguish an expired gate from a running worker before acknowledging startup. Track both the original command ID and its status edit target through pending and completed queue launch snapshots on every isolation backend. Neither identity authorizes sending a replacement status. A requested backend cannot fall through to an unisolated launch on import failure. Keep the pending monitor entry when the runner throws or returns a contradictory identity. Only a matching explicit refusal ends tracking. Only option tokens select the execution backend. Tokens after the delimiter are preserved for the worker. Verify terminal edits and route cancellation by exact task, preserving local pacing and resource diagnostics.",
-    "test": "tests/issue-4466-telegram.test.mjs"
+    "digest": "96fe4f951799a30da257a8d0",
+    "reason": "Keep launch and recovery state across handover. Distinguish an expired gate from a running worker before acknowledging startup. Track both the original command ID and its status edit target through pending and completed queue launch snapshots on every isolation backend. Neither identity authorizes sending a replacement status. A requested backend cannot fall through to an unisolated launch on import failure. Keep the pending monitor entry when the runner throws or returns a contradictory identity. Only a matching explicit refusal ends tracking. Only option tokens select the execution backend. Tokens after the delimiter are preserved for the worker. Verify terminal edits and route cancellation by exact task, preserving local pacing and resource diagnostics. #4468 Keep confirmed pre-dispatch shutdown distinct from user cancellation and unknown launch outcomes.",
+    "test": "tests/issue-4468-reload.test.mjs"
   },
   "src/lib/telegram/launch-receipt.mjs": {
     "digest": "54ebec83439bf28e57af074d",
@@ -5995,9 +6010,9 @@
     "test": "tests/issue-4461-queue-delivery.test.mjs"
   },
   "src/lib/telegram/solve/queue.helpers.mjs": {
-    "digest": "1f136b8d36ca7f91dae6e364",
-    "reason": "Queue hydration deduplicates history by session and skips active items. A failed list probe only omits the optional display section with a verbose diagnostic and cannot authorize new launches. Render unconfirmed exits with a warning and preserve the distinct no-changes outcome. Count distinct requests under a reused session and exclude cleanup without a verified failed attempt from dependency reconciliation.",
-    "test": "tests/startup-4446.test.mjs"
+    "digest": "05d3691d7be96fc3f3bae858",
+    "reason": "Queue hydration deduplicates history by session and skips active items. A failed list probe only omits the optional display section with a verbose diagnostic and cannot authorize new launches. Render unconfirmed exits with a warning and preserve the distinct no-changes outcome. Count distinct requests under a reused session and exclude cleanup without a verified failed attempt from dependency reconciliation. #4468 Keep confirmed pre-dispatch shutdown distinct from user cancellation and unknown launch outcomes.",
+    "test": "tests/issue-4468-reload.test.mjs"
   },
   "src/lib/telegram/solve/queue.item.mjs": {
     "digest": "82316ad6aec50b1fbaedc9e3",
@@ -6005,9 +6020,9 @@
     "test": "tests/recovery-4446.test.mjs"
   },
   "src/lib/telegram/solve/queue.mjs": {
-    "digest": "2a42a1a09c4d2a3bb889a249",
-    "reason": "Show untracked containers separately. Retry unavailable inventory and gate one-at-a-time dispatch on detached work too. Queue updates and failed launch notifications require the original task card ID. Do not resend on refusal. Require positive receipts across plain and isolated launch callbacks. Track only the generated exit marker. Keep conflicting responses out of started history and avoid duplicate dispatch while the launch is pending. Reconcile a matching observed completion and retain legacy lookup for prior launches. Check typed preparation evidence before scheduling or exposing retry history. Confirm cleanup, enforce the six-attempt cap, respect cancellation and require the intake backoff reservation before requeueing. An absent exit is unconfirmed and replaceable by verified evidence once. Counters distinguish that state from success. Verify terminal edits and route cancellation by exact task, preserving local pacing and resource diagnostics.",
-    "test": "tests/issue-4466-telegram.test.mjs"
+    "digest": "2fa8a06360017a5c0090aa73",
+    "reason": "Show untracked containers separately. Retry unavailable inventory and gate one-at-a-time dispatch on detached work too. Queue updates and failed launch notifications require the original task card ID. Do not resend on refusal. Require positive receipts across plain and isolated launch callbacks. Track only the generated exit marker. Keep conflicting responses out of started history and avoid duplicate dispatch while the launch is pending. Reconcile a matching observed completion and retain legacy lookup for prior launches. Check typed preparation evidence before scheduling or exposing retry history. Confirm cleanup, enforce the six-attempt cap, respect cancellation and require the intake backoff reservation before requeueing. An absent exit is unconfirmed and replaceable by verified evidence once. Counters distinguish that state from success. Verify terminal edits and route cancellation by exact task, preserving local pacing and resource diagnostics. #4468 Keep confirmed pre-dispatch shutdown distinct from user cancellation and unknown launch outcomes.",
+    "test": "tests/issue-4468-reload.test.mjs"
   },
   "src/lib/telegram/solve/queue.throttling.mjs": {
     "digest": "a82eedde00b0ab566691b21f",
@@ -6065,9 +6080,9 @@
     "test": "tests/issue-4452-traffic.test.mjs"
   },
   "src/lib/telegram/state/instance-state.mjs": {
-    "digest": "50cf17e5fea91225a9b71096",
-    "reason": "Require the final queue write to succeed on a supervised transfer and retain best-effort shutdown for standalone bots. Restore a missing original command ID from the matched intake route and retain that ID independently of the status message in session snapshots. Test current and legacy records across solve, fix and task. Validate restored retry deadlines and project only known startup failures before enqueueing. The intake journal takes precedence over a stale queue snapshot.",
-    "test": "tests/issue-4461-queue-retry.test.mjs"
+    "digest": "3156c590a97912aea7aca19f",
+    "reason": "Require the final queue write to succeed on a supervised transfer and retain best-effort shutdown for standalone bots. Restore a missing original command ID from the matched intake route and retain that ID independently of the status message in session snapshots. Test current and legacy records across solve, fix and task. Validate restored retry deadlines and project only known startup failures before enqueueing. The intake journal takes precedence over a stale queue snapshot. #4468 Keep confirmed pre-dispatch shutdown distinct from user cancellation and unknown launch outcomes.",
+    "test": "tests/issue-4468-reload.test.mjs"
   },
   "src/lib/telegram/state/instance-status.mjs": {
     "digest": "5cc01cf06d54110561d0ba24",
@@ -6075,9 +6090,9 @@
     "test": "tests/test-issue-4143-state-recovery.test.mjs"
   },
   "src/lib/telegram/state/intake-background.mjs": {
-    "digest": "f00e8ad2275e62f1839cb80c",
-    "reason": "Persist before polling advances. Preserve distinct request identities, surface worker failure and keep queued recovery independent of membership stalls. Await the cancellation receipt and preserve local deferrals without reviving obsolete queue edits.",
-    "test": "tests/issue-4466-telegram.test.mjs"
+    "digest": "b3872914f73a0dfa440344b4",
+    "reason": "Persist before polling advances. Preserve distinct request identities, surface worker failure and keep queued recovery independent of membership stalls. Await the cancellation receipt and preserve local deferrals without reviving obsolete queue edits. #4468 Keep confirmed pre-dispatch shutdown distinct from user cancellation and unknown launch outcomes.",
+    "test": "tests/issue-4468-reload.test.mjs"
   },
   "src/lib/telegram/state/intake-client.mjs": {
     "digest": "d5dab1025f8b4000f9ff0649",
@@ -6105,9 +6120,9 @@
     "test": "tests/issue-4461-intake.test.mjs"
   },
   "src/lib/telegram/state/intake.mjs": {
-    "digest": "ca75fdd4ae80ebb4dd956807",
-    "reason": "Allow delayed preflight only on its lease and never replay ambiguous launches. Preserve per-target reservations. Scope receipt uniqueness, edits and migration to their business connection so separate conversations cannot cancel or suppress work. Await the cancellation receipt and preserve local deferrals without reviving obsolete queue edits.",
-    "test": "tests/issue-4466-telegram.test.mjs"
+    "digest": "2aa4d0b763cb28c5834bcb39",
+    "reason": "Allow delayed preflight only on its lease and never replay ambiguous launches. Preserve per-target reservations. Scope receipt uniqueness, edits and migration to their business connection so separate conversations cannot cancel or suppress work. Await the cancellation receipt and preserve local deferrals without reviving obsolete queue edits. #4468 Keep confirmed pre-dispatch shutdown distinct from user cancellation and unknown launch outcomes.",
+    "test": "tests/issue-4468-reload.test.mjs"
   },
   "src/lib/telegram/state/lifecycle.mjs": {
     "digest": "824da250e9b4f144ab74934e",
@@ -6160,9 +6175,9 @@
     "test": "tests/test-issue-4143-state-recovery.test.mjs"
   },
   "src/lib/telegram/state/state-store.mjs": {
-    "digest": "e04c4d337d6db95eb5ba75cf",
-    "reason": "Keep read errors distinct from missing or unparsable text. Refuse a write from a possibly stale mirror after a primary I/O failure. A failed optional mirror write leaves the text commit authoritative. The state owner rejects malformed sections, task records and intake modes. Defaults are reserved for omitted fields. A writer checks the recovered text and mirror before reporting repair.",
-    "test": "tests/test-issue-4143-state-recovery.test.mjs"
+    "digest": "b10e2ab88aeb61217e794fa6",
+    "reason": "Keep read errors distinct from missing or unparsable text. Refuse a write from a possibly stale mirror after a primary I/O failure. A failed optional mirror write leaves the text commit authoritative. The state owner rejects malformed sections, task records and intake modes. Defaults are reserved for omitted fields. A writer checks the recovered text and mirror before reporting repair. #4468 Keep confirmed pre-dispatch shutdown distinct from user cancellation and unknown launch outcomes.",
+    "test": "tests/issue-4468-reload.test.mjs"
   },
   "src/lib/telegram/state/task-issues.mjs": {
     "digest": "59d46ecb6d5e6e4c45e6dc3a",
@@ -6415,8 +6430,8 @@
     "test": "tests/issue-4452-traffic.test.mjs"
   },
   "src/verify-agent-runtime.mjs": {
-    "digest": "ff2b427ac7eff98fb5abf062",
-    "reason": "Match the Qwen fallback to the reviewed image version. Validate installed agents and refuse deployment on missing, unknown or mismatched versions. Require stock Qwen Code 0.35.1 with the same CLI and supported Node runtime. Keep the Agent CLI at 0.32.0 across all image and runtime checks.",
+    "digest": "292f84933bb8a188aa0acac2",
+    "reason": "Match the Qwen fallback to the reviewed image version. Validate installed agents and refuse deployment on missing, unknown or mismatched versions. Require stock Qwen Code 0.35.1 with the same CLI and supported Node runtime. Keep the Agent CLI at 0.32.0 across all image and runtime checks. #4468 Check compatible packaged versions and leave native watcher handling to the released launcher.",
     "test": "tests/test-issue-2187-current-dependency-pins.mjs"
   },
   "src/x-bot.mjs": {

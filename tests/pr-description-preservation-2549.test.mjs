@@ -151,13 +151,13 @@ test('multi-issue repair preserves every byte and appends only missing links onc
       body = readFileSync(args[args.indexOf('--body-file') + 1], 'utf8');
       edits++;
       data = {};
-    } else if (args[1].endsWith('/pulls/2')) data = { body };
+    } else if (args[1].endsWith('/pulls/2')) data = { number: 2, body };
     else if (args[1].endsWith('/issues/1')) data = { number: 1, body: '', title: 'Primary' };
     else if (args[1].endsWith('/issues/1/sub_issues')) data = [[{ number: 3, body: '', title: 'Child', repository_url: 'https://api.github.com/repos/o/r' }]];
     else if (args[1].endsWith('/issues/3')) data = { number: 3, body: '', title: 'Child' };
     else if (args[1].endsWith('/issues/3/sub_issues')) data = [[]];
     // Issue #3174: no earlier repair added #3, and no other open pull request closes #3.
-    else if (args[1] === 'graphql' && args.some(arg => String(arg).includes('userContentEdits'))) data = [{ data: { repository: { pullRequest: { userContentEdits: { nodes: [] } } } } }];
+    else if (args[1] === 'graphql' && args.some(arg => String(arg).includes('userContentEdits'))) data = [{ data: { repository: { pullRequest: { userContentEdits: { nodes: [], pageInfo: { hasNextPage: false } } } } } }];
     else if (args[1] === 'graphql') data = { data: { repository: { i3: { closedByPullRequestsReferences: { nodes: [] }, timelineItems: { nodes: [] } } } } };
     else throw new Error(`unexpected: ${args.join(' ')}`);
     return { code: 0, stdout: JSON.stringify(data) };

@@ -30,7 +30,7 @@ const linkPage = (...keys) => ({ data: { repository: { pullRequest: { closingIss
 /** Finite, fully paginated GitHub fixture. Unknown requests fail the test. */
 function fixture() {
   const responses = new Map([
-    ['repos/link-assistant/agent/pulls/326', { body: 'Fixes #322', head: { sha: headSha, ref: 'issue-322-example' }, base: { ref: 'main' }, html_url: 'https://github.com/link-assistant/agent/pull/326' }],
+    ['repos/link-assistant/agent/pulls/326', { number: 326, body: 'Fixes #322', head: { sha: headSha, ref: 'issue-322-example' }, base: { ref: 'main' }, html_url: 'https://github.com/link-assistant/agent/pull/326' }],
     ['repos/link-assistant/agent', { default_branch: 'main' }],
     ['repos/link-assistant/agent/issues/322', source(322)],
     ['repos/link-assistant/agent/issues/322/sub_issues', [[]]],

@@ -14,6 +14,8 @@ import { parseRequiredClosingReferences, isRepositoryModeIssueBody } from '../re
 import { normalizeSubIssueEntry } from '../solve/ensure-sub-issues.detect.mjs';
 import { extractBranchIssueNumber, extractClosingIssueReferences, extractOpenIssueMentions, extractPartialIssueMentions, prClosesIssue, pullRequestClosesIssue, resolvePullRequestIssueNumber } from '../linking.mjs';
 
+import { confirmedCommand } from '../../runtime/exec-receipt.mjs';
+
 const execFileAsync = routeRunner(promisify(execFile));
 export const runLinkGh = (args, { singleAttempt = false } = {}) =>
   ghWithRateLimitRetry(() => execFileAsync('gh', args, { maxBuffer: 20 * 1024 * 1024, timeout: githubLimits.execTimeoutMs }), {
@@ -24,9 +26,14 @@ export const runLinkGh = (args, { singleAttempt = false } = {}) =>
 
 export const issueKey = issue => `${issue?.owner}/${issue?.repo}#${issue?.number}`.toLowerCase();
 
+// execFile omits code on success. Command-stream also reports signals and truncation.
+export function verifiedLinkResult(result) {
+  return !!result && confirmedCommand({ code: 0, ...result });
+}
+
 export async function ghJson(run, args) {
   const result = await run(args);
-  if ((result.code ?? 0) !== 0) throw new Error(result.stderr?.toString().trim() || `gh ${args[0]} exited with code ${result.code}`, { cause: result });
+  if (!verifiedLinkResult(result)) throw new Error(result?.stderr?.toString().trim() || (result?.code ? `gh ${args[0]} exited with code ${result.code}` : `gh ${args[0]} did not complete`), { cause: result });
   const value = JSON.parse(result.stdout.toString());
   if (value?.errors) throw new Error(JSON.stringify(value.errors));
   return value;

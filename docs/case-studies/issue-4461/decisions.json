@@ -3467,8 +3467,8 @@
     "test": "tests/github/issue-auto-close.test.mjs"
   },
   "src/lib/github/issues/issue-link-verification.mjs": {
-    "digest": "66e2e8d4996bf836ddc75f3d",
-    "reason": "Stop on confirmed deletion. Retry only transient lookups and avoid generating an inapplicable follow-up on missing evidence. Ready label setters use the single attempt option to reconcile uncertain outcomes before any retry. Read retries retain their existing budget. Slurped REST responses must have at least one page even when no feedback or children exist.",
+    "digest": "be3a4394d0215b1a2ab101f6",
+    "reason": "Stop on confirmed deletion. Retry only transient lookups and avoid generating an inapplicable follow-up on missing evidence. Ready label setters use the single attempt option to reconcile uncertain outcomes before any retry. Read retries retain their existing budget. Slurped REST responses must have at least one page even when no feedback or children exist. Also reject interrupted and truncated link reads even with parseable JSON, allowing the normal execFile success result without a code.",
     "test": "tests/issue-4461-registry.test.mjs"
   },
   "src/lib/github/issues/issue-pr-ownership.mjs": {
@@ -3770,6 +3770,16 @@
     "digest": "8091409b2e820eed401bb2f0",
     "reason": "An absent issue is optional. Invalid targets, failed repairs and exceptions block merge with sanitized diagnostics. Only checked link receipts permit progression.",
     "test": "tests/issue-4461-pull-state.test.mjs"
+  },
+  "src/lib/github/pulls/pr-issue-link-repair.mjs": {
+    "digest": "a491921198a8e5e8458b773c",
+    "reason": "Require full GitHub edit history with coherent pagination and readable revisions before restoring removed references. After publishing once, verify the sanitized body on the requested PR or reread the notice on its conversation. Leave conflicts for the merge guard and log unconfirmed notices.",
+    "test": "tests/issue-3174-agent-decisions.test.mjs"
+  },
+  "src/lib/github/pulls/pr-issue-linking.mjs": {
+    "digest": "2e2edc81dd472f6905b767c7",
+    "reason": "Reference formatting and membership are pure. Missing identifiers or a non-list yield no match and never authorize publication. Preserve existing issue text and fork qualification.",
+    "test": "tests/issue-linking-2335.test.mjs"
   },
   "src/lib/github/pulls/pr-state.mjs": {
     "digest": "7c1f2368dff1b98545105c9a",

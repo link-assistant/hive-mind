@@ -170,6 +170,19 @@ function excerpt(body, secrets) {
   return safe.replace(/\s+/g, ' ').trim().slice(0, 200);
 }
 
+// Docker Hub may silently narrow a requested scope. A JWT claim can
+// rule out an attempt, never establish success. Only DELETE 204 does that.
+function allowsCancellation(token, repository) {
+  const parts = token.split('.');
+  if (parts.length !== 3) return false;
+  try {
+    const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+    return payload.access.some(entry => entry.type === 'repository' && entry.name === repository && Array.isArray(entry.actions) && entry.actions.includes('delete'));
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Can the configured credential write to `registry/repository`?
  *
@@ -184,7 +197,7 @@ function excerpt(body, secrets) {
  * @param {number} [opts.timeoutMs]
  * @returns {Promise<{state: 'ok'|'missing-credentials'|'invalid-credentials'|'insufficient-scope'|'unknown', detail: string}>}
  */
-export async function probeRegistryWrite({ registry, repository, username, secret, fetchImpl = fetch, timeoutMs = DEFAULT_TIMEOUT_MS }) {
+export async function probeRegistryWrite({ registry, repository, username, secret, requireCancellationToken = false, fetchImpl = fetch, timeoutMs = DEFAULT_TIMEOUT_MS }) {
   if (!username || !secret) {
     return { state: 'missing-credentials', detail: `no username/token is configured for ${registry}` };
   }
@@ -221,6 +234,25 @@ export async function probeRegistryWrite({ registry, repository, username, secre
     return { state: 'unknown', detail: `${registry} answered HTTP 200 with no token field` };
   }
 
+  // Docker Hub refused both DELETE and the delete-token exchange on
+  // 52913145287. Check the latter first in unattended preflights so a
+  // known refusal cannot leave an empty session behind on every PR.
+  const reserveCancellation = () =>
+    request({
+      url: `${endpoints.token}&scope=repository:${repository}:delete`,
+      headers: { Authorization: basicAuth(username, secret) },
+      fetchImpl,
+      timeoutMs,
+    });
+  let reserved;
+  if (requireCancellationToken && endpoints.api === 'https://registry-1.docker.io') {
+    reserved = await reserveCancellation();
+    const candidate = reserved.status === 200 && readToken(reserved.body);
+    if (!candidate || candidate === token || !allowsCancellation(candidate, repository)) {
+      return { state: 'unknown', detail: `Docker Hub cancellation scope unavailable (HTTP ${reserved.status}). No upload started. Verify the publishing identity and outstanding sessions for ${repository}.` };
+    }
+  }
+
   // Step 2 — ask for a write. Step 1 passing is not evidence of anything:
   // ghcr.io hands a "push"-scoped token to anyone who asks and docker.io
   // narrows the scope silently. This is the request that answers.
@@ -249,12 +281,7 @@ export async function probeRegistryWrite({ registry, repository, username, secre
       // Distribution authorizes DELETE separately even on an empty upload.
       // A 401 refused the request. Never replay an ambiguous write or POST.
       if (cleanup.status === 401 && endpoints.api === 'https://registry-1.docker.io') {
-        const exchange = await request({
-          url: `${endpoints.token}&scope=repository:${repository}:delete`,
-          headers: { Authorization: basicAuth(username, secret) },
-          fetchImpl,
-          timeoutMs,
-        });
+        const exchange = reserved ?? (await reserveCancellation());
         const cancellationToken = exchange.status === 200 && readToken(exchange.body);
         if (!cancellationToken || cancellationToken === token) return unconfirmed(`DELETE HTTP 401, no separate cancellation token (HTTP ${exchange.status})`);
         cleanup = await cancel(cancellationToken);
@@ -265,9 +292,9 @@ export async function probeRegistryWrite({ registry, repository, username, secre
     case 401:
       return { state: 'invalid-credentials', detail: `${registry} rejected the push-scoped token for ${repository} (HTTP 401)` };
     case 403:
-      return { state: 'insufficient-scope', detail: `${registry} authenticated the credential but denied write on ${repository} (HTTP 403): ${excerpt(upload.body, [secret, token])}` };
+      return { state: 'insufficient-scope', detail: `${registry} authenticated the credential but denied write on ${repository} (HTTP 403)` };
     default: {
-      const reason = upload.error ? `: ${upload.error}` : '';
+      const reason = upload.error ? ': transport failure, verify the session before retrying' : '';
       return { state: 'unknown', detail: `${registry} answered HTTP ${upload.status}${reason} to a blob upload session on ${repository}` };
     }
   }

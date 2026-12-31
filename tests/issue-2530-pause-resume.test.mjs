@@ -302,6 +302,7 @@ test('resume after stopping retains the clone, latest AI session and cumulative 
   assert.match(options.command, /--resume.*last-session-456/);
   const [saved] = await store.load();
   assert.equal(saved.sessionName, NEXT);
+  assert.equal(saved.sessionInfo.stopResumeCount, 1);
   assert.equal(saved.sessionInfo.containerFilesystemInheritedBytes, 120);
   assert.equal(saved.sessionInfo.worker, undefined);
   assert.equal(saved.sessionInfo.retainedHead, 'a'.repeat(40));

@@ -24,3 +24,12 @@ export function matchesTaskLink(target, info, { includeChildren = true } = {}) {
     return (wanted.type === 'repo' && includeChildren) || (wanted.type === link.type && String(wanted.number) === String(link.number));
   });
 }
+
+// A URL scraped from the body of a submitted PR is useful for navigation
+// only. Accept a child target only when the coordinator created it.
+export function matchesStopLink(target, info) {
+  const submitted = info.url || info.urlContext?.normalized;
+  if (!submitted) return matchesTaskLink(target, { command: info.command }, { includeChildren: false });
+  if (matchesTaskLink(target, { url: submitted }, { includeChildren: false })) return true;
+  return info.command === 'fix' && !!info.fixProgress?.issueUrl && matchesTaskLink(target, { url: info.fixProgress.issueUrl }, { includeChildren: false });
+}

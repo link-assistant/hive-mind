@@ -37,8 +37,8 @@ export function buildDockerTaskContainerCompletionAction({ sessionName, sessionI
   // Policy alone cannot establish that interrupted edits and local commits
   // are safe to delete. The manager verifies the stopped task backup.
   const preserved = dockerState === 'exited' && !containerRemoved && preservation?.name === containerName && preservation.uuid === sessionInfo.executionUuid && preservation.exitCode === exitCode && /^[a-f0-9]{64}$/u.test(preservation.id) && typeof preservation.current === 'function';
-  const shouldKeep = !preserved || Boolean(sessionInfo.evidencePending || sessionInfo.retainedHead || sessionInfo.worker?.ahead > 0 || sessionInfo.worker?.dirty || sessionInfo.worker?.untracked) || sessionInfo.stopRequestedByUser || keepPolicy === 'always' || !successful;
-  const resumeAvailable = shouldKeep && !containerRemoved && isStoppedDockerState(dockerState) && (Boolean(sessionInfo.stopRequestedByUser) || !successful);
+  const shouldKeep = !preserved || Boolean(sessionInfo.evidencePending || sessionInfo.retainedHead || sessionInfo.worker?.ahead > 0 || sessionInfo.worker?.dirty || sessionInfo.worker?.untracked) || sessionInfo.stopPending || sessionInfo.stopRequestedByUser || keepPolicy === 'always' || !successful;
+  const resumeAvailable = shouldKeep && !containerRemoved && isStoppedDockerState(dockerState) && (Boolean(sessionInfo.stopPending || sessionInfo.stopRequestedByUser) || !successful);
   // Issue #2889: the snapshot images of the container's resume chain go with it.
   const snapshotImages = [...new Set([...snapshotImagesForContainer(containerName), ...(Array.isArray(sessionInfo.killRecoverySnapshotImages) ? sessionInfo.killRecoverySnapshotImages : [])])];
   // A missing container cannot establish preservation of its snapshot chain.

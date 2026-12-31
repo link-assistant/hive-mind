@@ -6,8 +6,8 @@ import { readAttemptEvidence } from './evidence.mjs';
 
 // Only these event names and allowlisted observations cross the publication boundary.
 // Neither the message, the identifiers used to join it, nor arbitrary metadata do.
-const categories = /\b(session_(?:tracked|untracked|killed|completed|completion_notified|completion_unlatched|resumed|explicitly_resumed|launched|persistence_failed|delivery_failed|stop_requested|stop_failed|stop_delivered|oom_observed|kill_recovery_decision|kill_recovery_launched|kill_not_recovered|kill_report_skipped|recovery_lifecycle)|sessions_resumed|intake_received|queue_(?:added|pending|dispatched|started|completed|failed)|handler_(?:slow|stalled|failed)|background_(?:started|failed)|transport_warning|bot_(?:starting|launched|started|stopped|shutdown)|orchestrator_(?:started|stopped|queued|completed|failed)|heartbeat|ECONNRESET|getUpdates|sendMessage|editMessageText|OOM|SIGTERM|SIGKILL|ERROR|WARN)\b/i;
-const lifecycle = /^(?:heartbeat|transport_warning|sessions_resumed|bot_|orchestrator_(?:started|stopped)|handler_|background_|getUpdates)/i;
+const categories = /\b(session_(?:terminal_observed|history_finalized|finalization_edit_failed|tracked|untracked|killed|completed|completion_notified|completion_unlatched|resumed|explicitly_resumed|launched|persistence_failed|delivery_failed|stop_requested|stop_failed|stop_delivered|oom_observed|kill_recovery_decision|kill_recovery_launched|kill_not_recovered|kill_report_skipped|recovery_lifecycle)|sessions_resumed|intake_received|queue_(?:added|pending|dispatched|started|completed|failed)|handler_(?:slow|stalled|failed)|background_(?:started|failed)|transport_warning|transport_reconciled|bot_(?:starting|launched|started|stopped|shutdown)|orchestrator_(?:started|stopped|queued|completed|failed)|heartbeat|ECONNRESET|getUpdates|sendMessage|editMessageText|OOM|SIGTERM|SIGKILL|ERROR|WARN)\b/i;
+const lifecycle = /^(?:heartbeat|transport_warning|transport_reconciled|sessions_resumed|bot_|orchestrator_(?:started|stopped)|handler_|background_|getUpdates)/i;
 const timePattern = /^\[?(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?Z)\]?(?:\s|$)/;
 const maxEvents = 32;
 const maxFiles = 6;
@@ -22,6 +22,20 @@ function matches(value, line) {
   return false;
 }
 
+const finalization = /^session_(terminal_observed|history_finalized|completion_notified|finalization_edit_failed)$/;
+function timingFields(data, entry) {
+  for (const key of ['endedAt', 'detectedAt', 'notifiedAt']) if (typeof data[key] === 'string' && Number.isFinite(Date.parse(data[key]))) entry[key] = new Date(data[key]).toISOString();
+  for (const key of ['detectionDelayMs', 'queueMs', 'ticketMs', 'lockWaitMs', 'holdMs', 'elapsedMs', 'deliveryMs']) if (Number.isSafeInteger(data[key]) && data[key] >= 0) entry[key] = data[key];
+  if (['merged', 'unchanged', 'failed', 'absent'].includes(data.outcome)) entry.outcome = data.outcome;
+  if (entry.endedAt && entry.notifiedAt && entry.endedAt <= entry.notifiedAt) entry.notificationDelayMs = Date.parse(entry.notifiedAt) - Date.parse(entry.endedAt);
+  if (Array.isArray(data.databases))
+    for (const phase of data.databases) {
+      const key = /^(state|thread_history|turn_metadata)_\d{1,5}\.sqlite$/.exec(phase?.name)?.[1];
+      if (!key || !Number.isSafeInteger(phase.durationMs) || phase.durationMs < 0 || !Number.isFinite(Date.parse(phase.finishedAt))) continue;
+      entry[key + 'Ms'] = phase.durationMs;
+      entry[key + 'FinishedAt'] = new Date(phase.finishedAt).toISOString();
+    }
+}
 function describe(line, task, attempt) {
   const match = timePattern.exec(line);
   if (!match || !Number.isFinite(Date.parse(match[1]))) return null;
@@ -52,6 +66,7 @@ function describe(line, task, attempt) {
   const related = chatMatch || [task.uuid, task.sessionId, task.sessionName, task.options?.sessionName, attempt.sessionName, task.issueUrl, task.prUrl, task.url, task.containerName, attempt.containerName, task.options?.containerName, task.queueId].some(value => matches(value, line)) || (matches(task.chatId, line) && (!task.threadId || matches(task.threadId, line)));
   const scope = owned ? 'owned' : related ? 'mention' : lifecycle.test(event) ? 'context' : null;
   const observation = { at, scope, event: event || 'activity' };
+  if (owned && executions.length && finalization.test(event)) timingFields(data, observation);
   if (origin) observation.boot = origin[1];
   // Recovery numbering is separate from start-command's execution attempts.
   if (event === 'session_recovery_lifecycle') {
@@ -59,6 +74,7 @@ function describe(line, task, attempt) {
     if (['container', 'tool'].includes(data?.kind)) observation.kind = data.kind;
   }
   if (recovery && Number.isSafeInteger(data?.attempt)) observation.recovery = data.attempt;
+  if (event === 'session_terminal_observed' && ['launch-unobserved', 'terminal-disappearance'].includes(data?.backendPhase)) observation.backendPhase = data.backendPhase;
   if (event === 'session_oom_observed') {
     if (Number.isSafeInteger(data?.newKills) && data.newKills >= 0) observation.newKills = data.newKills;
     if (Number.isSafeInteger(data?.memoryAttempt)) observation.memoryAttempt = data.memoryAttempt;
@@ -68,6 +84,7 @@ function describe(line, task, attempt) {
     if (Number.isSafeInteger(data?.handlers?.running)) observation.handlers = data.handlers.running;
     if (Number.isSafeInteger(data?.handlers?.background?.running)) observation.background = data.handlers.background.running;
   }
+  if (event === 'transport_reconciled' && data?.operation === 'editMessageText' && Number.isSafeInteger(data.delayMs) && data.delayMs >= 0 && data.delayMs <= 3600000) Object.assign(observation, { operation: data.operation, delayMs: data.delayMs });
   if (event === 'transport_warning') Object.assign(observation, transportFields(data));
   for (const key of ['exitCode', 'activeSessions', 'attempt', 'running', 'failed', 'queued', 'processingCount', 'oomKills', 'botStartTime']) {
     if (key === 'attempt' && recovery) continue;
@@ -95,12 +112,19 @@ async function excerpt(source, names, dir, task, attempt, start, end, missing) {
         result.malformed++;
         continue;
       }
-      if (!entry.scope || entry.at < start || entry.at > end) continue;
+      // A long merge may outlive the context window. Require an exact
+      // execution and exit time before extending it beyond this attempt.
+      if (!entry.scope || entry.at < start) continue;
+      if (entry.at > end && !(entry.scope === 'owned' && finalization.test(entry.event) && entry.endedAt && Date.parse(entry.endedAt) === Date.parse(end) - 300000)) continue;
       if (unique.size >= maxEvents) {
         result.truncated = true;
         const displaced = [...unique].find(([, old]) => old.scope === 'context' || (entry.scope === 'owned' && old.scope === 'mention'));
-        if (!displaced || entry.scope === 'context') continue;
-        unique.delete(displaced[0]);
+        if (!displaced && entry.scope === 'owned' && finalization.test(entry.event)) {
+          const older = [...unique].find(([, old]) => !finalization.test(old.event));
+          if (older) unique.delete(older[0]);
+          else continue;
+        } else if (!displaced || entry.scope === 'context') continue;
+        else unique.delete(displaced[0]);
       }
       unique.set(JSON.stringify(entry), entry);
     }

@@ -31,14 +31,14 @@ import { taskOperation } from '../../sessions/task-operation.mjs';
  */
 
 import { extractSessionIdFromText } from './telegram-log-command.mjs';
-import { matchesTaskLink, taskLink } from '../../sessions/task-target.mjs';
+import { matchesStopLink, matchesTaskLink, taskLink } from '../../sessions/task-target.mjs';
 import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
 import { sanitizeCredentialText } from '../../logging/sanitize/credential-sanitization-core.mjs';
 import { getTelegramCommandArgumentsText } from '../messages/telegram-command-text.mjs';
 import { cleanNonPrintableChars, escapeMarkdown } from '../messages/telegram-markdown.mjs';
 // Issue #2166: every reply/edit in this module goes through the one send funnel
 // (validated, logged, plain-text fallback) even when a caller does not inject it.
-import { editTaskStatus } from '../messages/task-status.mjs';
+import { queueEdit, terminalEdit } from '../solve/queue-edits.mjs';
 import { safeReply as defaultSafeReply, safeEditMessageText as defaultSafeEditMessageText } from '../messages/telegram-safe-reply.mjs';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -216,19 +216,7 @@ export function extractStopTarget(text, repliedTo) {
   return { kind: null, value: null, source: null };
 }
 
-/**
- * Update the queue card message in Telegram to show that the task was
- * cancelled via /stop. Best-effort: silently swallows edit failures (e.g.,
- * the card was already cleared by the consumer loop) — the dispatcher still
- * sends its own ack reply, so the user always gets feedback.
- *
- * @param {Object} item - SolveQueueItem; reads .messageInfo and .ctx
- * @param {string} url - GitHub issue/PR URL of the cancelled task
- * @param {string|null} tool - Per-tool queue name (claude/agent/codex/...)
- * @param {string} stopperName - Display name of the user who ran /stop
- * @returns {Promise<boolean>} true when the card was edited
- * @see https://github.com/link-assistant/hive-mind/issues/1783
- */
+// A verified terminal edit is the acknowledgement of /stop.
 export async function updateQueueCardForCancellation(item, url, tool, stopperName, { verbose = false } = {}) {
   if (!item || !item.messageInfo || !item.ctx) return false;
   const toolSuffix = tool ? ` from \`${tool}\` queue` : '';
@@ -237,18 +225,24 @@ export async function updateQueueCardForCancellation(item, url, tool, stopperNam
   // updated by the plain-text fallback — one more request in an already busy chat.
   const stopperSuffix = stopperName ? ` by ${escapeMarkdown(stopperName)}` : '';
   const text = `🗑 *Cancelled*\n\n${escapeMarkdown(url)}\n\nRemoved${toolSuffix}${stopperSuffix} via /stop.`;
-  try {
-    const { chatId, messageId } = item.messageInfo;
-    const message = item.ctx.message;
-    await editTaskStatus(item.ctx.telegram, chatId, messageId, undefined, text, { verbose, business_connection_id: message?.business_connection_id, message_thread_id: item.messageInfo.messageThreadId ?? message?.message_thread_id });
-    // Match the consumer's contract: once a card reaches a terminal state we
-    // forget the message coordinates so nothing else tries to edit it.
+  const route = { ...item.messageInfo, businessConnectionId: item.ctx.message?.business_connection_id, messageThreadId: item.messageInfo.messageThreadId ?? item.ctx.message?.message_thread_id };
+  const updated = await queueEdit(item, () => terminalEdit(item.ctx.telegram, route, text, verbose), true);
+  if (updated === true) {
+    item.cancelledCardId = route.messageId;
     item.messageInfo = null;
-    return true;
-  } catch (error) {
-    console.error('[ERROR] /stop: failed to update queue card for cancellation:', diagnoseFailure('Task control', error).publicMessage);
-    return false;
   }
+  return updated === true;
+}
+
+function sameRoute(ctx, info) {
+  if (!info) return true;
+  const chat = info.chatId ?? info.messageInfo?.chatId ?? info.ctx?.chat?.id;
+  const thread = info.messageThreadId ?? info.messageInfo?.messageThreadId ?? info.ctx?.message?.message_thread_id;
+  const business = info.businessConnectionId ?? info.ctx?.message?.business_connection_id;
+  return (chat == null || ctx.chat?.id === chat) && (thread ?? 0) === (ctx.message?.message_thread_id ?? 0) && (business ?? null) === (ctx.message?.business_connection_id ?? null);
+}
+function repliedToTask(info, id) {
+  return id != null && [info.messageId, info.replyToMessageId, info.cancelledCardId, info.messageInfo?.messageId, info.ctx?.message?.message_id].includes(id);
 }
 
 /**
@@ -426,6 +420,10 @@ export function registerStartStopCommands(bot, options) {
     const message = ctx.message;
     const chatId = ctx.chat?.id;
     const chatType = ctx.chat?.type;
+    if (!sameRoute(ctx, queueItem) || !sameRoute(ctx, sessionInfo)) {
+      await safeReply(ctx, 'No matching task in this chat and topic.', { reply_to_message_id: message.message_id });
+      return false;
+    }
     if (chatType === 'private') return true;
     if (!isGroupChat(ctx)) {
       await safeReply(ctx, '❌ The /stop command only works in group chats or private chats with the bot.', { reply_to_message_id: message.message_id });
@@ -471,27 +469,37 @@ export function registerStartStopCommands(bot, options) {
    */
   async function runStopIsolatedSessionFlow(ctx, sessionId, known) {
     const message = ctx.message;
-    const ack = await beginProgress(
-      ctx,
-      `⏹️ Asking session \`${sessionId}\` to stop via \`$ --stop\`…`,
-      {
-        parse_mode: 'Markdown',
-        reply_to_message_id: message.message_id,
-      },
-      safeReply
-    );
-
+    let ack;
     const requestedBy = ctx.from?.username ? `@${ctx.from.username}` : ctx.from?.first_name || null;
     let result;
     let track;
     const force = /(?:^|\s)--force(?:\s|$)/.test(message.text);
     try {
       track = known === undefined ? await lookupTrackedSessionInfo(sessionId) : known;
+      if (track?.messageId && sameRoute(ctx, track)) ack = { chat: ctx.chat, message_id: track.messageId };
+      else if (!track?.isolationBackend || !options.stopTrackedDockerSession) ack = await beginProgress(ctx, `⏹️ Asking session \`${sessionId}\` to stop via \`$ --stop\`…`, { parse_mode: 'Markdown', reply_to_message_id: message.message_id }, safeReply);
       if (track?.isolationBackend && options.stopTrackedDockerSession) {
-        result = await options.stopTrackedDockerSession(sessionId, { requestedBy, verbose: VERBOSE, force, signal: options.signal });
+        // Never put Telegram pacing on the path to the signal. Coalesce
+        // fast requests, and let any earlier edit finish before the outcome.
+        let timer, progressEdit;
+        const progress = (stage, sig) => {
+          if (!ack?.message_id) return;
+          clearTimeout(timer);
+          timer = setTimeout(() => {
+            if (track.completionNotifiedAt || track.retainedForResume) return;
+            const text = 'Docker stop ' + escapeMarkdown(stage) + (sig ? ' (' + escapeMarkdown(sig) + ')' : '') + '. Checking execution state…';
+            progressEdit = Promise.resolve(progressEdit).then(() => terminalEdit(ctx.telegram, track, text, VERBOSE));
+          }, 750);
+        };
+        try {
+          result = await options.stopTrackedDockerSession(sessionId, { requestedBy, verbose: VERBOSE, force, signal: options.signal, progress });
+        } finally {
+          clearTimeout(timer);
+          await progressEdit;
+        }
       } else {
         result = await stopIsolatedSessionImpl(sessionId, VERBOSE, { force, signal: options.signal });
-        if (result.success) await markSessionStopRequestedSafe(sessionId, requestedBy);
+        if (result.success && (!result.backend || result.delivered)) await markSessionStopRequestedSafe(sessionId, requestedBy);
       }
     } catch (error) {
       result = { success: false, output: '', error: error?.message || String(error) };
@@ -502,7 +510,13 @@ export function registerStartStopCommands(bot, options) {
     if (!result.success) console.error('[telegram-bot] session_stop_failed', { sessionId, executionUuid: track?.executionUuid, url: sanitizeCredentialText(track?.url || extractStopTarget(message.text, message.reply_to_message).value || ''), tracked: Boolean(track), launchPending: track?.launchPending, error: trimmedError });
     const warning = sanitizeCredentialText(result.warning || '').trim();
     const lines = [];
-    if (result.pending && result.interrupted) {
+    if (result.backend === 'docker') {
+      const state = result.exited ? (result.delivered ? 'Confirmed stopped' : 'Exited. Stop delivery unconfirmed') : result.state === 'running' ? 'Still running' : escapeMarkdown(result.state || 'unknown');
+      lines.push(`Docker session \`${sessionId}\` — ${state}`, `Stop requested${result.delivered ? ', dispatched' : ''}. Stage ${escapeMarkdown(result.stage)}.`);
+      if (result.lastActivity) lines.push('Last confirmed activity ' + escapeMarkdown(result.lastActivity));
+      if (result.pending) lines.push(result.retry ? 'Retry after identity verification on the next monitor scan.' : 'Check /status. No automatic signal escalation.');
+      if (result.exited) lines.push(`Check retained files with /status before /resume ${escapeMarkdown(sessionId)}.`);
+    } else if (result.pending && result.interrupted) {
       lines.push(`⏳ Stop pending for session \`${sessionId}\`. Task termination is unconfirmed.`);
     } else if (result.pending) {
       lines.push(`⏳ Stop pending for session \`${sessionId}\`. It will be sent as soon as the execution is registered.`);
@@ -529,6 +543,13 @@ export function registerStartStopCommands(bot, options) {
     }
     if (warning) lines.push('', '⚠️', '```', warning.slice(0, 1000), '```');
 
+    if (track?.messageId && ack?.message_id === track.messageId) {
+      if (track.completionNotifiedAt || track.retainedForResume) return;
+      if (await terminalEdit(ctx.telegram, track, lines.join('\n'), VERBOSE)) return;
+      return reply(ctx, lines.join('\n'));
+    }
+    if (!ack && !result.backend) ack = await beginProgress(ctx, `Stop requested for ${escapeMarkdown(sessionId)}.`, { reply_to_message_id: message.message_id }, safeReply);
+    ack ??= { chat: ctx.chat };
     await updateProgress(ctx, ack, lines.join('\n'), { verbose: VERBOSE }, { edit: safeEditMessageText, reply: safeReply });
   }
 
@@ -580,6 +601,34 @@ export function registerStartStopCommands(bot, options) {
     return { action: 'running-not-isolated', item, tool: item.tool || null };
   }
 
+  const notices = new WeakMap();
+  const reply = (ctx, text) => safeReply(ctx, text, { parse_mode: 'Markdown', reply_to_message_id: ctx.message.message_id, ...(ctx.message.message_thread_id && { message_thread_id: ctx.message.message_thread_id }), ...(ctx.message.business_connection_id && { business_connection_id: ctx.message.business_connection_id }) });
+  function confirmCancellation(ctx, item) {
+    if (!notices.has(item))
+      notices.set(
+        item,
+        (async () => {
+          if ((await item.cancellationSaved) === false) return reply(ctx, 'Queue entry removed locally. Cancellation storage unconfirmed. Check /status before restarting.');
+          const stopperName = ctx.from?.username ? '@' + ctx.from.username : ctx.from?.first_name;
+          if (await updateQueueCardForCancellation(item, item.url, item.tool, stopperName, { verbose: VERBOSE })) return;
+          const toolLabel = item.tool ? ` from \`${item.tool}\` queue` : '';
+          await reply(ctx, `🗑 Removed queued task for ${escapeMarkdown(item.url)}${toolLabel}.`);
+        })()
+      );
+    return notices.get(item);
+  }
+  async function stopQueueItem(ctx, queue, queueItem, authorized = false) {
+    if (!authorized && !(await authorizeTargetedStop(ctx, 'URL', { queueItem }))) return;
+    if (notices.has(queueItem)) return notices.get(queueItem);
+    if (queue.cancel(queueItem.id)) return confirmCancellation(ctx, queueItem);
+    const session = queueItem.sessionName;
+    if (UUID_RE.test(session)) {
+      const info = await lookupTrackedSessionInfo(session);
+      if (info?.queueItemId === queueItem.id && (await authorizeTargetedStop(ctx, 'UUID', { sessionInfo: info }))) return runStopIsolatedSessionFlow(ctx, session, info);
+    }
+    return reply(ctx, 'Task already starting or completed. Check /status for its session ID.');
+  }
+
   // /stop command. Three modes (checked in this order, before any reply
   // rejection so the queue-card-reply ergonomics from issue #1780 work):
   //   1. `/stop <UUID>` or reply with UUID — request a stop via
@@ -613,15 +662,29 @@ export function registerStartStopCommands(bot, options) {
     const name = getTelegramCommandArgumentsText(message?.text)
       .replace(/(?:^|\s)--force(?=\s|$)/g, '')
       .trim();
-    if (/^[a-z0-9_.-]+$/i.test(name)) {
-      const queue = getSolveQueue?.();
-      const queueItem = [...(queue?.queue || []), ...(queue?.dependencies?.list() || [])].find(item => item.id === name);
-      if (queueItem) {
-        if (!(await authorizeTargetedStop(ctx, 'URL', { queueItem }))) return;
-        if (!queue.cancel(name)) return safeReply(ctx, 'Task already starting. Use its session ID.');
-        await updateQueueCardForCancellation(queueItem, queueItem.url, queueItem.tool, ctx.from?.username, { verbose: VERBOSE });
-        return safeReply(ctx, `Cancelled \`${name}\` (${escapeMarkdown(taskOperation(queueItem))}).`);
+    const queue = getSolveQueue?.();
+    const items = [...(queue?.queue || []), ...(queue?.dependencies?.list() || []), ...(queue?.processing?.values() || [])];
+    const sessions = options.getActiveSessions?.() || [];
+    if (!name && repliedTo?.message_id && options.getActiveSessions) {
+      const id = repliedTo.message_id;
+      const active = sessions.filter(({ sessionInfo: info }) => sameRoute(ctx, info) && repliedToTask(info, id));
+      const queued = items.filter(info => sameRoute(ctx, info) && repliedToTask(info, id) && !active.some(({ sessionInfo }) => sessionInfo.queueItemId === info.id));
+      if (active.length + queued.length > 1) return reply(ctx, 'Multiple operations match. Use an exact ID.');
+      if (queued.length) return stopQueueItem(ctx, queue, queued[0]);
+      if (active.length) {
+        const { sessionName, sessionInfo } = active[0];
+        if (sessionInfo.completionNotifiedAt || sessionInfo.retainedForResume) return reply(ctx, 'Task already finished.');
+        if (!sessionInfo.isolationBackend) return reply(ctx, 'This task is not isolated.');
+        if (!(await authorizeTargetedStop(ctx, 'UUID', { sessionInfo }))) return;
+        return runStopIsolatedSessionFlow(ctx, sessionInfo.sessionId || sessionName, sessionInfo);
       }
+      if (queue?.cancelled?.some(item => sameRoute(ctx, item) && repliedToTask(item, id))) return;
+      return reply(ctx, 'No matching task for this message. Use the exact task ID.');
+    }
+    if (/^[a-z0-9_.-]+$/i.test(name)) {
+      const queueItem = items.find(item => item.id === name);
+      if (queueItem) return stopQueueItem(ctx, queue, queueItem);
+      if (queue?.cancelled?.some(item => item.id === name && sameRoute(ctx, item))) return;
     }
     // A resumed container name may include its root session UUID.
     let namedSession;
@@ -659,33 +722,34 @@ export function registerStartStopCommands(bot, options) {
       VERBOSE && console.log(`[VERBOSE] /stop: detected URL ${url} (source=${target.source})`);
 
       if (options.getActiveSessions) {
-        const queue = getSolveQueue?.();
-        const active = options.getActiveSessions().filter(({ sessionInfo: info }) => !info.retainedForResume && !info.completionNotifiedAt && matchesTaskLink(url, info));
-        const queued = [...(queue?.queue || []), ...(queue?.dependencies?.list() || []), ...(queue?.processing?.values() || [])].filter(item => matchesTaskLink(url, item) && !active.some(entry => entry.sessionName === item.sessionName));
-        if (active.length || queued.length) {
-          const matches = [...active.map(({ sessionInfo, sessionName }) => [taskOperation(sessionInfo), sessionInfo.sessionId || sessionName]), ...queued.map(item => [taskOperation(item), item.sessionName || item.id])];
-          if (new Set(matches.map(([operation]) => operation)).size > 1) {
-            return safeReply(ctx, 'Multiple operations match. Choose one:\n' + matches.map(([operation, id]) => escapeMarkdown(operation + ' /stop ' + id)).join('\n'));
-          }
-          const outcomes = await Promise.allSettled([
-            ...active.map(async ({ sessionName, sessionInfo }) => {
-              if (!(await authorizeTargetedStop(ctx, 'URL', { sessionInfo }))) return;
-              if (sessionInfo.isolationBackend) await runStopIsolatedSessionFlow(ctx, sessionInfo.sessionId || sessionName, sessionInfo);
-              else await safeReply(ctx, `Session \`${sessionName}\` is not isolated and cannot be stopped.`);
-            }),
-            ...queued.map(async queueItem => {
-              if (!(await authorizeTargetedStop(ctx, 'URL', { queueItem }))) return;
-              if (queue.cancel(queueItem.id)) {
-                await updateQueueCardForCancellation(queueItem, queueItem.url, queueItem.tool, ctx.from?.username, { verbose: VERBOSE });
-                await safeReply(ctx, `Cancelled \`${queueItem.id}\` for ${escapeMarkdown(queueItem.url)}.`);
-              } else if (UUID_RE.test(queueItem.sessionName)) await runStopIsolatedSessionFlow(ctx, queueItem.sessionName);
-              else await safeReply(ctx, `Cannot stop \`${queueItem.id}\` without an isolated session.`);
-            }),
-          ]);
-          const failures = outcomes.filter(result => result.status === 'rejected').map(result => result.reason);
-          if (failures.length) throw new AggregateError(failures, 'One or more task stop requests could not be confirmed');
-          return;
+        const repository = target.source === 'argument' && taskLink(url)?.type === 'repo';
+        const match = info => sameRoute(ctx, info) && (repository ? matchesTaskLink(url, info) : matchesStopLink(url, info));
+        const active = sessions.filter(({ sessionInfo: info }) => !info.retainedForResume && !info.completionNotifiedAt && match(info));
+        const queued = items.filter(item => match(item) && !active.some(entry => entry.sessionName === item.sessionName || entry.sessionInfo.queueItemId === item.id));
+        const matches = [...active.map(({ sessionName, sessionInfo }) => [sessionInfo, sessionInfo.sessionId || sessionName]), ...queued.map(item => [item, item.id])];
+        if (!matches.length) return reply(ctx, `No queued or running task found for ${shownUrl} in this topic.`);
+        // A repository query containing only non-isolated tasks can
+        // explain each refusal without selecting anything to cancel.
+        const canStop = queued.length || active.some(({ sessionInfo }) => sessionInfo.isolationBackend);
+        if (matches.length > 1 && (!repository || new Set(matches.map(([info]) => taskOperation(info))).size > 1 || new Set(matches.map(([info]) => info.requesterUserId)).size > 1 || (canStop && new Set(matches.map(([info]) => info.url)).size < matches.length))) {
+          return reply(ctx, 'Multiple operations or tasks match. Choose one:\n' + matches.map(([info, id]) => escapeMarkdown(taskOperation(info) + ' /stop ' + id)).join('\n'));
         }
+        // Authorize the whole selection before any mutation. Remove queued
+        // work before a slow graceful stop can free a slot for it.
+        for (const [info] of matches) {
+          // eslint-disable-next-line no-await-in-loop -- stop at the first denial and send only one refusal
+          if (!(await authorizeTargetedStop(ctx, 'URL', { sessionInfo: info }))) return;
+        }
+        const outcomes = await Promise.allSettled([
+          ...queued.map(item => stopQueueItem(ctx, queue, item, true)),
+          ...active.map(async ({ sessionName, sessionInfo }) => {
+            if (sessionInfo.isolationBackend) return runStopIsolatedSessionFlow(ctx, sessionInfo.sessionId || sessionName, sessionInfo);
+            return reply(ctx, `Session \`${sessionName}\` is not isolated and cannot be stopped.`);
+          }),
+        ]);
+        const failures = outcomes.filter(result => result.status === 'rejected').map(result => result.reason);
+        if (failures.length) throw new AggregateError(failures, 'One or more task stop requests could not be confirmed');
+        return;
       }
       // Look up the queue item AND any running detached session BEFORE auth so
       // we can allow the original task requester to cancel their own task in a
@@ -756,20 +820,7 @@ export function registerStartStopCommands(bot, options) {
 
       if (lookup.action === 'cancel-queued') {
         VERBOSE && console.log(`[VERBOSE] /stop: cancelled queued item ${lookup.item?.id} for ${url}`);
-        const toolLabel = lookup.tool ? ` from \`${lookup.tool}\` queue` : '';
-
-        // Update the original queue card ("⏳ Waiting (claude queue #3)") to
-        // reflect that the task was cancelled. The queue stores the message
-        // coordinates on the item itself when the card was first posted —
-        // see telegram-bot.mjs where `item.messageInfo` is wired up.
-        const stopperName = ctx.from?.username ? `@${ctx.from.username}` : ctx.from?.first_name || `user ${ctx.from?.id}`;
-        await updateQueueCardForCancellation(lookup.item, url, lookup.tool, stopperName, { verbose: VERBOSE });
-
-        await safeReply(ctx, `🗑 Removed queued task for ${shownUrl}${toolLabel}.`, {
-          parse_mode: 'Markdown',
-          reply_to_message_id: message.message_id,
-        });
-        return;
+        return confirmCancellation(ctx, lookup.item);
       }
 
       if (lookup.action === 'stop-running') {

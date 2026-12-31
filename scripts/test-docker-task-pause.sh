@@ -34,8 +34,13 @@ bun experiments/issue-4271/start-command-list.mjs "$test_prefix/node_modules/sta
 node experiments/issue-4461/start-watchers.mjs "$test_prefix/node_modules/start-command"
 bash experiments/issue-4461/start-compat.sh
 node experiments/issue-4289/start-command-terminal-evidence.mjs "$test_prefix/node_modules/start-command"
+# Small disposable Node fixtures, not the full box base.
+DOCKER_BUILD_LAYER_GIB=2 DOCKER_BUILD_TRANSIENT_GIB=1 bash scripts/docker-build-space.sh
 node experiments/issue-2530-pause-resume.mjs
-node experiments/issue-4200-docker-git-config.mjs
+node experiments/issue-4466/docker-inspect.mjs
+node scripts/npm-install-with-retry.mjs ci --prefix experiments/issue-4461/stock-cli --ignore-scripts --no-audit --no-fund
+python3 scripts/verify-agent-package.py experiments/issue-4461/stock-cli @openai/codex-linux-x64
+HIVE_MIND_CODEX_BINARY="$PWD/experiments/issue-4461/stock-cli/node_modules/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/bin/codex" node experiments/issue-4200-docker-git-config.mjs
 bash experiments/issue-4311-local-deploy.sh
 
 bash experiments/issue-1193-sidecars.sh

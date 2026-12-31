@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { checkTaskStop } from '../cli/tasks/pause-marker.mjs';
 
 /**
  * GitHub API rate-limit detection and retry utilities.
@@ -374,7 +375,11 @@ export const ghWithRateLimitRetry = async (fn, options = {}) => {
   // `wrapDollarWithGhRetry` was single-shot - rate limits and 5xx included.
   // Two independent budgets remain: a long string of rate-limit responses
   // shouldn't burn the transient-error retries, and vice versa.
-  return retryGitHubOperation(fn, {
+  const attemptOperation = async (...args) => {
+    await checkTaskStop(options.signal);
+    return fn(...args);
+  };
+  return retryGitHubOperation(attemptOperation, {
     label,
     retryTruncatedReply: options.retryTruncatedReply,
     maxAttempts: transientMaxAttempts,

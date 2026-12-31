@@ -261,7 +261,8 @@ export async function attachSubIssues({ parentIssue, issues, run = runCommand, l
         lastError = error;
         // Issue #2306: "Sub issue may only have one parent". Waiting does not
         // help, but moving the issue away from a stale parent does — once.
-        if (!replaceParent && isAlreadyHasParentError(error)) {
+        const parentConflict = isAlreadyHasParentError(error);
+        if (parentConflict || /HTTP (?:409|422)\b|already (?:attached|a sub-issue)|\bECONNRESET\b|: EOF/i.test(error.message)) {
           try {
             currentParent = await fetchParentIssue({ issue: { owner: parentIssue.owner, repo: parentIssue.repo, number: issue.number }, run });
           } catch (parentError) {
@@ -273,7 +274,7 @@ export async function attachSubIssues({ parentIssue, issues, run = runCommand, l
             alreadyAttached = true;
             break;
           }
-          if (shouldReplaceSubIssueParent(currentParent)) {
+          if (!replaceParent && parentConflict && shouldReplaceSubIssueParent(currentParent)) {
             replaceParent = true;
             await log?.(`   🔀 #${issue.number} is still a sub-issue of #${currentParent.number} (${currentParent.state}, left over from an earlier run); moving it to #${parentIssue.number}...`);
             continue;

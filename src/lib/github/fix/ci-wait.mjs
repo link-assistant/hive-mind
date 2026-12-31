@@ -1,3 +1,4 @@
+import { checkTaskStop, guardTaskOperation } from '../../cli/tasks/pause-marker.mjs';
 /**
  * Wait for the default branch CI/CD before `/fix` starts `/solve` (issue #3326).
  *
@@ -68,7 +69,8 @@ function defaultSleep(ms) {
  *
  * `onProgress` is called after every poll that still has pending runs.
  */
-export async function waitForDefaultBranchCi({ repository, branch, run = runCommand, warn = message => console.warn(message), timeoutMs, intervalMs = FIX_CI_WAIT_POLL_INTERVAL_MS, maxFailedPolls = FIX_CI_WAIT_MAX_FAILED_POLLS, sleep = defaultSleep, now = Date.now, onProgress = null, verbose = false, log = message => console.log(message), probeActions = null, startedAt = now(), sawPending = false }) {
+export async function waitForDefaultBranchCi({ signal, repository, branch, run = runCommand, warn = message => console.warn(message), timeoutMs, intervalMs = FIX_CI_WAIT_POLL_INTERVAL_MS, maxFailedPolls = FIX_CI_WAIT_MAX_FAILED_POLLS, sleep = defaultSleep, now = Date.now, onProgress = null, verbose = false, log = message => console.log(message), probeActions = null, startedAt = now(), sawPending = false }) {
+  await checkTaskStop(signal);
   if (!branch) return { outcome: 'unknown', pending: [], runs: [], polls: 0, waitedMs: 0 };
   const activeWorkflows = await getActiveWorkflows(repository, run, warn);
   const activeWorkflowIds = Array.isArray(activeWorkflows) ? new Set(activeWorkflows.map(workflow => workflow.id)) : null;
@@ -82,8 +84,10 @@ export async function waitForDefaultBranchCi({ repository, branch, run = runComm
   const probe = probeActions || (run === runCommand ? params => probeActionsAvailability({ ...params, log: verbose ? log : null }) : null);
 
   for (;;) {
+    await checkTaskStop(signal);
     polls += 1;
     const runs = await getBranchRunsSnapshot(repository, branch, run, warn);
+    await checkTaskStop(signal);
     const waitedMs = now() - startedAt;
     if (runs === null) {
       failedPolls += 1;
@@ -109,7 +113,7 @@ export async function waitForDefaultBranchCi({ repository, branch, run = runComm
       await onProgress?.({ pending: lastPending, waitedMs, polls });
     }
     if (waitedMs >= timeoutMs) return { outcome: 'timeout', pending: lastPending, runs: lastRuns, polls, waitedMs };
-    await sleep(Math.max(0, Math.min(intervalMs, timeoutMs - waitedMs)));
+    await guardTaskOperation(sleep, signal)(Math.max(0, Math.min(intervalMs, timeoutMs - waitedMs)));
   }
 }
 

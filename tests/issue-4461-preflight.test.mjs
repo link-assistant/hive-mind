@@ -137,3 +137,56 @@ test('managed JSON reports file and failure category without administrator conte
   await symlink(join(homeDir, 'manager-secret'), path);
   await assert.rejects(audit(), err => /managed-settings.json UNSAFE_LINK/.test(err.configDiagnostic) && !err.message.includes('manager-secret'));
 });
+
+import { auditConfig } from '../src/hive-manager/audit-config.mjs';
+for (const [kind, condition] of [
+  ['empty', 'empty JSON'],
+  ['invalid', 'INVALID_FORMAT'],
+  ['unreadable', 'UNREADABLE'],
+  ['linked', 'UNSAFE_LINK'],
+]) {
+  test('manager separates the stock probe and tool audits from a blocked ' + kind + ' Gemini MCP input', async t => {
+    const { homeDir, path } = await fixture(t);
+    const io = {
+      ...fs,
+      promises: {
+        ...fs.promises,
+        open: async (file, ...args) => {
+          if (file === path && kind === 'unreadable') throw Object.assign(new Error('synthetic-secret'), { code: 'EACCES' });
+          return fs.promises.open(file, ...args);
+        },
+      },
+    };
+    const content = kind === 'empty' ? '' : '{"synthetic-secret":';
+    const target = kind === 'linked' ? join(homeDir, 'private') : path;
+    await writeFile(target, content);
+    if (kind === 'linked') await symlink(target, path);
+    const lines = [];
+    const log = line => lines.push(line);
+    const audit = options => runAgentConfigAudit({ ...options, homeDir, fsImpl: io });
+    await assert.rejects(
+      auditConfig(['--repair'], {
+        env: {},
+        audit,
+        log,
+        warn: log,
+        probe: async () => {
+          log('stock passed');
+        },
+      }),
+      error => {
+        lines.push(error.message);
+        return error.message.includes(condition);
+      }
+    );
+    const output = lines.join('\n');
+    assert.match(output, /stock passed[\s\S]*codex configuration (?:clean|has \d+ findings)/);
+    assert.match(output, /antigravity configuration blocked.*~\/\.gemini\/config\/mcp_config.json/);
+    assert.match(output, /Global configuration audit blocked/);
+    assert.match(output, /known-good|permissions|link target/);
+    assert.doesNotMatch(output, /synthetic-secret/);
+    assert.ok(!output.includes(homeDir));
+    assert.equal(await readFile(path, 'utf8'), content);
+    assert.equal(fs.lstatSync(path).isSymbolicLink(), kind === 'linked');
+  });
+}

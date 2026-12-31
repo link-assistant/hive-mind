@@ -1,5 +1,6 @@
 /** Lifecycle of tracked Docker tasks controlled from Telegram. */
 import { sanitizeCredentialText } from '../logging/sanitize/credential-sanitization-core.mjs';
+import { boundedProbe } from '../runtime/probe-deadline.mjs';
 import { stat } from 'node:fs/promises';
 import { stripVTControlCharacters } from 'node:util';
 import { fixSolveHandoff, readLastSessionIdFromLog, stripResumeFlag } from './resume.mjs';
@@ -179,9 +180,9 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
         const save = async () => {
           if (activeSessions.get(sessionName) !== info) return;
           try {
-            await persist(sessionName, info);
+            await boundedProbe('stop persistence', () => persist(sessionName, info), AbortSignal.timeout(2000), sessionName);
           } catch (error) {
-            warnings.add(error.message);
+            warnings.add('Persistence: ' + error.message);
           }
         };
         const deferred = () => ({
@@ -191,7 +192,22 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
         });
         const docker = info.isolationBackend === 'docker';
         const container = info.dockerContainerName || info.sessionId || sessionName;
-        const intent = { requestedBy: options.requestedBy || null, force: Boolean(options.force), timeoutSeconds: options.timeoutSeconds, executionUuid: options.executionUuid || info.executionUuid, container: options.container || container, containerId: options.containerId || info.observedContainerId, stopAttempts: options.stopAttempts || 0 };
+        const direct = docker && runner.stopDockerExecution;
+        const previous = info.stopPending;
+        const escalate = options.force && !previous?.force;
+        if (direct && info.stopDeliveredAt && !previous) return { success: true, delivered: true, backend: 'docker', stage: 'dispatch' };
+        const intent = { resumeCount: info.stopResumeCount ?? options.resumeCount ?? 0, requestedBy: options.requestedBy || null, force: Boolean(options.force), timeoutSeconds: options.timeoutSeconds, executionUuid: options.executionUuid || info.executionUuid, container: options.container || container, containerId: options.containerId || info.observedContainerId, stopAttempts: options.stopAttempts || 0, ...(direct && options.dispatchedAt && { dispatchedAt: options.dispatchedAt }), ...(direct && options.startedAt && { startedAt: options.startedAt }) };
+        if (direct && previous) {
+          Object.assign(intent, previous);
+          intent.executionUuid ||= info.executionUuid;
+          if (escalate) {
+            intent.force = true;
+            intent.stopAttempts = 0;
+            delete intent.dispatchedAt;
+          }
+        }
+        if (intent.executionUuid && info.executionUuid !== intent.executionUuid) return fail('Stop requested for a different execution.');
+        if (info.retainedForResume || info.completionNotifiedAt) return fail('The task has already finished.');
         const current = () => activeSessions.get(sessionName) === info && info.executionUuid === intent.executionUuid && !info.completionNotifiedAt && !info.retainedForResume;
         const observe = async () => {
           if (!intent.executionUuid || !current()) return;
@@ -208,7 +224,7 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
           await save();
           return { success: true, exited: true, warning: 'Stop helper interrupted. The task has exited. The cause is unconfirmed.' };
         };
-        if (intent.stopAttempts) {
+        if (!direct && intent.stopAttempts) {
           // The monitor (including after a restart) must never resend a stop
           // by a reused session name or against an unconfirmed execution.
           if (intent.stopAttempts >= 2 || !docker) return interrupted('Stop helper interrupted. Automatic retry unavailable. Verify /status before another request.');
@@ -234,6 +250,28 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
           return { success: true };
         }
         if (info.launchPending && !info.executionUuid && !options.deliver) return deferred();
+        if (direct) {
+          if (!warnings.size) options.progress?.('requested');
+          const result = await direct(intent, { current, save: () => persist(sessionName, info), signal: options.signal, progress: options.progress });
+          if (!current()) return fail('Tracked execution changed during stop. Check /status.');
+          if (result.exited) {
+            if (result.delivered) {
+              info.stopDeliveredAt = intent.dispatchedAt;
+              info.stopRequestedByUser = true;
+              info.stopRequestedBy = intent.requestedBy;
+            }
+            reconcileDockerPause(info, result.state);
+            if (result.delivered || !intent.stopAttempts) delete info.stopPending;
+            else intent.exitObserved = true;
+          }
+          const start = globalThis.performance.now();
+          await save();
+          result.timings.cleanup = Math.ceil(globalThis.performance.now() - start);
+          if (warnings.size) result.warning = [result.warning, ...warnings].filter(Boolean).join(' ');
+          logEvent(result.exited ? 'session_stop_observed' : 'session_stop_pending', { ...identity, ...result });
+          if (result.exited && afterStop) setTimeout(() => Promise.resolve(afterStop(sessionName)).catch(error => console.warn('Post-stop check failed:', sanitizeCredentialText(error.message))), 100).unref();
+          return result;
+        }
         // Persist the attempt before invoking the helper. A lost response or
         // a bot restart must not reset the automatic retry budget.
         if (intent.executionUuid && !info.launchPending) {
@@ -242,7 +280,7 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
           if (!current()) return fail('The tracked execution changed before stop.');
         }
         let marked = false;
-        if (docker && info.command === 'solve' && !intent.force) {
+        if (docker && ['solve', 'fix'].includes(info.command) && !intent.force) {
           try {
             await runner.markDockerTaskForStop(container);
             marked = true;
@@ -318,6 +356,7 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
     const next = result.containerName || result.sessionId || sessionName;
     const updated = { ...info, args, sessionId: next, executionUuid: result.executionUuid || info.executionUuid, startTime: new Date(), rootSessionName: info.rootSessionName || sessionName, rootStartTime: info.rootStartTime || info.startTime };
     for (const key of [...COMPLETION_STATE_FIELDS, 'observedContainerId', 'adoptedDocker', 'retainedForResume', 'stopOutcome', 'explicitResumePending', 'stopPending', 'stopDeliveredAt', 'pausedTaskExited', 'stopRequestedByUser', 'stopRequestedBy', 'lastKnownStatus', 'lastKnownExitCode', 'oomEventObservedAt', 'containerResourceLimitExceeded', 'dockerBackendGoneFirstSeenAt', 'containerFilesystemLastBytes', 'containerFilesystemLastObservedAt', 'pauseCardState', 'pauseState', 'pauseRequestedBy', 'killRecoverySessionId', 'killRecoveryContainerName', 'recoveryWait', 'recoveryLifecycle', 'worker', 'launchGate', 'launchPending', 'launchedAt', 'containerSeenAt', 'statusQueryErrorCount']) delete updated[key];
+    updated.stopResumeCount = Math.max(info.stopResumeCount || 0, info.explicitResumePending?.resumeCount || 0) + 1;
     updated.dockerContainerName = next;
     updated.containerName = next;
     updated.containerFilesystemInheritedBytes = result.containerFilesystemInheritedBytes ?? info.containerFilesystemInheritedBytes;

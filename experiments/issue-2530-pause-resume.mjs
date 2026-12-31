@@ -22,6 +22,7 @@ const name = randomUUID();
 const containers = new Set([name]);
 const root = await mkdtemp(join(tmpdir(), 'hive-pause-smoke-'));
 process.env.START_TEMP_ROOT = root;
+process.env.HIVE_MIND_STATE_DIR = join(root, 'bot');
 process.env.HIVE_MIND_STOP_TIMEOUT_SECONDS = '60';
 process.env.START_APP_FOLDER = join(root, 'state');
 const script = 'ulimit -v 65536; mkdir -p /task; test -f /task/uncommitted || echo retained-work > /task/uncommitted; i=$(cat /task/progress 2>/dev/null || echo 0); trap "sleep 11; echo cleanup-complete; exit 143" TERM; while [ "$i" -lt 90 ]; do i=$((i+1)); echo "$i" > /task/progress; echo "progress=$i"; sleep 1; done';
@@ -79,9 +80,12 @@ try {
   console.log(`Docker freeze, no task output and unfreeze verified for PID ${originalPid}.`);
 
   checked(await controls.pauseTrackedSession(name, { requestedBy: 'ci', reason: 'stop from paused' }));
-  await runner.markDockerTaskForStop(name);
+
   const stopped = checked(await controls.stopTrackedDockerSession(name, { requestedBy: 'ci' }));
-  assert.match(stopped.output, /\bstopTimeout 60\b/u);
+  assert.equal(stopped.delivered, true, stopped.warning);
+  assert.equal(stopped.exited, true, stopped.warning);
+  assert.ok(stopped.timings.grace >= 10000);
+  assert.equal(activeSessions.get(name).stopRequestedByUser, true);
   assert.equal(await runner.inspectDockerContainerState(name), 'exited');
   assert.equal(await docker(['inspect', '--format', '{{.State.ExitCode}}', name]), '143');
   assert.match(await log(), /^cleanup-complete$/m);
@@ -93,6 +97,10 @@ try {
   const limits = JSON.parse(await docker(['inspect', '--format', '{{json .HostConfig}}', next]));
   assert.equal(limits.Memory, 64 * 1024 * 1024);
   assert.equal(limits.NanoCpus, 200000000);
+  const again = checked(await controls.stopTrackedDockerSession(next, { requestedBy: 'ci', force: true }));
+  assert.ok(again.exited && again.delivered, JSON.stringify(again));
+  assert.equal(await docker(['inspect', '--format', '{{.State.ExitCode}}', next]), '137');
+  console.log('Explicit force on the resumed attempt verified.');
   console.log('Stop while frozen, cleanup beyond 10 seconds, retained filesystem resume, and CPU/RAM limits verified.');
 } finally {
   for (const container of containers) await docker(['rm', '-f', container]).catch(() => {});

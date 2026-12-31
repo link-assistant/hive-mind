@@ -2,6 +2,7 @@
 import { codacyFeedback, isCodacy } from '../../../ci-state/lib/provider.mjs';
 import { recheckForkSession } from '../repositories/fork-access.mjs';
 import { promptText } from '../../prompts/prompt-text.mjs';
+import { pendingDelivery } from './reconcile-notice.mjs';
 import { closedIssueMergePolicy } from '../solve/closed-issue.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
 
@@ -462,8 +463,8 @@ const runWatchLoop = async (params, watch) => {
             for (const line of formatIssueClosingReport(mergeResult.issueClosing)) await log(formatAligned('', 'Linked issues:', line, 2));
             const ciLine = buildReadyCiLine({ noCiConfigured, noCiTriggered, workflowRunConclusions });
             // Issue #2492: no footer repeating the heading.
-            const commentBody = appendIssueClosingSection(`## 🎉 ${AUTO_MERGED_MARKER}\n\nThis pull request has been automatically merged by hive-mind.\n${ciLine}`, mergeResult.issueClosing);
-            await postMergedNotice(postTrackedComment, { $, owner, repo, targetNumber: prNumber, body: commentBody });
+            const commentBody = appendIssueClosingSection(`## 🎉 ${AUTO_MERGED_MARKER}\n\nThis pull request has been automatically merged by hive-mind.\n\n### Pull request checks\n\n${ciLine}`, mergeResult.issueClosing);
+            await postMergedNotice(postTrackedComment, { $, owner, repo, targetNumber: prNumber, body: commentBody + pendingDelivery });
             return { success: true, reason: 'auto-merged', checkedHeadSha, latestSessionId, latestAnthropicCost };
           } else {
             if (mergeResult.blocker) {

@@ -41,6 +41,10 @@ function showDiskSpace(label) {
  * Main function to free up disk space
  */
 function freeDiskSpace() {
+  if (process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted') {
+    console.log('Skipping disposable runner cleanup to preserve shared tools and Docker caches.');
+    return;
+  }
   // Show disk space before cleanup
   showDiskSpace('Disk space before cleanup');
 

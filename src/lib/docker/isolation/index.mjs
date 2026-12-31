@@ -48,6 +48,9 @@ import { getStartCommandVersion } from '../../cli/start-command-cli.mjs';
 export { applyDockerContainerResourceLimits };
 import { inspectDockerContainerState, killDockerContainer } from '../container-control.mjs';
 export { killDockerContainer };
+import { stopByIdentity } from './stop-intent.mjs';
+import { taskUuidPattern } from '../../cli/tasks/launch-failure.mjs';
+export { coordinatedDockerStop as stopDockerExecution } from './stop-intent.mjs';
 export { cancelDockerTaskStop, inspectDockerContainerState, markDockerTaskForStop, pauseDockerSession, unpauseDockerSession } from '../container-control.mjs';
 export { copyFromDockerContainer } from './docker-cp.mjs'; // Issue #2888
 import { checkDockerDiskSpace } from '../disk-space.mjs';
@@ -476,6 +479,7 @@ export async function executeWithIsolation(command, args, options = {}) {
     // Validate against the same refreshed image that the task will use.
     const image = getDockerIsolationImage({ env: hostEnv });
     imageProvenance = await refreshTaskImage({ image, env: hostEnv, log: verbose ? message => console.log(`[VERBOSE] isolation-runner: ${message}`) : null });
+    if (!verbose && imageProvenance.warning) console.warn(imageProvenance.warning);
     if (!verbose && imageProvenance.error) console.warn('⚠️ Task image refresh or verification failed. Check Docker access and the deployed image before relying on this run.', imageProvenance.error);
     if (normalizeTool(options.tool) === 'codex' && !isRouterEnabled({ useRouter, env: hostEnv })) {
       const { validateCodexLaunchModel } = await import('../../agents/codex/launch-model.mjs');
@@ -900,6 +904,12 @@ export async function listIsolationSessions(verbose = false) {
  * @returns {Promise<{success: boolean, output: string, error: string|null}>}
  */
 export async function stopIsolatedSession(sessionId, verbose = false, { force = false, timeoutSeconds, signal, backend } = {}) {
+  if (!backend && taskUuidPattern.test(sessionId)) {
+    const status = await querySessionStatus(sessionId, verbose);
+    if (!status.exists || status.queryError || ![status.uuid, status.sessionName].includes(sessionId) || !status.isolation) return { success: false, error: 'Execution lookup unconfirmed. Check /status before retrying.' };
+    if (status.isolation === 'docker') return stopByIdentity(status, { force, timeoutSeconds, signal });
+    backend = status.isolation;
+  }
   const binPath = await findStartCommandBinary();
   if (!binPath) {
     if (verbose) {

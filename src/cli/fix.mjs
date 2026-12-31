@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 import '../lib/docker/isolation/task-exec.mjs';
+import { checkTaskStop } from '../lib/cli/tasks/pause-marker.mjs';
+import { markShutdownInProgress } from '../lib/runtime/interruptible-sleep.mjs';
 import { selectCliTarget } from '../lib/git-hosting/context.mjs';
 
 /**
@@ -126,7 +128,16 @@ const MODE_HANDLERS = {
   },
 };
 
+const cancellation = new AbortController();
+const { signal } = cancellation;
+for (const name of ['SIGTERM', 'SIGINT'])
+  process.once(name, () => {
+    markShutdownInProgress(name);
+    cancellation.abort();
+  });
+
 async function main() {
+  await checkTaskStop(signal);
   const rawArgs = process.argv.slice(2);
 
   if (rawArgs.includes('--version')) {
@@ -178,6 +189,7 @@ async function main() {
   const checkpoint = parsed.runSolve && !parsed.dryRun ? await openFixCheckpoint(rawArgs) : null;
   if (parsed.mode === FIX_MODE_ALL) await runFixAll(parsed, (mode, prepared) => runMode({ ...parsed, mode }, prepared, true, checkpoint), { checkpoint });
   else await runMode(parsed, null, false, checkpoint);
+  await checkTaskStop(signal);
   await checkpoint?.clear();
 }
 
@@ -189,7 +201,7 @@ async function runMode(parsed, draft, maintenance = false, checkpoint) {
   const verbose = parsed.passthrough.includes('--verbose');
   // Issue #3413: open Dependabot pull requests are merged (listed on --dry-run)
   // before the issue is prepared, without waiting for their CI/CD.
-  const modeOptions = parsed.mode === FIX_MODE_UPDATE_ALL_DEPENDENCIES ? { reportDependenciesIssues: resolveFixDependencyReporting(parsed.passthrough), mergeDependabotPrs: parsed.mergeDependabotPrs, dependabotWaitTimeoutMs: Math.round(parsed.dependabotWaitTimeoutMinutes * 60 * 1000), dryRun: parsed.dryRun, verbose } : {};
+  const modeOptions = parsed.mode === FIX_MODE_UPDATE_ALL_DEPENDENCIES ? { signal, reportDependenciesIssues: resolveFixDependencyReporting(parsed.passthrough), mergeDependabotPrs: parsed.mergeDependabotPrs, dependabotWaitTimeoutMs: Math.round(parsed.dependabotWaitTimeoutMinutes * 60 * 1000), dryRun: parsed.dryRun, verbose } : {};
   const log = message => console.log(message);
   if (modeOptions.mergeDependabotPrs && checkpoint) {
     pass.dependabotDeadline ??= Date.now() + modeOptions.dependabotWaitTimeoutMs;
@@ -201,6 +213,7 @@ async function runMode(parsed, draft, maintenance = false, checkpoint) {
     };
     await save();
   }
+  await checkTaskStop(signal);
   let prepared = pass.prepared ?? draft ?? (await handler.prepare({ repository, ...modeOptions, log }));
   const remember = async () => {
     if (!checkpoint) return;
@@ -217,7 +230,7 @@ async function runMode(parsed, draft, maintenance = false, checkpoint) {
   const pendingPulls = () => outstandingDependabot(prepared.dependabot).map(pr => pr.number);
   const reconcile = async issue => {
     if (!pendingPulls().length) return;
-    if (!(await reconcileDependabot({ repository, result: prepared.dependabot, log }))) return;
+    if (!(await reconcileDependabot({ signal, repository, result: prepared.dependabot, log }))) return;
     const previousBody = prepared.body;
     prepared = await handler.prepare({ repository, ...modeOptions, dependabot: prepared.dependabot, log: issue ? null : log });
     if (issue) await refreshTaskIssue({ repository, existing: issue, body: prepared.body, previousBody, log });
@@ -233,6 +246,7 @@ async function runMode(parsed, draft, maintenance = false, checkpoint) {
 
   console.log('\n📝 Creating issue (or reusing the open one of an earlier run)...');
   if (!pass.issue) await reconcile();
+  await checkTaskStop(signal);
   const issue =
     pass.issue ??
     (await handler.create({
@@ -254,6 +268,7 @@ async function runMode(parsed, draft, maintenance = false, checkpoint) {
   let solveArgs = buildSolveArgs({ issueUrl: issue.url, passthrough: parsed.passthrough, mode: parsed.mode });
 
   if (!parsed.runSolve) {
+    await checkTaskStop(signal);
     await settle();
     console.log('ℹ️  --no-solve set; skipping /solve. Run it manually with:');
     console.log(`   solve ${solveArgs.join(' ')}`);
@@ -271,6 +286,7 @@ async function runMode(parsed, draft, maintenance = false, checkpoint) {
     console.log(`\n⏳ Waiting for CI/CD on ${branch || 'the default branch'} to finish before starting /solve (timeout: ${formatDurationShort(timeoutMs)}; pass --no-wait-for-ci to skip)...`);
     const report = createCiProgressReporter({ issueUrl: issue.url, branch, timeoutMs, outstanding: pendingPulls(), log });
     const result = await waitForDefaultBranchCi({
+      signal,
       repository,
       branch,
       startedAt: pass.startedAt,
@@ -294,6 +310,7 @@ async function runMode(parsed, draft, maintenance = false, checkpoint) {
     console.log(`${result.outcome === 'idle' || result.outcome === 'finished' ? '✅' : '⚠️ '} ${summary}`);
     console.log(fixProgressLogLine({ phase: 'ci-finished', issueUrl: issue.url, branch, outcome: result.outcome, waitedMs: result.waitedMs, timeoutMs }));
     if (result.outcome === 'finished' || result.outcome === 'timeout') {
+      await checkTaskStop(signal);
       if (await commentCiWaitResult({ issueUrl: issue.url, branch, result })) console.log('   Posted the latest CI/CD results to the issue.');
     }
   }
@@ -321,13 +338,17 @@ async function runMode(parsed, draft, maintenance = false, checkpoint) {
   const completed = async () => {
     pass.exitCode = 0;
     await save();
+    await checkTaskStop(signal);
     await reconcile(issue);
+    await checkTaskStop(signal);
     await settle();
   };
   const { routing } = await import('../orchestrator/lib/options.mjs');
   const { endpoint, args } = routing(solveArgs);
   if (endpoint) {
+    await checkTaskStop(signal);
     const { submit, hiveDispatcher } = await import('../orchestrator/lib/client.mjs');
+    await checkTaskStop(signal);
     if (!maintenance) return submit(endpoint, 'solve', args);
     // The next gate needs the result of this solve, not just a queue receipt.
     const code = await hiveDispatcher(endpoint, false)(args);
@@ -337,11 +358,15 @@ async function runMode(parsed, draft, maintenance = false, checkpoint) {
   const solveCommand = resolveSolveCommand();
   console.log(`\n🚀 Starting /solve: solve ${solveArgs.join(' ')}`);
 
+  await checkTaskStop(signal);
   await new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [solveCommand, ...solveArgs], {
       stdio: 'inherit',
       env: checkpoint ? { ...process.env, HIVE_MIND_FIX_RESTORE: '', HIVE_MIND_FIX_RECEIPT: checkpoint.id + '/' + pass.handoff } : process.env,
     });
+    const stopChild = () => child.kill('SIGTERM');
+    signal.addEventListener('abort', stopChild, { once: true });
+    child.once('close', () => signal.removeEventListener('abort', stopChild));
     child.on('error', reject);
     // Issue #2135: `signal` used to be dropped here, so a solve child that
     // aborted on a V8 heap limit was reported as "solve exited with code null".
@@ -350,10 +375,15 @@ async function runMode(parsed, draft, maintenance = false, checkpoint) {
       else reject(new Error(describeChildExit({ command: 'solve', code, signal })));
     });
   });
+  await checkTaskStop(signal);
   await completed();
 }
 
 main().catch(async error => {
+  if (signal.aborted || error.name === 'AbortError') {
+    console.error('Stopped by operator. Retaining /fix checkpoint and workspace.');
+    process.exit(143);
+  }
   // Issue #2092: printing only error.message hid the SyntaxError cause of the
   // use-m load failure, leaving the run log undiagnosable.
   const { formatFatalError } = await import('../lib/runtime/errors/error-formatting.mjs');

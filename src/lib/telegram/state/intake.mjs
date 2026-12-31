@@ -356,7 +356,13 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
       finish: (state, result) =>
         transaction(() => {
           if (result) recordAttempt(bot, id, state, result);
-          run("UPDATE receipts SET state=?,reason=NULL,body=NULL WHERE bot=? AND id=? AND state NOT IN ('launched','cancelled')", state, bot, id);
+          const changed = run("UPDATE receipts SET state=?,reason=NULL,body=NULL WHERE bot=? AND id=? AND state NOT IN ('launched','cancelled')", state, bot, id).changes;
+          if (state === 'cancelled') {
+            if (!changed) return db.prepare('SELECT state FROM receipts WHERE bot=? AND id=?').get(bot, id)?.state === 'cancelled';
+            // Retire only the superseded progress edit, within the cancellation transaction.
+            run("DELETE FROM outgoing WHERE bot=? AND id=? AND method='editMessageText'", bot, id);
+            return true;
+          }
         }),
       queue: queue => run(`UPDATE receipts SET state='queued',reason=NULL,queue=? WHERE bot=? AND id=? AND (queue IS NULL OR queue=?) AND (? IS NULL OR attempts=?) AND (${admission} OR state='queued')`, queue, bot, id, queue, lease, lease, lease),
       // /hive starts directly, after its initial card may have been delivered.

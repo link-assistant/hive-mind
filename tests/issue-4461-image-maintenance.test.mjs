@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 const container = 'a'.repeat(64);
 const host = 'sha256:' + 'b'.repeat(64);
 const stale = 'sha256:' + 'c'.repeat(64);
-async function run(t, scenario, args = [], script = 'preload-dind-isolation-image') {
+async function run(t, scenario, args = [], script = 'preload-dind-isolation-image', runner = 'github-hosted') {
   const dir = await mkdtemp(join(tmpdir(), 'image-preload-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const calls = join(dir, 'calls');
@@ -40,7 +40,7 @@ case "$*" in
   *) exit 4;;
 esac`
   );
-  const result = spawnSync(process.execPath, ['scripts/' + script + '.mjs', ...args, '--image', 'hive:test'], { encoding: 'utf8', env: { PATH: dir + ':/usr/bin:/bin', CALLS: calls, CASE: scenario, GITHUB_ACTIONS: 'true', RUNNER_ENVIRONMENT: 'github-hosted' } });
+  const result = spawnSync(process.execPath, ['scripts/' + script + '.mjs', ...args, '--image', 'hive:test'], { encoding: 'utf8', env: { PATH: dir + ':/usr/bin:/bin', CALLS: calls, CASE: scenario, GITHUB_ACTIONS: 'true', RUNNER_ENVIRONMENT: runner } });
   assert.ifError(result.error);
   return { ...result, calls: await readFile(calls, 'utf8') };
 }
@@ -67,4 +67,38 @@ test('optional runner cleanup reports partial failure without a success claim', 
   assert.doesNotMatch(result.stdout, /completed successfully/);
   assert.match(result.stderr, /Could not prune/);
   assert.equal(result.calls.match(/^df /gm).length, 2);
+});
+
+test('shared daemons and tool caches are left intact on self-hosted runners', async t => {
+  const result = await run(t, 'denied', [], 'free-disk-space', 'self-hosted');
+  assert.equal(result.status, 0);
+  assert.equal(result.calls, '');
+});
+
+test('build storage never substitutes the host sample for an unavailable remote volume', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'build-space-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await writeFile(join(dir, 'df'), '#!/bin/sh\necho usage\necho "store 100000000 1 99999999 1% /"\n', { mode: 0o700 });
+  await writeFile(
+    join(dir, 'docker'),
+    `#!/bin/sh
+case "$1" in
+  info) echo "/data overlay2";;
+  run) echo "$*" >"$CALLS"; exit 125;;
+  *) exit 55;;
+esac`,
+    { mode: 0o700 }
+  );
+  const calls = join(dir, 'calls');
+  const result = spawnSync('bash', ['scripts/docker-build-space.sh'], { encoding: 'utf8', env: { PATH: dir + ':/usr/bin:/bin', DOCKER_HOST: 'ssh://fixture', CALLS: calls } });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Docker free space unknown.*DOCKER_BUILD_DF_IMAGE/);
+  assert.match(await readFile(calls, 'utf8'), /--pull=never.*--read-only.*src=\/data,dst=\/disk,readonly/);
+  for (const file of ['docker-solve.sh', 'scripts/docker-pr-build.sh', '.github/workflows/release.yml', '.github/workflows/e2e-hello-world-matrix.yml']) {
+    const text = await readFile(file, 'utf8');
+    const steps = text.split(/docker build -(?:t |f |-|\w)|uses: docker\/build-push-action/);
+    assert.ok(steps.length > 1);
+    assert.match(steps[0], /docker-build-space\.sh/);
+    if (file.includes('release.yml')) assert.equal(text.match(/docker-build-space\.sh/g).length, 4);
+  }
 });

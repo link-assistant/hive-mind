@@ -39,7 +39,14 @@ if (name === 'sudo') {
   }
   refuse('Unexpected privileged command: ' + args.join(' '));
 }
-if (args[0] === 'info') process.exit(0);
+if (name === 'df' && args[0] === '-Pk' || args[0] === 'run' && args.includes('df')) {
+  const scope = name === 'df' ? 'host' : args.join(' ').includes('/var/lib/containerd') ? 'containerd' : 'docker';
+  console.log('Filesystem 1024-blocks Used Available Capacity Mounted');
+  console.log('store 99999999 1 ' + (scope === process.env.LOW_SPACE ? '256' : '99999998') + ' 1% /');
+  process.exit(0);
+}
+if (args[0] === 'info') { console.log('/var/lib/docker overlayfs'); process.exit(0); }
+if (args[0] === 'context') { console.log('ssh://fixture'); process.exit(0); }
 if (args[0] === 'images') { console.log('REPOSITORY TAG'); process.exit(0); }
 if (args[0] === 'build') {
   if (process.env.GITHUB_ACTIONS === 'true' && !fs.existsSync(path.join(root, 'running-config'))) {
@@ -57,7 +64,7 @@ if (args[0] === 'run') {
 }
 refuse('Unexpected Docker command: ' + args.join(' '));
 `;
-  for (const name of ['sudo', 'docker']) fs.writeFileSync(path.join(bin, name), mock, { mode: 0o700 });
+  for (const name of ['sudo', 'docker', 'df']) fs.writeFileSync(path.join(bin, name), mock, { mode: 0o700 });
   fs.writeFileSync(path.join(bin, 'tesseract'), '#!/bin/sh\n[ "$1" = --list-langs ] && printf "%s\\n" "$HIVE_COOLIFY_OCR_LANGUAGES"\n', { mode: 0o700 });
 
   const runBuild = (name, onActions, args = [], overrides = {}) => {
@@ -84,6 +91,13 @@ refuse('Unexpected Docker command: ' + args.join(' '));
     return { result, calls };
   };
 
+  for (const store of ['host', 'docker', 'containerd']) {
+    const { result, calls } = runBuild(store, false, ['standard'], { LOW_SPACE: store });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, new RegExp(store + ' .*insufficient', 'i'));
+    assert.match(result.stdout, /transient/);
+    assert.ok(!calls.some(({ args }) => ['build', 'pull', 'prune'].some(word => args.includes(word))));
+  }
   for (const onActions of [true, false]) {
     const { result, calls } = runBuild(String(onActions), onActions);
     assert.equal(result.status, 0, `${onActions ? 'CI' : 'local'} build: ${result.error || ''}\n${result.stdout}\n${result.stderr}`);
@@ -123,7 +137,7 @@ refuse('Unexpected Docker command: ' + args.join(' '));
   assert.equal(badBuild.result.status, 1, 'Coolify rejects a build log with an unbound variable even when Docker exits zero');
   assert.match(badBuild.result.stdout, /ERROR: Unbound variable error detected/u);
   assert.ok(
-    badBuild.calls.every(call => call.args[0] !== 'run'),
+    badBuild.calls.every(call => call.args[0] !== 'run' || call.args.includes('df')),
     'Coolify stops before runtime checks when its build log fails'
   );
 
@@ -133,7 +147,7 @@ refuse('Unexpected Docker command: ' + args.join(' '));
 
   const healthy = runBuild('coolify-healthy', false, ['coolify'], { HIVE_COOLIFY_OCR_LANGUAGES: 'eng\nrus' });
   assert.equal(healthy.result.status, 0, `${healthy.result.stdout}\n${healthy.result.stderr}`);
-  const runtime = healthy.calls.find(call => call.name === 'docker' && call.args[0] === 'run');
+  const runtime = healthy.calls.find(call => call.name === 'docker' && call.args[0] === 'run' && !call.args.includes('df'));
   assert.deepEqual(runtime?.args.slice(0, 9), ['run', '--rm', '--network', 'none', '--user', 'box', '--entrypoint', 'bash', 'hive-mind-coolify:test']);
   console.log('PASS: Coolify checks the build log and OCR packages in the finished image.');
 } finally {

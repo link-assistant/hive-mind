@@ -18,10 +18,20 @@ test('every resolved version and deployment pin has an owner or an explicit cove
   ].sort();
   assert.deepEqual(Object.keys(previous).sort(), owners);
   assert.deepEqual(compare(previous, previous), {});
-  assert.deepEqual(
-    Object.keys(index).filter(key => index[key][0] === null),
-    ['npm:@dotenvx/providers']
-  );
+  const registry = JSON.parse(await readFile('docs/case-studies/issue-4461/registry-sources.json', 'utf8'));
+  const lock = JSON.parse(await readFile('package-lock.json', 'utf8'));
+  const unmapped = Object.keys(index).filter(key => index[key][0] === null);
+  assert.deepEqual(unmapped, ['npm:@dotenvx/providers']);
+  assert.deepEqual(Object.keys(registry), unmapped);
+  for (const key of unmapped) {
+    const record = registry[key];
+    const name = key.slice(4);
+    const entry = lock.packages['node_modules/' + name];
+    assert.deepEqual(index[key], [null, record.version]);
+    for (const field of ['version', 'resolved', 'integrity', 'license']) assert.equal(entry[field], record[field]);
+    assert.match(record.gitHead, /^[a-f0-9]{40}$/u);
+    assert.equal(record.repository, null);
+  }
   for (const required of ['npm:command-stream', 'npm:@openai/codex', 'github:actions/checkout', 'container:docker', 'crate:link-cli', 'node:nodejs/node']) assert.ok(index[required]?.[0]);
 });
 test('include nested overrides, aliases and optional artifacts without installing them', () => {

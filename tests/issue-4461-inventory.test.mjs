@@ -266,3 +266,10 @@ test('workflow and release probe references stay in change detection and failure
     }
   }
 });
+
+test('operation detail indexes callbacks, returned values and ignored outcomes without source text', () => {
+  const detail = [];
+  scan('src/file.mjs', 'async function f(){ await send("private"); read(err => handle(err)); return {ok:false}; }', row => detail.push(row));
+  for (const type of ['callback', 'returnedValue', 'discardedResult']) assert.ok(detail.some(row => row.type === type && row.line === 1));
+  assert.doesNotMatch(JSON.stringify(detail), /private|send|handle/);
+});

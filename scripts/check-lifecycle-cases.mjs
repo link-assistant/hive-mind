@@ -6,6 +6,7 @@ import { defaultModels } from '../src/models/catalog.mjs';
 import { protocols } from '../src/lib/telegram/state/adapters.mjs';
 
 export const requiredCases = [
+  ...JSON.parse(readFileSync(new URL('./network-baseline.json', import.meta.url), 'utf8')),
   'a permanent verification denial parks the operation without assuming the write failed',
   'cancellation during a write preserves an uncertain effect until verified',
   ...['github.com', 'gitlab.com', 'bitbucket.org'].map(host => host + ' keeps a lost task issue result uncertain after permanent verification denial'),

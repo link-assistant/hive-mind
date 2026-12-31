@@ -120,6 +120,7 @@ const PERSISTABLE_FIELDS = [
   'recoveryLifecycle',
   'recoveryNotices',
   'terminalNotice',
+  'stopResumeCount',
   'stopPending',
   'stopDeliveredAt',
   'pausedTaskExited',
@@ -560,7 +561,7 @@ export function createSessionStore(options = {}) {
 /** Stopped workspaces to keep for explicit resume, plus durable freezes. */
 export async function getProtectedTaskContainerNames(store = createSessionStore()) {
   const sessions = await store.load();
-  return new Set(sessions.filter(({ sessionInfo }) => sessionInfo.isolationBackend === 'docker' && (sessionInfo.paused || sessionInfo.pauseState || sessionInfo.stopRequestedByUser || sessionInfo.retainedForResume || sessionInfo.explicitResumePending)).map(({ sessionName, sessionInfo }) => sessionInfo.dockerContainerName || sessionInfo.sessionId || sessionName));
+  return new Set(sessions.filter(({ sessionInfo }) => sessionInfo.isolationBackend === 'docker' && (sessionInfo.paused || sessionInfo.pauseState || sessionInfo.stopPending || sessionInfo.stopRequestedByUser || sessionInfo.retainedForResume || sessionInfo.explicitResumePending)).map(({ sessionName, sessionInfo }) => sessionInfo.dockerContainerName || sessionInfo.sessionId || sessionName));
 }
 
 // History is append-only. Do not allocate the whole journal and a second

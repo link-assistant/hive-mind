@@ -120,3 +120,129 @@ test('the next decision replaces a preflight stop instead of leaving stale instr
   assert.match(api.row.body, /Dependency #12 is open/);
   assert.ok(api.row.body.endsWith(log));
 });
+
+import { pendingDelivery } from '../src/lib/github/merge/reconcile-notice.mjs';
+import { readDelivery, reconcileDelivery } from '../src/lib/github/merge/delivery-status.mjs';
+
+test('reconcile a later push failure by merge SHA after restart, without losing the log or conflating closure and delivery', async () => {
+  const api = fixture();
+  api.row.body = '## 🎉 Auto-merged\n\nPR checks passed.' + pendingDelivery + log;
+  const record = { ...target, number: 85, sha: 'b'.repeat(40), branch: 'main', closure: 'closed' };
+  const workflow = { id: 52913145287, path: '.github/workflows/release.yml', repository: { full_name: 'example/r' }, head_sha: record.sha, head_branch: 'main', event: 'push', status: 'completed', conclusion: 'failure', run_attempt: 1 };
+  const job = { id: 123, run_id: workflow.id, run_attempt: 1, head_sha: record.sha, name: 'Release', status: 'completed', conclusion: 'skipped' };
+  let pages = [{ total_count: 0, workflow_runs: [] }];
+  const jobs = [job];
+  const run = async args => {
+    assert.deepEqual(args.slice(2), ['--paginate', '--slurp']);
+    if (args[1].endsWith('/jobs?per_page=100')) return { stdout: JSON.stringify([{ total_count: jobs.length, jobs }]) };
+    assert.equal(args[1], 'repos/example/r/actions/runs?event=push&head_sha=' + record.sha + '&branch=main&per_page=100');
+    return { stdout: JSON.stringify(pages) };
+  };
+  assert.ok((await reconcileDelivery(record, run, api.$)).ok);
+  assert.match(api.row.body, /Post-merge CI pending/);
+  const restarted = JSON.parse(JSON.stringify(record));
+  pages = [{ total_count: 1, workflow_runs: [workflow] }];
+  assert.ok((await reconcileDelivery(restarted, run, api.$)).ok);
+  assert.match(api.row.body, /Linked issues closed/);
+  assert.match(api.row.body, /Post-merge CI failed/);
+  assert.match(api.row.body, /example\/r\/actions\/runs\/52913145287/);
+  assert.match(api.row.body, /Release skipped/);
+  for (const key of ['Requirements', 'Publication', 'Deployment']) assert.ok(api.row.body.includes(key + ' unverified'));
+  assert.ok(api.row.body.endsWith(log));
+  assert.equal((await reconcileDelivery(restarted, run, api.$)).skipped, 'duplicate');
+  assert.equal(api.writes.length, 2);
+  for (const [conclusion, expected] of [
+    ['cancelled', 'cancelled'],
+    ['success', 'passed'],
+    ['skipped', 'skipped'],
+    [null, 'unverified'],
+  ]) {
+    workflow.conclusion = conclusion;
+    assert.equal((await readDelivery(record, run)).ci, expected);
+  }
+  workflow.conclusion = 'cancelled';
+  jobs.push({ ...job, id: 124, name: 'Pipeline Status', conclusion: 'failure' });
+  assert.equal((await readDelivery(record, run)).ci, 'failed');
+  for (const change of [{ head_sha: 'a'.repeat(40) }, { head_branch: 'other' }, { event: 'pull_request' }, { repository: {} }]) {
+    pages[0].workflow_runs = [{ ...workflow, ...change }];
+    assert.equal((await reconcileDelivery(restarted, run, api.$)).ok, false);
+  }
+  pages[0].total_count = 2;
+  pages[0].workflow_runs = [workflow];
+  await assert.rejects(readDelivery(record, run), /Incomplete/);
+  assert.equal(api.writes.length, 2);
+});
+
+test('only a published tag and complete provider deployment receipts for the merge commit establish delivery', async () => {
+  const { readReceipts } = await import('../src/lib/github/merge/delivery-status.mjs');
+  const record = { owner: 'example', repo: 'r', sha: 'a'.repeat(40) };
+  const release = { databaseId: 123, publishedAt: '2026-12-30T11:01:00Z', isDraft: false, tagCommit: { oid: record.sha } };
+  const node = { databaseId: 456, commit: { oid: record.sha }, latestStatus: { state: 'SUCCESS' } };
+  const deployments = { pageInfo: { hasNextPage: false }, totalCount: 1, nodes: [node] };
+  const repository = { nameWithOwner: 'example/r', latestRelease: release, object: { oid: record.sha, deployments } };
+  const read = () =>
+    readReceipts(record, async args => {
+      assert.ok(args.includes('sha=' + record.sha));
+      return { stdout: JSON.stringify([{ data: { repository } }]) };
+    });
+  assert.deepEqual(await read(), { publication: 123, deployments: [{ id: 456, state: 'delivered' }] });
+  release.tagCommit.oid = 'b'.repeat(40);
+  node.latestStatus.state = 'FAILURE';
+  assert.deepEqual(await read(), { publication: null, deployments: [{ id: 456, state: 'failed' }] });
+  deployments.totalCount = 2;
+  await assert.rejects(read(), /Incomplete/);
+  deployments.nodes.push(node);
+  await assert.rejects(read(), /Incomplete/);
+  deployments.nodes[1] = { ...node, databaseId: 789, commit: { oid: release.tagCommit.oid } };
+  await assert.rejects(read(), /Incomplete/);
+});
+
+test('a successful optional push cannot stand in for the required release workflow and Pipeline Status on the same merge', async () => {
+  const api = fixture();
+  api.row.body = '## 🎉 Auto-merged\n\nPull request checks passed.' + pendingDelivery + log;
+  const record = { ...target, number: 85, sha: 'b'.repeat(40), branch: 'main', closure: 'closed', requirePipeline: true };
+  const docs = { id: 41, path: '.github/workflows/docs.yml', repository: { full_name: 'example/r' }, head_sha: record.sha, head_branch: 'main', event: 'push', status: 'completed', conclusion: 'success', run_attempt: 1 };
+  const release = { ...docs, id: 42, path: '.github/workflows/release.yml' };
+  const status = { id: 4, run_id: 42, run_attempt: 1, head_sha: record.sha, name: 'Pipeline Status', status: 'completed', conclusion: 'success' };
+  const runs = [docs],
+    jobs = [];
+  const run = async args => ({ stdout: JSON.stringify([args[1].includes('/jobs?') ? { total_count: jobs.length, jobs } : { total_count: runs.length, workflow_runs: runs }]) });
+  assert.equal((await readDelivery({ ...record, requirePipeline: false }, run)).ci, 'passed');
+  assert.equal((await readDelivery({ ...record, owner: 'link-assistant', repo: 'hive-mind', requirePipeline: undefined }, async () => ({ stdout: JSON.stringify([{ total_count: 1, workflow_runs: [{ ...docs, repository: { full_name: 'link-assistant/hive-mind' } }] }]) }))).ci, 'pending');
+  const check = async expected => {
+    assert.ok((await reconcileDelivery(record, run, api.$)).ok);
+    assert.equal(record.ci, expected);
+    assert.equal(record.commentId, 717);
+    assert.match(api.row.body, new RegExp('Post-merge CI ' + expected));
+    assert.ok(api.row.body.endsWith(log));
+  };
+  await check('pending');
+  runs.push(release);
+  await check('unverified');
+  jobs.push({ ...status, name: 'Renamed' });
+  await check('unverified');
+  jobs.push({ ...status, id: 5, conclusion: 'skipped' });
+  await check('unverified');
+  jobs[1].conclusion = 'failure';
+  await check('failed');
+  release.run_attempt = 2;
+  release.status = 'in_progress';
+  jobs.splice(0);
+  await check('pending');
+  release.status = 'completed';
+  jobs.push({ ...status, run_attempt: 2 }, { ...status, id: 6, name: 'Release', conclusion: 'skipped', run_attempt: 2 });
+  await check('passed');
+  assert.equal(record.releases[0].state, 'skipped');
+  jobs.push({ ...status, id: 7, run_attempt: 2 });
+  await check('unverified');
+  docs.conclusion = 'failure';
+  await check('failed');
+});
+
+test('C# template 155 discusses a prerequisite annotation without declaring a merge dependency', async () => {
+  const { findMergePrerequisiteDeclarations: find } = await import('../src/lib/github/merge/merge-prerequisites.mjs');
+  const context = { owner: 'link-foundation', repo: 'csharp-ai-driven-development-pipeline-template' };
+  const body = '* #152. Combine an unacquired runner with a failed test, or omit the test from a partial page. [Failed-job retries](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs) replay unrelated failures. Require complete distinct IDs, classify the attempt and recheck live and latest runs before one mutation. Only a matching failed aggregate step and prerequisite annotation excuse a failed gate. runner-acquisition tests cover mixed outcomes, pagination, stale attempts, gate evidence and pure capacity loss.';
+  assert.deepEqual(find(body, context), []);
+  assert.equal(find(body + '\nDepends on #12', context).length, 1);
+});

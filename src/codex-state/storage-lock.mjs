@@ -14,23 +14,37 @@ function category(code, waiting) {
   if (['UNSAFE_STORAGE', 'ELOOP', 'ENOTDIR'].includes(code)) return 'unsafe';
   return waiting ? 'storage' : 'maintenance';
 }
+export function checkHistoryPlatform(platform = process.platform) {
+  if (platform !== 'linux') throw Object.assign(new Error('Codex history requires Linux with flock in /usr/bin or /bin. Run the launcher inside Linux with canonical, non-symlink storage.'), { code: 'ENOTSUP' });
+}
 export async function withCodexStorage(sqlite, operation, { waitMs = historyWaitMs, signal, onTiming } = {}) {
   const directory = path.join(sqlite, '.maintenance');
   const start = performance.now();
-  let queueMs, holdMs;
+  let queueMs, holdMs, ticketMs;
   let outcome = 'failed';
   try {
+    checkHistoryPlatform();
     await prepareStorageDirectory(directory);
-    const result = await withHistoryQueue(directory, { waitMs, signal }, async lock => {
-      const acquired = performance.now();
-      queueMs = Math.round(acquired - start);
-      if (process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1') console.warn('[codex-sqlite] history.lock waitMs=' + queueMs);
-      try {
-        return await operation(lock);
-      } finally {
-        holdMs = Math.round(performance.now() - acquired);
+    const result = await withHistoryQueue(
+      directory,
+      {
+        waitMs,
+        signal,
+        onLockWait: () => {
+          ticketMs = Math.round(performance.now() - start);
+        },
+      },
+      async lock => {
+        const acquired = performance.now();
+        queueMs = Math.round(acquired - start);
+        if (process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1') console.warn('[codex-sqlite] history.lock waitMs=' + queueMs);
+        try {
+          return await operation(lock);
+        } finally {
+          holdMs = Math.round(performance.now() - acquired);
+        }
       }
-    });
+    );
     outcome = 'completed';
     return result;
   } catch (cause) {
@@ -40,13 +54,13 @@ export async function withCodexStorage(sqlite, operation, { waitMs = historyWait
     const details = { lock: 'history.lock', queueMs: queueMs ?? elapsedMs, elapsedMs, code, category: category(code, waiting) };
     // Retain the original maintenance error for offline recovery. Never
     // describe a history wait as a credential exchange.
-    const failure = waiting || signal?.aborted ? new Error('Codex SQLite history.lock ' + details.category + ' ' + code + ' after ' + elapsedMs + 'ms') : cause;
+    const failure = waiting || signal?.aborted ? new Error('Codex SQLite history.lock ' + details.category + ' ' + code + ' after ' + elapsedMs + 'ms' + (code === 'ENOTSUP' ? '. Use Linux with flock in /usr/bin or /bin.' : details.category === 'unsafe' ? '. Use a canonical, non-symlink storage path.' : '')) : cause;
     throw Object.assign(failure, details, !waiting && !signal?.aborted && cause.code ? { code: cause.code } : {});
   } finally {
     if (onTiming) {
       const elapsedMs = Math.round(performance.now() - start);
       try {
-        await onTiming({ queueMs: queueMs ?? elapsedMs, holdMs: holdMs ?? null, elapsedMs, outcome });
+        await onTiming({ queueMs: queueMs ?? elapsedMs, ticketMs: ticketMs ?? elapsedMs, lockWaitMs: ticketMs == null ? null : (queueMs ?? elapsedMs) - ticketMs, holdMs: holdMs ?? null, elapsedMs, outcome });
       } catch {
         // A diagnostic sink cannot change the merge result or extend the lock.
       }

@@ -47,7 +47,8 @@ export function historyEvidence(value) {
 }
 export function historyDiagnosis(value) {
   const { lock, category, queueMs, elapsedMs } = historyEvidence(value);
-  return lock ? 'Codex SQLite history.lock ' + category + ' queueMs=' + queueMs + ' elapsedMs=' + elapsedMs + '.' : '';
+  const advice = category === 'unsupported' ? ' Run the launcher inside Linux with flock in /usr/bin or /bin.' : category === 'unsafe' ? ' Use a canonical, non-symlink storage path.' : '';
+  return lock ? 'Codex SQLite history.lock ' + category + ' queueMs=' + queueMs + ' elapsedMs=' + elapsedMs + '.' + advice : '';
 }
 
 function observation(value) {

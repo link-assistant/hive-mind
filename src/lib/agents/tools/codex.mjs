@@ -2,7 +2,7 @@
 import { checkAgentCommanderGuidance } from '../native/native-agent-command.mjs';
 import { recordAgentId } from '../../../recovery/identity.mjs';
 import { captureFailureTrace } from '../codex/failure-trace.mjs';
-import { describeAgentLimit } from '../codex/agent-limit-log.mjs';
+import { describeAgentLimit, describeAgentScope } from '../codex/agent-limit-log.mjs';
 import { codexCliVersion, supportsCodexFlags, nativeCodexFlags, reasoningFlags, tierFlags } from '../codex/cli-flags.mjs';
 import { withTaskMemory } from '../../prompts/task-memory.mjs';
 import { recordThinking } from '../effective-thinking.mjs';
@@ -675,7 +675,10 @@ const runTask = async (params, taskEnv) => {
       const verified = await verifyCapabilityExecutionCatalog({ capabilityPreflight, projectDir: tempDir, codexPath, env: codexEnv, log });
       Object.assign(capabilityPreflight, verified);
     }
-    if (capabilityPreflight?.agentLimit) await log(describeAgentLimit(capabilityPreflight.agentLimit));
+    if (capabilityPreflight?.agentLimit) {
+      await log(describeAgentLimit(capabilityPreflight.agentLimit));
+      await log(describeAgentScope(codexEnv.CODEX_HOME, codexEnv));
+    }
     // Issue #2888: `codex exec resume` of a thread with no rollout in the
     // repository-scoped CODEX_HOME fails at once (a run in a new container);
     // start a new session on the same branch instead.
@@ -742,8 +745,7 @@ const runTask = async (params, taskEnv) => {
     }
     const { serviceTierArgs, contextWindowArgs: disable1mArgs, subSessionSizeArgs, capped: subSessionSizeCapped } = buildCodexPricingTierConfigArgs({ tier: codexPricingTier, parsedSubSessionSize, contextWindow: codexContextWindowTokens });
     argv._compaction = { window: codexPricingTier.longContext ? codexContextWindowTokens : codexPricingTier.shortContextTokens, limit: subSessionSizeArgs.at(-1)?.split('=')[1], capped: subSessionSizeCapped };
-    // --service-tier belongs to exec, before the resume subcommand.
-    const tierArgs = tierFlags(nativeFlags, serviceTierArgs);
+    const tierArgs = tierFlags(nativeFlags, serviceTierArgs, isResumeMode);
     if (nativeFlags) codexArgs = 'exec ' + tierArgs.map(arg => shellQuote(arg)).join(' ') + codexArgs.slice(4);
     for (const arg of [...(nativeFlags ? [] : tierArgs), ...disable1mArgs, ...subSessionSizeArgs]) {
       codexArgs += ` ${shellQuote(arg)}`;

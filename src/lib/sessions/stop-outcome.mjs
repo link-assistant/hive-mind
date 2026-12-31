@@ -54,3 +54,17 @@ export async function reconcileStop(info, { lookup, edit, record, persist, now =
   stop.delivered = true;
   await persist();
 }
+
+// Keep only typed reference data. Descriptions, URLs and comment excerpts
+// are untrusted and may name a private project.
+export function prerequisiteEvidence(line) {
+  const marker = /^\[HIVE-MIND PREREQUISITE\] (pull request description|working session summary) #([1-9]\d{0,9}) (open|closed|unknown)$/.exec(line);
+  if (marker) return [{ source: marker[1], number: Number(marker[2]), state: marker[3] }];
+  const declaration = /^(?:- )?Declared in the (pull request description|working session summary): ".{0,2048}" — (.*)$/.exec(line);
+  if (!declaration) return [];
+  const references = [];
+  for (const match of declaration[2].matchAll(/\[[\w.-]+\/[\w.-]+#([1-9]\d{0,9})\]\(https:\/\/[^)\s]+\/(?:issues|pull)\/\1\) is (open|closed|in an unknown state)\b/g)) {
+    references.push({ source: declaration[1], number: Number(match[1]), state: match[2].startsWith('in ') ? 'unknown' : match[2] });
+  }
+  return references;
+}

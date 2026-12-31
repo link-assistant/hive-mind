@@ -83,10 +83,12 @@ async function perform(request) {
     const names = await databases(work);
     if ((await databases(baseline)).some(name => !names.includes(name))) throw new Error('Missing Codex SQLite work database. Restore it before merging.');
     const differences = [];
+    const databasesMerged = [];
     for (const name of names) {
       const started = performance.now();
       try {
         const changed = await settle(request, name, warn);
+        if (/^(state|thread_history|turn_metadata)_\d{1,5}\.sqlite$/.test(name)) databasesMerged.push({ name, changed: Boolean(changed), durationMs: Math.round(performance.now() - started), finishedAt: new Date().toISOString() });
         if (verbose) warn(`[codex-sqlite] ${sessionId} ${changed ? 'merged' : 'unchanged'} ${name} durationMs=${Math.round(performance.now() - started)}`);
       } catch (error) {
         if (error.code !== 'SCHEMA_MISMATCH') throw error;
@@ -94,6 +96,7 @@ async function perform(request) {
       }
     }
     if (differences.length) throw Object.assign(new Error(differences.join(' ')), { code: 'SCHEMA_MISMATCH' });
+    return databasesMerged;
   } else throw new Error('Unknown SQLite operation.');
 }
 

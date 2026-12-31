@@ -34,7 +34,10 @@ export function reasoningFlags(native, effort, summary = true) {
   return flags;
 }
 
-export function tierFlags(native, config) {
+export function tierFlags(native, config, resume = false) {
+  // 0.180 rejects this option on resume even before the subcommand.
+  // A resumed thread inherits its existing tier.
+  if (native && resume) return [];
   const tier = /^service_tier=(default|flex|fast|ultrafast)$/.exec(config[1]);
   return native && tier ? ['--service-tier', tier[1]] : config;
 }

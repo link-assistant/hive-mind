@@ -33,7 +33,7 @@ describe('issue #1698 stable test entrypoints', () => {
   });
 
   it('keeps the CI test-suites job behind npm test', () => {
-    const testSuitesJob = extractWorkflowJob(releaseWorkflow, 'test-suites');
+    const testSuitesJob = extractWorkflowJob(releaseWorkflow, 'source-lanes');
 
     assert.ok(testSuitesJob, 'release.yml should define the test-suites job');
     assert.ok(testSuitesJob.includes('node scripts/source-test-profile.mjs'), 'test-suites should use the cohesive profile runner');

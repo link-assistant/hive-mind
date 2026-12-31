@@ -1,3 +1,4 @@
+import { checkTaskStop } from '../../cli/tasks/pause-marker.mjs';
 /**
  * GitHub-backed data collection shared by every `/fix` mode (issues #1733 and
  * #2184).
@@ -21,7 +22,8 @@ import { describeChildExit } from '../../runtime/child-exit.mjs';
 import { wrapRunnerWithGitHubRetry } from '../rate-limit.mjs';
 
 /** Run a command and resolve with its captured output or process status. */
-function spawnCommand(command, args, options = {}) {
+async function spawnCommand(command, args, options = {}) {
+  await checkTaskStop(options.signal);
   return new Promise(resolve => {
     // The task CLI also uses this runner for full start-agent sessions.
     // Only short probes and hosting commands use the API deadline.

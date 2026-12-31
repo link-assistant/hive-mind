@@ -185,3 +185,65 @@ test('structured delivery failures retain the transport reason without recording
     ['transport_warning', { operation: 'sendMessage', reason: '429' }],
   ]);
 });
+
+test('C# 155 correlates the exact exit through history settlement and delivery 16m58s later', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'settlement-'));
+  t.after(() => rm(dir, { force: true, recursive: true }));
+  const task = { uuid: '5cc16c2f-30bf-4a83-8e8e-4dae4dbad7dc', sessionName: '82f7ff51-4f03-4a77-9ca4-7cd9fca49cce' };
+  const at = time => '2026-12-31T' + time + '.000Z';
+  const endedAt = at('09:52:13');
+  const attempt = { number: 1, startedAt: at('09:00:00'), finishedAt: endedAt };
+  const event = (time, name, fields) => at(time) + ' INFO EVENT session_' + name + ' ' + JSON.stringify({ executionUuid: task.uuid, endedAt, ...fields });
+  const databases = ['state_5.sqlite', 'thread_history_1.sqlite', 'turn_metadata_1.sqlite', 'private'].map((name, i) => ({ name, durationMs: 12, finishedAt: at(['10:04:12', '10:05:06', '10:09:08', '10:09:08'][i]) }));
+  await writeFile(join(dir, 'telegram-bot-20261231.log'), [event('09:52:14', 'terminal_observed', { exitCode: 1, detectedAt: at('09:52:14') }), event('10:09:08', 'history_finalized', { queueMs: 430, ticketMs: 400, lockWaitMs: 30, holdMs: 800000, outcome: 'merged', databases }), event('10:09:09', 'history_finalized', { endedAt: at('09:52:12') }), event('10:09:10', 'completion_notified', { executionUuid: 'other', sessionName: task.sessionName }), event('10:09:11', 'completion_notified', { notifiedAt: at('10:09:11'), deliveryMs: 44 })].join('\n'));
+  const result = await correlatedEvents(task, attempt, { dir });
+  const events = result.sources[0].events;
+  assert.equal(events.length, 3);
+  assert.equal(events[0].exitCode, 1);
+  assert.deepEqual([events[1].ticketMs, events[1].lockWaitMs, events[1].holdMs], [400, 30, 800000]);
+  assert.equal(events[1].thread_historyFinishedAt, at('10:05:06'));
+  assert.equal(events[2].notificationDelayMs, 1018000);
+  assert.equal(events[2].deliveryMs, 44);
+  assert.doesNotMatch(eventLines(result).join(' '), /private/);
+});
+
+test('C# 155 retains the original #152 hold and checked head without copying the declaration', () => {
+  const attempt = { exitCode: 1, solveDecision: { decision: 'incomplete', mergeStop: 'merge_prerequisite', checkedHeadSha: '206acda500627d21a5b60d8fae47cace0c3bba70', at: '2026-12-31T09:52:12Z' } };
+  const detail = 'Declared in the pull request description: "* #152. SECRET prerequisite annotation" — [link-foundation/csharp-ai-driven-development-pipeline-template#152](https://github.com/link-foundation/csharp-ai-driven-development-pipeline-template/issues/152) is open';
+  const notice = '⚠️  AUTO-MERGE HELD BACK: 1 declared merge prerequisite(s) are not met yet.\n- ' + detail + '** (`merge_prerequisite`)';
+  for (const text of [notice, '[HIVE-MIND PREREQUISITE] pull request description #152 open']) {
+    const evidence = summarizeTaskEvidence({ available: true, text }, attempt);
+    assert.equal(evidence.stopOutcome.reason, 'merge_prerequisite');
+    assert.deepEqual(evidence.prerequisites, [{ source: 'pull request description', number: 152, state: 'open' }]);
+    assert.doesNotMatch(JSON.stringify(evidence), /SECRET/);
+  }
+  assert.equal(summarizeTaskEvidence({ available: false }, attempt).stopOutcome.reason, 'merge_prerequisite');
+  assert.equal(summarizeTaskEvidence({ available: true, text: notice }, { exitCode: 1 }).stopOutcome.reason, 'merge_prerequisite');
+  assert.equal(summarizeTaskEvidence({ available: true, text: JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: notice } }) }, { exitCode: 1 }).stopOutcome, undefined);
+});
+
+test('623120e9 exit zero preserves a memory warning and separates telemetry, permissions and attachment evidence', async () => {
+  const warnings = ['⚠️ Codex public pricing estimate unavailable: Model pricing not found in models.dev API', "⚠️  Playwright MCP 'mcp list' probe was inconclusive (exit=timeout)", 'ℹ️ Note: Could not assign (no permission)', '- `.pre-commit-config.yaml` is present, but the `pre-commit` tool is not installed', '⚠️  SECURITY WARNING: --attach-logs is ENABLED', '⚠️  Workflow push rejected: the credential cannot create or update SECRET', '❌ Error running gh-upload-log: Credential sanitization failed at block 50', '⚠️  Final log attachment did not succeed (see messages above)', 'WARN codex_core: `model_reasoning_summary` is deprecated', 'WARN codex_core: service_tier is deprecated', 'WARN codex_core: model_reasoning_effort is deprecated', 'WARN codex_core: falling back to bundled model catalog', 'WARN codex_core: analytics delivery failed'];
+  const nested = JSON.stringify({ type: 'item.completed', item: { type: 'command_execution', id: 'test', exit_code: 0, aggregated_output: warnings.join('\n') + '\nAssertionError: analytics delivery failed' } });
+  const evidence = summarizeTaskEvidence({ available: true, text: [...warnings, nested].join('\n') }, { exitCode: 0, cgroupMemory: { oomEvents: 1, oomKills: 1 } });
+  assert.equal(evidence.signature, undefined);
+  assert.match(evidence.memoryWarning, /Recovery unknown/);
+  assert.deepEqual(evidence.providerEvidence, { unsupportedPricing: 1, browserProbeInconclusive: 1, assignmentDenied: 1, hooksUnavailable: 1, attachmentPrivacyWarnings: 1, workflowRejectionNotices: 1, sanitizerBlocks: 1, attachmentFailures: 1, deprecatedSettings: 3, catalogueFallbacks: 1, analyticsWarnings: 1 });
+  const { auditSegment } = await import('../src/hive-manager/task/lib/incident-audit.mjs');
+  const audit = auditSegment({ available: true, text: nested }, 'worker');
+  assert.deepEqual(audit.signals, {});
+  assert.deepEqual(audit.observations, {});
+  assert.doesNotMatch(JSON.stringify(evidence), /SECRET/);
+});
+
+test('missing launch and disappearance after observation remain distinct in reports', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'backend-'));
+  t.after(() => rm(dir, { force: true, recursive: true }));
+  const phases = ['launch-unobserved', 'terminal-disappearance', 'private'];
+  await writeFile(join(dir, 'telegram-bot-20261231.log'), phases.map((backendPhase, i) => '2026-12-31T09:00:0' + i + 'Z INFO EVENT session_terminal_observed ' + JSON.stringify({ executionUuid: 'worker', backendPhase })).join('\n'));
+  const result = await correlatedEvents({ uuid: 'worker' }, { number: 1, startedAt: '2026-12-31T08:00:00Z', finishedAt: '2026-12-31T09:00:03Z' }, { dir });
+  assert.deepEqual(
+    result.sources[0].events.map(e => e.backendPhase),
+    [...phases.slice(0, 2), undefined]
+  );
+});

@@ -1,3 +1,4 @@
+import { matchesMessage } from './state/receipt-proof.mjs';
 import { stripTelegramEndpoint } from '../logging/sanitize/credential-sanitization-core.mjs';
 import { deliveryContext, deliveryId, deliveryOutcome, recordDelivery } from './delivery.mjs';
 import { createNetworkRetryWindow } from '../network/retry-window.mjs';
@@ -607,6 +608,9 @@ function formatWindows(counts) {
 export function installTelegramRateLimitTracker(telegram, { tracker = defaultTracker, verbose = false, maxWaitMs = DEFAULT_MAX_WAIT_MS, maxRetries = DEFAULT_MAX_RETRIES, networkRetryBudgetMs, sleep = defaultSleep, random = Math.random, writeDeadlineMs = maxWaitMs + 15000 } = {}) {
   if (!telegram || telegram[TRACKER_INSTALLED]) return telegram;
   const originalCallApi = telegram.callApi;
+  // Per bot, short-lived, private keys. A later edit can confirm the card
+  // is writable. It cannot establish delivery of the earlier text.
+  const pendingEdits = new Map();
   if (typeof originalCallApi !== 'function') return telegram;
 
   // Wait for the governor's permission; throws a local throttle error instead
@@ -621,14 +625,16 @@ export function installTelegramRateLimitTracker(telegram, { tracker = defaultTra
   async function admit(method, payload, priority, budget, signal) {
     const event = classifyTelegramRequest(method, payload);
     const context = deliveryContext.getStore();
-    const direct = context?.stage === 'response' && method === 'sendMessage';
+    const direct = (context?.stage === 'response' && method === 'sendMessage') || (context?.terminal && method === 'editMessageText');
     // A progress edit and a direct reply often wake at the same millisecond.
     // Give replies the next paced slot, in update order across all clients of this bot.
     const key = event.chatId;
     const queue = tracker.waitingReplies?.get(key) ?? [];
-    const ticket = { order: context?.updateId ?? Infinity };
+    const ticket = { order: context?.updateId ?? Infinity, terminal: !!context?.terminal, at: Date.now() };
     if (direct && key != null && tracker.waitingReplies) {
-      const position = queue.findIndex(other => other.order > ticket.order);
+      // Terminal cards precede fresh responses, never an older waiter
+      // that already yielded a slot in this pacing window.
+      const position = queue.findIndex(other => (other.terminal === ticket.terminal ? other.order > ticket.order : ticket.terminal && ticket.at - other.at < 1000));
       queue.splice(position < 0 ? queue.length : position, 0, ticket);
       tracker.waitingReplies.set(key, queue);
     }
@@ -659,9 +665,9 @@ export function installTelegramRateLimitTracker(telegram, { tracker = defaultTra
     }
   }
   telegram.callApi = async function governedCallApi(method, payload = {}, ...rest) {
-    const priority = getTelegramRequestPriority();
-    const readOnly = method.startsWith('get');
     const context = deliveryContext.getStore();
+    const priority = context?.terminal ? TELEGRAM_PRIORITY_NORMAL : getTelegramRequestPriority();
+    const readOnly = method.startsWith('get');
     // The durable queue owns retries. A long wait becomes a saved 429
     // deadline instead of an ambiguous timeout during pacing.
     const budget = { remainingMs: context?.durable ? Math.min(5000, maxWaitMs) : maxWaitMs, networkMs: context?.durable ? 1250 : maxWaitMs };
@@ -672,6 +678,7 @@ export function installTelegramRateLimitTracker(telegram, { tracker = defaultTra
     const signals = [parent, context?.signal, deadline].filter(s => s instanceof AbortSignal);
     const signal = signals.length > 1 ? AbortSignal.any(signals) : (signals[0] ?? parent);
     if (!readOnly) rest[0] = { ...rest[0], signal };
+    const card = method === 'editMessageText' && Number.isSafeInteger(payload?.chat_id) && Number.isSafeInteger(payload.message_id) ? JSON.stringify([payload.chat_id, payload.message_id, payload.business_connection_id ?? null]) : null;
     const report = (outcome, attempt, error) => recordDelivery(method, outcome, { attempt, error, id, started, verbose });
     const window = createNetworkRetryWindow({ signal, networkRetryBudgetMs });
     for (let attempt = 0; ; attempt++) {
@@ -682,8 +689,14 @@ export function installTelegramRateLimitTracker(telegram, { tracker = defaultTra
       throwIfAborted(signal);
       try {
         if (context?.stage === 'result' && process.env.HIVE_MIND_NETWORK_DEBUG === '1') console.info('[telegram-api]', JSON.stringify({ correlation: id, attempt: attempt + 1, admittedAt: Date.now() }));
+        const previous = card && pendingEdits.get(card);
         const result = await originalCallApi.call(this, method, payload, ...rest);
         tracker.recordSuccess(pending);
+        if (previous && pendingEdits.get(card) === previous && matchesMessage(result, payload, true, method)) {
+          pendingEdits.delete(card);
+          const delayMs = Date.now() - previous.at;
+          if (delayMs >= 0 && delayMs <= 3600000) console.log('[telegram-edit] ' + JSON.stringify({ outcome: 'laterEditConfirmed', delayMs }));
+        }
         if (attempt || verbose) recordDelivery(method, 'delivered', { attempt: attempt + 1, id, started, verbose: true });
         if (verbose) console.log(`[VERBOSE] Telegram Bot API ${method} accepted${attempt ? ` after ${attempt} retries` : ''}; windows: ${formatWindows(pending.counts)}`);
         return result;
@@ -704,6 +717,10 @@ export function installTelegramRateLimitTracker(telegram, { tracker = defaultTra
           } catch (failure) {
             console.warn('[telegram-bot] Failed to persist Telegram cooldown', failure.code || failure.name);
           }
+        }
+        if (card && ['uncertain', 'unsent', 'cancelled'].includes(deliveryOutcome(error))) {
+          if (!pendingEdits.has(card) && pendingEdits.size >= 512) pendingEdits.delete(pendingEdits.keys().next().value);
+          pendingEdits.set(card, { at: Date.now() });
         }
         if (context?.durable) throw error;
         report(deliveryOutcome(error), attempt + 1, error);

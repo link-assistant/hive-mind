@@ -15,12 +15,13 @@ const identity = {};
 const scenario = process.argv[2];
 const warnings = [];
 let cleanupReport;
+let feedbackReport;
 const context = vm.createContext({ AbortController: globalThis.AbortController, process: { on() {}, off() {}, env: { ENABLE_REAL_GITHUB_E2E: 'true', HIVE_MIND_FIXTURE_REPOSITORY: 'o/hive-mind-e2e' }, execPath: process.execPath }, console: { log() {}, error() {} }, URL });
 const exportsFor = {
   'node:fs': { writeFileSync() {} },
   'node:assert/strict': {
     default: {
-      match: assert.match,
+      ...assert,
       // Normalize VM arrays before comparing them with the host cleanup result.
       deepEqual: (actual, expected, message) => assert.deepEqual(JSON.parse(JSON.stringify(actual)), JSON.parse(JSON.stringify(expected)), message),
     },
@@ -38,6 +39,7 @@ const exportsFor = {
   'node:fs/promises': {
     mkdtemp: async () => '/tmp/fixture',
     writeFile: async (file, content) => {
+      if (file.endsWith('feedback-lines-integration.log')) feedbackReport = JSON.parse(content);
       if (file.endsWith('feedback-lines-cleanup.json')) cleanupReport = JSON.parse(content);
     },
     rm: async () => {},
@@ -91,4 +93,4 @@ try {
   if (!scenario) throw failure;
   error = failure;
 }
-console.log(JSON.stringify(scenario ? { error: error?.message, cause: error?.cause?.message, cleanupReport, warnings, operations } : operations));
+console.log(JSON.stringify(scenario ? { error: error?.message, cause: error?.cause?.message, feedbackReport, cleanupReport, warnings, operations } : operations));

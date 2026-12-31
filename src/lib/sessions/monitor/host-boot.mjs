@@ -20,7 +20,7 @@ const loaded = readFile('/proc/sys/kernel/random/boot_id', 'utf8').then(
 );
 
 export function heartbeat(info, now = Date.now()) {
-  if ((process.env.DOCKER_HOST && !process.env.DOCKER_HOST.startsWith('unix:')) || process.env.DOCKER_CONTEXT || info.isolationBackend !== 'docker' || info.launchPending || info.stopRequestedByUser || isCompletionHandled(info)) return false;
+  if ((process.env.DOCKER_HOST && !process.env.DOCKER_HOST.startsWith('unix:')) || process.env.DOCKER_CONTEXT || info.isolationBackend !== 'docker' || info.launchPending || info.stopPending || info.stopRequestedByUser || isCompletionHandled(info)) return false;
   if (!info.hostInterruption && info.hostHeartbeat?.bootId === boot.bootId && now - Date.parse(info.hostHeartbeat?.at) < 30000) return false;
   delete info.hostInterruption;
   info.hostHeartbeat = { bootId: boot.bootId, at: new Date(now).toISOString() };
@@ -70,7 +70,7 @@ export async function correlateHostBoot(resumed, { hostBoot = boot, journal = jo
   const interrupted = resumed
     .map(row => row.sessionInfo)
     .filter(info => {
-      if (info.isolationBackend !== 'docker' || info.stopRequestedByUser || info.launchPending || isCompletionHandled(info) || info.retainedForResume || info.paused || info.pendingCompletion) return false;
+      if (info.isolationBackend !== 'docker' || info.stopPending || info.stopRequestedByUser || info.launchPending || isCompletionHandled(info) || info.retainedForResume || info.paused || info.pendingCompletion) return false;
       const sample = info.hostHeartbeat;
       if (!Number.isFinite(Date.parse(sample?.at))) return false;
       return sample.bootId && hostBoot.bootId ? normalized(sample.bootId) !== hostBoot.bootId : Date.parse(sample.at) < hostBoot.bootTime - 1000;

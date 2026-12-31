@@ -143,3 +143,20 @@ test('cached provenance tracks local retags, deploy expectations and policy chan
   assert.match(unknown.error, /denied/);
   assert.equal(unknown.digest, null);
 });
+
+test('a warm version tag replaced locally reports the new worker and warns once without pulling', async () => {
+  resetTaskImageRefreshCache();
+  let id = localId;
+  const run = async ([command]) => {
+    assert.equal(command, 'image');
+    return { code: 0, stdout: id + '\t' };
+  };
+  const refresh = () => refreshTaskImage({ image: 'org/task:2.63.3', env: {}, run });
+  assert.equal((await refresh()).digest, localId);
+  id = digest;
+  const next = await refresh();
+  assert.equal(next.digest, digest);
+  assert.match(next.warning, /replaced.*configuration.*restart/);
+  assert.ok(next.warning.includes(localId) && next.warning.includes(digest));
+  assert.ok(!(await refresh()).warning);
+});

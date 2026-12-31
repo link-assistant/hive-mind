@@ -16,6 +16,7 @@ else
   image=$(docker images -q hive-mind-solver:latest)
 fi
 if [[ -z "$image" ]]; then
+  bash "$root/scripts/docker-build-space.sh" "$root"
   docker build -t hive-mind-solver "$root"
 fi
 

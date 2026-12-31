@@ -17,10 +17,13 @@ const requestFile = (id, claimed) => join(resolveBotStateDir(), requestName(id, 
 function validate(request) {
   const seconds = request?.timeoutSeconds;
   if (typeof request?.force !== 'boolean' || (seconds !== undefined && (!Number.isInteger(seconds) || seconds < 0 || seconds > 60))) throw new Error('Invalid stop request');
-  return { force: request.force, timeoutSeconds: seconds };
+  const { executionUuid, containerId, container, startedAt, dispatchedAt, resumeCount } = request;
+  if (resumeCount !== undefined && (!Number.isSafeInteger(resumeCount) || resumeCount < 0)) throw new Error('Invalid stop attempt');
+  if (executionUuid && (!/^[a-f0-9-]{36}$/i.test(executionUuid) || !/^[\w.-]+$/.test(container) || (containerId && !/^[a-f0-9]{64}$/.test(containerId)))) throw new Error('Invalid stop identity');
+  return { force: request.force, timeoutSeconds: seconds, ...(executionUuid && { executionUuid, containerId, container, startedAt, dispatchedAt, ...(resumeCount !== undefined && { resumeCount }) }) };
 }
-export async function requestLaunchStop(id, force, timeoutSeconds) {
-  await writeEvidence(resolve(resolveBotStateDir()), requestName(id), validate({ force, timeoutSeconds }));
+export async function requestLaunchStop(id, force, timeoutSeconds, identity) {
+  await writeEvidence(resolve(resolveBotStateDir()), requestName(id), validate({ ...identity, force, timeoutSeconds }));
 }
 async function readStop(path) {
   try {

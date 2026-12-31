@@ -42,6 +42,21 @@ const signals = {
   storageFailure: /receipt persistence failed|SQLITE_FULL|ENOSPC|EDQUOT/i,
   oomObservation: /oom_kill=[1-9]|OOMKilled:\s*true/i,
 };
+// Worker warnings only. Never run these over a command's output or a
+// serialized assistant response. A notice is not proof of a remote outcome.
+export const workerWarnings = {
+  unsupportedPricing: /^Codex public pricing estimate unavailable: Model pricing not found/i,
+  browserProbeInconclusive: /^Playwright MCP 'mcp list' probe was inconclusive/,
+  assignmentDenied: /^(?:Note:\s*)?Could not assign \(no permission\)/,
+  hooksUnavailable: /^(?:- )?`?\.pre-commit-config\.yaml`? is present, but the `?pre-commit`? tool is not installed/,
+  attachmentPrivacyWarnings: /^SECURITY WARNING: --attach-logs is ENABLED/,
+  workflowRejectionNotices: /^Workflow push rejected:/,
+  sanitizerBlocks: /^Error running gh-upload-log: .*credential sanitization failed/i,
+  attachmentFailures: /^(?:(?:Final|Updated) log attachment did not succeed|Error attaching (?:final|updated) log:)/,
+  deprecatedSettings: /^(?:warning:\s*)?.{0,10}(?:model_reasoning_summary|service_tier|model_reasoning_effort)\b.{0,80}\bdeprecated/i,
+  catalogueFallbacks: /^(?:failed to (?:fetch|refresh) (?:available |remote )?models|(?:using|falling back to) (?:the )?(?:bundled|cached|local) model (?:list|catalog))/i,
+};
+
 function matches(patterns, line) {
   return Object.keys(patterns).filter(key => patterns[key].test(line));
 }
@@ -77,8 +92,8 @@ export function segmentObservations() {
   let omitted = 0;
   function record(line, number, item, thread) {
     const command = item?.type === 'command_execution';
-    const labels = matches(diagnostics, line);
-    const details = [...labels, ...matches(signals, line)];
+    const labels = command && !item.exit_code ? [] : matches(diagnostics, line);
+    const details = command ? labels : [...labels, ...matches(signals, line)];
     for (const key of details) counts[key] = (counts[key] || 0) + 1;
     if (command && Number.isSafeInteger(item.exit_code)) {
       const key = item.command && JSON.stringify([thread, item.cwd, item.command]);
@@ -123,6 +138,8 @@ export function providerObservations() {
     drops = new Map();
   function diagnostic(line, number) {
     const record = /^(?:\[STDERR\]\s*)?(?:\d{4}-\d\d-\d\dT[\d:.]+Z\s+)?(?:WARN|ERROR)\s+(?:codex[_:][^ ]*|statsig[^ ]*)\s+(.+)/i.exec(line);
+    const warning = record?.[1] || line.replace(/^(?:\[STD(?:ERR|OUT)\]\s*)?(?:(?:⚠️?|ℹ️?|❌)\s*)?/, '');
+    for (const label of matches(workerWarnings, warning)) count(label);
     if (!record) return;
     if (/dropping turn-scoped item for unknown turn id/i.test(line)) {
       count('unknownTurnDrops');

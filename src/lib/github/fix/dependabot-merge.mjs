@@ -1,3 +1,4 @@
+import { checkTaskStop, guardTaskOperation } from '../../cli/tasks/pause-marker.mjs';
 /**
  * Merge every open Dependabot pull request before `/fix --update-all-dependencies`
  * (and `/task --update-all-dependencies`) creates its maintenance issue
@@ -354,11 +355,16 @@ async function refreshMergeability({ repository, pullRequest, run, sleep, say, v
 /** `gh pr merge`, retried once with `--admin` when a branch rule blocks it. Returns `{ error, admin }`. */
 async function mergeOnce({ repository, pullRequest, method, run, say, verbose }) {
   let attempt = await run('gh', buildMergeArgs({ repository, pullRequest, method }));
+  if (attempt.signal || [124, 137, 143].includes(attempt.code)) {
+    const state = await readPullRequestState(repository, pullRequest.number, run);
+    const confirmed = state?.state === 'MERGED' && state.number === pullRequest.number && state.headRefOid && state.headRefOid === pullRequest.headRefOid;
+    return { error: confirmed ? null : 'Merge unconfirmed after interruption. Check the pull request before retrying.', admin: false };
+  }
   let error = attempt.code === 0 ? null : outputOf(attempt) || `gh exited with code ${attempt.code}`;
   if (verbose && error) say(`   [VERBOSE] gh pr merge #${pullRequest.number} failed: ${error}`);
   if (!error || pullRequest.recreated || pullRequest.rebased || !shouldRetryWithAdmin(error)) return { error: error && compactError(error), admin: false };
   attempt = await run('gh', buildMergeArgs({ repository, pullRequest, method, admin: true }));
-  if (attempt.code === 0) return { error: null, admin: true };
+  if (attempt.code === 0 && !attempt.signal) return { error: null, admin: true };
   const adminError = outputOf(attempt);
   if (verbose) say(`   [VERBOSE] gh pr merge #${pullRequest.number} --admin failed: ${adminError}`);
   return { error: compactError(adminError) || compactError(error), admin: false };
@@ -431,8 +437,22 @@ async function askDependabot({ repository, entry, run, command, now }) {
     previous = Number.isFinite(date) && requested >= date;
   }
   if (!previous) {
-    const commented = await run('gh', ['pr', 'comment', String(entry.number), '--repo', repository.fullName, '--body', DEPENDABOT_COMMAND]);
-    if (commented.code !== 0) return compactError(outputOf(commented)) || `gh exited with code ${commented.code}`;
+    const before = now();
+    let commented;
+    try {
+      commented = await run('gh', ['pr', 'comment', String(entry.number), '--repo', repository.fullName, '--body', DEPENDABOT_COMMAND]);
+    } catch (error) {
+      if (error.name === 'AbortError') throw error;
+    }
+    if (commented?.code !== 0 || commented.signal) {
+      // A timed-out write may have reached GitHub. Never repost to probe.
+      const verify = await run('gh', ['pr', 'view', String(entry.number), '--repo', repository.fullName, '--json', 'comments', '--jq', '.comments | ' + query]);
+      const receipts = (verify.stdout?.toString() || '')
+        .trim()
+        .split('\n')
+        .map(value => Date.parse(value));
+      if (verify.code !== 0 || verify.signal || !receipts.some(date => date >= Math.floor(before / 1000) * 1000 && (!requested || date > requested))) return 'Dependabot request unconfirmed. Check the pull request before retrying.';
+    }
   }
   entry.requestedHead = entry.headRefOid;
   entry.requestedAt = previous ? Math.min(requested, now()) : now();
@@ -533,6 +553,8 @@ async function readPendingState(repository, entry, run, tracked) {
 // Boundary checks never request another recreate, change the branch policy,
 // or act on the previous head's check results.
 export async function reconcileDependabot({ repository, result, run = runCommand, signal, log = () => {} }) {
+  await checkTaskStop(signal);
+  run = guardTaskOperation(run, signal);
   if (!result?.enabled || result.dryRun) return false;
   let changed = false;
   for await (const entry of withDependabotCi(outstandingDependabot(result), { repository, run, result, say: log })) {
@@ -568,7 +590,7 @@ export async function reconcileDependabot({ repository, result, run = runCommand
     signal?.throwIfAborted();
     entry.lastBoundaryAttempt = signature;
     const merged = await run('gh', buildMergeArgs({ repository, pullRequest: entry, method: result.method }));
-    if (merged.code === 0) {
+    if (merged.code === 0 && !merged.signal) {
       entry.outcome = 'merged';
       entry.error = null;
       changed = true;
@@ -700,6 +722,9 @@ async function awaitPendingPullRequests({ result, warn, progress, signal, reposi
  * blocked a merge) and `supersession`.
  */
 export async function mergeDependabotPullRequests({ ciJournal, onProgress, signal, repository, run = runCommand, warn = message => console.warn(message), log = null, dryRun = false, verbose = false, sleep = defaultSleep, now = Date.now, recreateTimeoutMs = DEPENDABOT_RECREATE_TIMEOUT_MS, recreatePollMs = DEPENDABOT_RECREATE_POLL_MS, waitTimeoutMs = DEPENDABOT_WAIT_TIMEOUT_MS, checksPollMs = DEPENDABOT_CHECKS_POLL_MS } = {}) {
+  await checkTaskStop(signal);
+  run = guardTaskOperation(run, signal);
+  sleep = guardTaskOperation(sleep, signal);
   const say = typeof log === 'function' ? log : () => {};
   const result = { enabled: true, dryRun: Boolean(dryRun), method: null, listingError: null, pullRequests: [] };
 
@@ -708,6 +733,7 @@ export async function mergeDependabotPullRequests({ ciJournal, onProgress, signa
   try {
     pullRequests = await listOpenDependabotPullRequests(repository, run);
   } catch (error) {
+    await checkTaskStop(signal);
     result.listingError = firstLine(error.message) || 'unknown error';
     warn(`⚠️  Could not list open Dependabot pull requests of ${repository.fullName}: ${result.listingError}`);
     return result;

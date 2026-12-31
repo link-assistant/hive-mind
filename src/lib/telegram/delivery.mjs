@@ -9,6 +9,7 @@ export function deliveryId() {
   return 's' + ++sequence;
 }
 export function deliveryCode(error) {
+  if (error?.localThrottle) return 'local_throttle';
   const status = error?.response?.error_code ?? error?.error_code;
   if (Number.isInteger(status)) return status;
   const code = error?.cause?.code ?? error?.code;
@@ -18,6 +19,7 @@ export function deliveryCode(error) {
 export function deliveryOutcome(error) {
   if (error?.partialDelivery) return 'partial';
   const code = deliveryCode(error);
+  if (code === 'local_throttle') return 'deferred';
   if (code === 429) return 'throttled';
   if (code === 400 && /message is not modified/i.test(error.response?.description || error.message)) return 'unchanged';
   if (code === 400 && /message (?:to edit not found|can.t be edited|is not editable)/i.test(error.response?.description || error.message)) return 'uneditable';

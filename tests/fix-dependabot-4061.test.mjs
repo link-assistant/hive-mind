@@ -224,3 +224,23 @@ test('the generated issue names the hive-mind version that collected it', () => 
   assert.match(body, /- \*\*Collected by:\*\* hive-mind `2\.40\.0`/);
   assert.doesNotMatch(buildUpdateDependenciesIssueBody({ repository, defaultBranch: 'main', commit: null, languages: {}, files: [] }), /Collected by/);
 });
+
+test('operator stop fences the next Dependabot write during conflict detection and wait for checks', async () => {
+  for (const phase of ['conflict', 'waiting', 'recreation']) {
+    const controller = new AbortController();
+    const prs = (await incidentPullRequests()).filter(pr => pr.number === 407);
+    if (phase === 'recreation') Object.assign(prs[0], { mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' });
+    const gh = fakeGh({ prs, base: baseWithoutDotnetUpdate, merge: () => ({ code: 1, stdout: '', stderr: RULE_VIOLATION }) });
+    const writes = [];
+    const run = async (command, args) => {
+      if (controller.signal.aborted) assert.fail('external action after stop');
+      if (args[0] === 'pr' && ['comment', 'merge', 'close'].includes(args[1])) writes.push(args[1]);
+      const response = await gh.run(command, args);
+      if (phase === 'conflict' && args[1] === 'merge') controller.abort();
+      return response;
+    };
+    await assert.rejects(mergeDependabotPullRequests({ repository, run, signal: controller.signal, sleep: async () => controller.abort(), warn: () => {} }), { name: 'AbortError' });
+    assert.equal(writes.filter(action => action === 'comment').length, phase === 'conflict' ? 0 : 1);
+    if (phase === 'recreation') assert.match(gh.named('comment')[0].join(' '), /@dependabot recreate/);
+  }
+});

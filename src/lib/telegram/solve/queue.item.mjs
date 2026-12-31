@@ -97,8 +97,11 @@ export class SolveQueueItem {
    * Mark item as cancelled
    */
   setCancelled() {
-    this.ctx?.intake?.finish?.('cancelled');
     this.status = QueueItemStatus.CANCELLED;
+    const receipt = this.ctx?.intake;
+    // Start the transaction before cancel() returns. A synchronous store
+    // can close on the same turn, while a remote writer still needs an ack.
+    if (receipt?.finish) this.cancellationSaved = saveCancellation(receipt);
   }
   /**
    * Get wait time in queue (ms)
@@ -113,6 +116,15 @@ export class SolveQueueItem {
    */
   toString() {
     return `[${this.id}] ${this.url} (${this.status})`;
+  }
+}
+
+async function saveCancellation(receipt) {
+  try {
+    return await receipt.finish('cancelled');
+  } catch (error) {
+    console.error('[solve_queue] Cancellation receipt failed', error?.code || error?.name);
+    return false;
   }
 }
 

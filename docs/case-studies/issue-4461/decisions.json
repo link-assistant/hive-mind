@@ -461,8 +461,8 @@
     "test": "tests/issue-3785-image-gate-selection.test.mjs"
   },
   "experiments/issue-4200-docker-git-config.mjs": {
-    "digest": "2ac9015ed55471eb0c1f6248",
-    "reason": "Check writable Git configuration under Docker before starting the task. A failed copy cannot be acknowledged as ready.",
+    "digest": "e46621db857c5fe27fb0f632",
+    "reason": "Check writable Git configuration under Docker before starting the task. A failed copy cannot be acknowledged as ready. Require a digest for the newly built local image before any task is launched.",
     "test": "tests/hive-manager-launch-4433.test.mjs"
   },
   "experiments/issue-4248/stock-codex.mjs": {
@@ -632,6 +632,11 @@
     "digest": "9b8bc4156946e22e52783b1e",
     "reason": "Fixed-size output with backpressure, small child heaps and an intentional nonzero exit. Keep only byte and exit counts. Stream only synthetic bytes through gzip with backpressure and a private exclusive destination.",
     "test": "tests/log-evidence-4466.test.mjs"
+  },
+  "experiments/issue-4466/docker-inspect.mjs": {
+    "digest": "1a40776a7b077503148805bc",
+    "reason": "A disposable Unix socket supplies absent, null, empty and multiple aliases to the installed Docker CLI. A failed inspection or incorrect digest fails the task control job. No daemon or registry writes.",
+    "test": "tests/issue-4461-task-controls.test.mjs"
   },
   "gitpod-backup-auth.sh": {
     "digest": "c80d497b066f478779a29eb0",
@@ -1010,7 +1015,7 @@
     "test": "tests/issue-4461-ci-gates.test.mjs"
   },
   "scripts/lib/ci-probes.mjs": {
-    "digest": "d6607d14a1e6cbfd80dccad9",
+    "digest": "b7610d88fcfb5f0f357b6620",
     "reason": "Keep tracked CI executables and their helpers in the review and change detection paths. Reject new workflow and script references absent from the list.",
     "test": "tests/issue-4461-inventory.test.mjs"
   },
@@ -1187,8 +1192,8 @@
     "test": "tests/issue-4461-ci-gates.test.mjs"
   },
   "scripts/test-docker-task-pause.sh": {
-    "digest": "74fcd72b94d9874702c77f70",
-    "reason": "Check installed launcher compatibility during the Docker pause exercise and propagate probe failure. Run the published watcher plan and negative receipt controls against the installed pin and each supported backport before Docker scenarios. Render dependency notices with the pinned Bun GFM implementation. Structural assertion failures stop the job. Require real Bun installation with the image pin and fail on missing tooling, shared cache bytes, changed commands or an executed agent fixture in tests/issue-3785-bun-native-install.test.mjs.",
+    "digest": "e367517108a9beb1b5c8de88",
+    "reason": "Check installed launcher compatibility during the Docker pause exercise and propagate probe failure. Run the published watcher plan and negative receipt controls against the installed pin and each supported backport before Docker scenarios. Render dependency notices with the pinned Bun GFM implementation. Structural assertion failures stop the job. Require real Bun installation with the image pin and fail on missing tooling, shared cache bytes, changed commands or an executed agent fixture in tests/issue-3785-bun-native-install.test.mjs. Exercise the installed Docker formatter against isolated and actual image metadata.",
     "test": "tests/issue-4461-merge.test.mjs"
   },
   "scripts/test-global-commands.sh": {
@@ -3177,8 +3182,8 @@
     "test": "tests/issue-4461-task-controls.test.mjs"
   },
   "src/lib/cli/tasks/image-refresh.mjs": {
-    "digest": "fff1c1db2c3983ac7a47e278",
-    "reason": "Docker image refresh is advisory. Inspect on every launch, identify a single matching repository digest or the local image ID, and expose sanitized failures or deployment drift. Only reuse verified pulls under unchanged policy, runner and deployment ID. Detached pulls can outlive the wait. The next launch retries after a failed refresh.",
+    "digest": "d67b17381c81519f1158fd99",
+    "reason": "Docker image refresh is advisory. Inspect on every launch, identify a single matching repository digest or the local image ID, and expose sanitized failures or deployment drift. Only reuse verified pulls under unchanged policy, runner and deployment ID. Detached pulls can outlive the wait. The next launch retries after a failed refresh. Iterate optional registry aliases without a typed Docker template join. Missing aliases retain the local ID. The Docker smoke job also checks the installed client.",
     "test": "tests/issue-4461-task-controls.test.mjs"
   },
   "src/lib/cli/tasks/launch-failure.mjs": {

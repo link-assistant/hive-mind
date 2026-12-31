@@ -11,6 +11,7 @@ import process from 'node:process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
+import { refreshTaskImage, TASK_IMAGE_PULL_POLICY_ENV } from '../src/lib/cli/tasks/image-refresh.mjs';
 import { executeWithIsolation, findStartCommandBinary, isTerminalSessionStatus } from '../src/lib/docker/isolation/index.mjs';
 
 const run = promisify(execFile);
@@ -65,6 +66,11 @@ USER box
 RUN git config --global user.name stale-image-account`
   );
   await docker(['build', '--quiet', '--tag', image, fixture]);
+  // A local build may have no registry digests. Require successful inspection
+  // here because the launcher can still run after an advisory refresh failure.
+  const inspected = await refreshTaskImage({ image, env: { [TASK_IMAGE_PULL_POLICY_ENV]: 'never' } });
+  assert.equal(inspected.error, null);
+  assert.match(inspected.digest, /^sha256:[0-9a-f]{64}$/u);
   process.env.START_TEMP_ROOT = fixture;
   process.env.START_APP_FOLDER = appFolder;
 

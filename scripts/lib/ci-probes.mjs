@@ -61,4 +61,5 @@ export const ciProbes = new Set([
   'experiments/issue-4461/upstream-signals.mjs',
   'experiments/issue-4461/verify-package.py',
   'experiments/issue-4466/bounded-stream.mjs',
+  'experiments/issue-4466/docker-inspect.mjs',
 ]);

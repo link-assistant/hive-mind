@@ -35,6 +35,7 @@ node experiments/issue-4461/start-watchers.mjs "$test_prefix/node_modules/start-
 bash experiments/issue-4461/start-compat.sh
 node experiments/issue-4289/start-command-terminal-evidence.mjs "$test_prefix/node_modules/start-command"
 node experiments/issue-2530-pause-resume.mjs
+node experiments/issue-4466/docker-inspect.mjs
 node experiments/issue-4200-docker-git-config.mjs
 bash experiments/issue-4311-local-deploy.sh
 

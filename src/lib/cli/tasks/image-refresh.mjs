@@ -141,7 +141,9 @@ function repository(name) {
 // RepoDigests may contain aliases from unrelated registries or several
 // manifests for a single local image. Only attribute a unique match.
 const inspectTaskImage = async ({ image, run = runDocker, timeoutMs = 60_000 } = {}) => {
-  const result = await checkedDocker(run, ['image', 'inspect', '--format', '{{.Id}}\t{{join .RepoDigests ","}}', image], timeoutMs);
+  // Docker may return an untyped list or omit RepoDigests for local builds.
+  // A template join requires []string and can lose the valid local ID.
+  const result = await checkedDocker(run, ['image', 'inspect', '--format', '{{.Id}}\t{{range $i, $entry := index . "RepoDigests"}}{{if $i}},{{end}}{{$entry}}{{end}}', image], timeoutMs);
   const line = String(result.stdout ?? '').replace(/\r?\n$/, '');
   const match = /^(sha256:[a-f0-9]{1,64})\t([^\t\r\n]*)$/.exec(line);
   if (result.error || !match) return { imageId: null, digest: null, source: null, error: result.error || 'Invalid docker image inspect output' };

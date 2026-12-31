@@ -5770,9 +5770,9 @@
     "test": "tests/issue-2530-pause-resume.test.mjs"
   },
   "src/lib/telegram/commands/telegram-start-stop-command.mjs": {
-    "digest": "ba60dd1b2ec50a977d85f285",
-    "reason": "Cancellation must be authorized before mutation. Confirm the rendered Telegram card with its topic and business connection before dropping its address. A failed edit does not reverse a cancellation or send a second card. Session lookup errors keep availability unknown. Recheck the queue identity after authorization and collect every stop result even if acknowledgement fails. Tell the operator that target termination remains unconfirmed after a stopped helper. Verify terminal edits and route cancellation by exact task, preserving local pacing and resource diagnostics. Await the cancellation receipt and preserve local deferrals without reviving obsolete queue edits. Verify execution identity and replay the same durable stop intent across Docker controllers.",
-    "test": "tests/issue-4466-stop.test.mjs"
+    "digest": "f5bbf7f735d752456a6dc148",
+    "reason": "Cancellation must be authorized before mutation. Confirm the rendered Telegram card with its topic and business connection before dropping its address. A failed edit does not reverse a cancellation or send a second card. Session lookup errors keep availability unknown. Recheck the queue identity after authorization and collect every stop result even if acknowledgement fails. Tell the operator that target termination remains unconfirmed after a stopped helper. Verify terminal edits and route cancellation by exact task, preserving local pacing and resource diagnostics. Await the cancellation receipt and preserve local deferrals without reviving obsolete queue edits. Verify execution identity and replay the same durable stop intent across Docker controllers. Collect every authorized stop outcome even when another acknowledgement is refused.",
+    "test": "tests/issue-4452-recovery.test.mjs"
   },
   "src/lib/telegram/commands/telegram-task-command.mjs": {
     "digest": "1c179ba3b426e560a835654a",

@@ -158,3 +158,30 @@ test('no acknowledgement precedes the durable cancellation receipt', async () =>
   assert.equal(edits.length, 0);
   assert.match(ctx.replies[0].text, /unconfirmed/i);
 });
+
+test('a refused repository stop reply does not block a different authorized running task', async () => {
+  const stopped = [];
+  const repo = 'https://github.com/a/b';
+  const ctx = makeStopCtx({ text: '/stop ' + repo });
+  const active = [
+    { sessionName: 'one', sessionInfo: { url: repo + '/issues/1' } },
+    { sessionName: 'two', sessionInfo: { url: repo + '/issues/2', isolationBackend: 'docker' } },
+  ];
+  const { handleStopCommand } = registerStartStopCommands(
+    makeStubBot(),
+    makeStopOptions({
+      getActiveSessions: () => active,
+      safeReply: async (_, text, options) => {
+        assert.equal(options.reply_to_message_id, ctx.message.message_id);
+        if (text.includes('one')) throw new Error('reply refused');
+        return ctx.reply(text, options);
+      },
+      stopTrackedDockerSession: async id => {
+        stopped.push(id);
+        return { success: true };
+      },
+    })
+  );
+  await assert.rejects(handleStopCommand(ctx), error => error instanceof AggregateError && error.errors.length === 1 && error.errors[0].message === 'reply refused');
+  assert.deepEqual(stopped, ['two']);
+});

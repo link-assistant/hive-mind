@@ -728,7 +728,10 @@ export function registerStartStopCommands(bot, options) {
         const queued = items.filter(item => match(item) && !active.some(entry => entry.sessionName === item.sessionName || entry.sessionInfo.queueItemId === item.id));
         const matches = [...active.map(({ sessionName, sessionInfo }) => [sessionInfo, sessionInfo.sessionId || sessionName]), ...queued.map(item => [item, item.id])];
         if (!matches.length) return reply(ctx, `No queued or running task found for ${shownUrl} in this topic.`);
-        if (matches.length > 1 && (!repository || new Set(matches.map(([info]) => taskOperation(info))).size > 1 || new Set(matches.map(([info]) => info.requesterUserId)).size > 1 || new Set(matches.map(([info]) => info.url)).size < matches.length)) {
+        // A repository query containing only non-isolated tasks can
+        // explain each refusal without selecting anything to cancel.
+        const canStop = queued.length || active.some(({ sessionInfo }) => sessionInfo.isolationBackend);
+        if (matches.length > 1 && (!repository || new Set(matches.map(([info]) => taskOperation(info))).size > 1 || new Set(matches.map(([info]) => info.requesterUserId)).size > 1 || (canStop && new Set(matches.map(([info]) => info.url)).size < matches.length))) {
           return reply(ctx, 'Multiple operations or tasks match. Choose one:\n' + matches.map(([info, id]) => escapeMarkdown(taskOperation(info) + ' /stop ' + id)).join('\n'));
         }
         // Authorize the whole selection before any mutation. Remove queued
@@ -737,13 +740,15 @@ export function registerStartStopCommands(bot, options) {
           // eslint-disable-next-line no-await-in-loop -- stop at the first denial and send only one refusal
           if (!(await authorizeTargetedStop(ctx, 'URL', { sessionInfo: info }))) return;
         }
-        const stopActive = async () => {
-          for (const { sessionName, sessionInfo } of active) {
-            // eslint-disable-next-line no-await-in-loop -- bound simultaneous Docker control operations
-            await (sessionInfo.isolationBackend ? runStopIsolatedSessionFlow(ctx, sessionInfo.sessionId || sessionName, sessionInfo) : reply(ctx, `Session \`${sessionName}\` is not isolated and cannot be stopped.`));
-          }
-        };
-        await Promise.all([...queued.map(item => stopQueueItem(ctx, queue, item, true)), stopActive()]);
+        const outcomes = await Promise.allSettled([
+          ...queued.map(item => stopQueueItem(ctx, queue, item, true)),
+          ...active.map(async ({ sessionName, sessionInfo }) => {
+            if (sessionInfo.isolationBackend) return runStopIsolatedSessionFlow(ctx, sessionInfo.sessionId || sessionName, sessionInfo);
+            return reply(ctx, `Session \`${sessionName}\` is not isolated and cannot be stopped.`);
+          }),
+        ]);
+        const failures = outcomes.filter(result => result.status === 'rejected').map(result => result.reason);
+        if (failures.length) throw new AggregateError(failures, 'One or more task stop requests could not be confirmed');
         return;
       }
       // Look up the queue item AND any running detached session BEFORE auth so

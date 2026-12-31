@@ -20,6 +20,7 @@ import { mentionsGitHubHost } from '../src/lib/telegram/messages/telegram-messag
 import { cleanNonPrintableChars } from '../src/lib/telegram/messages/telegram-markdown.mjs';
 import { parseCommandArgs } from '../src/lib/telegram/solve/command.mjs';
 import { AFTER_COMMAND_NAMES, getDependencyCommandMode, isAwaitedTaskUrl, parseDependencyCommand, planSolveLaunchWait, resolveDependencyLaunch } from '../src/lib/telegram/messages/telegram-after-command.mjs';
+import { formatQueueHistorySection } from '../src/lib/telegram/solve/queue.helpers.mjs';
 import { classifyDependencyOutcome, createItemTarget, createSessionTarget, DEPENDENCY_MODE, resolveDependencyTarget, SolveDependencyTracker } from '../src/lib/telegram/solve/dependencies.mjs';
 import { collectBlockerUrls, extractRespectBlockersFlag, orderBatchByBlockers, planBlockerWait, prepareBatchBlockers } from '../src/lib/telegram/solve/blockers.mjs';
 import { SolveQueue } from '../src/lib/telegram/solve/queue.mjs';
@@ -361,4 +362,34 @@ test('the queued message says what the task waits for', () => {
   assert.ok(text.startsWith(tr('telegram.solve_after_queued')));
   assert.ok(text.includes('Starts after X succeeds'));
   assert.ok(text.endsWith('Requested by: u'));
+});
+
+test('dependency success requires terminal evidence even for queue snapshots', () => {
+  const tracker = new SolveDependencyTracker();
+  for (const [exitCode, command, expected] of [
+    [null, 'solve', false],
+    [1, 'solve', false],
+    [0, 'solve', true],
+    [5, 'solve', true],
+    [5, 'task', false],
+  ]) {
+    const item = { command, status: 'started', sessionOutcome: { exitCode } };
+    assert.equal(tracker.getTargetState(createItemTarget(item)).succeeded, expected);
+    assert.equal(classifyDependencyOutcome({ exitCode, command }).succeeded, expected);
+  }
+  assert.equal(classifyDependencyOutcome({ exitCode: 0, signal: 'SIGTERM' }).succeeded, false);
+});
+
+test('a missing exit cannot increment successes and a later verified exit counts once', () => {
+  const queue = newQueue();
+  const item = queue.enqueue({ url: A, args: [A], requester: 'u', infoBlock: 'A' });
+  item.sessionName = 'awaited';
+  queue.completed.push(item);
+  queue.recordSessionCompletion({ sessionName: 'awaited', status: 'executed' });
+  assert.equal(queue.stats.totalSessionSucceeded || 0, 0);
+  assert.equal(queue.stats.totalSessionUnconfirmed, 1);
+  assert.match(formatQueueHistorySection({ items: [item], emoji: '✅', label: 'History', max: 1, locale: 'en' }), /⚠️.*exit unconfirmed/);
+  for (let i = 0; i < 2; i++) queue.recordSessionCompletion({ sessionName: 'awaited', status: 'executed', exitCode: 0 });
+  assert.equal(queue.stats.totalSessionSucceeded, 1);
+  assert.equal(queue.stats.totalSessionUnconfirmed, 0);
 });

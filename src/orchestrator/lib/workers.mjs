@@ -13,15 +13,19 @@ export function workerEnvironment(url, source = process.env) {
 
 // Keep the item in SolveQueue.processing for the lifetime of the solve, so
 // admission, balancing and idle shutdown all see the same work in flight.
-export async function runSolve(item, signal) {
+export async function runSolve(item, signal, spawnChild = spawn) {
   const script = fileURLToPath(new URL(`../../cli/${item.command || 'solve'}.mjs`, import.meta.url));
-  const child = spawn(process.execPath, [script, ...item.args], { signal, env: workerEnvironment(item.url), stdio: ['ignore', 'inherit', 'inherit'] });
-  item.exitCode = await new Promise((resolve, reject) => {
+  const child = spawnChild(process.execPath, [script, ...item.args], { signal, env: workerEnvironment(item.url), stdio: ['ignore', 'inherit', 'inherit'] });
+  const { code, exitSignal } = await new Promise((resolve, reject) => {
     child.once('error', reject);
-    child.once('exit', code => resolve(code ?? 1));
+    child.once('exit', (code, exitSignal) => resolve({ code, exitSignal }));
   });
-  item.sessionOutcome = { exitCode: item.exitCode, noChanges: item.exitCode === EXIT_CODE_SOLVE_NO_CHANGES };
-  return { success: item.exitCode === 0 || item.exitCode === EXIT_CODE_SOLVE_NO_CHANGES, sessionId: item.id, error: `${item.command || 'solve'} exited with code ${item.exitCode}` };
+  item.exitCode = Number.isInteger(code) ? code : null;
+  const command = item.command || 'solve';
+  const noChanges = !exitSignal && command === 'solve' && code === EXIT_CODE_SOLVE_NO_CHANGES;
+  const success = !exitSignal && (code === 0 || noChanges);
+  item.sessionOutcome = { exitCode: item.exitCode, signal: exitSignal ?? null, failed: !success, noChanges };
+  return { success, sessionId: item.id, ...(!success && { error: `${command} exited with ${exitSignal || 'code ' + (item.exitCode ?? 'unknown')}` }) };
 }
 
 export function launchOperation({ command, args, url, mode, address, token }) {

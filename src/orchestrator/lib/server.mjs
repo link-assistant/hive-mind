@@ -22,6 +22,10 @@ import { routing } from './options.mjs';
 import { clientFor } from './client.mjs';
 import { launchOperation, runSolve } from './workers.mjs';
 
+// All local listeners write to the same process log. Opening it once avoids
+// rotating another listener's active file during concurrent startup.
+let processAudit;
+
 function parseJob(command, body) {
   try {
     const raw = body?.args ?? [];
@@ -117,17 +121,26 @@ export async function serve({ hostname = '127.0.0.1', port = 8080, token, upstre
     const worker = launch({ ...job, command, address, token });
     workers.add(worker);
     operations.set(id, entry);
-    worker.once('error', error => console.error(`[orchestrator] ${command} ${id}: ${error.message}`));
-    worker.once('exit', code => {
+    let failed = false;
+    const finish = (code, signal) => {
+      if (!operations.delete(id)) return;
       workers.delete(worker);
-      operations.delete(id);
-      entry.status = code === 0 ? 'completed' : 'failed';
-      entry.exitCode = code;
+      entry.status = !failed && code === 0 && !signal ? 'completed' : 'failed';
+      entry.exitCode = code ?? null;
+      if (signal) entry.signal = signal;
       history.set(id, entry);
       if (history.size > 100) history.delete(history.keys().next().value);
       audit.event(entry.status === 'failed' ? 'orchestrator_failed' : 'orchestrator_completed', { id, url: job.url });
       console.log(`[orchestrator] ${command} ${id} ${entry.status}`);
+    };
+    worker.once('error', () => {
+      failed = true;
+      console.error(`[orchestrator] ${command} ${id}: worker error`);
+      // A failed spawn has no pid and need not emit exit. A live process
+      // still owns its slot until it actually terminates.
+      if (!worker.pid && worker.threadId == null) finish(null);
     });
+    worker.once('exit', finish);
     return entry;
   }
 
@@ -212,16 +225,16 @@ export async function serve({ hostname = '127.0.0.1', port = 8080, token, upstre
   await once(server, 'listening');
   const host = hostname === '0.0.0.0' ? '127.0.0.1' : hostname === '::' ? '::1' : hostname;
   address = `${host.includes(':') ? `[${host}]` : host}:${server.address().port}`;
-  const audit = createBotLogger({ baseName: 'orchestrator', mirrorConsole: false });
+  const audit = (processAudit ??= createBotLogger({ baseName: 'orchestrator', mirrorConsole: false }));
   audit.event('orchestrator_started', { pid: process.pid });
   function close() {
-    audit.event('orchestrator_stopped', { pid: process.pid });
     if (shutdown.signal.aborted) return;
+    audit.event('orchestrator_stopped', { pid: process.pid });
     clearInterval(timer);
     queue.stop();
     shutdown.abort();
     for (const worker of workers) {
-      if (worker.terminate) worker.terminate();
+      if (worker.terminate) Promise.resolve(worker.terminate()).catch(() => console.error('[orchestrator] Worker termination unconfirmed'));
       else worker.kill?.();
     }
     server.close();

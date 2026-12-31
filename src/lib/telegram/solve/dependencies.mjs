@@ -49,7 +49,10 @@ const ACTIVE_ITEM_STATUSES = new Set(['queued', 'waiting', 'starting']);
  * @param {{exitCode?: number|null, status?: string|null, command?: string|null}} event
  * @returns {{succeeded: boolean, detail: string}}
  */
-export function classifyDependencyOutcome({ exitCode = null, status = null, command = 'solve' } = {}) {
+export function classifyDependencyOutcome({ exitCode = null, status = null, command = 'solve', signal = null, failed = false, killed = false } = {}) {
+  if (signal || killed) return { succeeded: false, detail: 'killed' };
+  if (!Number.isInteger(exitCode)) return { succeeded: false, detail: 'exit unconfirmed' };
+  if (failed && exitCode === 0) return { succeeded: false, detail: 'failed' };
   const outcome = classifySessionOutcome({ exitCode, status, command });
   if (outcome.killed) return { succeeded: false, detail: status ? `killed (${status})` : `killed (exit code ${exitCode})` };
   if (outcome.failed && !outcome.noChanges) return { succeeded: false, detail: status && status !== 'executed' ? `failed (${status}${Number.isInteger(exitCode) ? `, exit code ${exitCode}` : ''})` : `failed (exit code ${exitCode})` };
@@ -186,8 +189,7 @@ export class SolveDependencyTracker {
       if (item.status === 'failed' && !item.launchUnconfirmed) return { state: 'finished', succeeded: false, detail: `failed to start${item.error ? `: ${String(item.error).split('\n')[0]}` : ''}` };
       if (item.status === 'cancelled') return { state: 'finished', succeeded: false, detail: 'cancelled' };
       if (item.sessionOutcome) {
-        const failed = item.sessionOutcome.failed || item.sessionOutcome.killed;
-        return { state: 'finished', succeeded: !failed, detail: failed ? classifyDependencyOutcome({ exitCode: item.sessionOutcome.exitCode, status: item.sessionOutcome.status }).detail : item.sessionOutcome.noChanges ? 'finished without changes' : 'finished successfully' };
+        return { state: 'finished', ...classifyDependencyOutcome({ ...item.sessionOutcome, command: item.command || 'solve' }) };
       }
     }
     const names = this.targetNames(target);

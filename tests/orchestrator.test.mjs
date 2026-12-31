@@ -324,3 +324,42 @@ test('X requests reach the orchestrator and queue independently per host', { tim
     urls
   );
 });
+
+test('a failed Hive spawn is terminal even without exit and cannot be overwritten by a stale exit', async t => {
+  const child = new EventEmitter();
+  const { client } = await fixture(t, { launch: () => child });
+  const job = await client.enqueue('hive', { args: [repo], mode: 'cli' });
+  const lines = [];
+  t.mock.method(console, 'error', (...args) => lines.push(args));
+  child.emit('error', Object.assign(Error('private'), { code: 'ENOENT' }));
+  assert.equal((await client.task(job.id)).status, 'failed');
+  assert.equal((await client.snapshot()).operational.length, 0);
+  child.emit('exit', 0);
+  assert.equal((await client.task(job.id)).status, 'failed');
+  assert.doesNotMatch(JSON.stringify(lines), /private/);
+});
+
+test('orchestrator rejects invalid idle duration before binding', async () => {
+  await assert.rejects(promisify(execFile)(process.execPath, ['src/cli/orchestrator.mjs', '--idle-seconds=-1']), /Invalid API port or idle duration/);
+});
+
+test('foreground workers preserve signals and apply the solve no-changes code only to solve', async () => {
+  const { runSolve } = await import('../src/orchestrator/lib/workers.mjs');
+  for (const [command, code, signal, success] of [
+    ['solve', null, 'SIGKILL', false],
+    ['solve', 5, null, true],
+    ['task', 5, null, false],
+    ['fix', 0, null, true],
+  ]) {
+    const item = { command, id: 'worker', args: [], url: issue(1) };
+    const result = await runSolve(item, undefined, () => {
+      const child = new EventEmitter();
+      globalThis.queueMicrotask(() => child.emit('exit', code, signal));
+      return child;
+    });
+    assert.equal(result.success, success);
+    assert.equal(item.sessionOutcome.signal, signal);
+    assert.equal(item.sessionOutcome.failed, !success);
+    assert.equal(item.exitCode, code);
+  }
+});

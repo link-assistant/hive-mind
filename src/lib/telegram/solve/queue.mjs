@@ -923,16 +923,19 @@ export class SolveQueue {
     if (resolvedPullRequestUrl) item.resolvedPullRequestUrl = resolvedPullRequestUrl;
     if (resolvedIssueUrl) item.resolvedIssueUrl = resolvedIssueUrl;
     if (item.urlContext && resolvedIssueUrl !== undefined) item.urlContext.resolvedIssueUrl = resolvedIssueUrl;
-    if (item.sessionOutcome) return item; // One terminal outcome per root, including replayed completion events.
+    if (item.sessionOutcome && (!item.sessionOutcome.unconfirmed || !Number.isInteger(exitCode))) return item; // One verified terminal outcome per root.
+    if (item.sessionOutcome?.unconfirmed) this.stats.totalSessionUnconfirmed--;
     const outcome = classifySessionOutcome({ exitCode, status, command });
     const { killed, signal, noChanges } = outcome;
     // Issue #3215: a solve that finished without changes (#3211) did not fail.
+    const unconfirmed = !outcome.failed && !Number.isInteger(exitCode);
     const failed = outcome.failed && !noChanges;
-    item.sessionOutcome = { ...(stopOutcome && { stopOutcome }), failed, killed, noChanges, signal: signal?.signal || null, exitCode: Number.isInteger(exitCode) ? exitCode : null, status: status || null, sessionName, finishedAt: new Date() };
-    if (failed) this.stats.totalSessionFailed = (this.stats.totalSessionFailed || 0) + 1;
+    item.sessionOutcome = { ...(unconfirmed && { unconfirmed: true }), ...(stopOutcome && { stopOutcome }), failed, killed, noChanges, signal: signal?.signal || null, exitCode: Number.isInteger(exitCode) ? exitCode : null, status: status || null, sessionName, finishedAt: new Date() };
+    if (unconfirmed) this.stats.totalSessionUnconfirmed = (this.stats.totalSessionUnconfirmed || 0) + 1;
+    else if (failed) this.stats.totalSessionFailed = (this.stats.totalSessionFailed || 0) + 1;
     else if (noChanges) this.stats.totalSessionNoChanges = (this.stats.totalSessionNoChanges || 0) + 1;
     else this.stats.totalSessionSucceeded = (this.stats.totalSessionSucceeded || 0) + 1;
-    this.log(`Session outcome recorded for ${item.toString()}: ${failed ? 'failed' : noChanges ? 'finished without changes' : 'succeeded'} (${describe})`);
+    this.log(`Session outcome recorded for ${item.toString()}: ${unconfirmed ? 'unconfirmed' : failed ? 'failed' : noChanges ? 'finished without changes' : 'succeeded'} (${describe})`);
     return item;
   }
   /** Keep a direct launch refusal in the same bounded history as queued failures. */

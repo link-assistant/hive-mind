@@ -94,8 +94,10 @@ export function formatQueueHistorySection({ items, emoji, label, max, locale, wi
   for (const item of [...items].reverse().slice(0, max)) {
     // Issue #3215: a solve that finished without changes is listed as done, but not as a success.
     const noChanges = item.sessionOutcome?.noChanges === true;
-    section += `${indent}  ${noChanges ? '⚠️' : emoji} ${formatQueueItemLink(item.url, item.resolvedIssueUrl || item.urlContext?.resolvedIssueUrl, item.resolvedPullRequestUrl)}${taskOperation(item) === 'solve' ? '' : ' · ' + taskOperation(item)}`;
+    const unconfirmed = item.sessionOutcome?.unconfirmed === true;
+    section += `${indent}  ${noChanges || unconfirmed ? '⚠️' : emoji} ${formatQueueItemLink(item.url, item.resolvedIssueUrl || item.urlContext?.resolvedIssueUrl, item.resolvedPullRequestUrl)}${taskOperation(item) === 'solve' ? '' : ' · ' + taskOperation(item)}`;
     if (withError && item.error) section += ` — ${escapeTopLevelMarkdown(item.error)}`;
+    else if (unconfirmed) section += ` — ${escapeTopLevelMarkdown(lt('queue_exit_unconfirmed', {}, { locale }))}`;
     else if (noChanges) section += ` — ${escapeTopLevelMarkdown(lt('queue_no_changes', {}, { locale }))}`;
     if (withError && item.sessionName) section += ` (\`${item.sessionName.replace(/[\r\n`]/g, '')}\`)`;
     if (withError && item.executionUuid !== item.sessionName && taskUuidPattern.test(item.executionUuid)) section += ' (`' + item.executionUuid + '`)';

@@ -996,7 +996,7 @@
   "src/orchestrator/lib/server.mjs": "2ad6c9484c42b779 agent=2 bot=7 dependency=3 hosting=1 http=1 identity=9 manager=2",
   "src/orchestrator/lib/sidecar.mjs": "5864b74aaa639978 bot=18 dependency=7 hosting=6 image=10 process=2",
   "src/orchestrator/lib/telegram.mjs": "035d3162a913fb24 bot=5 hosting=3 http=2 identity=3 manager=15",
-  "src/orchestrator/lib/workers.mjs": "709eb17920b6b885 dependency=3 process=3",
+  "src/orchestrator/lib/workers.mjs": "4b4626f05cf4b204 dependency=3 process=3",
   "src/recovery/attach-log.mjs": "3833561fb07a47fc attachment=2 dependency=1",
   "src/recovery/attempt-log.mjs": "026ec4bcda9613a8 agent=4 attachment=3 dependency=5 http=1 identity=1",
   "src/recovery/event-index.mjs": "662a508b7db87811 dependency=6",

@@ -925,6 +925,11 @@
     "reason": "Warn when the finite cgroup budget per configured worker is below 2 GiB without overriding operator concurrency. Use the runtime main-module signal before processing help or version flags to prevent imports terminating a caller. Entry and symlink controls in issue-4461-entrypoints. Validate each issue against the selected host before archive and PR discovery. Unknown evidence records a discovery error, and a worker defers stale or unverified tasks without consuming an attempt. Honor returned preflight stop reasons before entering monitoring, including if the exit handler returns.",
     "test": "tests/issue-4461-cli-evidence.test.mjs"
   },
+  "src/cli/orchestrator.mjs": {
+    "digest": "4bef4af05cc6467de4b8c3d4",
+    "reason": "Invalid bind port or idle duration stops before listening. Sidecar startup failure closes the server and propagates, while signal hooks close the current service.",
+    "test": "tests/orchestrator.test.mjs"
+  },
   "src/cli/solve.mjs": {
     "digest": "cdfe6daf9a191473e929c583",
     "reason": "Report an unavailable preflight target without asserting that it was deleted. Keep drafts blocked on solve failure or missing publication evidence (also tests/issue-3434-readiness.test.mjs). Record and surface the recovery note for forced limit and failure snapshots, including unconfirmed pushes and unavailable workspaces. Require current attachment coverage for a requested final PR log, regardless of earlier upload receipts. Carry any unresolved development-log session into finalization independently of PR attachments.",
@@ -4104,8 +4109,8 @@
   },
   "src/lib/limits/i18n.mjs": {
     "digest": "1d66a10f9419e9fb07b07366",
-    "reason": "Keep missing and ambiguous isolation records separate from confirmed live workers. Report both queued and processing tasks.",
-    "test": "tests/issue-2917-docker.test.mjs"
+    "reason": "Keep missing and ambiguous isolation records separate from confirmed live workers. Report both queued and processing tasks. Queue histories distinguish an unknown exit from success even when a translation is absent.",
+    "test": "tests/telegram-after-4069.test.mjs"
   },
   "src/lib/limits/index.mjs": {
     "digest": "9f97cbe4bb58c801f250f4c3",
@@ -5264,9 +5269,9 @@
     "test": "tests/issue-4461-command-routing.test.mjs"
   },
   "src/lib/telegram/solve/dependencies.mjs": {
-    "digest": "9f55654b6a4c5db86b3494d0",
-    "reason": "Wait for monitored sessions after uncertain dispatch even when the queue has recorded a dispatch error. Check the existing missing-session grace window and rely on the matching terminal event before releasing a dependent operation. Recheck live membership after awaiting each release so concurrent callbacks and cancellations cannot release stale entries.",
-    "test": "tests/issue-4461-queue-delivery.test.mjs"
+    "digest": "65448f6d668deb4a1b2b5456",
+    "reason": "Wait for monitored sessions after uncertain dispatch even when the queue has recorded a dispatch error. Check the existing missing-session grace window and rely on the matching terminal event before releasing a dependent operation. Recheck live membership after awaiting each release so concurrent callbacks and cancellations cannot release stale entries. Require exit evidence on both item snapshots and completion events. A signal or an unknown exit cannot satisfy success dependencies.",
+    "test": "tests/telegram-after-4069.test.mjs"
   },
   "src/lib/telegram/solve/queue-command.mjs": {
     "digest": "a152369d128e1df441102745",
@@ -5284,9 +5289,9 @@
     "test": "tests/issue-4461-queue-delivery.test.mjs"
   },
   "src/lib/telegram/solve/queue.helpers.mjs": {
-    "digest": "e4879bc03a79fb7768d6f81f",
-    "reason": "Queue hydration deduplicates history by session and skips active items. A failed list probe only omits the optional display section with a verbose diagnostic and cannot authorize new launches.",
-    "test": "tests/phase-4446.test.mjs"
+    "digest": "be4e1842447366538f3afa34",
+    "reason": "Queue hydration deduplicates history by session and skips active items. A failed list probe only omits the optional display section with a verbose diagnostic and cannot authorize new launches. Render unconfirmed exits with a warning and preserve the distinct no-changes outcome.",
+    "test": "tests/telegram-after-4069.test.mjs"
   },
   "src/lib/telegram/solve/queue.item.mjs": {
     "digest": "1493fe88f762bf1bded3ca72",
@@ -5294,9 +5299,9 @@
     "test": "tests/issue-4461-queue-retry.test.mjs"
   },
   "src/lib/telegram/solve/queue.mjs": {
-    "digest": "8fec7a5cd8152cf45c2567cd",
-    "reason": "Show untracked containers separately. Retry unavailable inventory and gate one-at-a-time dispatch on detached work too. Queue updates and failed launch notifications require the original task card ID. Do not resend on refusal. Require positive receipts across plain and isolated launch callbacks. Track only the generated exit marker. Keep conflicting responses out of started history and avoid duplicate dispatch while the launch is pending. Reconcile a matching observed completion and retain legacy lookup for prior launches. Check typed preparation evidence before scheduling or exposing retry history. Confirm cleanup, enforce the six-attempt cap, respect cancellation and require the intake backoff reservation before requeueing.",
-    "test": "tests/issue-4461-queue-retry.test.mjs"
+    "digest": "6d1faa6eb172062ed681aa1a",
+    "reason": "Show untracked containers separately. Retry unavailable inventory and gate one-at-a-time dispatch on detached work too. Queue updates and failed launch notifications require the original task card ID. Do not resend on refusal. Require positive receipts across plain and isolated launch callbacks. Track only the generated exit marker. Keep conflicting responses out of started history and avoid duplicate dispatch while the launch is pending. Reconcile a matching observed completion and retain legacy lookup for prior launches. Check typed preparation evidence before scheduling or exposing retry history. Confirm cleanup, enforce the six-attempt cap, respect cancellation and require the intake backoff reservation before requeueing. An absent exit is unconfirmed and replaceable by verified evidence once. Counters distinguish that state from success.",
+    "test": "tests/telegram-after-4069.test.mjs"
   },
   "src/lib/telegram/solve/queue.throttling.mjs": {
     "digest": "167d5ed4d0befb49a4432ee5",
@@ -5574,9 +5579,9 @@
     "test": "tests/issue-4461-command-routing.test.mjs"
   },
   "src/orchestrator/lib/server.mjs": {
-    "digest": "57b05ec67f1fe4eaf5d86798",
-    "reason": "Keep delegated and local filters consistent and avoid probing irrelevant tools. Preserve stale active subscriptions when a lookup fails.",
-    "test": "tests/issue-4461-limits.test.mjs"
+    "digest": "ef3dbf7c77bbf3ad3926555b",
+    "reason": "Keep delegated and local filters consistent and avoid probing irrelevant tools. Preserve stale active subscriptions when a lookup fails. A spawn error without a PID finalizes once even with no exit. Live workers hold their slot through termination, and shared process logging avoids competing startup rotations.",
+    "test": "tests/orchestrator.test.mjs"
   },
   "src/orchestrator/lib/sidecar.mjs": {
     "digest": "6659adbd1b309d7c8ece81d6",
@@ -5587,6 +5592,11 @@
     "digest": "68d3327d4cd78bbe40f8df49",
     "reason": "Keep delegated and local filters consistent and avoid probing irrelevant tools. Preserve stale active subscriptions when a lookup fails.",
     "test": "tests/issue-4461-limits.test.mjs"
+  },
+  "src/orchestrator/lib/workers.mjs": {
+    "digest": "ee690e27c2d0cf509b320537",
+    "reason": "Foreground solve workers retain signal and missing exit separately. Only solve accepts the no-change code. Worker environment removes parent credentials and nonmatching hosting variables.",
+    "test": "tests/orchestrator.test.mjs"
   },
   "src/recovery/attempt-log.mjs": {
     "digest": "4c41763938c221964b30a524",

@@ -416,6 +416,7 @@ async function logDockerIsolationPostLaunchDiagnostics(sessionId, env = process.
  * @param {{cpu?: string|null, memory?: string|null, disk?: string|null}} [options.containerResourceLimits] - Optional Docker CPU, RAM, and writable-layer limits
  * @returns {Promise<{success: boolean, sessionId: string, output: string, error?: string, warning?: string, containerFilesystemStartBytes?: number|null, containerResourceLimits?: object|null}>}
  */
+export const supportsDispatchFence = true;
 export async function executeWithIsolation(command, args, options = {}) {
   const { backend, verbose = false } = options;
   const sessionId = options.sessionId || generateSessionId();
@@ -626,6 +627,10 @@ export async function executeWithIsolation(command, args, options = {}) {
   const preparedMs = Math.round(performance.now() - preparationStart);
   const mark = startupClock({ trace: timing => trace({ ...timing, elapsedMs: preparedMs + timing.elapsedMs }) });
   let result;
+  if (options.signal?.aborted || options.onDispatch?.() === false) {
+    await cleanupFailedLaunch({ ...resources, prepared: preparedHostPaths });
+    return { success: false, cancelled: true, sessionId, error: 'Launch interrupted before dispatch.' };
+  }
   const detached = runStartCommand(binPath, startCommandArgs, startEnv, options.signal, mark).then(value => {
     mark('detached-return');
     result = value;

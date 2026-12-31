@@ -772,7 +772,7 @@ export class SolveQueue {
           reservation.releaseStartReservation();
           this.stats.totalStarted++;
           await this.updateItemMessage(item, formatStartingWorkSessionMessage({ infoBlock: item.infoBlock, locale: item.locale }));
-          if (item.status === QueueItemStatus.CANCELLED) continue;
+          if (!this.isRunning || item.status === QueueItemStatus.CANCELLED) continue;
           this.audit?.('queue_dispatched', item);
           this.log(`Starting: ${item.toString()} from ${tool} queue`);
           // Execute in background
@@ -935,17 +935,20 @@ export class SolveQueue {
    * @param {SolveQueueItem} item
    */
   async executeItem(item) {
-    if (item.launchInFlight || item.nextAttemptAt > Date.now() || item.status === QueueItemStatus.CANCELLED) return;
+    if (!this.isRunning || item.launchInFlight || item.nextAttemptAt > Date.now() || item.status === QueueItemStatus.CANCELLED) return;
     item.launchInFlight = true;
     try {
       if (this.executeCallback) {
-        if ((await item.ctx?.intake?.reserve?.(item.id)) === false) {
+        item.reservation = globalThis.crypto.randomUUID();
+        if ((await item.ctx?.intake?.reserve?.(item.id, item.reservation)) === false) {
           this.log('Another consumer owns the launch for ' + item.id);
           return;
         }
         if (item.status === QueueItemStatus.CANCELLED) return;
+        if (!this.isRunning) return;
         item.dispatchStarted = true;
         let result = await this.executeCallback(item);
+        if (item.shutdownInterrupted) return;
         if (item.status === QueueItemStatus.CANCELLED) return;
         if (result?.stopRequested) {
           item.setCancelled();
@@ -1054,6 +1057,7 @@ export class SolveQueue {
       }
     } catch (error) {
       if (item.status === QueueItemStatus.CANCELLED) return;
+      if (item.shutdownInterrupted) return;
       const failure = diagnoseFailure('Queue dispatch', error, { attempt: (item.launchHistory?.length || 0) + 1 });
       item.setFailed(failure.publicMessage);
       this.stats.totalFailed++;
@@ -1107,9 +1111,22 @@ export class SolveQueue {
   /**
    * Stop the queue
    */
-  stop() {
+  stop({ shutdown = false } = {}) {
     this.log('Stopping queue...');
     this.isRunning = false;
+    if (shutdown) {
+      // No await between freezing selection and fencing the launcher. A
+      // detached command may have produced effects even without a receipt.
+      for (const item of this.processing.values()) {
+        if (item.status !== QueueItemStatus.STARTING || (item.dispatchStarted && !item.beforeLaunch)) continue;
+        if (item.beforeLaunch && !item.beforeLaunch()) continue;
+        item.shutdownInterrupted = true;
+        item.interruptedReservation = item.reservation;
+        item.setWaiting('Bot shutdown before launch');
+        this.processing.delete(item.id);
+        this.getToolQueue(item.tool).unshift(item);
+      }
+    }
     this.wake?.();
     this.dependencies.stop();
   }
@@ -1217,7 +1234,7 @@ export class SolveQueue {
       totals.failed += failed.length;
       // Skip tools with nothing to show in any list.
       if (pending === 0 && executing.length === 0 && paused.length === 0 && completed.length === 0 && failed.length === 0) continue;
-      const pendingItems = toolQueue.map(item => ({ url: item.url, ...linkedIssue(item), waitMs: item.getWaitTime(), retryReason: launchRetryReason(item), waitingReason: item.waitingReason }));
+      const pendingItems = toolQueue.map(item => ({ sessionName: item.sessionName, url: item.url, ...linkedIssue(item), waitMs: item.getWaitTime(), retryReason: launchRetryReason(item), waitingReason: item.waitingReason }));
       message += formatQueueToolSection({ tool, executing, paused, pendingItems, completed, failed, labels, max, locale });
     }
     message += this.formatWaitingForTasksSection({ locale }); // #4069: tasks that wait for other tasks

@@ -382,6 +382,7 @@ export function formatQueuePendingItems({ items, max = Infinity, locale, label }
   let out = label ? `  *${label}* (${items.length}):\n` : '';
   for (const item of items.slice(0, max)) {
     out += `${itemIndent}• ${formatQueueItemLink(item.url, item.resolvedIssueUrl || item.urlContext?.resolvedIssueUrl, item.resolvedPullRequestUrl)}${taskOperation(item) === 'solve' ? '' : ' · ' + taskOperation(item)} (⏳ ${formatDuration(item.waitMs, { locale })})\n`;
+    if (taskUuidPattern.test(item.sessionName)) out += itemIndent + '  `' + item.sessionName + '`\n';
     if (item.retryReason) out += `${itemIndent}  ⏳ ${escapeMarkdown(item.retryReason)}\n`;
   }
   if (items.length > max) {

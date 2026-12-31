@@ -82,16 +82,17 @@ export async function resolveIsolation(perCommandIsolation, botIsolationBackend,
  */
 export function createIsolationAwareQueueCallback(botIsolationBackend, botIsolationRunner, trackSession, fallbackCallback, verbose, containerResourceLimits = null, untrackSession = null, { signal, onLaunching, onLaunched, sessionStore } = {}) {
   return async item => {
+    item.beforeLaunch = () => true;
     item.identifying = true;
     const iso = await resolveIsolation(item.perCommandIsolation, botIsolationBackend, botIsolationRunner, verbose);
-    if (item.status === 'cancelled') return { cancelled: true };
+    if (item.shutdownInterrupted || item.status === 'cancelled') return { cancelled: true };
     if (iso) {
       const sid = iso.runner.generateSessionId();
       const tool = item.tool || 'claude';
       item.sessionName = sid;
       await item.ctx?.intake?.identify?.(sid);
       delete item.identifying;
-      if (item.status === 'cancelled') return { cancelled: true };
+      if (item.shutdownInterrupted || item.status === 'cancelled') return { cancelled: true };
       const info = {
         chatId: item.ctx?.chat?.id,
         ...(item.ctx?.message?.message_id && { replyToMessageId: item.ctx.message.message_id }),
@@ -120,13 +121,27 @@ export function createIsolationAwareQueueCallback(botIsolationBackend, botIsolat
         limitsAtStart: item.limitsAtStart,
       };
       if (untrackSession) trackSession(sid, info, verbose);
+      item.beforeLaunch = () => {
+        if (info.stopPending || info.stopDeliveredAt || info.executionUuid || info.launchGate) return false;
+        untrackSession?.(sid, verbose, { interrupted: true, reason: 'Bot shutdown before dispatch' });
+        return true;
+      };
+      const onDispatch = () => {
+        delete item.beforeLaunch;
+        return !item.shutdownInterrupted && !signal?.aborted;
+      };
       let r;
       try {
         await onLaunching?.(item, sid, info);
-        r = await observeLaunch(() => iso.runner.executeWithIsolation(item.command || 'solve', item.args, { backend: iso.backend, sessionId: sid, tool, verbose, signal, recordGate: gateRecorder(sessionStore, sid, info), stopPending: () => Boolean(info.stopPending || info.stopDeliveredAt), containerResourceLimits: selectContainerResourceLimitsForBackend(iso.backend, containerResourceLimits) }), verbose);
+        if (item.shutdownInterrupted) return { cancelled: true };
+        // Only the native runner promises the synchronous pre-spawn fence.
+        if (!iso.runner.supportsDispatchFence) delete item.beforeLaunch;
+        r = await observeLaunch(() => iso.runner.executeWithIsolation(item.command || 'solve', item.args, { backend: iso.backend, sessionId: sid, tool, verbose, signal, onDispatch, recordGate: gateRecorder(sessionStore, sid, info), stopPending: () => Boolean(info.stopPending || info.stopDeliveredAt), containerResourceLimits: selectContainerResourceLimitsForBackend(iso.backend, containerResourceLimits) }), verbose);
       } finally {
+        delete item.beforeLaunch;
         delete info.launchOwned;
       }
+      if (item.shutdownInterrupted) return { cancelled: true };
       if (!matchesIsolationLaunch(r, sid)) return { sessionId: sid, isolationBackend: iso.backend };
       if (!r.success) untrackSession?.(sid, verbose, failedLaunchDetails(r, r.error || 'Launch failed'));
       if (r.success) {
@@ -143,6 +158,7 @@ export function createIsolationAwareQueueCallback(botIsolationBackend, botIsolat
       return { ...r, stopRequested: Boolean(info.stopPending || info.stopDeliveredAt), cancelled: Boolean(signal?.aborted || info.stopPending || info.stopDeliveredAt), sessionId: sid, isolationBackend: iso.backend, output: r.output || `session: ${sid}` };
     }
     delete item.identifying;
+    delete item.beforeLaunch;
     return fallbackCallback(item);
   };
 }

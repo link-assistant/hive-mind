@@ -309,7 +309,7 @@ export function untrackSession(sessionName, verbose = false, details = {}) {
   }
   if (sessionStore && isPersistableSession(sessionInfo)) {
     try {
-      sessionStore.remove(sessionName, { status: 'launch-failed', exitCode: details.exitCode ?? null, reason, ...evidence });
+      sessionStore.remove(sessionName, { status: details.interrupted ? 'interrupted' : 'launch-failed', exitCode: details.exitCode ?? null, reason, ...evidence });
     } catch (error) {
       console.error(`[session-monitor] Could not remove untracked session ${sessionName}: ${error.message}`);
     }

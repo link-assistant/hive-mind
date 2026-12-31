@@ -35,7 +35,7 @@ export const INTAKE_STATES = Object.freeze(['accepting', 'draining']);
 
 // Fields decoded back to numbers or booleans; everything else stays a string.
 const NUMBER_FIELDS = new Set(['version', 'pid', 'number', 'launching', 'chatId', 'messageId', 'messageThreadId', 'replyToMessageId', 'requesterUserId', 'sourceChatId', 'userId', 'position', 'percentage', 'httpStatus', 'missingSince', 'nextAttemptAt', 'capacityBytes', 'memoryBytes', 'attempt', 'step', 'initial', 'floor', 'kills', 'run', 'recoveryAttempts', 'launchAttempt', 'elapsedMs', 'durationMs']);
-const BOOLEAN_FIELDS = new Set(['showLimits', 'success', 'succeeded', 'adaptive']);
+const BOOLEAN_FIELDS = new Set(['shutdownInterrupted', 'showLimits', 'success', 'succeeded', 'adaptive']);
 
 const isPlainObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 

@@ -1275,7 +1275,7 @@ launchBotWithRetry(
 // Helper to stop solve queue gracefully on shutdown (see issue #1083)
 const stopSolveQueue = () => {
   try {
-    getSolveQueue({ verbose: VERBOSE }).stop();
+    getSolveQueue({ verbose: VERBOSE }).stop({ shutdown: true });
   } catch {
     /* ignore errors during shutdown */
   }
@@ -1295,13 +1295,13 @@ const handleShutdownSignal = createShutdownHandler({
     isShuttingDown = true;
   },
   cleanup: () => {
+    stopSolveQueue();
     launchAbortController.abort();
     if (sessionMonitoringTimer) clearInterval(sessionMonitoringTimer);
     formalAiMaintenance?.stop();
     routerMaintenance?.stop();
     mergedPullRequestSweeper?.stop();
     heartbeat.stop();
-    stopSolveQueue();
     return instanceState?.stop({ strict: supervised }); // #4143: queued tasks stay for the next instance
   },
 });

@@ -418,6 +418,17 @@ async function logDockerIsolationPostLaunchDiagnostics(sessionId, env = process.
  */
 export const supportsDispatchFence = true;
 export async function executeWithIsolation(command, args, options = {}) {
+  if (options.backend !== 'docker') return launchIsolated(command, args, options);
+  const { withCapacity } = await import('../../../pressure/state.mjs');
+  try {
+    return await withCapacity({}, () => launchIsolated(command, args, options));
+  } catch (error) {
+    if (!error.capacity) throw error;
+    return { success: false, sessionId: options.sessionId, error: error.message, preparation: preparationFailure('mounts', error, true) };
+  }
+}
+
+async function launchIsolated(command, args, options) {
   const { backend, verbose = false } = options;
   const sessionId = options.sessionId || generateSessionId();
   const startupTimings = [];
@@ -627,6 +638,14 @@ export async function executeWithIsolation(command, args, options = {}) {
   const preparedMs = Math.round(performance.now() - preparationStart);
   const mark = startupClock({ trace: timing => trace({ ...timing, elapsedMs: preparedMs + timing.elapsedMs }) });
   let result;
+  if (backend === 'docker') {
+    try {
+      await (await import('../../../pressure/state.mjs')).requireCapacity();
+    } catch (error) {
+      const cleaned = await cleanupFailedLaunch({ ...resources, prepared: preparedHostPaths });
+      return failLaunch('Unable to verify capacity after allocation.', { preparation: preparationFailure('mounts', error, await reconciled(cleaned)) });
+    }
+  }
   if (options.signal?.aborted || options.onDispatch?.() === false) {
     await cleanupFailedLaunch({ ...resources, prepared: preparedHostPaths });
     return { success: false, cancelled: true, sessionId, error: 'Launch interrupted before dispatch.' };

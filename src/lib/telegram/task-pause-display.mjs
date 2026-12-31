@@ -12,7 +12,7 @@ export async function reportDockerPause({ bot, sessionName, sessionInfo: info, r
   try {
     if (info.messageId && info.pauseCardState !== state) {
       const taskSession = info.sessionId || sessionName;
-      const message = info.paused ? formatExecutingWorkSessionMessage({ sessionName: taskSession, executionUuid: info.executionUuid, isolationBackend: 'docker', infoBlock: info.infoBlock, locale, header: t('telegram.task_state_paused', {}, { locale }) }) : formatLivePullRequestMessage({ sessionName: taskSession, sessionInfo: info });
+      const message = info.paused ? formatExecutingWorkSessionMessage({ sessionName: taskSession, executionUuid: info.executionUuid, isolationBackend: 'docker', infoBlock: info.infoBlock, locale, header: t('telegram.task_state_paused', {}, { locale }) + (info.pausedBy === 'capacity' ? '\n' + escapeMarkdown(info.pauseReason || 'Host pressure') + ' · /limits --detailed' : '') }) : formatLivePullRequestMessage({ sessionName: taskSession, sessionInfo: info });
       const edited = await editTaskStatus(bot.telegram, info.chatId, info.messageId, undefined, message, { message_thread_id: info.messageThreadId, business_connection_id: info.businessConnectionId, parse_mode: 'Markdown', fallbackLocale: locale, verbose }).then(
         () => true,
         error => {

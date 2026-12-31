@@ -1442,7 +1442,7 @@
     "test": "tests/issue-4461-gate.test.mjs"
   },
   "src/cli/telegram-bot.mjs": {
-    "digest": "50ec98e284f9b9e65d531dd5",
+    "digest": "d178e7811b8e9330b552a9a8",
     "reason": "Acknowledge aliases before slow admission and retain Docker selection. On supervised shutdown report a failed final queue checkpoint to the controller. The checkpoint is exercised by test-issue-4143-state-recovery.test.mjs. Direct hive admission and queue conflicts must update the initial card without a continuation send. The organizer adapter forwards the business connection and topic options selected by progress delivery. The bound helper removes thread IDs only for Telegram edits. Only a current successful intake poll announces readiness. Unresolved launch credentials, discovery failures and Telegram endpoint errors are logged by category. #4468 Keep confirmed pre-dispatch shutdown distinct from user cancellation and unknown launch outcomes.",
     "test": "tests/issue-4468-reload.test.mjs"
   },
@@ -1692,7 +1692,7 @@
     "test": "tests/hive-manager-backup-4133.test.mjs"
   },
   "src/hive-manager/cli.sh": {
-    "digest": "70ce2fae60e25690f4ced939",
+    "digest": "8b331af061c2d0728cbbec4b",
     "reason": "Read the bundled command as a literal heredoc for macOS Bash 3.2, tolerating EOF with no NUL. Keep host snapshots distinct from Docker storage and local fallbacks. Missing samples cannot establish admission on another filesystem. Allow preservation of stopped exit-zero tasks. Retain generation, archive, checkpoint and execution checks before explicit removal. Automatic rollback requires the unique trial ID in the locked rollout journal. A stale or lost reply cannot undo an operator update. Manual rollback still accepts earlier journals. #4468 Reject stale, public or untrusted host readings. Preserve independent capacity and report missing counters.",
     "test": "tests/issue-4468-metrics.test.mjs"
   },
@@ -3347,7 +3347,7 @@
     "test": "tests/issue-4461-docker.test.mjs"
   },
   "src/lib/docker/isolation/index.mjs": {
-    "digest": "4eac2e07be17de19d5f0e997",
+    "digest": "04dba050175677d9b561a67e",
     "reason": "Keep failed resource updates fatal. Older launchers use existing tracking semantics. Shared IDs require collision-safe execution history. Container preparation checks the current grant and usable model token before assembling credentials. Reject stale credentials without falling back to native mounts. Carry cancellation through pre-launch preparation and report validated history contention separately from credential failures. Surface image refresh or inspection warnings even without verbose logging. Local launch stays available after registry failure. If the launcher masks Docker info failure before observing a container, diagnose the current server independently without relaunching or claiming the initial cause. Retire this branch with verified link-foundation/start#318 diagnostics. If hook publication fails, omit the unavailable mount, retain transport settings and emit one actionable warning without exposing host details. Covered by issue-4461-git-guard.test.mjs. Report lost or signalled stop helpers separately from explicit refusals and reject missing exit status. Surface a changed worker image even without verbose launch tracing. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. Verify execution identity and replay the same durable stop intent across Docker controllers. #4468 Keep confirmed pre-dispatch shutdown distinct from user cancellation and unknown launch outcomes.",
     "test": "tests/issue-4468-reload.test.mjs"
   },
@@ -5470,9 +5470,9 @@
     "test": "tests/issue-3785-codex-rollout-preservation.test.mjs"
   },
   "src/lib/sessions/kill/resume.in-place.mjs": {
-    "digest": "8180b0ff01353d0f27f00749",
-    "reason": "Freeze the effective request and stage before handoff. Reconcile the receipt, branch and remaining attempts before reusing a workspace. Recheck the pending stop and admission signal at both launch paths. An explicit retained resume can override the previous stop only. A reporting error cannot release the next snapshot. Pass independent recorded IDs to both cleanup paths. Synchronous removal errors retain the original without replaying the accepted launch. Propagate an uncertain launch separately from a known refusal. Pass the stopped name and separate execution UUID into the resume protocol so a different execution cannot be accepted under an alias. Bind queued cleanup to the observed Docker identity. Unknown final state prevents both in-place and fresh launches. Pass the observed ID on in-place restart and the expected execution on all modes. Surface uncertain startup without duplicating an accepted launch.",
-    "test": "tests/issue-2630-alias-recovery.test.mjs"
+    "digest": "8066d3b0e25ca2176d566e23",
+    "reason": "Freeze the effective request and stage before handoff. Reconcile the receipt, branch and remaining attempts before reusing a workspace. Recheck the pending stop and admission signal at both launch paths. An explicit retained resume can override the previous stop only. A reporting error cannot release the next snapshot. Pass independent recorded IDs to both cleanup paths. Synchronous removal errors retain the original without replaying the accepted launch. Propagate an uncertain launch separately from a known refusal. Pass the stopped name and separate execution UUID into the resume protocol so a different execution cannot be accepted under an alias. Bind queued cleanup to the observed Docker identity. Unknown final state prevents both in-place and fresh launches. Pass the observed ID on in-place restart and the expected execution on all modes. Surface uncertain startup without duplicating an accepted launch. #4468 Defer new allocations when readings expire. Check the task generation before control and preserve manual pauses and holds.",
+    "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/lib/sessions/kill/resume.mjs": {
     "digest": "59d5b9ff607f66bc526bf92f",
@@ -5620,7 +5620,7 @@
     "test": "tests/unobserved-docker-exit-2303.test.mjs"
   },
   "src/lib/sessions/pause.mjs": {
-    "digest": "27781d75bbffcfabef0a3c2e",
+    "digest": "64c80aaccf09d1bc4a88f03a",
     "reason": "Surface persistence failure during launch as a sanitized restart warning. Keep pending intent distinct from stop delivery. Persist stop intent and attempt count before signalling. Reconcile execution, session and available container identity after a helper interruption. One retry only against the original live target, with observed exit separate from delivered stop. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. Keep signal authorization and dispatch receipts scoped to the requested resume attempt. #4468 Require dispatch, matching exit and exclusive polling ownership through activation and rollback.",
     "test": "tests/issue-4466-stop.test.mjs"
   },
@@ -5760,9 +5760,9 @@
     "test": "tests/issue-4461-telegram-commands.test.mjs"
   },
   "src/lib/telegram/commands/telegram-limits-command.mjs": {
-    "digest": "d06476b9e2d8abaad2bacacb",
-    "reason": "Keep delegated and local filters consistent and avoid probing irrelevant tools. Preserve stale active subscriptions when a lookup fails.",
-    "test": "tests/issue-4461-limits.test.mjs"
+    "digest": "5d1e620d01da4798d818d61f",
+    "reason": "Keep delegated and local filters consistent and avoid probing irrelevant tools. Preserve stale active subscriptions when a lookup fails. #4468 Defer new allocations when readings expire. Check the task generation before control and preserve manual pauses and holds.",
+    "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/lib/telegram/commands/telegram-log-command.mjs": {
     "digest": "bfc5dea63ced1470fe51160d",
@@ -6020,7 +6020,7 @@
     "test": "tests/recovery-4446.test.mjs"
   },
   "src/lib/telegram/solve/queue.mjs": {
-    "digest": "2fa8a06360017a5c0090aa73",
+    "digest": "707ce8f54a681acfbca276c6",
     "reason": "Show untracked containers separately. Retry unavailable inventory and gate one-at-a-time dispatch on detached work too. Queue updates and failed launch notifications require the original task card ID. Do not resend on refusal. Require positive receipts across plain and isolated launch callbacks. Track only the generated exit marker. Keep conflicting responses out of started history and avoid duplicate dispatch while the launch is pending. Reconcile a matching observed completion and retain legacy lookup for prior launches. Check typed preparation evidence before scheduling or exposing retry history. Confirm cleanup, enforce the six-attempt cap, respect cancellation and require the intake backoff reservation before requeueing. An absent exit is unconfirmed and replaceable by verified evidence once. Counters distinguish that state from success. Verify terminal edits and route cancellation by exact task, preserving local pacing and resource diagnostics. #4468 Keep confirmed pre-dispatch shutdown distinct from user cancellation and unknown launch outcomes.",
     "test": "tests/issue-4468-reload.test.mjs"
   },
@@ -6200,9 +6200,9 @@
     "test": "tests/subscription-error-2161.test.mjs"
   },
   "src/lib/telegram/task-pause-display.mjs": {
-    "digest": "1107f0edb4a45f458c711cb8",
-    "reason": "Pause state edits use the same single task card. Preserve separate timed pause alerts. Validate the topic before advancing the pause state.",
-    "test": "tests/issue-4452-recovery.test.mjs"
+    "digest": "a1d25467121926f8cdbf6f2f",
+    "reason": "Pause state edits use the same single task card. Preserve separate timed pause alerts. Validate the topic before advancing the pause state. #4468 Defer new allocations when readings expire. Check the task generation before control and preserve manual pauses and holds.",
+    "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/lib/telegram/update-error.mjs": {
     "digest": "e85d80ed92561d03b186f3c9",
@@ -6333,6 +6333,31 @@
     "digest": "d08ffe286ea8b92c557e5a57",
     "reason": "Foreground solve workers retain signal and missing exit separately. Only solve accepts the no-change code. Worker environment removes parent credentials and nonmatching hosting variables.",
     "test": "tests/orchestrator.test.mjs"
+  },
+  "src/pressure/command.mjs": {
+    "digest": "f006cd3ad13486196ade481e",
+    "reason": " #4468 Defer new allocations when readings expire. Check the task generation before control and preserve manual pauses and holds.",
+    "test": "tests/issue-4468-pressure.test.mjs"
+  },
+  "src/pressure/docker.mjs": {
+    "digest": "c4e3ce4fdb66e8c15ed28ab1",
+    "reason": " #4468 Defer new allocations when readings expire. Check the task generation before control and preserve manual pauses and holds.",
+    "test": "tests/issue-4468-pressure.test.mjs"
+  },
+  "src/pressure/monitor.mjs": {
+    "digest": "e0512ee8a0d486e24997eaea",
+    "reason": " #4468 Defer new allocations when readings expire. Check the task generation before control and preserve manual pauses and holds.",
+    "test": "tests/issue-4468-pressure.test.mjs"
+  },
+  "src/pressure/policy.mjs": {
+    "digest": "b914856fd1c3aaca2f4b4f44",
+    "reason": " #4468 Defer new allocations when readings expire. Check the task generation before control and preserve manual pauses and holds.",
+    "test": "tests/issue-4468-pressure.test.mjs"
+  },
+  "src/pressure/state.mjs": {
+    "digest": "895e4077742b7d8fc56996ff",
+    "reason": " #4468 Defer new allocations when readings expire. Check the task generation before control and preserve manual pauses and holds.",
+    "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/protect-branch.mjs": {
     "digest": "7f4a8e7417d67816450dcf60",

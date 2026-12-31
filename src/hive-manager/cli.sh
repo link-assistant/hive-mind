@@ -28,6 +28,7 @@ Usage: hive-manager [--host HOST] [SSH options] COMMAND [ARGS]
   deploy                Configure, deploy and maintain a Hive Mind instance
   in-place              Control the supervised bot inside this instance
   auth                  Sign in to Claude, Codex or GitHub without opening the agent UI
+  pressure              Inspect capacity, hold or release automatic recovery
   host-metrics          Manage host service (install, start, status, probe, diagnostics, restart, upgrade, rollback, stop, remove) or publish [FILE] [--once] [--verbose]
   cleanup               Reclaim stale task state, processes and Docker resources
   configure-claude      Apply or verify Hive Mind Claude settings
@@ -171,6 +172,7 @@ over_ssh() {
 }
 maintenance_spec() {
   case "$1" in
+    pressure) bin=hive-manager; module=pressure/command.mjs ;;
     host-metrics) bin=hive-manager; module=host-metrics.mjs ;;
     cleanup|hive-cleanup) bin=hive-cleanup; module=cleanup.mjs ;;
     deploy-storage) bin=hive-manager; module=hive-manager/storage/main.mjs ;;
@@ -2581,7 +2583,7 @@ deploy() {
         preserve-layer) run_maintenance deploy-storage preserve "$socket" "$name" "$state_dir" "${@:2}" ;;
         cleanup-preserved) run_maintenance deploy-storage cleanup-preserved "$socket" "$name" "$state_dir" "${@:2}" ;;
       esac
-      case "${1-}" in stop|status|report|report-batch|check-browser|check-uploads|recover-failed|repair-records|recover-queue|health|lifecycle|backup-container|cleanup-backed-up|cleanup|cleanup-dry-run) require docker; inside hive-manager tasks "$@" ;; esac
+      case "${1-}" in resume|resume-all|unpause|stop|status|report|report-batch|check-browser|check-uploads|recover-failed|repair-records|recover-queue|health|lifecycle|backup-container|cleanup-backed-up|cleanup|cleanup-dry-run) require docker; inside hive-manager tasks "$@" ;; esac
       local task_command=()
       task_args "$@"
       if (( ${#task_command[@]} )); then require docker; inside "${task_command[@]}"; fi ;;
@@ -2629,6 +2631,7 @@ main() {
     tasks)
       shift
       case "${1-}" in
+        resume|resume-all|unpause) run_maintenance pressure "$@" ;;
         status|stop) run_maintenance task-control "$@" ;;
         report|report-batch|check-browser|check-uploads|recover-failed|repair-records|recover-queue|health|lifecycle) run_maintenance "task-$1" "${@:2}" ;;
         cleanup|cleanup-dry-run)

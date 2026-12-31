@@ -520,6 +520,8 @@ export class SolveQueue {
     }
   }
   async readAdmission(options, signal) {
+    const blocked = await (await import('../../../pressure/state.mjs')).barrier().catch(() => 'Waiting for capacity evidence.');
+    if (blocked) return { canStart: false, reason: blocked, reasons: [blocked] };
     const tool = options.tool || 'claude';
     const locale = getLocale(options);
     const reasons = [];

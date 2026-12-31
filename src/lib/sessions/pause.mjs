@@ -152,6 +152,13 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
   async function freeze(identifier, action, options = {}) {
     return withDockerTask(identifier, options, async (entry, runner) => {
       const { sessionName, sessionInfo: info } = entry;
+      if (options.transition) {
+        const result = await options.transition();
+        reconcileDockerPause(info, action === 'pause' ? 'paused' : 'running', { pausedBy: options.requestedBy, pauseReason: options.reason });
+        await persist(sessionName, info);
+        logEvent(action === 'pause' ? 'session_paused' : 'session_unpaused', { sessionName, requestedBy: options.requestedBy, status: result.status });
+        return result;
+      }
       const current = await inspect(entry, runner, options.verbose);
       if (!isLive(current.state)) return unavailableState(current.state);
       const pause = action === 'pause';

@@ -1,0 +1,171 @@
+import { performance } from 'node:perf_hooks';
+import { dirname } from 'node:path';
+import { tmpdir } from 'node:os';
+import { setTimeout as delay } from 'node:timers/promises';
+import { inContainer, memoryProbe, probes, snapshotPath } from '../lib/resources/resource-probes.mjs';
+import { snapshotMetric } from '../lib/resources/resource-scope.mjs';
+import { readBoundedFile } from '../hive-manager/lib/files.mjs';
+import { filesystems, interval } from '../host-metrics/sample.mjs';
+import { remoteSample } from '../host-metrics/network.mjs';
+import { forecast, policy, trend } from './policy.mjs';
+import { readState, saveState, describe, withCapacity } from './state.mjs';
+import { change, workingSets } from './docker.mjs';
+
+export async function measure() {
+  const local = inContainer ? 'vm' : 'native';
+  const paths = { root: '/', temporary: tmpdir(), state: dirname(snapshotPath) };
+  const { volumes, gaps } = await filesystems(paths);
+  const rows = [];
+  const add = (id, kind, data, at = Date.now()) => rows.push({ id, kind, at, free: data.availableBytes, total: data.totalBytes, files: data.files, freeFiles: data.freeFiles });
+  for (const row of volumes) add(local + '-' + row.id, 'disk', row);
+  const io = probes(local, false);
+  try {
+    add(local + '-ram', 'memory', await memoryProbe(io));
+    if (inContainer) {
+      const bound = await memoryProbe(io, true);
+      if (bound.source === 'cgroup') add('cgroup-ram', 'memory', bound);
+    }
+  } catch {
+    gaps.push('memory');
+  }
+  let host = local;
+  let incomplete = gaps.some(name => !name.endsWith('.inodes'));
+  let busy = false;
+  if (process.env.HIVE_MIND_METRICS_CLIENT || inContainer) {
+    try {
+      const remote = Boolean(process.env.HIVE_MIND_METRICS_CLIENT);
+      const snapshot = remote ? await remoteSample() : JSON.parse(await readBoundedFile(snapshotPath, 16384, 'host snapshot', { noFollow: true }));
+      const disk = snapshotMetric(snapshot, 'disk');
+      const memory = snapshotMetric(snapshot, 'memory');
+      host = remote ? snapshot.host : 'host';
+      if (remote && (!snapshot.volumes.length || snapshot.gaps.some(key => !key.endsWith('.inodes') && !['gpu', 'cpu', 'io', 'network', 'memoryPressure', 'ioPressure', 'swap'].includes(key)))) incomplete = true;
+      for (const volume of snapshot.volumes || [{ ...disk, id: 'disk' }]) add('host-' + volume.id, 'disk', volume, snapshot.timestamp);
+      add('host-ram', 'memory', memory, snapshot.timestamp);
+      busy = snapshot.memoryPressure > 10 || snapshot.ioPressure > 25 || snapshot.cpu?.psi > 50;
+    } catch {
+      gaps.push('physical host');
+      incomplete = Boolean(process.env.HIVE_MIND_METRICS_CLIENT || process.env.HIVE_MIND_PRESSURE_REQUIRED);
+    }
+  }
+  return { rows, gaps, host, incomplete, busy };
+}
+
+export function historyWindow() {
+  const series = new Map();
+  const active = new Set();
+  return {
+    add(id, time, bytes, direction = 1) {
+      active.add(id);
+      const samples = series.get(id) || [];
+      if (!samples.length || samples.at(-1).time < time) samples.push({ time, bytes });
+      while (samples.length > 120 || samples[0].time < time - 600000) samples.shift();
+      series.set(id, samples);
+      return trend(samples, 'bytes', direction);
+    },
+    reset(id) {
+      series.delete(id);
+    },
+    prune() {
+      for (const key of series.keys()) if (!active.has(key)) series.delete(key);
+      active.clear();
+    },
+  };
+}
+
+export function controller({ sessions, pause, unpause, signal, collect = measure, read = readState, save = saveState, stats = workingSets, clock = () => performance.now(), now = Date.now, config = policy() }) {
+  let history = historyWindow();
+  let journal, stableSince, previous, previousHost, lastAlert;
+  return async function tick() {
+    journal ??= (await read('actions')) || [];
+    const { rows, gaps, host, incomplete, busy } = await collect();
+    const tracked = sessions().filter(({ sessionInfo: i }) => i.isolationBackend === 'docker' && i.executionUuid && !i.retainedForResume && !i.stopDeliveredAt);
+    const usage = await stats(tracked.map(({ sessionInfo: i }) => i.observedContainerId).filter(id => /^[a-f0-9]{64}$/.test(id))).catch(() => new Map());
+    const time = clock(),
+      at = now();
+    if (host !== previousHost || time - previous > 15000) {
+      history = historyWindow();
+      stableSince = undefined;
+    }
+    previousHost = host;
+    previous = time;
+    for (const row of rows) Object.assign(row, history.add(host + ':' + row.id, time - (at - row.at), row.free, -1));
+    const tasks = tracked.map(({ sessionName: id, sessionInfo: info }) => {
+      const containerId = info.observedContainerId;
+      const execution = info.executionUuid;
+      const prior = journal.findLast(item => item.execution === execution && item.containerId === containerId && item.host === host);
+      const automatic = info.paused && info.pausedBy === 'capacity' && prior?.action === 'pause' && prior.outcome === 'confirmed';
+      const layerAt = Date.parse(info.containerFilesystemLastObservedAt);
+      const disk = Number.isFinite(layerAt) && layerAt <= at && at - layerAt <= 360000 ? history.add(containerId + ':disk', time - (at - layerAt), info.containerFilesystemLastBytes) : {};
+      const memory = history.add(containerId + ':ram', time, usage.get(containerId));
+      const growth = {},
+        peak = {};
+      for (const row of rows) {
+        const resource = row.kind === 'memory' ? memory : disk;
+        growth[row.id] = automatic ? prior.growth[row.id] : resource.rate;
+        peak[row.id] = automatic ? prior.peak[row.id] : resource.peak;
+      }
+      return { id, execution, containerId, name: info.dockerContainerName || info.containerName || id, scopes: rows.map(row => row.id), growth, peak, automatic, started: automatic ? prior.started : undefined, paused: info.paused, stopped: info.stopRequestedByUser || info.stopPending, held: prior?.outcome === 'unknown' && at - prior.at < 60000, since: prior?.at };
+    });
+    history.prune();
+    const operator = await read('operator');
+    const stable = time - stableSince >= 30000 && !gaps.includes('physical host') && !busy;
+    const plan = forecast(rows, tasks, { now: at, config, stable, hold: operator?.hold, incomplete: incomplete || busy });
+    if (incomplete || gaps.includes('physical host')) plan.alerts.push('Host coverage incomplete. Check host-metrics probe.');
+    if (busy) plan.alerts.push('Host pressure above admission limits.');
+    if (!plan.ready) stableSince = undefined;
+    else stableSince ??= time;
+    const state = { at, config, host, stable, gaps, ...plan };
+    await save('current', state);
+    const alert = JSON.stringify([plan.pause, plan.alerts, plan.ready, host]);
+    if (alert !== lastAlert && (!plan.ready || plan.alerts.length)) console.warn('[capacity]', describe(state, false, at));
+    lastAlert = alert;
+    for (const id of plan.pause.length ? plan.pause : [plan.resume].filter(Boolean)) {
+      const task = tasks.find(t => t.id === id);
+      if (task.held || !task.containerId || signal.aborted) continue;
+      const freeze = plan.pause.length > 0;
+      const reason = freeze
+        ? plan.reports
+            .filter(row => row.selected.includes(id))
+            .map(row => row.id + ' ' + (row.emergency ? 'emergency' : 'forecast'))
+            .join(', ')
+        : 'Stable capacity';
+      const persist = async outcome => {
+        journal.push({ ...task, host, reason, action: freeze ? 'pause' : 'unpause', outcome, at: now() });
+        journal = journal.slice(-128);
+        await save('actions', journal);
+      };
+      const current = () => !signal.aborted && sessions().some(({ sessionName, sessionInfo: i }) => sessionName === id && i.executionUuid === task.execution && i.observedContainerId === task.containerId && !i.stopRequestedByUser && !i.stopPending && (freeze ? !i.paused : i.pausedBy === 'capacity'));
+      const control = () => (freeze ? pause : unpause)(id, { requestedBy: 'capacity', reason, transition: () => change(task, freeze, { current, persist }) });
+      const result = await (freeze ? control() : withCapacity({ recovery: true }, control)).catch(() => null);
+      stableSince = undefined;
+      if (result?.success) {
+        // A changed writer set invalidates the aggregate slope. Keep the
+        // individual histories and wait for the next net measurement.
+        for (const row of rows) history.reset(host + ':' + row.id);
+      } else {
+        await persist('unknown');
+        console.warn('[capacity] Unverified action', id);
+      }
+      // Re-sample before choosing the next contributor. At the emergency
+      // floor protect all affected tasks without waiting another interval.
+      if (!plan.reports.some(row => row.emergency && row.selected.includes(id))) break;
+    }
+    return state;
+  };
+}
+
+export async function monitor(options) {
+  const tick = controller(options);
+  let failed = false;
+  while (!options.signal.aborted) {
+    const start = performance.now();
+    try {
+      await tick();
+      failed = false;
+    } catch (error) {
+      if (!failed) console.warn('[capacity] Measurement or control unavailable', error.code || error.name);
+      failed = true;
+    }
+    await delay(Math.max(500, interval - (performance.now() - start)), undefined, { signal: options.signal, ref: false }).catch(() => {});
+  }
+}

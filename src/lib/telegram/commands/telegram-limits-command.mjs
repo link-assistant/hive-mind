@@ -78,6 +78,11 @@ export async function formatTelegramLimitsMessage(limits, queue, { locale, tool,
     telegramRateLimit: resources.telegram?.telegramRateLimit,
   });
   const notices = [];
+  if (!tool) {
+    const { describe, readState } = await import('../../../pressure/state.mjs');
+    const summary = describe(await readState('current').catch(() => null), detailed);
+    if (summary) notices.push(escapeMarkdown(summary));
+  }
   for (const name of accessibleTools) {
     if (limits[name]?.stale || limits[name + 'Subscription']?.stale) notices.push(escapeMarkdown(name) + ' · ' + lt('stale', {}, { locale }));
     if (tool) {
@@ -85,5 +90,5 @@ export async function formatTelegramLimitsMessage(limits, queue, { locale, tool,
       notices.push(lt(auth, {}, { locale }) + ' · ' + lt('plan', {}, { locale }) + ' ' + escapeMarkdown(plans[name]?.planType || limits[name]?.planType || lt('unknown', {}, { locale })));
     }
   }
-  return [t('telegram.usage_limits_title', {}, { locale }), ...notices, body].join('\n\n');
+  return [t('telegram.usage_limits_title', {}, { locale }), body, ...notices].join('\n\n');
 }

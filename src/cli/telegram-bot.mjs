@@ -222,7 +222,7 @@ const { installTelegramCommandRouting, TELEGRAM_ROUTING_UPDATES } = await import
 const { registerTerminalWatchCommand, startAutoTerminalWatchForSession } = await import('../lib/telegram/commands/telegram-terminal-watch-command.mjs');
 const { deliveryCode } = await import('../lib/telegram/delivery.mjs');
 const { launchBotWithRetry, logPollingStartupDiagnostics } = await import('../lib/telegram/bot-launcher.mjs');
-const { monitorDockerWork, monitoringBusy, addSessionCompletionListener, trackSession, untrackSession, startSessionMonitoring, hasActiveSessionForUrlAsync, findStoppableSessionByUrl, findTrackedSessionByIdentifier, stopTrackedDockerSession, setSessionStore, setSessionLogger, resumeTrackedSessions, getActiveSessionCount, getActiveSessions } = await import('../lib/sessions/monitor/index.mjs');
+const { pauseTrackedSession, unpauseTrackedSession, monitorDockerWork, monitoringBusy, addSessionCompletionListener, trackSession, untrackSession, startSessionMonitoring, hasActiveSessionForUrlAsync, findStoppableSessionByUrl, findTrackedSessionByIdentifier, stopTrackedDockerSession, setSessionStore, setSessionLogger, resumeTrackedSessions, getActiveSessionCount, getActiveSessions } = await import('../lib/sessions/monitor/index.mjs');
 const { createBotLogger } = await import('../lib/telegram/state/logger.mjs');
 const { createSessionStore, resolveBotStateDir } = await import('../lib/sessions/store.mjs');
 const { createHeartbeat, resumeSessionsOnLaunch, createShutdownHandler } = await import('../lib/telegram/state/lifecycle.mjs');
@@ -1169,6 +1169,7 @@ function startSessionMonitoringOnce() {
   // Issue #2134: the monitor needs the isolation runner to start a recovery
   // working session when `--on-session-kill=resume` is in effect.
   // Issue #2801: it also applies and lifts the Docker task CPU penalty.
+  void import('../pressure/monitor.mjs').then(({ monitor }) => monitor({ sessions: getActiveSessions, pause: pauseTrackedSession, unpause: unpauseTrackedSession, signal: launchAbortController.signal })).catch(error => console.error('[capacity] Monitor unavailable', error.name));
   sessionMonitoringTimer = startSessionMonitoring(bot, VERBOSE, 30000, { recoveryQueue: sessionCompletionQueue, signal: launchAbortController.signal, dockerInventory, isolationRunner, cpuPenalty: CONTAINER_CPU_PENALTY });
 }
 // Issue #2146 (PR #2147 review): stop the Formal AI sidecar once no Formal AI

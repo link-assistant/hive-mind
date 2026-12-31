@@ -235,12 +235,17 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
     const { guardedResume } = await import('../../docker/task-memory.mjs');
     command = guardedResume(command, memoryBytes, capacityBytes, Boolean(requested?.memoryPolicy));
   }
-  const resume = () => {
-    // A stop may arrive while waiting for the snapshot guard. An explicit
-    // operator resume intentionally re-enters a stopped retained container.
-    if (cancelled()) return { success: false, cancelled: true };
-    return runner.resumeIsolatedSession(decision.identifier, { command, verbose, executionUuid: sessionInfo.executionUuid, containerName: decision.containerName, ...(requireRetained || preserve || replacement?.retainedFix ? { requireRetained: true } : {}) });
-  };
+  const { withCapacity } = await import('../../../pressure/state.mjs');
+  const resume = () =>
+    withCapacity({ recovery: true }, () => {
+      // A stop may arrive while waiting for the snapshot guard. An explicit
+      // operator resume intentionally re-enters a stopped retained container.
+      if (cancelled()) return { success: false, cancelled: true };
+      return runner.resumeIsolatedSession(decision.identifier, { command, verbose, executionUuid: sessionInfo.executionUuid, containerName: decision.containerName, ...(requireRetained || preserve || replacement?.retainedFix ? { requireRetained: true } : {}) });
+    }).catch(error => {
+      if (error.capacity) return { success: false, uncertain: true, error: error.message };
+      throw error;
+    });
   // Issue #2889: a replacement command makes `$ --resume` commit the whole
   // writable layer. Several commits after one host-wide kill filled the disk,
   // so snapshots run one at a time and only with enough free disk. Containers

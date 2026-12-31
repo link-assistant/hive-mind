@@ -1,0 +1,144 @@
+/** @hive-mind-test-suite default,pr-essential */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { forecast, GB, policy, trend } from '../src/pressure/policy.mjs';
+import { change } from '../src/pressure/docker.mjs';
+import { controller } from '../src/pressure/monitor.mjs';
+import { barrier, saveState, withCapacity } from '../src/pressure/state.mjs';
+
+const now = 60000;
+const row = (free, rate = 0, id = 'host') => ({ at: now, id, free: free * GB, total: 460 * GB, rate: rate * GB, kind: 'disk' });
+const task = (id, rate, key = 'host') => ({ id, scopes: [key], growth: { [key]: rate * GB } });
+const tasks = [task('fast', 0.8), task('slow', 0.03)];
+const decide = (disk, work = tasks, options = {}) => forecast([disk], work, { now, ...options });
+
+test('net depletion is counted once, sustained writers first, recompute after each pause', () => {
+  const plan = decide(row(16, 0.83));
+  assert.ok(Math.abs(plan.reports[0].minutes - 7.229) < 0.01);
+  assert.deepEqual(plan.pause, ['fast']);
+  assert.equal(plan.reports[0].remaining, 0.03 * GB);
+  assert.equal(plan.ready, false);
+  assert.deepEqual(decide(row(9, 0.83)).pause, ['fast']);
+  assert.deepEqual(decide(row(22, 1.3), [task('a', 1.3)]).pause, ['a']);
+  assert.deepEqual(decide(row(16, 0.83), tasks, { config: policy({ HIVE_MIND_PRESSURE_MODE: 'emergency' }) }).pause, []);
+  assert.deepEqual(
+    decide(
+      row(11, 0.3),
+      ['a', 'b', 'c'].map(id => task(id, 0.1))
+    ).pause,
+    ['a', 'b', 'c']
+  );
+  assert.equal(decide(row(16, 0.83), []).alerts.length, 1);
+  assert.equal(decide(row(11, 0)).pause.length, 0);
+});
+test('independent pools, inode pressure, exact floors, stale or inconsistent samples and sudden burst', () => {
+  const other = task('elsewhere', 1, 'other');
+  const plan = forecast([row(4), row(42, 0, 'other')], [...tasks, other], { now });
+  assert.deepEqual(plan.pause, ['fast', 'slow']);
+  assert.equal(decide(row(5)).reports[0].emergency, false);
+  assert.equal(decide(row(10)).reports[0].emergency, false);
+  assert.equal(decide(row(5.1, 0.5)).reports[0].emergency, true);
+  assert.equal(decide({ ...row(30), files: 10000, freeFiles: 0 }).reports[0].emergency, true);
+  assert.equal(decide({ ...row(21), peak: 17 * GB }).reports[0].emergency, true);
+  for (const bad of [{ free: NaN }, { free: -1 }, { at: 1 }, { at: now + 1 }, { total: 10 }]) {
+    const check = decide({ ...row(30), ...bad });
+    assert.equal(check.ready, false);
+    assert.deepEqual(check.pause, []);
+  }
+  assert.throws(() => policy({ HIVE_MIND_PRESSURE_WARN_GB: '4' }));
+});
+test('one automatic unpause only after stable relief, with no assumed RAM release', () => {
+  const paused = [...tasks.map(t => ({ ...t, paused: true, automatic: true })), { ...task('manual', 0), paused: true }];
+  for (const opts of [{ stable: false }, { stable: true, hold: true }, { stable: true, incomplete: true }]) assert.equal(decide(row(30), paused, opts).resume, undefined);
+  assert.equal(decide(row(20), paused, { stable: true }).resume, undefined);
+  assert.equal(decide(row(21), paused, { stable: true }).resume, 'slow');
+  assert.equal(decide(row(21, 1.5), paused, { stable: true }).resume, undefined);
+  const plan = decide({ ...row(1.2, 0.1), kind: 'memory' });
+  assert.equal(plan.ready, false);
+  assert.match(plan.alerts.join(), /retain RAM/);
+});
+test('monotonic windows distinguish cleanup, rising use and resets', () => {
+  const samples = [
+    { time: 0, bytes: 200 },
+    { time: 30000, bytes: 250 },
+    { time: 60000, bytes: 300 },
+  ];
+  assert.equal(trend(samples).rate, 100);
+  assert.equal(trend(samples, 'bytes', -1).rate, 0);
+  assert.equal(trend([...samples, { time: 61000, bytes: 0 }]).rate, 0);
+  assert.equal(trend([...samples, { time: 1000, bytes: 999 }]).rate, 0);
+});
+test('never signal a replacement or after cancellation, require immutable postcondition', async () => {
+  const target = { containerId: 'a'.repeat(64), name: 'session', execution: 'execution' };
+  const history = [];
+  let state = 'running',
+    started = '2026-12-31T10:00:00Z';
+  const options = {
+    current: () => true,
+    persist: async outcome => history.push(outcome),
+    read: async ([action]) => {
+      if (action === 'inspect') return JSON.stringify([target.containerId, '/session', 'execution', started, state]);
+      history.push(action);
+      state = 'paused';
+      return target.containerId;
+    },
+  };
+  await change(target, true, options);
+  assert.deepEqual(history, ['pending', 'pause', 'confirmed']);
+  started = '2026-12-31T11:00:00Z';
+  await assert.rejects(change(target, false, options), /identity changed/);
+  await assert.rejects(change({ ...target, started: null }, false, { ...options, current: () => false }), /state changed/);
+  assert.equal(history.length, 3);
+});
+test('controller samples managed work, warns on pressure and durably respects administrator holds', async () => {
+  const records = { operator: { hold: true } };
+  let time = 0;
+  const sessionInfo = { executionUuid: 'example', isolationBackend: 'docker', observedContainerId: 'b'.repeat(64) };
+  const calls = [];
+  const tick = controller({
+    signal: new AbortController().signal,
+    clock: () => time,
+    now: () => time,
+    sessions: () => [{ sessionName: 'eligible', sessionInfo }],
+    stats: async () => new Map(),
+    collect: async () => ({ host: 'test', rows: [{ ...row(4), at: time }], gaps: [] }),
+    read: async name => records[name],
+    save: async (name, value) => {
+      records[name] = value;
+    },
+    pause: async id => {
+      calls.push(id);
+      return { success: true };
+    },
+  });
+  await tick();
+  assert.deepEqual(calls, ['eligible']);
+  assert.equal(records.current.ready, false);
+  assert.equal(records.current.hold, true);
+});
+test('hold, expired samples and allocated bytes apply to the same admission lease', async t => {
+  const previous = process.env.HIVE_MIND_STATE_DIR;
+  const dir = await mkdtemp(join(tmpdir(), 'capacity-'));
+  process.env.HIVE_MIND_STATE_DIR = dir;
+  t.after(async () => {
+    if (previous) process.env.HIVE_MIND_STATE_DIR = previous;
+    else delete process.env.HIVE_MIND_STATE_DIR;
+    await rm(dir, { recursive: true, force: true });
+  });
+  const state = { reports: [{ ...row(23), peak: 0, at: Date.now() }], config: policy(), at: Date.now(), ready: true, stable: true };
+  await saveState('current', state);
+  assert.equal(await barrier(), null);
+  assert.match(await barrier({ extra: 15 * GB }), /Insufficient/);
+  await withCapacity({}, () => withCapacity({}, async () => {}));
+  await saveState('operator', { hold: true });
+  await assert.rejects(
+    withCapacity({}, async () => {}),
+    /hold/
+  );
+  await saveState('operator', { hold: false });
+  await saveState('current', { ...state, at: 1 });
+  assert.match(await barrier(), /fresh/);
+});

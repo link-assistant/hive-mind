@@ -1,0 +1,81 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { join } from 'node:path';
+import { resolveBotStateDir } from '../lib/sessions/store.mjs';
+import { withStateLock } from '../lib/runtime/state-lock.mjs';
+import { readBoundedFile } from '../hive-manager/lib/files.mjs';
+import { writeEvidence } from '../recovery/evidence-file.mjs';
+import { GB } from './policy.mjs';
+
+const reservation = new AsyncLocalStorage();
+export const directory = () => join(resolveBotStateDir(), 'pressure');
+
+export async function readState(name) {
+  const path = join(directory(), name + '.json');
+  const { lstat } = await import('node:fs/promises');
+  const exists = await lstat(path).catch(error => {
+    if (error.code !== 'ENOENT') throw error;
+  });
+  if (!exists) return null;
+  return JSON.parse(await readBoundedFile(path, 512 * 1024, 'pressure state', { noFollow: true }));
+}
+
+export const saveState = (name, value) => writeEvidence(directory(), name + '.json', value);
+
+export async function barrier({ recovery = false, extra = 0 } = {}) {
+  const [state, operator, allocation] = await Promise.all([readState('current'), readState('operator'), readState('allocation')]);
+  if (operator?.hold) return 'Administrator hold. Check hive-manager pressure status.';
+  if (!state && !process.env.HIVE_MIND_METRICS_CLIENT && !process.env.HIVE_MIND_PRESSURE_REQUIRED) return null;
+  if (!state?.reports?.length || !(Date.now() >= state.at && Date.now() - state.at <= 15000)) return 'Waiting for fresh capacity measurements.';
+  if (allocation && state.reports.some(row => row.at <= allocation.at)) return 'Waiting for a sample after the last allocation.';
+  if (!state.ready || (recovery && !state.stable)) return 'Waiting for stable disk and RAM headroom.';
+  for (const report of state.reports) {
+    if (!(Date.now() - report.at <= 15000 && Date.now() >= report.at)) return 'Waiting for fresh capacity measurements.';
+    if (report.kind === 'disk' && !(report.free - Math.max(report.peak, report.rate * state.config.horizon) - Math.max(extra, state.config.startup) > state.config.warn && (!recovery || report.free > state.config.resume))) return 'Insufficient physical storage for this allocation.';
+  }
+  return null;
+}
+
+export async function requireCapacity(options) {
+  const reason = await barrier(options);
+  if (reason) throw Object.assign(new Error(reason), { code: 'EAGAIN', capacity: true });
+}
+
+// The outer launch owns its nested database preparation. Keep the sampler
+// outside this lock so fresh evidence can arrive during a long allocation.
+export async function withCapacity(options, operation) {
+  const check = async () => {
+    await requireCapacity(options);
+    return operation();
+  };
+  if (reservation.getStore()) return check();
+  if (!process.env.HIVE_MIND_PRESSURE_REQUIRED && !process.env.HIVE_MIND_METRICS_CLIENT && !(await readState('current'))) return check();
+  return withStateLock(
+    'capacity',
+    () =>
+      reservation.run(true, async () => {
+        await requireCapacity(options);
+        try {
+          return await operation();
+        } finally {
+          await saveState('allocation', { at: Date.now() }).catch(() => console.warn('[capacity] Allocation time unavailable'));
+        }
+      }),
+    { mode: 'pid', timeoutMs: 30000, heartbeatMs: 5000 }
+  );
+}
+
+export function describe(state, detailed = false, now = Date.now()) {
+  if (!state) return '';
+  const rows = state.reports.filter(row => detailed || row.predicted || row.emergency);
+  const text = rows.slice(0, 8).map(row => row.id + ' ' + (row.free / GB).toFixed(2) + ' GB free · ' + (row.rate / GB).toFixed(3) + ' GB/min · ' + (row.minutes == null ? 'flat' : row.minutes.toFixed(1) + ' min to ' + row.threshold / GB + ' GB') + ' · ' + Math.ceil((now - row.at) / 1000) + 's old · ' + row.confidence);
+  if (!state.ready || detailed) text.push(state.hold ? 'Administrator hold' : state.ready ? 'Capacity available' : 'Waiting for capacity. Check hive-manager pressure status.');
+  if (state.pause.length)
+    text.push(
+      'Pause ' +
+        state.pause
+          .slice(0, 6)
+          .map(id => id.slice(0, 8))
+          .join(', ')
+    );
+  return [...text, ...state.alerts.slice(0, 4)].join('\n');
+}

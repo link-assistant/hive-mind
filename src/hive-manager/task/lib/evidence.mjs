@@ -210,6 +210,7 @@ export function summarizeTaskEvidence({ available, bounded, text = '', initialLi
   const githubRetries = output.filter(line => /\bgh (?:pr|issue|api|run)\b.{0,300}retrying/i.test(line)).length;
   const httpFallbacks = output.filter(line => /falling back to (?:http|https)/i.test(line)).length;
   const progressIncomplete = !solverSuccess && lines.some(line => line.startsWith('[HIVE-MIND SOLVE]'));
+  if (attempt.exitCode === 0 && progressIncomplete) launch.incompleteEvidence = true;
   const repeatedToolCalls = repeatedCount(text, /"type"\s*:\s*"mcp_tool_call"[^\n]{0,200}?("server"\s*:\s*"[^"\n]{1,100}"[^\n]{0,100}?"tool"\s*:\s*"[^"\n]{1,200}"[^\n]{0,100}?"arguments"\s*:\s*\{[^{}\n]{0,300}\})/g, 20);
   const repeatedMessages = repeatedCount(text, /"type"\s*:\s*"(?:agent_message|text)"[^\n]{0,200}?"text"\s*:\s*"((?:[^"\\\n]|\\.){1,300})"/g, 10);
   return { available, bounded, signature, ...launch, ...(child && { child }), ...(hasCodexUpdateFailure(text) && { codexUpdateFailed: true }), turns, noChanges, ...(providerRetries && { providerRetries }), ...(solverSuccess && { solverSuccess, incompleteEvidence: true }), ...(failedCommands && { failedCommands }), ...(githubRetryExhaustions && { githubRetryExhaustions }), ...(githubRetries && { githubRetries }), ...(httpFallbacks && { httpFallbacks }), possibleFalseSuccess: attempt.exitCode === 0 && (noChanges || progressIncomplete), retries, reconnects, repeatedCommands, repeatedToolCalls, repeatedMessages };

@@ -105,7 +105,10 @@ export async function attemptEvidence(task, attempts, attempt, maxBytes) {
   if (decision) {
     result.solveDecision = decision;
     const linked = result.prUrl || attempt.prUrl || task.prUrl || (context?.type === 'pull' && task.url);
-    if (attempt.exitCode === 0 && !result.noChanges && !decision.developmentLogIncomplete && !decision.publicationIncomplete && decision.decision === 'success' && ['merged', 'auto-merged', 'mergeable'].includes(decision.reason) && decision.checkedHeadSha && linked === decision.prUrl) {
+    // A PR merged during the run clears the solver's earlier no-change
+    // verdict. Preserve the warning and require a matching merge receipt.
+    const resolved = !result.noChanges || ['merged', 'auto-merged'].includes(decision.reason);
+    if (attempt.exitCode === 0 && resolved && !decision.developmentLogIncomplete && !decision.publicationIncomplete && decision.decision === 'success' && ['merged', 'auto-merged', 'mergeable'].includes(decision.reason) && decision.checkedHeadSha && linked === decision.prUrl) {
       delete result.incompleteEvidence;
       result.confirmedSuccess = true;
       result.possibleFalseSuccess = false;
@@ -114,7 +117,7 @@ export async function attemptEvidence(task, attempts, attempt, maxBytes) {
       result.decisionConflict = true;
     }
   }
-  if (attempt.exitCode === 0 && !result.confirmedSuccess && !result.noChanges && (!result.available || result.possibleFalseSuccess || decision)) result.incompleteEvidence = true;
+  if (attempt.exitCode === 0 && !result.confirmedSuccess && (!result.available || decision)) result.incompleteEvidence = true;
   return result;
 }
 

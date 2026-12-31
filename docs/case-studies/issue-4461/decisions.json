@@ -1379,9 +1379,9 @@
     "test": "tests/issue-4461-notices.test.mjs"
   },
   "src/hive-manager/task/lib/evidence.mjs": {
-    "digest": "1f05bab92aebf06a69608e9e",
-    "reason": "Treat a terminal solver log as an observation. Missing independent proof stays incomplete even on exit zero.",
-    "test": "tests/recovery-4446.test.mjs"
+    "digest": "f833df365cab74229cdcb13e",
+    "reason": "Treat a terminal solver log as an observation. Missing independent proof stays incomplete even on exit zero. An executing or truncated solve marker on zero exit leaves missing decision evidence even alongside a no-change warning.",
+    "test": "tests/issue-4461-terminal.test.mjs"
   },
   "src/hive-manager/task/lib/incident-audit.mjs": {
     "digest": "6c007b848834b8ae6f8cb5fe",
@@ -1404,9 +1404,9 @@
     "test": "tests/hive-manager-4132.test.mjs"
   },
   "src/hive-manager/task/lib/inspection.mjs": {
-    "digest": "fa25d09f8657027e59a49db7",
-    "reason": "Only promote an observed success after a matching decision receipt. Unreadable or mismatched evidence stays incomplete. Refuse contradictory current and historical attempt identities before selecting log offsets, grouping or publishing. Missing attempt numbers require repair of the input evidence. Consult the matching attempt receipt during grouping as well as inspection so a prior child failure cannot displace a merge decision. An incomplete log receipt cannot confirm full success. Do not confirm overall success from the watcher when the development log failed.",
-    "test": "tests/issue-4461-attachment-coverage.test.mjs"
+    "digest": "12e0f969a00900fbc867f09b",
+    "reason": "Only promote an observed success after a matching decision receipt. Unreadable or mismatched evidence stays incomplete. Refuse contradictory current and historical attempt identities before selecting log offsets, grouping or publishing. Missing attempt numbers require repair of the input evidence. Consult the matching attempt receipt during grouping as well as inspection so a prior child failure cannot displace a merge decision. An incomplete log receipt cannot confirm full success. Do not confirm overall success from the watcher when the development log failed. Keep a no-change warning and require a matching merged decision with a checked head to clear it. A later provider state or mergeable decision cannot clear it.",
+    "test": "tests/issue-4461-terminal.test.mjs"
   },
   "src/hive-manager/task/lib/launch-failures.mjs": {
     "digest": "3268619d12dfccafbaa64499",

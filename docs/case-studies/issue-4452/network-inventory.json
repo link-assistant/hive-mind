@@ -246,7 +246,7 @@
   "src/hive-manager/task/lib/incident-audit.mjs": "ab1536a10f4c42db agent=1 bot=4 dependency=2 identity=3 image=2 process=1 telemetry=1",
   "src/hive-manager/task/lib/incident-batch.mjs": "79cc1e353c22b1d3 agent=2 automation=1 dependency=1 manager=4",
   "src/hive-manager/task/lib/incident-routes.mjs": "727b7e52f4eeed43 image=1 manager=1",
-  "src/hive-manager/task/lib/inspection.mjs": "a5e70edacda8b61d identity=1 manager=1",
+  "src/hive-manager/task/lib/inspection.mjs": "edddae9d244ebbdc identity=1 manager=1",
   "src/hive-manager/task/lib/launch-failures.mjs": "99b7ecfa5fc31773 image=1",
   "src/hive-manager/task/lib/pending-launch.mjs": "1ae52f4ba7c591b2 dependency=4 image=4 process=3",
   "src/hive-manager/task/lib/probe-health.mjs": "1aee99ec82e64202 identity=1",

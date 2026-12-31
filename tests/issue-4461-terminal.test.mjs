@@ -158,3 +158,37 @@ test('a successful merge decision survives failed final publication without conf
   assert.ok(!report.confirmedSuccess);
   assert.equal(report.incompleteEvidence, true);
 });
+
+for (const [execution, number] of [
+  ['e87b923f', 2],
+  ['42bca8c4', 4],
+]) {
+  test(execution + ' stays unverified after a truncated executing marker, restart and later merge', async t => {
+    const { task, evidence } = await fixture(t);
+    const url = 'https://github.com/example/repo/pull/' + number;
+    await writeFile(task.logPath, '[HIVE-MIND SOLVE] {"phase":"executing"}\n[HIVE-MIND SOLVE] {"phase":"finished","dec');
+    const report = await evidence({ uuid: execution, prUrl: url, prState: 'MERGED' });
+    assert.equal(report.incompleteEvidence, true);
+    assert.ok(!report.confirmedSuccess && !report.solveDecision);
+    beginDecision({});
+    assert.equal((await evidence({ uuid: execution, prUrl: url })).incompleteEvidence, true);
+  });
+}
+
+test('an earlier no-change warning survives a verified short merged decision without invalidating it', async t => {
+  const { task, evidence } = await fixture(t);
+  await writeFile(task.logPath, 'No changes were produced by this session\n[HIVE-MIND SOLVE] {"phase":"executing"}');
+  const missing = await evidence({ prUrl });
+  assert.equal(missing.incompleteEvidence, true);
+  await persistDecision(result);
+  assert.ok(!(await evidence({ prUrl })).confirmedSuccess);
+  await persistDecision({ ...result, reason: 'merged' });
+  beginDecision({});
+  const report = await evidence({ prUrl });
+  assert.equal(report.noChanges, true);
+  assert.equal(report.confirmedSuccess, true);
+  assert.equal(report.possibleFalseSuccess, false);
+  assert.equal(report.solveDecision.reason, 'merged');
+  assert.equal(report.solveDecision.logCommentId, undefined);
+  assert.equal(report.turns, 0);
+});

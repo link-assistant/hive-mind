@@ -235,3 +235,39 @@ test('collection exposes safe scope and forwarding conflicts without copying pat
   );
   assert.doesNotMatch(JSON.stringify(info), /private/);
 });
+
+test('collection refuses history views, changed schemas, linked rollouts and foreign identities', async t => {
+  const { inspectCodexParents } = await import('../src/hive-manager/task/lib/codex-agents.mjs');
+  const { DatabaseSync } = await import('node:sqlite');
+  const { symlink, unlink } = await import('node:fs/promises');
+  const { root, baseCodexHome } = await fixture(t);
+  const id = '01a2c990-7900-7862-9043-14897c5b384c';
+  const dbDir = join(baseCodexHome, '.hive-mind-sqlite');
+  const dir = join(baseCodexHome, 'sessions', '2026', '12', '31');
+  await mkdir(dbDir);
+  await mkdir(dir, { recursive: true });
+  const file = join(dir, 'rollout-2026-12-31T01-10-00-' + id + '.jsonl');
+  const rows = [
+    { type: 'session_meta', payload: { id } },
+    { type: 'response_item', payload: { type: 'function_call', name: 'spawn_agent', call_id: 'private' } },
+  ]
+    .map(x => JSON.stringify(x) + '\n')
+    .join('');
+  const collect = async () => (await inspectCodexParents([id], { limit: 256 }, { home: root }))[0];
+  const db = new DatabaseSync(join(dbDir, 'state_5.sqlite'));
+  t.after(() => db.close());
+  db.exec('CREATE TABLE threads (id TEXT, rollout_path TEXT); CREATE TABLE edges (parent_thread_id TEXT, child_thread_id TEXT,status TEXT); CREATE VIEW thread_spawn_edges AS SELECT * FROM edges');
+  db.prepare('INSERT INTO threads VALUES (?,?)').run(id, file);
+  await writeFile(file, rows);
+  assert.equal((await collect()).coverage, 'unknown');
+  db.exec('DROP VIEW thread_spawn_edges; ALTER TABLE edges RENAME TO thread_spawn_edges');
+  assert.equal((await collect()).attempts, 1);
+  await writeFile(file, rows.replace(id, 'other'));
+  assert.equal((await collect()).coverage, 'unknown');
+  await unlink(file);
+  await writeFile(join(root, 'private'), rows);
+  await symlink(join(root, 'private'), file);
+  assert.equal((await collect()).coverage, 'unknown');
+  db.exec('ALTER TABLE threads DROP COLUMN rollout_path');
+  assert.equal((await collect()).coverage, 'unknown');
+});

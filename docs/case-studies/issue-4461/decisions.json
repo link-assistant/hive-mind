@@ -1890,7 +1890,7 @@
     "test": "tests/issue-4461-actions.test.mjs"
   },
   "src/hive-manager/task/lib/codex-agents.mjs": {
-    "digest": "7ef8cf7d8bf5ce4a1f77b053",
+    "digest": "a632d16e5acc11943b35d882",
     "reason": "Collect only structured worker limits and local native observations. Missing or inconsistent history cannot prove zero activity.",
     "test": "tests/issue-4452-codex-agents.test.mjs"
   },

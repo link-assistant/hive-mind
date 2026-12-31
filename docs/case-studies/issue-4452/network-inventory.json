@@ -244,7 +244,7 @@
   "src/hive-manager/task/control.mjs": "ad5c2adb3dc64198 dependency=2 http=1 identity=5 manager=2 process=3",
   "src/hive-manager/task/health.mjs": "5ef589fae812db98 bot=2 dependency=4 identity=9 image=4 manager=1 process=2",
   "src/hive-manager/task/lib/action-evidence.mjs": "f6d1084f84e8fc13 agent=1 identity=1 package=1 process=2",
-  "src/hive-manager/task/lib/codex-agents.mjs": "7521db72611138ba agent=1 dependency=5 image=2 process=5",
+  "src/hive-manager/task/lib/codex-agents.mjs": "583e9ded7f65b386 agent=1 dependency=5 image=3 process=5",
   "src/hive-manager/task/lib/correlated-events.mjs": "d318faaac63cff31 bot=7 dependency=2 process=5",
   "src/hive-manager/task/lib/evidence.mjs": "837fa8729d5241b6 agent=2 automation=2 dependency=2 hosting=4 process=1",
   "src/hive-manager/task/lib/incident-audit.mjs": "ab1536a10f4c42db agent=1 bot=4 dependency=2 identity=3 image=2 process=1 telemetry=1",

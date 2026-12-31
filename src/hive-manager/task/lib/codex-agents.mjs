@@ -124,13 +124,15 @@ async function fromHistory(base, dir, id, policy, live) {
   const db = new DatabaseSync(file, { readOnly: true });
   let path, edges;
   try {
-    db.exec('BEGIN');
+    // Ignore executable schema objects and fail closed on shape changes.
+    db.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; BEGIN');
+    if (db.prepare("SELECT count(*) AS n FROM sqlite_schema WHERE type='table' AND name IN ('threads','thread_spawn_edges') AND sql NOT LIKE 'CREATE VIRTUAL%'").get().n !== 2) return;
     path = db.prepare('SELECT rollout_path FROM threads WHERE id=?').get(id)?.rollout_path;
     edges = db.prepare('SELECT child_thread_id,status FROM thread_spawn_edges WHERE parent_thread_id=? LIMIT 4097').all(id);
   } finally {
     db.close();
   }
-  if (!path || !basename(path).endsWith('-' + id + '.jsonl') || edges.length > 4096) return;
+  if (typeof path !== 'string' || !basename(path).endsWith('-' + id + '.jsonl') || edges.length > 4096) return;
   const relative = /(?:^|\/)(sessions\/\d{4}\/\d{2}\/\d{2}|archived_sessions)\/(rollout-[\dT:-]+-[a-f0-9-]+\.jsonl)$/u.exec(path);
   if (!relative) return;
   const local = join(base, relative[1], relative[2]);
@@ -138,7 +140,9 @@ async function fromHistory(base, dir, id, policy, live) {
   const activity = agentActivity(id, edges, policy, live);
   const handle = await open(local, constants.O_NOFOLLOW | constants.O_RDONLY | constants.O_NONBLOCK);
   try {
-    const size = (await handle.stat()).size;
+    const info = await handle.stat();
+    if (!info.isFile() || info.uid !== process.getuid() || info.nlink !== 1) return;
+    const size = info.size;
     const bound = 128 * 1024 * 1024;
     if (!size) return;
     let line = '',

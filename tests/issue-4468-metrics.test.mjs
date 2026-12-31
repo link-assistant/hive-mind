@@ -47,3 +47,19 @@ test('mutual TLS, pinned identity, bounded history and reconnect', { timeout: 30
   assert.equal((await requestMetrics(client, true))[0].host, 'expected');
   assert.equal((await requestMetrics(client)).sequence, 1);
 });
+
+test('Darwin handles disabled swap, addressless interfaces, counters and missing columns', async () => {
+  const { swap, interfaces, transfers } = await import('../src/host-metrics/darwin.mjs');
+  assert.deepEqual(swap('total = 0.00M used = 0.00M free = 0.00M'), { totalBytes: 0, availableBytes: 0 });
+  assert.equal(swap('total = 1G free = 100.25M').availableBytes, 100.25 * 2 ** 20);
+  assert.throws(() => swap('total = 0.00M'));
+  const header = 'Name Mtu Network Address Ipkts Ierrs Ibytes Opkts Oerrs Obytes Coll Drop';
+  const data = 'en0 1500 <Link#4> 123 4 101 98 5 102 0 3';
+  assert.deepEqual(interfaces([header, data, data.replace('<Link#4>', 'local')].join('\n')), [{ device: 'en0', rxBytes: 101, txBytes: 102, errors: 9, drops: 3 }]);
+  assert.throws(() => interfaces(header.replace('Drop', 'Other') + '\n' + data));
+  assert.deepEqual(transfers('disk0 disk1\nKB/t xfrs MB KB/t xfrs MB\n12.00 123 1.50 0 0 0'), [
+    { device: 'disk0', transferBytes: 1.5 * 2 ** 20 },
+    { device: 'disk1', transferBytes: 0 },
+  ]);
+  assert.throws(() => transfers('disk0\nKB/t tps MB/s\n12.00 123 1.50'));
+});

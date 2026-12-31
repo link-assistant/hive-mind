@@ -1,3 +1,4 @@
+import { darwinCounters } from './darwin.mjs';
 import { stat, statfs } from 'node:fs/promises';
 import { performance } from 'node:perf_hooks';
 import { tmpdir, homedir } from 'node:os';
@@ -73,6 +74,12 @@ export async function sample({ host, paths = {}, gpu }, sequence, previous, io =
       if (!Number.isFinite(value)) throw new Error('Missing pressure');
       return value;
     };
+  if (process.platform === 'darwin') {
+    delete collect.memoryPressure;
+    delete collect.ioPressure;
+    gaps.push('ioPressure');
+    Object.assign(collect, darwinCounters(io));
+  }
   if (gpu) collect.gpu = async () => gpuCounters(await io.command('/usr/bin/nvidia-smi', '--query-gpu=index,utilization.gpu,memory.total,memory.used', '--format=csv,noheader,nounits'));
   else gaps.push('gpu');
   await Promise.all(

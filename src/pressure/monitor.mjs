@@ -39,10 +39,10 @@ export async function measure() {
       const disk = snapshotMetric(snapshot, 'disk');
       const memory = snapshotMetric(snapshot, 'memory');
       host = remote ? snapshot.host : 'host';
-      if (remote && (!snapshot.volumes.length || snapshot.gaps.some(key => !key.endsWith('.inodes') && !['gpu', 'cpu', 'io', 'network', 'memoryPressure', 'ioPressure', 'swap'].includes(key)))) incomplete = true;
+      if (remote && (!snapshot.volumes.length || snapshot.gaps.some(key => !key.endsWith('.inodes') && !['gpu', 'cpu', 'io', 'network', 'memoryPressure', 'memoryPressureLevel', 'ioPressure', 'swap'].includes(key)))) incomplete = true;
       for (const volume of snapshot.volumes || [{ ...disk, id: 'disk' }]) add('host-' + volume.id, 'disk', volume, snapshot.timestamp);
       add('host-ram', 'memory', memory, snapshot.timestamp);
-      busy = snapshot.memoryPressure > 10 || snapshot.ioPressure > 25 || snapshot.cpu?.psi > 50;
+      busy = snapshot.memoryPressureLevel > 1 || snapshot.memoryPressure > 10 || snapshot.ioPressure > 25 || snapshot.cpu?.psi > 50;
     } catch {
       gaps.push('physical host');
       incomplete ||= Boolean(process.env.HIVE_MIND_METRICS_CLIENT || process.env.HIVE_MIND_PRESSURE_REQUIRED);

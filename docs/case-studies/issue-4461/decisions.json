@@ -2148,6 +2148,11 @@
     "reason": "Each failed probe has an explicit warning. Read counters independently so a partial sample cannot authorize admission for missing metrics. Atomically replace the snapshot and reject container execution. #4468 Reject stale, public or untrusted host readings. Preserve independent capacity and report missing counters.",
     "test": "tests/issue-4468-metrics.test.mjs"
   },
+  "src/host-metrics/darwin.mjs": {
+    "digest": "d534c2247f8e72836018b58b",
+    "reason": " #4468 Reject stale, public or untrusted host readings. Preserve independent capacity and report missing counters.",
+    "test": "tests/issue-4468-metrics.test.mjs"
+  },
   "src/host-metrics/manage.mjs": {
     "digest": "5ed165a0f95d2f826ef19903",
     "reason": " #4468 Reject stale, public or untrusted host readings. Preserve independent capacity and report missing counters.",
@@ -2159,7 +2164,7 @@
     "test": "tests/issue-4468-metrics.test.mjs"
   },
   "src/host-metrics/sample.mjs": {
-    "digest": "f73266aeec4c1b506b493073",
+    "digest": "685e27fb760eb187a257b01a",
     "reason": " #4468 Reject stale, public or untrusted host readings. Preserve independent capacity and report missing counters.",
     "test": "tests/issue-4468-metrics.test.mjs"
   },
@@ -6380,7 +6385,7 @@
     "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/pressure/monitor.mjs": {
-    "digest": "e892ae8a32a802f153794be8",
+    "digest": "d8bb4a9a4416a00717cc59d9",
     "reason": " #4468 Keep capacity deferrals pending, rank eligible attempts and require fresh measurements and worker activity before advancing.",
     "test": "tests/issue-4468-pressure.test.mjs"
   },

@@ -1707,9 +1707,9 @@
     "test": "tests/hive-manager-backup-4133.test.mjs"
   },
   "src/hive-manager/cli.sh": {
-    "digest": "16ac426d41c59bbe48847292",
-    "reason": "Read the bundled command as a literal heredoc for macOS Bash 3.2, tolerating EOF with no NUL. Keep host snapshots distinct from Docker storage and local fallbacks. Missing samples cannot establish admission on another filesystem. Allow preservation of stopped exit-zero tasks. Retain generation, archive, checkpoint and execution checks before explicit removal. Automatic rollback requires the unique trial ID in the locked rollout journal. A stale or lost reply cannot undo an operator update. Manual rollback still accepts earlier journals. #4468 Reject stale, public or untrusted host readings. Preserve independent capacity and report missing counters.",
-    "test": "tests/issue-4468-metrics.test.mjs"
+    "digest": "d593258e2e8a78d604dac6b2",
+    "reason": "Read the bundled command as a literal heredoc for macOS Bash 3.2, tolerating EOF with no NUL. Keep host snapshots distinct from Docker storage and local fallbacks. Missing samples cannot establish admission on another filesystem. Allow preservation of stopped exit-zero tasks. Retain generation, archive, checkpoint and execution checks before explicit removal. Automatic rollback requires the unique trial ID in the locked rollout journal. A stale or lost reply cannot undo an operator update. Manual rollback still accepts earlier journals. #4468 Keep an interrupted container when its preserved checkout conflicts with the live PR head or remote evidence cannot be verified.",
+    "test": "tests/issue-4468-terminal.test.mjs"
   },
   "src/hive-manager/empty-gemini.mjs": {
     "digest": "176d3dd28a6f01479e7386be",
@@ -1914,6 +1914,11 @@
     "reason": "Classify only the same process generation over a positive sample interval. Unknown counters never prove a stall. Recheck command, start ticks and unchanged I/O before explicit SIGTERM. The terminated field records the signal target and cannot prove process exit.",
     "test": "tests/hive-manager-4095.test.mjs"
   },
+  "src/hive-manager/task/cleanup-review.mjs": {
+    "digest": "45a5783fb6db347ad4e759d1",
+    "reason": " #4468 Keep an interrupted container when its preserved checkout conflicts with the live PR head or remote evidence cannot be verified.",
+    "test": "tests/issue-4468-terminal.test.mjs"
+  },
   "src/hive-manager/task/control.mjs": {
     "digest": "d31448665f92bcb184b788b1",
     "reason": "Reject ambiguous alias stops before dispatch. Require an exact action, target, UUID and status from start-command. Cancellation of a pending recovery is distinct from signal delivery. A missing or contradictory receipt requires status reconciliation without replay. Collect only structured worker limits and local native observations. Missing or inconsistent history cannot prove zero activity. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. Verify execution identity and replay the same durable stop intent across Docker controllers.",
@@ -2000,9 +2005,9 @@
     "test": "tests/hive-manager-4110.test.mjs"
   },
   "src/hive-manager/task/lib/session-evidence.mjs": {
-    "digest": "476480f827824ec973210e2a",
-    "reason": "Restrict the evidence join to scalar execution IDs. A different delivery session cannot replace the completion receipt. Preserve typed counters, reviewed outcomes and links on their own target. Label contradictory zero-exit memory hints separately. Keep only typed delivery and retry evidence for confirmed later merges.",
-    "test": "tests/issue-4452-merge.test.mjs"
+    "digest": "0be04709d5ea638221cb4ef3",
+    "reason": "Restrict the evidence join to scalar execution IDs. A different delivery session cannot replace the completion receipt. Preserve typed counters, reviewed outcomes and links on their own target. Label contradictory zero-exit memory hints separately. Keep only typed delivery and retry evidence for confirmed later merges. #4468 Keep an interrupted container when its preserved checkout conflicts with the live PR head or remote evidence cannot be verified.",
+    "test": "tests/issue-4468-terminal.test.mjs"
   },
   "src/hive-manager/task/lib/snapshot-space.mjs": {
     "digest": "54c8cdbe0bc1f6e98b518ae8",

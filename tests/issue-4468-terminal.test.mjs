@@ -114,3 +114,28 @@ test('wrong message receipts stay pending, stale retries cannot replace newer re
   assert.equal(sessionInfo.recoveryLifecycle.attempt, 2);
   assert.match(edits[0], /out of memory/);
 });
+
+import { verifyInterruptedCheckout } from '../src/hive-manager/task/cleanup-review.mjs';
+test('interrupted cleanup requires one clean checkpoint matching the live PR branch and head', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'checkpoint-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const sha = 'a'.repeat(40);
+  const report = { exitCode: 255, prUrl: 'https://github.com/example/repo/pull/21' };
+  const head = { ref: 'issue-test', sha };
+  const read = async args => {
+    assert.deepEqual(args, ['repos/example/repo/pulls/21']);
+    return { head, state: 'open', number: 21, html_url: report.prUrl };
+  };
+  await writeFile(join(directory, 'workspaces'), 'tmp/gh-issue-solver-1\n');
+  const inventory = 'Branch issue-test\nHEAD ' + sha + ' staged=0 unstaged=0 untracked=0\n';
+  const check = () => verifyInterruptedCheckout({ directory, report, read });
+  await writeFile(join(directory, 'inventory'), inventory);
+  assert.equal(await check(), sha);
+  head.sha = 'b'.repeat(40);
+  await assert.rejects(check, /Remote/);
+  head.sha = sha;
+  for (const changed of [inventory + 'Stash present\n', inventory.replace('staged=0', 'staged=1'), inventory.replace('issue-test', 'other')]) {
+    await writeFile(join(directory, 'inventory'), changed);
+    await assert.rejects(check);
+  }
+});

@@ -1284,3 +1284,17 @@ test('reported task removal requires a reviewed stopped container and JSON evide
   assert.match(body, /AI tool exit code 137/);
   assert.doesNotMatch(body, /secret/);
 });
+
+test('manager preview explains an interrupted Docker record without treating a completed turn as wrapper success', t => {
+  const { cwd, executable, run } = fixture(t);
+  const uuid = '40950000-0000-4000-a000-000000000001';
+  const id = 'a'.repeat(64);
+  const record = { uuid, status: 'executed', exitCode: 255, logPath: 'execution.log', stopRequestedByUser: true, endTime: '2026-12-31T16:26:13.945Z', options: { isolated: 'docker', containerId: id, exitEvidence: { daemonRestart: true } } };
+  writeFileSync(join(cwd, 'execution.log'), '{"type":"turn.completed"}\n');
+  executable('$', `if [[ $1 == --list ]]; then echo '${JSON.stringify({ executions: [record] })}'; else echo '${JSON.stringify(record)}'; fi`);
+  executable('docker', `[[ $2 == inspect ]]; echo '${id}|/task|exited|255|start|end|${uuid}|task'`);
+  const preview = run(['tasks', 'cleanup', uuid, '--reported']);
+  assert.equal(preview.status, 0, preview.stderr);
+  assert.match(preview.stdout, /Finish time unknown.*daemon-restart.*stop requested/);
+  assert.match(preview.stdout, /Completed agent turns observed 1.*wrapper completion unverified/);
+});

@@ -195,6 +195,7 @@ maintenance_spec() {
     audit-config) bin=hive-manager; module=hive-manager/audit-config.mjs ;;
     in-place) bin=hive-manager; module=hive-manager/maintenance/in-place.mjs ;;
     update-dependencies) bin=hive-manager; module=hive-manager/maintenance/update-dependencies.mjs ;;
+    task-cleanup-review) bin=hive-manager; module=hive-manager/task/cleanup-review.mjs ;;
     task-control) bin=hive-manager; module=hive-manager/task/control.mjs ;;
     task-list) bin=hive-manager; module=hive-manager/task/list.mjs ;;
     task-report) bin=hive-manager; module=hive-manager/task/report.mjs ;;
@@ -468,6 +469,8 @@ task_checkpoint() {
       export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null
       find . -mindepth 2 -name .git -prune -exec sh -ec "$3" sh {} +
       head=$(git rev-parse --verify HEAD)
+      printf "Branch %s\n" "$(git symbolic-ref --quiet --short HEAD || echo detached)" >&2
+      if git rev-parse --verify --quiet refs/stash >/dev/null; then printf "Stash present\n" >&2; fi
       git status --porcelain --untracked-files=all >"$HOME/status"
       staged=$(git diff --cached --name-only | wc -l)
       tracked=$(git diff --name-only | wc -l)
@@ -515,6 +518,9 @@ task_cleanup_reported() {
   digest=$(printf '%s\n' "$identity" | sha256sum) || return
   digest=sha256:${digest%% *}
   if [[ $# == 2 ]]; then
+    if [[ $identity == *"|$uuid|255|"* ]]; then
+      (run_maintenance task-cleanup-review "$uuid" "$container") || fail "Cannot verify the interrupted attempt."
+    fi
     printf 'Reported task %s. Stopped container %s requires a verified backup before removal.\n' "$uuid" "$container"
     printf 'To remove it, run hive-manager tasks cleanup %s --reported --apply %s\n' "$uuid" "$digest"
     return
@@ -612,6 +618,9 @@ task_cleanup_backed_up() {
     '$' --status "$execution" --output-format json | jq -e --arg uuid "$execution" '
       .uuid == $uuid and (.status=="executed" or .status=="failed") and (.paused != true)
     ' >/dev/null || fail "Execution active or unknown. Keep the stopped container."
+    if [[ $identity == *"|$execution|255|"* ]]; then
+      (run_maintenance task-cleanup-review "$execution" "$id" "$directory") || fail "Cannot verify the interrupted checkout."
+    fi
     [[ $(task_backup_identity "$id" "$execution") == "$identity" ]] || fail "Container changed before removal"
     docker container rm -- "$id"
   else

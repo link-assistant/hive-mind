@@ -372,9 +372,14 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
     updated.containerName = next;
     updated.containerFilesystemInheritedBytes = result.containerFilesystemInheritedBytes ?? info.containerFilesystemInheritedBytes;
     updated.explicitResumeLogStartBytes = info.explicitResumePending?.logStartBytes ?? null;
+    if (result.manager) {
+      updated.startTime = new Date(result.manager.started);
+      updated.observedContainerId = result.manager.containerId;
+      updated.recoveryLifecycle = { kind: 'container', manager: true, attempt: updated.stopResumeCount, startedAt: result.manager.started, lastReportedMs: 0 };
+    }
+    await persist(next, updated, sessionName);
     activeSessions.delete(sessionName);
     activeSessions.set(next, updated);
-    await persist(next, updated, sessionName);
     logEvent('session_explicitly_resumed', { sessionName, sessionId: next });
     return { success: true, sessionId: next };
   }
@@ -469,6 +474,12 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
     resumeStoppedSession,
     getDockerTaskControlState,
     stopTrackedDockerSession,
+    async adoptManagerResume(entry, receipt, runner, verbose) {
+      const { sessionName, sessionInfo: info } = entry;
+      const status = await runner.querySessionStatus(info.executionUuid, verbose);
+      if (activeSessions.get(sessionName) !== info || controlsInFlight.has(sessionName) || info.stopPending || info.stopRequestedByUser || info.stopDeliveredAt || info.paused || info.pausedBy || info.retainedForResume !== true || status.uuid !== receipt.execution || status.processIds?.containerId !== receipt.containerId || status.sessionName !== receipt.name || !(status.resumeCount > (info.stopResumeCount || 0))) return null;
+      return adopt(entry, { manager: receipt, sessionId: receipt.name, executionUuid: receipt.execution }, info.args);
+    },
     reconcileInterruptedResume,
   };
 }

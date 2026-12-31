@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { recordManagerResume } from '../recovery/manager-resume.mjs';
 import { once } from 'node:events';
 import { describe, readState, saveState, withCapacity } from './state.mjs';
 
@@ -10,10 +11,14 @@ if (['hold', 'release', 'inspect', 'status', 'plan', 'dry-run', 'verify'].includ
   else console.log(JSON.stringify({ state, operator, actions }));
 } else if (['unpause', 'resume', 'resume-all'].includes(action)) {
   const run = async () => {
+    if (action === 'resume' && args[1] === '--' && args[2]) await recordManagerResume(args[0]);
     const child = spawn('$', ['--' + action, ...args], { stdio: 'inherit' });
     const [code] = await once(child, 'exit');
     process.exitCode = code ?? 1;
   };
-  if (args.includes('--help') || args.includes('-h')) await run();
+  const separator = args.indexOf('--');
+  const flags = separator === -1 ? args : args.slice(0, separator);
+  // --resume-all only reattaches watchers, including during a capacity hold.
+  if (action === 'resume-all' || flags.includes('--help') || flags.includes('-h')) await run();
   else await withCapacity({ recovery: true }, run);
 } else throw new Error('Use pressure status, inspect, hold, release, plan, dry-run, verify, unpause or resume.');

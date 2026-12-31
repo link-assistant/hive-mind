@@ -66,6 +66,7 @@ import { detectFailedInPlaceStart } from '../kill/resume.start-failure.mjs';
 // Issue #2189: the handled latch + the memoized last-tool-session-id read that keep a completed session from replaying its whole completion pipeline on every poll.
 import { isCompletionHandled, markCompletionHandled, resolveCachedLastToolSessionId } from '../completion-state.mjs';
 import { scheduleMonitor } from './stop-watch.mjs';
+import { managerResume } from '../../../recovery/manager-resume.mjs';
 import { createSessionPauseControls, isSessionPaused } from '../pause.mjs';
 import { reportDockerPause } from '../../telegram/task-pause-display.mjs';
 import { createSessionRegistryQueries } from './queries.mjs';
@@ -625,6 +626,8 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
     }
   }
   if (sessionInfo.retainedForResume) {
+    const receipt = await managerResume(sessionInfo);
+    if (receipt && (await adoptManagerResume({ sessionName, sessionInfo }, receipt, options.isolationRunner || (await getIsolationRunner()), verbose))) return;
     if (sessionInfo.recoveryNotices?.length) await retryRecoveryNotices(sessionInfo, { ...options, persist: () => persistSessionSnapshot(sessionName, sessionInfo), verbose });
     if (sessionInfo.stopOutcome) {
       try {
@@ -1333,7 +1336,7 @@ const { hasActiveSessionForUrl, findStoppableSessionByUrl, hasActiveSessionForUr
 export { hasActiveSessionForUrl, findStoppableSessionByUrl, hasActiveSessionForUrlAsync, getRunningTrackedIsolationSessions, getRunningSessionItems, getSessionStats, findTrackedSessionByIdentifier };
 
 let checkStoppedSession;
-const { pauseTrackedSession, unpauseTrackedSession, resumeStoppedSession, getDockerTaskControlState, stopTrackedDockerSession, reconcileInterruptedResume } = createSessionPauseControls({
+const { pauseTrackedSession, unpauseTrackedSession, resumeStoppedSession, getDockerTaskControlState, stopTrackedDockerSession, reconcileInterruptedResume, adoptManagerResume } = createSessionPauseControls({
   activeSessions,
   sessionsInFlight,
   controlsInFlight: dockerControlsInFlight,

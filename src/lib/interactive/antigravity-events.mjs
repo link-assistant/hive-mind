@@ -14,6 +14,12 @@ export const createAntigravityEventHandler = ({ state, postComment, handleAssist
       if (step?.step_type === 'agent_response') {
         const key = step.step_index;
         const text = ((textByStep.get(key) || '') + (step.text_delta || '')).slice(0, 24_000);
+        if (['ERROR', 'FAILED', 'CANCELLED', 'CANCELED'].includes(step.state)) {
+          textByStep.delete(key);
+          await postComment(`## ❌ Antigravity response failed (\`${step.state}\`)`);
+          await processQueue();
+          return;
+        }
         if (step.state !== 'DONE') {
           textByStep.set(key, text);
           return;

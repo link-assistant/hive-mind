@@ -3341,8 +3341,8 @@
     "test": "tests/issue-4461-interactive-receipts.test.mjs"
   },
   "src/lib/github/comments/interactive-mode.shared.mjs": {
-    "digest": "c6e75b5db82bd7c4ddf95d47",
-    "reason": "Handle broken stdin and signal exits and reject overflows before parsing. Preserve split UTF-8 characters in both streams.",
+    "digest": "8b504544bbee5094eca8b3cb",
+    "reason": "Handle broken stdin and signal exits and reject overflows before parsing. Preserve split UTF-8 characters in both streams. Short encoded image fields are also redacted. A short non-image sentinel remains unchanged.",
     "test": "tests/issue-4461-interactive-receipts.test.mjs"
   },
   "src/lib/github/comments/recovery.mjs": {
@@ -4062,6 +4062,31 @@
     "reason": "Only descend into real subdirectories. Merge identical translations deterministically and reject conflicting keys or unreadable directories before publishing a partial catalogue.",
     "test": "tests/prompt-catalogues-3837.test.mjs"
   },
+  "src/lib/interactive/antigravity-events.mjs": {
+    "digest": "b6e52a8d2d6363c671edbf96",
+    "reason": "A terminal response failure discards only that step's accumulated deltas and reports failure through the shared queue. Failed tools already use a separate status and redact media.",
+    "test": "tests/issue-4461-interactive.test.mjs"
+  },
+  "src/lib/interactive/codex-events.mjs": {
+    "digest": "98332bb144fd1822f93276d9",
+    "reason": "The event formatter surfaces nonzero exit, signal and MCP errors even with a completed event. Arguments, nested errors and results strip image data. Comment delivery remains the queue's responsibility.",
+    "test": "tests/issue-4461-interactive.test.mjs"
+  },
+  "src/lib/interactive/image-render.mjs": {
+    "digest": "05d2135a96c388238ba50dc1",
+    "reason": "The renderer deduplicates on complete payload equality so equal-length images sharing headers survive. Failed uploads yield a visible metadata note and warning without raw errors. Do not retry ambiguous writes.",
+    "test": "tests/issue-4461-interactive.test.mjs"
+  },
+  "src/lib/interactive/mcp-status.mjs": {
+    "digest": "6b4491fb1aa0ec396cbdb1dd",
+    "reason": "Interactive MCP diagnostics accept deferred loading without claiming tools are present. Explicit failure wins over a connecting substring. No tool installation is triggered by the display.",
+    "test": "tests/issue-4461-interactive.test.mjs"
+  },
+  "src/lib/interactive/system-events.mjs": {
+    "digest": "3f0fa0e2ed1f5ff3165fcd8a",
+    "reason": "A failed queue flush restores processing ownership in finally and keeps the group available for finalization. Concurrent finalizers check group identity before editing. The comment layer verifies edit receipts.",
+    "test": "tests/issue-4461-interactive.test.mjs"
+  },
   "src/lib/limits/antigravity.mjs": {
     "digest": "cf9ac9a26b27a08ebaa2dd55",
     "reason": "A temporary transport interruption retains recent sign-in evidence, while missing binaries and explicit sign-out invalidate it. Only valid quota rows count for queue admission.",
@@ -4156,6 +4181,11 @@
     "digest": "ba495574fb815e51b599a7d6",
     "reason": "Per-log byte accounting ignores non-writes and warns once per threshold crossing, including a single large append spanning multiple thresholds. Reset on log rotation. Advisory only, never evidence of upload or disk availability.",
     "test": "tests/test-issue-2135-log-explosion.mjs"
+  },
+  "src/lib/logging/prompt-log.mjs": {
+    "digest": "5fb8906256908e56f9981f70",
+    "reason": "The prompt logger propagates sink errors. Frame extraction is optional for control and malformed frames and only includes actual text parts. Empty system prompts can be retained explicitly.",
+    "test": "tests/issue-4082-prompt-logging.test.mjs"
   },
   "src/lib/logging/sanitize-stream.mjs": {
     "digest": "06f58e32deb7d2bbc1b4fe10",

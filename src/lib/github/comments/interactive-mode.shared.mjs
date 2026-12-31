@@ -131,7 +131,7 @@ export const redactImageData = data => {
       if (out.type === 'image' && out.source && typeof out.source === 'object' && typeof out.source.data === 'string') {
         out.source = { ...out.source, data: placeholder(out.source.data.length) };
       }
-      if (out.type === 'image' && typeof out.data === 'string' && out.data.length > 64) {
+      if (out.type === 'image' && typeof out.data === 'string' && (out.mimeType || out.media_type || out.data.length > 64 || (out.data.length % 4 !== 1 && /^[A-Za-z0-9+_/-]+={0,2}$/.test(out.data)))) {
         out.data = placeholder(out.data.length);
       }
       if (out.file && typeof out.file === 'object' && typeof out.file.base64 === 'string') {

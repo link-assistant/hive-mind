@@ -28,7 +28,7 @@ export const formatInteractiveMcpServerStatus = server => {
   const status = String(server?.status || 'unknown').trim() || 'unknown';
   let displayStatus = status;
 
-  if (isConnectingMcpStatus(status)) {
+  if (isConnectingMcpStatus(status) && !isFailedMcpStatus(status)) {
     displayStatus = `${status} - connecting; tools load on demand via Tool Search`;
   } else if (isFailedMcpStatus(status)) {
     displayStatus = `${status} - MCP tools unavailable`;

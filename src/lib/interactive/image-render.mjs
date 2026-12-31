@@ -29,20 +29,16 @@ export { extractImagePayload, isImageNode };
  */
 export const collectImagePayloads = (...sources) => {
   const payloads = [];
-  const seen = new Set();
+  const seen = new Map();
   const add = node => {
     const payload = extractImagePayload(node);
     if (!payload) return;
-    const key = payload.base64.slice(0, 64) + ':' + payload.base64.length;
-    if (seen.has(key)) {
-      // Enrich an already-collected payload with size metadata if we now have it.
-      if (payload.originalSize) {
-        const existing = payloads.find(p => p.base64.slice(0, 64) + ':' + p.base64.length === key);
-        if (existing && !existing.originalSize) existing.originalSize = payload.originalSize;
-      }
+    const existing = seen.get(payload.base64);
+    if (existing) {
+      if (payload.originalSize && !existing.originalSize) existing.originalSize = payload.originalSize;
       return;
     }
-    seen.add(key);
+    seen.set(payload.base64, payload);
     payloads.push(payload);
   };
   const scan = source => {
@@ -101,8 +97,8 @@ export const createImageRenderer = (options = {}) => {
         if (uploader && typeof uploader.uploadImage === 'function') {
           url = await uploader.uploadImage({ base64: payload.base64, mediaType: payload.mediaType, name });
         }
-      } catch (err) {
-        if (verbose) await log(`⚠️ Interactive mode: image upload threw: ${err.message}`, { verbose: true });
+      } catch {
+        await log('⚠️ Interactive image upload unconfirmed. Only metadata will be displayed.', { level: 'warning' });
         url = null;
       }
       rendered.push({ url, mediaType: payload.mediaType, originalSize: payload.originalSize, name });

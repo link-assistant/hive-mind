@@ -143,8 +143,7 @@ jobs:
     # Run if: push event, OR changeset-check succeeded, OR changeset-check was skipped (docs-only PR)
     if: ${{ !cancelled() && (github.event_name == 'push' || needs.changeset-check.result == 'success' || needs.changeset-check.result == 'skipped') && (needs.detect-changes.outputs.mjs-changed == 'true' || needs.detect-changes.outputs.any-code-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true') }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with: { persist-credentials: false }
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -161,8 +160,7 @@ jobs:
     timeout-minutes: 15
     needs: [detect-changes]
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           # For PRs, fetch enough history to merge with base branch
@@ -247,8 +245,7 @@ jobs:
     # Run if: push event, OR changeset-check succeeded, OR changeset-check was skipped (docs-only PR)
     if: ${{ !cancelled() && (github.event_name == 'push' || needs.changeset-check.result == 'success' || needs.changeset-check.result == 'skipped') && (needs.detect-changes.outputs.mjs-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true') }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           # For PRs, fetch enough history to merge with base branch
@@ -355,7 +352,7 @@ jobs:
             ${{ runner.temp }}/feedback-lines-cleanup.json
   test-suites:
     needs: [detect-changes, source-lanes, github-integration]
-    if: always() && (needs.detect-changes.outputs.any-code-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true')
+    if: ${{ !cancelled() && (needs.detect-changes.outputs.any-code-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -507,8 +504,7 @@ jobs:
     # Only runs when helm chart, package.json, or workflow files changed (Issue #1436)
     if: ${{ !cancelled() && github.event_name == 'pull_request' && (needs.changeset-check.result == 'success' || needs.changeset-check.result == 'skipped') && (needs.detect-changes.outputs.helm-changed == 'true' || needs.detect-changes.outputs.package-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true') }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with: { persist-credentials: false, fetch-depth: 0 }
       - name: Install Helm
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
@@ -647,16 +643,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: linux/amd64
-            runner: ubuntu-24.04
-            cache_suffix: amd64
-          - platform: linux/arm64
-            runner: ubuntu-24.04-arm # Native ARM64, no QEMU. See: docs/case-studies/issue-998/
-            cache_suffix: arm64
+          - { platform: linux/amd64, runner: ubuntu-24.04, cache_suffix: amd64 }
+          - { platform: linux/arm64, runner: ubuntu-24.04-arm, cache_suffix: arm64 }
     runs-on: ${{ matrix.runner }}
-    permissions:
-      contents: read
-      packages: write
+    permissions: { contents: read, packages: write }
     env:
       REGISTRY: docker.io
       IMAGE_NAME: konard/hive-mind
@@ -664,8 +654,7 @@ jobs:
       digest-amd64: ${{ steps.build.outputs.digest }}
       digest-arm64: ${{ steps.build.outputs.digest }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with: { persist-credentials: false }
       - name: Free up disk space
         run: node scripts/free-disk-space.mjs
@@ -683,7 +672,6 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: ${{ env.IMAGE_NAME }}
-          # Set version label to actual release version, not Git ref "main" (issue #1419)
           labels: |
             org.opencontainers.image.version=${{ needs.release.outputs.published_version }}
       - name: Build and push by digest
@@ -718,22 +706,14 @@ jobs:
   docker-publish-merge:
     name: Docker Publish (Merge)
     needs: [release, docker-publish]
-    # Use !cancelled() instead of always() to allow concurrency cancellation.
-    # See: docs/case-studies/issue-1278/README.md for why this change was necessary.
     if: "!cancelled() && needs.release.result == 'success' && needs.docker-publish.result == 'success' && needs.release.outputs.published == 'true'"
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    permissions:
-      contents: read
-      packages: write
+    permissions: { contents: read, packages: write }
     env:
       IMAGE_NAME: konard/hive-mind
     steps:
-      # First step: this job builds nothing, but it needs the working tree for
-      # scripts/create-manifest-list.sh and for ./.github/actions/setup-buildx-resilient
-      # -- a local composite action has to be on disk before it is referenced.
-      - name: Checkout repository
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with: { persist-credentials: false }
       - name: Download digests
         uses: ./.github/actions/download-artifact
@@ -756,7 +736,6 @@ jobs:
           tags: |
             type=raw,value=${{ needs.release.outputs.published_version }}
             type=raw,value=latest
-          # Set version label to actual release version, not Git ref "main" (issue #1419)
           labels: |
             org.opencontainers.image.version=${{ needs.release.outputs.published_version }}
       - name: Create manifest list and push
@@ -781,22 +760,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: linux/amd64
-            runner: ubuntu-24.04
-            cache_suffix: amd64
-          - platform: linux/arm64
-            runner: ubuntu-24.04-arm
-            cache_suffix: arm64
+          - { platform: linux/amd64, runner: ubuntu-24.04, cache_suffix: amd64 }
+          - { platform: linux/arm64, runner: ubuntu-24.04-arm, cache_suffix: arm64 }
     runs-on: ${{ matrix.runner }}
-    permissions:
-      contents: read
-      packages: write
+    permissions: { contents: read, packages: write }
     env:
       REGISTRY: docker.io
       IMAGE_NAME: konard/hive-mind-dind
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with: { persist-credentials: false }
       - name: Free up disk space
         run: node scripts/free-disk-space.mjs
@@ -849,17 +821,11 @@ jobs:
     if: "!cancelled() && needs.release.result == 'success' && needs.docker-publish-dind.result == 'success' && needs.release.outputs.published == 'true'"
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    permissions:
-      contents: read
-      packages: write
+    permissions: { contents: read, packages: write }
     env:
       IMAGE_NAME: konard/hive-mind-dind
     steps:
-      # First step: this job builds nothing, but it needs the working tree for
-      # scripts/create-manifest-list.sh and for ./.github/actions/setup-buildx-resilient
-      # -- a local composite action has to be on disk before it is referenced.
-      - name: Checkout repository
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with: { persist-credentials: false }
       - name: Download digests
         uses: ./.github/actions/download-artifact
@@ -898,8 +864,6 @@ jobs:
   helm-release:
     name: Helm Release
     needs: [release, docker-publish-merge, docker-publish-dind-merge]
-    # Use !cancelled() instead of always() to allow concurrency cancellation.
-    # See: docs/case-studies/issue-1278/README.md for why this change was necessary.
     if: "!cancelled() && needs.release.result == 'success' && needs.docker-publish-merge.result == 'success' && needs.docker-publish-dind-merge.result == 'success' && needs.release.outputs.published == 'true'"
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -909,8 +873,7 @@ jobs:
       pages: write
       id-token: write
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
       - name: Resolve GitHub credentials
         id: gh
@@ -1006,8 +969,6 @@ jobs:
   docker-publish-instant:
     name: Docker Publish Instant (${{ matrix.platform }})
     needs: [instant-release]
-    # Use !cancelled() instead of always() to allow concurrency cancellation.
-    # See: docs/case-studies/issue-1278/README.md for why this change was necessary.
     if: "!cancelled() && needs.instant-release.result == 'success' && needs.instant-release.outputs.published == 'true'"
     # Timeout 60 min: arm64 can take 26+ min. See: docs/case-studies/issue-1415/README.md
     timeout-minutes: 60
@@ -1015,22 +976,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: linux/amd64
-            runner: ubuntu-24.04
-            cache_suffix: amd64
-          - platform: linux/arm64
-            runner: ubuntu-24.04-arm # Native ARM64, no QEMU. See: docs/case-studies/issue-998/
-            cache_suffix: arm64
+          - { platform: linux/amd64, runner: ubuntu-24.04, cache_suffix: amd64 }
+          - { platform: linux/arm64, runner: ubuntu-24.04-arm, cache_suffix: arm64 }
     runs-on: ${{ matrix.runner }}
-    permissions:
-      contents: read
-      packages: write
+    permissions: { contents: read, packages: write }
     env:
       REGISTRY: docker.io
       IMAGE_NAME: konard/hive-mind
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with: { persist-credentials: false }
       - name: Free up disk space
         run: node scripts/free-disk-space.mjs
@@ -1048,7 +1002,6 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: ${{ env.IMAGE_NAME }}
-          # Set version label to actual release version, not Git ref "main" (issue #1419)
           labels: |
             org.opencontainers.image.version=${{ needs.instant-release.outputs.published_version }}
       - name: Build and push by digest
@@ -1083,22 +1036,14 @@ jobs:
   docker-publish-instant-merge:
     name: Docker Publish Instant (Merge)
     needs: [instant-release, docker-publish-instant]
-    # Use !cancelled() instead of always() to allow concurrency cancellation.
-    # See: docs/case-studies/issue-1278/README.md for why this change was necessary.
     if: "!cancelled() && needs.instant-release.result == 'success' && needs.docker-publish-instant.result == 'success' && needs.instant-release.outputs.published == 'true'"
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    permissions:
-      contents: read
-      packages: write
+    permissions: { contents: read, packages: write }
     env:
       IMAGE_NAME: konard/hive-mind
     steps:
-      # First step: this job builds nothing, but it needs the working tree for
-      # scripts/create-manifest-list.sh and for ./.github/actions/setup-buildx-resilient
-      # -- a local composite action has to be on disk before it is referenced.
-      - name: Checkout repository
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with: { persist-credentials: false }
       - name: Download digests
         uses: ./.github/actions/download-artifact
@@ -1121,7 +1066,6 @@ jobs:
           tags: |
             type=raw,value=${{ needs.instant-release.outputs.published_version }}
             type=raw,value=latest
-          # Set version label to actual release version, not Git ref "main" (issue #1419)
           labels: |
             org.opencontainers.image.version=${{ needs.instant-release.outputs.published_version }}
       - name: Create manifest list and push
@@ -1146,22 +1090,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: linux/amd64
-            runner: ubuntu-24.04
-            cache_suffix: amd64
-          - platform: linux/arm64
-            runner: ubuntu-24.04-arm
-            cache_suffix: arm64
+          - { platform: linux/amd64, runner: ubuntu-24.04, cache_suffix: amd64 }
+          - { platform: linux/arm64, runner: ubuntu-24.04-arm, cache_suffix: arm64 }
     runs-on: ${{ matrix.runner }}
-    permissions:
-      contents: read
-      packages: write
+    permissions: { contents: read, packages: write }
     env:
       REGISTRY: docker.io
       IMAGE_NAME: konard/hive-mind-dind
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with: { persist-credentials: false }
       - name: Free up disk space
         run: node scripts/free-disk-space.mjs
@@ -1214,17 +1151,11 @@ jobs:
     if: "!cancelled() && needs.instant-release.result == 'success' && needs.docker-publish-dind-instant.result == 'success' && needs.instant-release.outputs.published == 'true'"
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    permissions:
-      contents: read
-      packages: write
+    permissions: { contents: read, packages: write }
     env:
       IMAGE_NAME: konard/hive-mind-dind
     steps:
-      # First step: this job builds nothing, but it needs the working tree for
-      # scripts/create-manifest-list.sh and for ./.github/actions/setup-buildx-resilient
-      # -- a local composite action has to be on disk before it is referenced.
-      - name: Checkout repository
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with: { persist-credentials: false }
       - name: Download digests
         uses: ./.github/actions/download-artifact
@@ -1263,8 +1194,6 @@ jobs:
   helm-release-instant:
     name: Helm Release (Instant)
     needs: [instant-release, docker-publish-instant-merge, docker-publish-dind-instant-merge]
-    # Use !cancelled() instead of always() to allow concurrency cancellation.
-    # See: docs/case-studies/issue-1278/README.md for why this change was necessary.
     if: "!cancelled() && needs.instant-release.result == 'success' && needs.docker-publish-instant-merge.result == 'success' && needs.docker-publish-dind-instant-merge.result == 'success' && needs.instant-release.outputs.published == 'true'"
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -1274,8 +1203,7 @@ jobs:
       pages: write
       id-token: write
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
       - name: Resolve GitHub credentials
         id: gh
@@ -1365,6 +1293,8 @@ jobs:
       - test-compilation
       - lint
       - check-file-line-limits
+      - source-lanes
+      - github-integration
       - test-suites
       - test-execution
       - memory-check-linux

@@ -6395,7 +6395,7 @@
     "test": "tests/orchestrator.test.mjs"
   },
   "src/pressure/command.mjs": {
-    "digest": "02c888be702e72a8e6c5acd8",
+    "digest": "2148e92f037fb36ceaed90b7",
     "reason": " #4468 Claim each verified Docker generation once across manager and monitor. Recheck identity and preserve unknown launch receipts.",
     "test": "tests/issue-4468-manager.test.mjs"
   },

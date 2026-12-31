@@ -522,6 +522,21 @@ test('task inspection and recovery preserve start-command arguments locally and 
   assert.equal(uploads.stdout, '<exec>\n<--user>\n<box>\n<-i>\n<hive-mind>\n<hive-manager>\n<tasks>\n<check-uploads>\n<--minutes>\n<45>\n');
 });
 
+test('manager respects the selected recovery execution even with a supervised launch', { timeout: 10000 }, t => {
+  const { cwd, run, executable } = fixture(t);
+  executable('$', 'echo launched');
+  const environment = { HIVE_MIND_STATE_DIR: join(cwd, 'state') };
+  const dir = join(environment.HIVE_MIND_STATE_DIR, 'pressure');
+  mkdirSync(dir, { recursive: true });
+  const at = Date.now();
+  const state = { ready: true, stable: true, at, recovery: { candidates: [{ execution: 'first' }], next: 'first' }, reports: [{ at, kind: 'disk', id: 'host', free: 5e10, rate: 0, peak: 0, threshold: 1e10 }], config: { warn: 1e10, resume: 2e10, horizon: 10, startup: 3e9 }, pause: [], alerts: [] };
+  writeFileSync(join(dir, 'current.json'), JSON.stringify(state));
+  const held = run(['tasks', 'resume', 'second', '--supervised'], { environment });
+  assert.equal(held.status, 1);
+  assert.match(held.stderr, /Waiting for the selected recovery/);
+  assert.doesNotMatch(held.stdout, /launched/);
+});
+
 test('task report counts states and keeps command lines and paths out of its output', { timeout: 10000 }, t => {
   const { run, executable } = fixture(t);
   executable(

@@ -32,6 +32,6 @@ if (['hold', 'release', 'inspect', 'status', 'plan', 'dry-run', 'verify'].includ
       console.error(describe(await readState('current'), true));
     }
     const dispatch = action === 'resume' ? () => resumeGeneration({ execution: args[0], manager: true }, run) : run;
-    await withCapacity({ recovery: true, supervised }, dispatch);
+    await withCapacity({ recovery: true, supervised, execution: action === 'resume' ? args[0] : undefined }, dispatch);
   }
 } else throw new Error('Use pressure status, inspect, hold, release, plan, dry-run, verify, unpause or resume.');

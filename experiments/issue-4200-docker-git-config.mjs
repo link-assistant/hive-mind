@@ -148,7 +148,7 @@ RUN git config --global user.name stale-image-account`
     const context = path.join(fixture, 'build');
     await fs.mkdir(context);
     await fs.copyFile(process.env.HIVE_MIND_CODEX_BINARY, path.join(context, 'codex'));
-    for (const item of ['src', 'node_modules/smol-toml', 'node_modules/lino-i18n', 'node_modules/intl-messageformat', 'node_modules/@formatjs', 'experiments/issue-4452-codex-runtime.mjs', 'experiments/issue-4452-admission.mjs', 'experiments/issue-4466/docker-admission.mjs']) {
+    for (const item of ['src', 'locales', 'node_modules/smol-toml', 'node_modules/lino-i18n', 'node_modules/intl-messageformat', 'node_modules/@formatjs', 'experiments/issue-4452-codex-runtime.mjs', 'experiments/issue-4452-admission.mjs', 'experiments/issue-4466/docker-admission.mjs']) {
       await fs.cp(item, path.join(context, 'app', item), { recursive: true });
     }
     await fs.writeFile(
@@ -159,7 +159,9 @@ COPY --chmod=0755 codex /opt/probe/stock/codex
 COPY app /opt/probe
 ENV HOME=/home/box HIVE_MIND_CODEX_BINARY=/opt/probe/stock/codex
 WORKDIR /home/box
-USER box`
+USER box
+# Match the production image before Docker creates the nested bind targets.
+RUN mkdir -m 0700 "$HOME/.codex" && touch "$HOME/.codex/config.toml"`
     );
     await docker(['build', '--quiet', '--tag', workerImage, context]);
     const homeDir = await makeHome('worker');

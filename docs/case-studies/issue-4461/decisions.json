@@ -461,8 +461,8 @@
     "test": "tests/issue-3785-image-gate-selection.test.mjs"
   },
   "experiments/issue-4200-docker-git-config.mjs": {
-    "digest": "abce49fb46403d7ef3ba1ba9",
-    "reason": "Check writable Git configuration under Docker before starting the task. A failed copy cannot be acknowledged as ready. Require a digest for the newly built local image before any task is launched. Fail on missing or inconsistent stock scheduler evidence using disposable offline model turns.",
+    "digest": "5c05a00a87f1b370cbd2751b",
+    "reason": "Check writable Git configuration under Docker before starting the task. A failed copy cannot be acknowledged as ready. Require a digest for the newly built local image before any task is launched. Fail on missing or inconsistent stock scheduler evidence using disposable offline model turns. Create the worker-owned Codex home before child mounts so staging and readback run as the image user.",
     "test": "tests/hive-manager-launch-4433.test.mjs"
   },
   "experiments/issue-4248/stock-codex.mjs": {

@@ -3,6 +3,7 @@ import test from 'node:test';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
+import { ciProbes } from '../scripts/lib/ci-probes.mjs';
 import { scan, check, hasTest } from '../scripts/failure-inventory.mjs';
 test('changed silent failures need a decision, exact digest and test even when the original catch line is unchanged', () => {
   const key = 'src/cleanup.mjs';
@@ -244,4 +245,24 @@ test('entry helpers preserve literal argv, the default agent and independent pla
   assert.equal(hasPRTitlePlaceholder('Recovery'), false);
   assert.equal(hasPRBodyPlaceholder('### 🚧 Status'), true);
   assert.equal(hasPRBodyPlaceholder('Receipt checked'), false);
+});
+
+test('workflow and release probe references stay in change detection and failure review', () => {
+  const reviews = JSON.parse(readFileSync('docs/case-studies/issue-4461/decisions.json', 'utf8'));
+  for (const path of ciProbes) {
+    assert.ok(existsSync(path), path);
+    assert.ok(reviews[path] && !reviews[path].removed, path);
+  }
+  // Match tracked scripts, excluding generated paths inside disposable containers.
+  const files = execFileSync('git', ['ls-files', '-z', '--', '.github/workflows', '.github/actions', 'scripts', 'experiments'], { encoding: 'utf8', maxBuffer: 8388608 }).split('\0');
+  const tracked = new Set(files);
+  for (const file of files) {
+    if (file.startsWith('experiments/') || !/\.(?:[cm]?js|py|sh|ya?ml)$/.test(file)) continue;
+    for (const line of readFileSync(file, 'utf8').split('\n')) {
+      if (/^\s*(?:#|\/\/|\*)/.test(line)) continue;
+      for (const [path] of line.matchAll(/\bexperiments\/[\w./-]+\.(?:[cm]?js|py|sh|json)\b/g)) {
+        if (tracked.has(path)) assert.ok(ciProbes.has(path), file + ' refers to ' + path);
+      }
+    }
+  }
 });

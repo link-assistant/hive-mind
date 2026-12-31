@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync, lstatSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { ciProbes } from './lib/ci-probes.mjs';
 import { parse, VisitorKeys } from 'espree';
 
 const folder = 'docs/case-studies/issue-4461/';
@@ -89,7 +90,7 @@ export function scan(file, source, report) {
       .map(key => key + '=' + counts[key]),
   ].join(' ');
 }
-const sources = ['src', 'scripts', 'coolify', 'helm', '.github', '.husky', 'eslint-rules', ':(top,glob)*', ':(glob)**/package-lock.json'];
+const sources = ['src', 'scripts', 'coolify', 'helm', '.github', '.husky', 'eslint-rules', ...ciProbes, ':(top,glob)*', ':(glob)**/package-lock.json'];
 const executable = /(?:\.(?:[cm]?js|[cm]?ts|py|sh|bash|ya?ml|patch|sudoers|tpl)|\.husky\/pre-commit|\/maintenance\/controller\.json|Dockerfile[^/]*|\/docker|package(?:-lock)?\.json)$/;
 
 // The first inventory can itself arrive in a PR deleting executable paths.
@@ -99,7 +100,7 @@ export function reviewBaseRemovals(base, actual, original, prior, run = git) {
   const expected = { ...original };
   const changed = run('diff', '--no-renames', '--diff-filter=MDT', '--name-only', '-z', base, '--', ...sources);
   for (const file of changed.split('\0')) {
-    if (!executable.test(file)) continue;
+    if (!executable.test(file) && !ciProbes.has(file)) continue;
     if (actual[file] || original[file] || prior[file]) continue;
     const summary = scan(file, run('show', base + ':' + file));
     if (summary) expected[file] = summary;
@@ -111,7 +112,7 @@ export function inventory(report) {
   const paths = git('ls-files', '-z', '--', ...sources).split('\0');
   const result = {};
   for (const file of [...new Set(paths)].sort()) {
-    if (!executable.test(file)) continue;
+    if (!executable.test(file) && !ciProbes.has(file)) continue;
     const summary = scan(file, read(file), report);
     if (summary) result[file] = summary;
   }

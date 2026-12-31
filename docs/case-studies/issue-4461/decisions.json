@@ -330,9 +330,29 @@
     "reason": "Reject references to blocking operations in the polling closure, including aliased primitives. Only the restricted exit flush may synchronously drain pending writes.",
     "test": "tests/lint-enforcement-3278.test.mjs"
   },
+  "experiments/issue-1193-hive.mjs": {
+    "digest": "088ea32869e4085de376ac06",
+    "reason": "The dry-run harness must observe the terminal orchestrator task before accepting completion.",
+    "test": "tests/orchestrator.test.mjs"
+  },
+  "experiments/issue-1193-sidecars.sh": {
+    "digest": "4cf6da8cd85b94db159e9261",
+    "reason": "Run the sidecars on an isolated network and reclaim only the matching interrupted bot. Check client and queue state after credential replacement.",
+    "test": "tests/orchestrator.test.mjs"
+  },
+  "experiments/issue-2530-pause-resume.mjs": {
+    "digest": "4c33709fc6559d81a1f81604",
+    "reason": "A stale target cannot satisfy pause or resume. Verify the observed process transition in the Docker task job.",
+    "test": "tests/issue-2530-pause-resume.test.mjs"
+  },
   "experiments/issue-3785/native-codex/stock-cli/package-lock.json": {
     "digest": "ce8c3390cefa517aa9429023",
     "reason": "The historical Linux fixture aliases only the upstream 0.164.0 platform archive. Reject unknown versions, aliases and checksums before mixed-version schema probes. Installation failure prevents the probe.",
+    "test": "tests/upstream-agents.mjs"
+  },
+  "experiments/issue-3785/native-codex/stock-cli/package.json": {
+    "digest": "b6dcf9319498de02270a996c",
+    "reason": "Install Codex with the companion lock in a private prefix. A changed CLI package must pass the stock binary check before collecting evidence.",
     "test": "tests/upstream-agents.mjs"
   },
   "experiments/issue-3785/native-gemini/stock-cli/package-lock.json": {
@@ -340,19 +360,269 @@
     "reason": "The Gemini 0.65.0 read and rotation probes omit optional keytar and node-pty and disable install scripts. Require a reviewed distribution digest even when the lock contains valid SHA-512 syntax.",
     "test": "tests/upstream-agents.mjs"
   },
+  "experiments/issue-3785/native-gemini/stock-cli/package.json": {
+    "digest": "15d49507e1430115318362d8",
+    "reason": "Install Gemini with the companion lock in a private prefix. A changed CLI package must pass the stock binary check before collecting evidence.",
+    "test": "tests/upstream-agents.mjs"
+  },
   "experiments/issue-3785/native-qwen/stock-cli/package-lock.json": {
     "digest": "a03ac4a5da2324c81896bebc",
     "reason": "The Qwen 0.26.1 ownership probe omits optional audio capture and disables install scripts. Reject unreviewed registry versions, altered digests and newly enabled installers before exercising the locked package.",
     "test": "tests/upstream-agents.mjs"
+  },
+  "experiments/issue-3785/native-qwen/stock-cli/package.json": {
+    "digest": "4d13395e578f350043b6ce26",
+    "reason": "Install Qwen with the companion lock in a private prefix. A changed CLI package must pass the stock binary check before collecting evidence.",
+    "test": "tests/upstream-agents.mjs"
+  },
+  "experiments/issue-3785/native-request-proxy.mjs": {
+    "digest": "497278b403b3059da75136bd",
+    "reason": "Refuse proxy tunnels from the request fixture so an unexpected external request cannot stand in for the local response.",
+    "test": "tests/issue-3785-native-proxy-reset.test.mjs"
+  },
+  "experiments/issue-3785/native_claude_history.py": {
+    "digest": "707fea410f1fa4ddf03701ac",
+    "reason": "Exercise Claude history in a disposable home. Require a model reply and preserve native process cleanup on failure.",
+    "test": "tests/issue-3785-claude-history-mounts.test.mjs"
+  },
+  "experiments/issue-3785/native_network_fixture.py": {
+    "digest": "6e11d716e2e6814ca37bbcbf",
+    "reason": "Restrict native network probes to the fixture. Reject unexpected CONNECT destinations.",
+    "test": "tests/issue-3785-native-proxy-reset.test.mjs"
+  },
+  "experiments/issue-3785/native_process_group.py": {
+    "digest": "d528d4046c137c553dba763c",
+    "reason": "An exited group leader cannot prove descendants were reaped. Check group termination in test_native_process_group.py.",
+    "test": "tests/issue-3785-process-liveness.test.mjs"
+  },
+  "experiments/issue-3785/probe-claude-native-refresh.py": {
+    "digest": "7df635d00d3e7fc6e606af1c",
+    "reason": "Use disposable Claude state and mock refresh replies. A missing provider observation leaves refresh behavior unknown.",
+    "test": "tests/issue-3785-claude-cloud-baseline.test.mjs"
+  },
+  "experiments/issue-3785/probe-claude-secure-storage.mjs": {
+    "digest": "74b426ca9e60a9478bdc96ed",
+    "reason": "Treat changes to secure storage authority as a baseline change. Preserve the isolation boundary for the stock Claude fixture.",
+    "test": "tests/issue-3785-claude-cloud-baseline.test.mjs"
+  },
+  "experiments/issue-3785/probe-codex-native-compression.py": {
+    "digest": "8948c1a7fb48565fb3172b81",
+    "reason": "Check native compression lock behavior against the pinned Codex build. A different writer or selection invalidates the historical observation.",
+    "test": "tests/issue-3785-shared-refresh-lock.test.mjs"
+  },
+  "experiments/issue-3785/probe-codex-native-global-prompts.py": {
+    "digest": "0a4b80ea7aab7a9863c0799a",
+    "reason": "Verify prompt, model catalog and dotenv authority independently. Missing native reads invalidate the respective baseline.",
+    "test": "tests/issue-3785-codex-global-prompts.test.mjs"
+  },
+  "experiments/issue-3785/probe-codex-native-request-auth.mjs": {
+    "digest": "e19f2ed55e431eafc221028e",
+    "reason": "Expect independent native request credentials across long lived Codex fixtures. Bound local provider waits and fail on unexpected contact.",
+    "test": "tests/issue-3785-native-proxy-reset.test.mjs"
+  },
+  "experiments/issue-3785/probe-codex-native-rollout-recovery.mjs": {
+    "digest": "1e372535a71d9c98015ed5cf",
+    "reason": "Test native rollout recovery and history scope with separate metadata controls. Never reuse the operator home.",
+    "test": "tests/issue-3785-codex-rollout-preservation.test.mjs"
+  },
+  "experiments/issue-3785/probe-formal-ai-codex-auth.mjs": {
+    "digest": "046cf9e551caf37083e8e868",
+    "reason": "Probe Codex authority inside the formal image. Only the expected fixture token and response establish the correct account.",
+    "test": "tests/issue-3785-formal-ai-codex-authority.test.mjs"
+  },
+  "experiments/issue-3785/probe-gemini-native-reads.mjs": {
+    "digest": "17f4187317c5524facc7ef0a",
+    "reason": "Confirm the known Gemini read gaps with a separate positive control. Unexpected success needs a fresh native baseline.",
+    "test": "tests/issue-3785-gemini-launch-admission.test.mjs"
+  },
+  "experiments/issue-3785/probe-gemini-native-writers.mjs": {
+    "digest": "0e8be8af8f98bcc979f9a9b1",
+    "reason": "Run native Gemini refresh writers against isolated state and stubbed transports. Validate final credentials independently of exit.",
+    "test": "tests/issue-3785-gemini-docker-projection.test.mjs"
+  },
+  "experiments/issue-3785/probe-qwen-lock-ownership.mjs": {
+    "digest": "f551386264d48075e3b6d40d",
+    "reason": "Distinguish Qwen 0.26.1 and 0.27.0 ownership with a synthetic observer. Unexpected lock survival or deletion invalidates the comparison.",
+    "test": "tests/issue-3785-shared-refresh-lock.test.mjs"
+  },
+  "experiments/issue-3785/probe-qwen-native-reads.mjs": {
+    "digest": "21684b7e0cd6d329675fa07a",
+    "reason": "Read the exact pinned Qwen chunk. A new native credential read result invalidates the recorded gap.",
+    "test": "tests/upstream-agents.mjs"
+  },
+  "experiments/issue-3785/test_native_process_group.py": {
+    "digest": "3ff653e7c73de3506f679dcb",
+    "reason": "Start the group leader exit case in the upstream workflow and check for surviving children before trusting fixture cleanup.",
+    "test": "tests/issue-3785-process-liveness.test.mjs"
+  },
+  "experiments/issue-4159/probe-native-code-mode.mjs": {
+    "digest": "64af7d102022edd801e503ba",
+    "reason": "Changing the native code mode probe requires installed image checks. Failure to locate a compatible CLI leaves that mode unverified.",
+    "test": "tests/issue-3785-image-gate-selection.test.mjs"
+  },
+  "experiments/issue-4200-docker-git-config.mjs": {
+    "digest": "2ac9015ed55471eb0c1f6248",
+    "reason": "Check writable Git configuration under Docker before starting the task. A failed copy cannot be acknowledged as ready.",
+    "test": "tests/hive-manager-launch-4433.test.mjs"
+  },
+  "experiments/issue-4248/stock-codex.mjs": {
+    "digest": "6319e0db16f3c936f7f72e3a",
+    "reason": "Test the installed stock Codex in the built image. Fail verification on package drift before trusting runtime behavior.",
+    "test": "tests/upstream-agents.mjs"
+  },
+  "experiments/issue-4271/opencode-native.mjs": {
+    "digest": "00680d35d1027efddca4b17b",
+    "reason": "Use the native OpenCode probe to check image compatibility. A mismatched CLI invalidates the installed image evidence.",
+    "test": "tests/issue-4271-tool-unification.test.mjs"
+  },
+  "experiments/issue-4271/start-command-list.mjs": {
+    "digest": "b701535932ccdade8a240e7f",
+    "reason": "Check list and repair behavior with the installed launcher and every supported fallback. Require positive identity before reattachment.",
+    "test": "experiments/issue-4461/start-compat.sh"
+  },
+  "experiments/issue-4289/start-command-terminal-evidence.mjs": {
+    "digest": "e84ea3043797f6799d8ccbca",
+    "reason": "Check launcher terminal evidence separately from process termination. A missing final record remains inconclusive.",
+    "test": "tests/codex-launch-4289.test.mjs"
+  },
+  "experiments/issue-4311-local-deploy.sh": {
+    "digest": "aaa1fb4edb7d0afff9dccb6f",
+    "reason": "Validate local deploy and agent config repair in the image using a disposable root. Any failed assertion stops the verification job.",
+    "test": "tests/hive-manager-4311.test.mjs"
+  },
+  "experiments/issue-4452-container.mjs": {
+    "digest": "fe062d14084756b3feb29df1",
+    "reason": "Inspect the actual handover container. Verify controller identity after replacement and preserve the earlier session on uncertain state.",
+    "test": "tests/issue-4452-handover.test.mjs"
+  },
+  "experiments/issue-4452-handover.mjs": {
+    "digest": "8de7aefef44140b217d4086a",
+    "reason": "Use simulated external effects with real session storage and process transitions. Require an explicit checkpoint before trusting handover.",
+    "test": "tests/issue-4452-handover.test.mjs"
+  },
+  "experiments/issue-4452-launch.mjs": {
+    "digest": "f65f52cc65899df60d1a25b3",
+    "reason": "Verify exit 124 with no command output and reject a later Git copy to that stopped container.",
+    "test": "tests/hive-manager-launch-4433.test.mjs"
+  },
+  "experiments/issue-4452-ssh.mjs": {
+    "digest": "3d2dce79312ce3daa7c7ab58",
+    "reason": "Limit the SSH probe to the handover fixture and propagate transport failure independently of command exit.",
+    "test": "tests/issue-4452-handover.test.mjs"
+  },
+  "experiments/issue-4452-start.mjs": {
+    "digest": "8fc372ce393f1dac3d535c08",
+    "reason": "Check installed launcher ownership before a retry can reuse session state. Exercise the supported fallback versions too.",
+    "test": "experiments/issue-4461/start-compat.sh"
+  },
+  "experiments/issue-4452-telegraf-replay.mjs": {
+    "digest": "9c077afafe2dc41dd3465990",
+    "reason": "Replay Telegraf middleware offline. Verify API effects through the client and reject duplicate delivery after recovery.",
+    "test": "tests/issue-4452-adapters.test.mjs"
+  },
+  "experiments/issue-4461/anygram/cutover.mjs": {
+    "digest": "184f392eed941e5dc97ae58d",
+    "reason": "Verify Anygram 0.6.1 edit targets and receipts with an isolated client. Keep production ownership unchanged on mismatch.",
+    "test": "tests/issue-4461-dependencies.test.mjs"
   },
   "experiments/issue-4461/anygram/package-lock.json": {
     "digest": "f59ccdacab3fcd8c3cd098d3",
     "reason": "The compatibility job owns the only installation of Anygram 0.6.1. Use the registry integrity pin with lifecycle scripts disabled and bounded installation retries. Reject unsupported manifest drift, integrity failure or misleading replay evidence before deployment. The synthetic transaction uses a temporary journal and no external dispatch.",
     "test": "tests/issue-4461-dependencies.test.mjs"
   },
+  "experiments/issue-4461/anygram/package.json": {
+    "digest": "cf0a8612b6f759ec0c8f20ef",
+    "reason": "Isolate the candidate Anygram version from the production dependency tree and require the cutover fixture on manifest changes.",
+    "test": "tests/issue-4461-dependencies.test.mjs"
+  },
+  "experiments/issue-4461/auto-fix-memory.mjs": {
+    "digest": "f24e7e5105c9ca80d41a51a5",
+    "reason": "Isolate memory admission from runner cache variation. Delegate unrelated reads and restore the original functions in the manager test.",
+    "test": "tests/hive-manager-auto-fix-4131.test.mjs"
+  },
+  "experiments/issue-4461/commander-monitor.py": {
+    "digest": "b624f76f74ad225550a81bf8",
+    "reason": "Replay synthetic monitor rows against installed Agent Commander. Require tool and session identity before attributing process activity.",
+    "test": "tests/issue-4461-monitor.test.mjs"
+  },
+  "experiments/issue-4461/dependency-sources.mjs": {
+    "digest": "eeb5a18771c8445c3e121acf",
+    "reason": "Reject mismatched npm responses. Keep an unidentified owner as an explicit gap until a published source can be confirmed.",
+    "test": "tests/issue-4461-dependencies.test.mjs"
+  },
+  "experiments/issue-4461/docker-gate.mjs": {
+    "digest": "f26caf9053c9d5427cb41e0d",
+    "reason": "Exercise the start barrier in disposable Docker containers. Verify the gate and Git setup independently before execution.",
+    "test": "tests/hive-manager-launch-4433.test.mjs"
+  },
+  "experiments/issue-4461/fork-copy-failure.mjs": {
+    "digest": "91e019e674b02346b0e990db",
+    "reason": "Inject fork copy failure during startup to check partial work preservation and failure propagation.",
+    "test": "tests/startup-4446.test.mjs"
+  },
+  "experiments/issue-4461/history-load.mjs": {
+    "digest": "f59ffafb0fbd5cee81f1d720",
+    "reason": "Use isolated history stores to hold a writer. Check responsive timers and eventual replay before fixture cleanup.",
+    "test": "tests/issue-4461-history-queue.test.mjs"
+  },
+  "experiments/issue-4461/merge-notice.mjs": {
+    "digest": "aa408549ab0c6473cb9c1fcb",
+    "reason": "Render singular and multiple prerequisites with production Bun. Broken links, markup or misplaced list items invalidate the notice.",
+    "test": "tests/issue-4461-notices.test.mjs"
+  },
+  "experiments/issue-4461/recovery-history.mjs": {
+    "digest": "06659bc9ddc9192f89282c43",
+    "reason": "Require complete comment revision pagination and retain only sanitized observations. A missing edit cannot establish the historical text.",
+    "test": "tests/issue-4461-notices.test.mjs"
+  },
+  "experiments/issue-4461/start-compat.sh": {
+    "digest": "0a84ed52327e3c6d59942aad",
+    "reason": "Stop the compatibility loop on a failed installed version or missing probe. Remove the disposable prefix on exit.",
+    "test": "tests/issue-4461-inventory.test.mjs"
+  },
+  "experiments/issue-4461/start-watchers.mjs": {
+    "digest": "e8aac560ee531975659369fe",
+    "reason": "Reject mismatched watcher PID, execution or log. Distinguish unknown native ownership from verified reattachment.",
+    "test": "experiments/issue-4461/start-compat.sh"
+  },
   "experiments/issue-4461/stock-cli/package-lock.json": {
     "digest": "f630af70a66879edaba063d1",
     "reason": "Check distribution integrity before CLI tests. Preserve a separate outcome for a failed fetch and require explicit schema fixture review.",
+    "test": "tests/upstream-agents.mjs"
+  },
+  "experiments/issue-4461/stock-cli/package.json": {
+    "digest": "d6a0fb10705d2ddee791b668",
+    "reason": "Install the current Codex with the companion lock in a private prefix. A changed CLI package must pass the stock binary check before collecting evidence.",
+    "test": "tests/upstream-agents.mjs"
+  },
+  "experiments/issue-4461/stock-cli/previous.json": {
+    "digest": "80b80111247cb7cc3fc117bf",
+    "reason": "Preserve the previous stock schema sample. Require a successful upgrade of its disposable stores before accepting a supported change.",
+    "test": "tests/upstream-agents.mjs"
+  },
+  "experiments/issue-4461/stock-cli/schema.json": {
+    "digest": "0307378dc8bb661b8df77e16",
+    "reason": "Keep the current stock schema tied to the observed executable version. Reject a different set of databases or fields.",
+    "test": "tests/upstream-agents.mjs"
+  },
+  "experiments/issue-4461/stock-schema.mjs": {
+    "digest": "68ad60ba00aef080dd0676f2",
+    "reason": "Collect the old and new schema through native Codex initialization on loopback. A failed upgrade cannot establish compatibility.",
+    "test": "tests/upstream-agents.mjs"
+  },
+  "experiments/issue-4461/stream-fixture.mjs": {
+    "digest": "b1471b16baafabdaba5bc45e",
+    "reason": "Replay the agent subprocess protocol with exact conversation, effort and output format. Fail on unexpected CLI arguments.",
+    "test": "tests/issue-4452-capabilities.test.mjs"
+  },
+  "experiments/issue-4461/upstream-signals.mjs": {
+    "digest": "39ffd0308001ae08b2d3c3e7",
+    "reason": "Only use public dependency metadata. Treat failed or partial reads as missing evidence and require a new comparison after version changes.",
+    "test": "tests/issue-4461-dependencies.test.mjs"
+  },
+  "experiments/issue-4461/verify-package.py": {
+    "digest": "12731006bfdba05fcebbac3b",
+    "reason": "Exercise mismatched archives, changed files and extra content before allowing evidence from an installed agent.",
     "test": "tests/upstream-agents.mjs"
   },
   "gitpod-backup-auth.sh": {
@@ -548,9 +818,9 @@
     "test": "tests/dependabot-health-4430.test.mjs"
   },
   "scripts/detect-code-changes.mjs": {
-    "digest": "a4bc6e6030ba17dc44650caa",
-    "reason": "Retry transient fetches before comparing changes. Changes to CLI probes invalidate cached image evidence.",
-    "test": "tests/upstream-agents.mjs"
+    "digest": "cf4e402caf631b29b57415a9",
+    "reason": "Retry transient fetches before comparing changes. Changes to CLI probes invalidate cached image evidence. Recheck isolated workflow probes, the handover image and dependency or review JSON even for an incremental change with no source edits.",
+    "test": "tests/issue-3785-image-gate-selection.test.mjs"
   },
   "scripts/dind/clear-stale-dind-pids.sh": {
     "digest": "15052e06ddd0ecaad7f80f5d",
@@ -616,8 +886,8 @@
     "test": "tests/ci-false-positives-4221.test.mjs"
   },
   "scripts/failure-inventory.mjs": {
-    "digest": "efa137d7bed153f1210b940d",
-    "reason": "Match removals against Git even on the first review, preserve subsequent records and reject empty or skipped test references. Patch names here are scanner patterns. Require a disposition on edits to an unreviewed baseline module even when its fallback text is unchanged. Strict mode includes every outstanding module in the failure report. Prune disabled suite declarations before visiting child tests. Empty callbacks and literal skip calls provide no verification. Keep runtime TAP enforcement for dynamic skips. Fingerprint deferred process exit assignments as well as immediate exits so CLI output draining cannot bypass outcome review. Every file with a signal requires a decision including untouched baseline cases. Bind executable reviews to full source so replacement operations invalidate old decisions even when exception handling remains the same. Require entry point review even without known failure markers. Guard delegated imports, templates, hooks and the maintenance protocol against unreviewed changes.",
+    "digest": "ee29dd94510a0c174d0da57c",
+    "reason": "Match removals against Git even on the first review, preserve subsequent records and reject empty or skipped test references. Patch names here are scanner patterns. Require a disposition on edits to an unreviewed baseline module even when its fallback text is unchanged. Strict mode includes every outstanding module in the failure report. Prune disabled suite declarations before visiting child tests. Empty callbacks and literal skip calls provide no verification. Keep runtime TAP enforcement for dynamic skips. Fingerprint deferred process exit assignments as well as immediate exits so CLI output draining cannot bypass outcome review. Every file with a signal requires a decision including untouched baseline cases. Bind executable reviews to full source so replacement operations invalidate old decisions even when exception handling remains the same. Require entry point review even without known failure markers. Guard delegated imports, templates, hooks and the maintenance protocol against unreviewed changes. Include executable CI probes and their stock dependency fixtures even under experiments.",
     "localPolicy": true,
     "test": "tests/issue-4461-inventory.test.mjs"
   },
@@ -725,6 +995,11 @@
     "digest": "83f58aff3a63d4cee9751759",
     "reason": "The npm guard runs before installing Changesets so its lock order must match package-manager-detector 1.11.0 including upm and vlt. A required installed-table comparison detects drift. Retire the copy if this moves after dependency installation. Missing, unknown or conflicting declarations fail without printing arbitrary agent names.",
     "test": "tests/issue-4461-ci-gates.test.mjs"
+  },
+  "scripts/lib/ci-probes.mjs": {
+    "digest": "9f8318ecb9fe05dca9892102",
+    "reason": "Keep tracked CI executables and their helpers in the review and change detection paths. Reject new workflow and script references absent from the list.",
+    "test": "tests/issue-4461-inventory.test.mjs"
   },
   "scripts/lib/create-manifest-list.mjs": {
     "digest": "4551dadf16feb61a1d8bdcb8",

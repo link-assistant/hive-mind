@@ -1,4 +1,4 @@
-/** @hive-mind-test-suite default */
+/** @hive-mind-test-suite default,pr-essential */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import fs from 'node:fs/promises';
@@ -47,6 +47,14 @@ test('the real detector requires image checks for packaged runtime and gate upda
     ['experiments/issue-4452-start.mjs', false, { workflow: true }],
     ['experiments/issue-4461/start-compat.sh', false, { workflow: true }],
     ['docs/case-studies/issue-4461/decisions.json', false, { workflow: true }],
+    ['docs/case-studies/issue-4461/dependency-sources.json', false, { workflow: true }],
+    ['experiments/issue-4461/start-watchers.mjs', false, { workflow: true }],
+    ['experiments/issue-4461/anygram/package-lock.json', false, { workflow: true }],
+    ['experiments/issue-4461/dependency-sources.mjs', false, { workflow: true }],
+    ['experiments/issue-4452-telegraf-replay.mjs', false, { workflow: true }],
+    ['experiments/issue-4452-ssh.mjs', true, { workflow: true }],
+    ['scripts/verify-controller-handover.sh', true, { workflow: true }],
+    ['scripts/lib/ci-probes.mjs', true, { workflow: true }],
     // Issue #4029: helpers docker-pr-check mounts into the image under test.
     ['scripts/verify-capability-lifecycle.mjs', true],
     ['scripts/lib/capability-lifecycle-state.mjs', true],

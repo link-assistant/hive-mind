@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { ciProbes } from './lib/ci-probes.mjs';
 import { previousHeadWasTested, lastGreenPushAncestor } from '../src/lib/github/automation/changes.mjs';
 
 /**
@@ -484,8 +485,7 @@ async function detectChanges() {
   setOutput('docs', docsChanged ? 'true' : 'false');
 
   // Smoke tests invoked from scripts/test-*.sh are CI inputs even under experiments/.
-  const executionProbes = new Set(['experiments/issue-1193-hive.mjs', 'experiments/issue-1193-sidecars.sh', 'experiments/issue-2530-pause-resume.mjs', 'experiments/issue-4200-docker-git-config.mjs', 'experiments/issue-4271/start-command-list.mjs', 'experiments/issue-4289/start-command-terminal-evidence.mjs', 'experiments/issue-4452-start.mjs', 'experiments/issue-4461/start-compat.sh', 'docs/case-studies/issue-4461/decisions.json', 'experiments/issue-4311-local-deploy.sh', 'src/hive-manager/task/apply-start-command-fixes.sh']);
-  const workflowChanged = changedFiles.some(file => executionProbes.has(file) || file.startsWith('.github/workflows/') || file.startsWith('.github/actions/') || /^scripts\/check-(?:mjs-syntax|file-line-limits|pipeline-status)\.sh$/u.test(file));
+  const workflowChanged = changedFiles.some(file => file === 'scripts/lib/ci-probes.mjs' || ciProbes.has(file) || file.startsWith('.github/workflows/') || file.startsWith('.github/actions/') || /^docs\/case-studies\/issue-4461\/[^/]+\.json$/u.test(file) || /^scripts\/(?:check-(?:mjs-syntax|file-line-limits|pipeline-status|network-recovery)|verify-controller-handover)\.sh$/u.test(file) || file === 'src/hive-manager/task/apply-start-command-fixes.sh');
   setOutput('workflow', workflowChanged ? 'true' : 'false');
 
   // PR builds install this branch's package. Changes to installed source or
@@ -495,7 +495,7 @@ async function detectChanges() {
   // gates mount into the image under test count too: the capability lifecycle
   // verifier and its libraries, and the mounted native runtime (issue #4029).
   const dockerPattern = /^(Dockerfile|Dockerfile\.dind|Dockerfile\.e2e|Dockerfile\.formal-ai|coolify\/(Dockerfile|start\.sh)|\.dockerignore|src\/.+|scripts\/(dind\/.+|lib\/(capability-lifecycle-|mounted-)[^/]+|docker-[^/]+|verify-(docker|dind|mounted|capability)[^/]+|capability-lifecycle-[^/]+|mounted-[^/]+|check-docker-[^/]+|install-image-[^/]+|image-agentic-cli\.sh|detect-code-changes\.mjs))$/;
-  const dockerChanged = packageChanged || changedFiles.some(file => dockerPattern.test(file) || isAgentProbe(file) || ['experiments/issue-3785/probe-formal-ai-codex-auth.mjs', 'experiments/issue-4248/stock-codex.mjs', 'experiments/issue-4271/opencode-native.mjs', 'experiments/issue-4271/start-command-list.mjs', 'experiments/issue-4311-local-deploy.sh'].includes(file));
+  const dockerChanged = packageChanged || changedFiles.some(file => file === 'scripts/lib/ci-probes.mjs' || dockerPattern.test(file) || isAgentProbe(file) || /^(?:scripts\/verify-controller-handover\.sh|experiments\/issue-4452-(?:container|handover|launch|ssh)\.mjs)$/u.test(file) || ['experiments/issue-3785/probe-formal-ai-codex-auth.mjs', 'experiments/issue-4248/stock-codex.mjs', 'experiments/issue-4271/opencode-native.mjs', 'experiments/issue-4271/start-command-list.mjs', 'experiments/issue-4311-local-deploy.sh'].includes(file));
   setOutput('docker', dockerChanged ? 'true' : 'false');
 
   // Detect helm chart changes

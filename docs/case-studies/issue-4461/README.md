@@ -8,6 +8,10 @@ For a new or changed finding, run `node scripts/failure-inventory.mjs --snapshot
 
 For upstream workarounds, link the issue, identify the affected versions or environment, and specify a testable condition for removal. Verify the pinned version and the actual call site before retiring a workaround. Use localPolicy only for a genuine local decision or a false positive. The launcher investigation includes [start issue 313](https://github.com/link-foundation/start/issues/313). The [verification ledger](../../../dev/log/issues/4461/pulls/4462/verification.md) tracks unresolved evidence separately.
 
+### CI scripts outside the application
+
+Review `scripts/lib/ci-probes.mjs` when adding an executable CI input under `experiments/`. The detector and failure inventory share this list. Include fixture helpers, package manifests and the expected schema as well as the entry point. The inventory test checks literal paths in workflows, actions and scripts against tracked files. Generated paths inside temporary containers and dynamically constructed names require a separate check of their producer. A disposable Git repository tests each selection in isolation so a concurrent source edit cannot hide a missed workflow.
+
 ## Native schema decision
 
 Run `experiments/issue-4461/stock-schema.mjs` with the pinned current executable, its version and the previous executable, in that order. The synthetic Responses provider runs on loopback, requires no credentials and waits for SQLite initialization during the first response. The post-exit checks require complete inventories. Each child has a 512 MiB data limit, 8 MiB stack and no core dump. A smaller allocation limit interrupted native startup before all stores were initialized in local trials.

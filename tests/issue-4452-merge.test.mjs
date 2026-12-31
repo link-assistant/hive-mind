@@ -92,3 +92,11 @@ test('an edit cannot follow a stale merge lookup onto a replacement task', async
   });
   assert.equal(info.stopOutcome.delivered, undefined);
 });
+
+test('manager evidence preserves typed delivery state and rejects untrusted diagnostics', () => {
+  const mergedAt = '2026-12-27T16:16:08.000Z';
+  const outcome = { reason: 'ci_approval_required', mergedAt, pending: 'missing task card', nextCheck: 300000 };
+  const evidence = stopOutcome => summarizeTaskEvidence({ text: '', available: true }, { exitCode: 1, stopOutcome }).stopOutcome;
+  assert.deepEqual(evidence({ ...outcome, token: 'private', delivered: 'claimed' }), outcome);
+  assert.deepEqual(evidence({ ...outcome, pending: 'private', nextCheck: 'private', delivered: true }), { reason: outcome.reason, mergedAt, delivered: true });
+});

@@ -1980,9 +1980,9 @@
     "test": "tests/hive-manager-4110.test.mjs"
   },
   "src/hive-manager/task/lib/session-evidence.mjs": {
-    "digest": "c4e315e88c81cf77f62d9ef2",
-    "reason": "Restrict the evidence join to scalar execution IDs. A different delivery session cannot replace the completion receipt. Preserve typed counters, reviewed outcomes and links on their own target. Label contradictory zero-exit memory hints separately.",
-    "test": "tests/hive-manager-launch-4433.test.mjs"
+    "digest": "476480f827824ec973210e2a",
+    "reason": "Restrict the evidence join to scalar execution IDs. A different delivery session cannot replace the completion receipt. Preserve typed counters, reviewed outcomes and links on their own target. Label contradictory zero-exit memory hints separately. Keep only typed delivery and retry evidence for confirmed later merges.",
+    "test": "tests/issue-4452-merge.test.mjs"
   },
   "src/hive-manager/task/lib/snapshot-space.mjs": {
     "digest": "54c8cdbe0bc1f6e98b518ae8",

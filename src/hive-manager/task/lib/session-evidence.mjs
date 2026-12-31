@@ -22,7 +22,15 @@ export function sessionEvidence(info) {
   if (issue?.type === 'issue') record.issueUrl = issue.normalized;
   if (pull?.type === 'pull') record.prUrl = pull.normalized;
   if (typeof info.sessionId === 'string' && taskUuidPattern.test(info.sessionId)) record.sessionId = info.sessionId;
-  if (typeof info.stopOutcome?.reason === 'string' && /^[a-z0-9_]{1,80}$/.test(info.stopOutcome?.reason || '')) record.stopOutcome = { reason: info.stopOutcome.reason, ...mergeEvidence(info.stopOutcome) };
+  if (typeof info.stopOutcome?.reason === 'string' && /^[a-z0-9_]{1,80}$/.test(info.stopOutcome?.reason || '')) {
+    const { reason, delivered, nextCheck, pending } = info.stopOutcome;
+    record.stopOutcome = { reason, ...mergeEvidence(info.stopOutcome) };
+    if (Number.isSafeInteger(nextCheck) && nextCheck >= 0) record.stopOutcome.nextCheck = nextCheck;
+    if (record.stopOutcome.mergedAt) {
+      if (delivered === true) record.stopOutcome.delivered = true;
+      else if (['edit', 'missing task card'].includes(pending)) record.stopOutcome.pending = pending;
+    }
+  }
   if (Array.isArray(info.memoryReports)) {
     record.memoryReports = info.memoryReports
       .filter(item => Number.isSafeInteger(item?.number) && item.number > 0)

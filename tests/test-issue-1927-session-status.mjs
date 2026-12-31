@@ -47,7 +47,7 @@ const sigint = describeExitSignal(130);
 assert(sigint && sigint.signal === 'SIGINT' && sigint.signalNumber === 2, 'describeExitSignal(130) === SIGINT (2)');
 
 const unknownSignal = describeExitSignal(200);
-assert(unknownSignal && unknownSignal.signalNumber === 72 && /signal 72/.test(unknownSignal.reason), 'describeExitSignal(200) falls back to SIG72 with a generic reason');
+assert(unknownSignal === null, 'describeExitSignal(200) does not invent a signal outside the signal range');
 
 // --- classifyExitStatus -------------------------------------------------------
 assert(classifyExitStatus(0) === 'executed', 'classifyExitStatus(0) === executed');

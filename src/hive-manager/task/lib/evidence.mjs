@@ -77,6 +77,7 @@ function mostRepeated(counts, minimum) {
 // themselves contain event objects copied from a different execution.
 function streamActivity(lines) {
   const provider = providerObservations();
+  let completedTurns = 0;
   let turns = 0;
   let reconnects = 0;
   const actions = actionObservations();
@@ -131,6 +132,7 @@ function streamActivity(lines) {
       turns++;
       openTurns.add(thread);
     } else if (event.type === 'turn.completed' || event.type === 'turn.failed') {
+      if (event.type === 'turn.completed') completedTurns++;
       // The excerpt may start halfway through a turn.
       if (!openTurns.delete(thread)) turns++;
     }
@@ -153,7 +155,7 @@ function streamActivity(lines) {
   const unpaired = repeatedCount(legacy.join('\n'), /"(?:command|cmd)"\s*:\s*("(?:[^"\\\n]|\\.){1,500}"|\[[^\n]{1,500}?\])/g, 20);
   const repeatedCommands = [...mostRepeated(commands, 2), ...unpaired].sort((a, b) => b - a).slice(0, 3);
   const { diagnostics, ...observations } = actions.summary();
-  return { provider: provider.summary(), droppedItems: provider.droppedItems(), turns: Math.max(turns, assistantMessages, reportedTurns), repeatedCommands, reconnects, ...observations, diagnostics: { ...diagnostics, splitEvents, incompleteEvents } };
+  return { completedTurns, provider: provider.summary(), droppedItems: provider.droppedItems(), turns: Math.max(turns, assistantMessages, reportedTurns), repeatedCommands, reconnects, ...observations, diagnostics: { ...diagnostics, splitEvents, incompleteEvents } };
 }
 
 export function summarizeTaskEvidence({ available, bounded, text = '', initialLimit, initialScope }, attempt) {
@@ -190,6 +192,7 @@ export function summarizeTaskEvidence({ available, bounded, text = '', initialLi
     if (limit) launch.codexAgentLimit = limit;
   }
   const activity = streamActivity(lines);
+  if (activity.completedTurns) launch.completedTurns = activity.completedTurns;
   if (activity.actionEvidence) launch.actionEvidence = activity.actionEvidence;
   if (activity.droppedItems.length) launch.droppedItems = activity.droppedItems;
   if (Object.keys(activity.provider).length) launch.providerEvidence = activity.provider;

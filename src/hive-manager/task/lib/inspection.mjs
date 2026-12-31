@@ -1,3 +1,6 @@
+import { finishEvidence } from '../../../lib/sessions/finish-evidence.mjs';
+import { describeExitSignal } from '../../../lib/sessions/status.mjs';
+import { infrastructureCause } from '../../../recovery/oom.mjs';
 import { parentThread, inspectCodexParents } from './codex-agents.mjs';
 import { reconnectCoverage } from '../../../recovery/event-index.mjs';
 import { readDecision } from '../../../recovery/terminal.mjs';
@@ -56,7 +59,9 @@ export function failureKind(attempt) {
   if (status === 'launch-failed') return preContainerFailure;
   if (memoryFailure(attempt)) return 'Memory exhaustion';
   if (exitCode === 127) return 'Command unavailable (exit 127)';
-  if (exitCode >= 128) return 'Signal-range exit code';
+  const interruption = infrastructureCause(attempt);
+  if (interruption) return 'Infrastructure interruption (' + interruption + ')';
+  if (describeExitSignal(exitCode)) return 'Signal-range exit code';
   return 'Nonzero exit code';
 }
 
@@ -101,7 +106,8 @@ export async function attemptEvidence(task, attempts, attempt, maxBytes, collect
   const context = taskLink(task.url || task.issueUrl || task.prUrl);
   const links = context && excerpt.available ? discoverTaskLinks(excerpt.text, context) : {};
   const decision = await readDecision({ ...attempt, prUrl: attempt.prUrl || task.prUrl, issueUrl: attempt.issueUrl || task.issueUrl, url: attempt.url || task.url });
-  const result = { ...summarizeTaskEvidence(excerpt, { ...attempt, solveDecision: decision }), ...links };
+  const result = { finish: finishEvidence(attempt), ...summarizeTaskEvidence(excerpt, { ...attempt, solveDecision: decision }), ...links };
+  if (attempt.exitCode === 255 || result.finish.interruption) result.wrapper = decision ? 'decision recorded' : 'completion unverified';
   if (collect && excerpt.available) {
     const parents = [...(excerpt.prefixParents || []), ...excerpt.text.split('\n').map(parentThread).filter(Boolean)];
     if (result.codexAgentLimit || parents.length) {
@@ -193,14 +199,17 @@ export function inspectTasks(tasks, { limit = 25 } = {}) {
   const failures = [],
     previous = [];
   const add = (list, task, attempt, multiple) => {
-    if (isFailedAttempt(attempt)) list.push({ id: task.uuid, ...(multiple && { attempt: attempt.number }), exitCode: attempt.exitCode ?? null, finishedAt: attempt.endTime ?? attempt.finishedAt ?? null, memoryExhausted: memoryFailure(attempt), reason: attempt.exitReason ?? null });
+    if (isFailedAttempt(attempt)) list.push({ id: task.uuid, ...(multiple && { attempt: attempt.number }), exitCode: attempt.exitCode ?? null, finishedAt: finishEvidence(attempt).endedAt, ...((attempt.exitCode === 255 || infrastructureCause(attempt) || attempt.endTimeSource === 'observed-at') && { finish: finishEvidence(attempt) }), memoryExhausted: memoryFailure(attempt), reason: attempt.exitReason ?? null });
   };
   for (const task of mergeLaunchFailures(tasks)) {
     const attempts = taskAttempts(task);
     const latest = latestAttempt(task);
     for (const entry of attempts.values()) if (entry.number !== latest) add(previous, task, entry, true);
     if (stoppedAttempt(task)) counts.stopped = (counts.stopped || 0) + 1;
-    else if (task.status === 'executing') counts[task.paused === true ? 'paused' : 'running']++;
+    else if (infrastructureCause(task)) {
+      counts.interrupted = (counts.interrupted || 0) + 1;
+      add(failures, task, attempts.get(latest), attempts.size > 1);
+    } else if (task.status === 'executing') counts[task.paused === true ? 'paused' : 'running']++;
     else if (isFailedAttempt(task)) {
       counts.failed++;
       add(failures, task, attempts.get(latest), attempts.size > 1);
@@ -252,5 +261,5 @@ export async function collectTaskEvidence(tasks, selection) {
   const { task, attempts, entry } = selectAttempt(tasks, selection);
   if (!entry) throw new HiveManagerError('ATTEMPT_NOT_FOUND', 'No recorded attempt has the selected number.');
   const evidence = await attemptEvidence(task, attempts, entry, undefined, true);
-  return { id: task.uuid, sessionId: task.sessionId, operation: task.operation, issueUrl: task.issueUrl || evidence.issueUrl, prUrl: task.prUrl || evidence.prUrl, attempt: entry.number, status: entry.status, exitCode: entry.exitCode ?? null, startedAt: timestamp(entry.startedAt), finishedAt: timestamp(entry.endTime ?? entry.finishedAt), controller: await correlatedEvents(task, entry), evidence };
+  return { id: task.uuid, sessionId: task.sessionId, operation: task.operation, issueUrl: task.issueUrl || evidence.issueUrl, prUrl: task.prUrl || evidence.prUrl, attempt: entry.number, status: entry.status, exitCode: entry.exitCode ?? null, startedAt: timestamp(entry.startedAt), finishedAt: timestamp(evidence.finish.endedAt), controller: await correlatedEvents(task, entry), evidence };
 }

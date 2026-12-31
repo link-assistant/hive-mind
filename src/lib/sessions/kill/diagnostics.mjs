@@ -22,6 +22,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2134
  */
 
+import { describeExitSignal } from '../status.mjs';
 import { hasKills } from '../../../recovery/oom.mjs';
 import fsPromises from 'fs/promises';
 import { exec as execCallback } from 'child_process';
@@ -498,7 +499,7 @@ export function describeKillCause({ logText = null, resourceMarkers = null, oomK
     cause = KILL_CAUSE_DISK_QUOTA;
   } else if (diskFull) {
     cause = KILL_CAUSE_DISK_FULL;
-  } else if (exitCode !== null && exitCode > 128) {
+  } else if (describeExitSignal(exitCode)) {
     cause = KILL_CAUSE_FORCED_KILL;
   }
 

@@ -45,6 +45,9 @@ const signals = {
 // Worker warnings only. Never run these over a command's output or a
 // serialized assistant response. A notice is not proof of a remote outcome.
 export const workerWarnings = {
+  ciWaitExpired: /^CI\/CD still running after [\dhms .:]+; starting anyway$/i,
+  dependencyHashWarnings: /^(?:WARNING[: ]+)?pip-audit\b.{0,160}\bhash(?:es)?\b/i,
+  safetyRejections: /^(?:command|operation|tool call) rejected (?:by|due to) (?:the )?(?:safety|execution) policy/i,
   unsupportedPricing: /^Codex public pricing estimate unavailable: Model pricing not found/i,
   browserProbeInconclusive: /^Playwright MCP 'mcp list' probe was inconclusive/,
   assignmentDenied: /^(?:Note:\s*)?Could not assign \(no permission\)/,

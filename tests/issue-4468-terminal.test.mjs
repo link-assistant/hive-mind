@@ -101,6 +101,10 @@ test('wrong message receipts stay pending, stale retries cannot replace newer re
   };
   const receipts = [];
   const send = () => warnInterruption({ bot, sessionName: 'oom', sessionInfo, statusResult, now: () => 35, persist: () => receipts.push(sessionInfo.terminalObservation.warning.state), logEvent: () => {} });
+  sessionInfo.oomEventObservedAt = new Date(1).toISOString();
+  await send();
+  assert.deepEqual(edits, []);
+  statusResult.exitEvidence = { mainOom: true };
   await send();
   assert.equal(sessionInfo.terminalObservation.warning.state, 'pending');
   await send();

@@ -31,7 +31,10 @@ export async function warnInterruption({ bot, sessionName, sessionInfo: info, st
   const observed = info.terminalObservation;
   if (!observed || observed.finalizationNotice || !info.messageId || info.isolationBackend !== 'docker' || info.stopPending || info.stopRequestedByUser || stoppedAttempt(statusResult) || info.completionDelivery || info.completionNotifiedAt || info.recoveryWait || info.retainedForResume) return;
   const status = { ...statusResult, exitCode: observed.exitCode };
-  const cause = infrastructureCause(status) || (observed.exitCode === 137 && (hasMainOom(status) || status.oomKilled === true) ? 'out of memory' : null);
+  // Docker's sticky flag may describe a child killed earlier in the same
+  // container. Leave that case to the final diagnosis and PR state check.
+  const newOom = status.oomKilled === true && !info.oomEventObservedAt;
+  const cause = infrastructureCause(status) || (observed.exitCode === 137 && (hasMainOom(status) || newOom) ? 'out of memory' : null);
   if (!cause) return;
   const notice = (observed.warning ??= { cause, state: 'pending', requestedAt: now() });
   if ((await persist()) === false) logEvent('session_interruption_persistence_failed', { sessionName });

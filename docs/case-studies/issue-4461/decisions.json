@@ -5655,8 +5655,8 @@
     "test": "tests/issue-4466-stop.test.mjs"
   },
   "src/lib/sessions/monitor/terminal-progress.mjs": {
-    "digest": "2ac3aa35d3071e759d4b51ec",
-    "reason": " #4468 Separate observation time from confirmed exits and receipt-backed completion. Reject synthetic signals and stale attempts.",
+    "digest": "f7214796e5727f07290a1562",
+    "reason": " #4468 Warn on verified interruptions before waiting. Do not attribute an earlier child OOM to the exit. Require matching edit receipts.",
     "test": "tests/issue-4468-terminal.test.mjs"
   },
   "src/lib/sessions/monitor/unobserved-exit.mjs": {

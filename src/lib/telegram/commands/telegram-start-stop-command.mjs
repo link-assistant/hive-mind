@@ -499,7 +499,7 @@ export function registerStartStopCommands(bot, options) {
         }
       } else {
         result = await stopIsolatedSessionImpl(sessionId, VERBOSE, { force, signal: options.signal });
-        if (result.success) await markSessionStopRequestedSafe(sessionId, requestedBy);
+        if (result.success && (!result.backend || result.delivered)) await markSessionStopRequestedSafe(sessionId, requestedBy);
       }
     } catch (error) {
       result = { success: false, output: '', error: error?.message || String(error) };

@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { parseArgs, promisify } from 'node:util';
 import { sanitizeCredentialText } from '../../lib/logging/sanitize/credential-sanitization-core.mjs';
 import { taskUuidPattern } from '../../lib/cli/tasks/launch-failure.mjs';
-import { stopDockerExecution } from '../../lib/docker/isolation/stop.mjs';
+import { stopByIdentity } from '../../lib/docker/isolation/stop-intent.mjs';
 import { matchesStopLink, taskLink } from '../../lib/sessions/task-target.mjs';
 import { requestLaunchStop, stopGraceSeconds } from '../../lib/sessions/stop-request.mjs';
 import { outputTasks, selectTargets, trackedRecords } from './lib/targets.mjs';
@@ -77,15 +77,12 @@ async function main() {
           return { ...result, ...observed };
         }
         if (status === 'launching' || launchPending) {
-          await requestLaunchStop(sessionId || sessionName || uuid, grace === 0, grace);
+          await requestLaunchStop(sessionId || sessionName || uuid, !!values.force, grace);
           return { ...result, stopPending: true };
         }
         const backend = task.options?.isolated || task.isolation;
         if (backend === 'docker') {
-          const intent = { executionUuid: uuid, container: sessionName || task.options?.sessionName || sessionId, containerId: task.processIds?.containerId || task.options?.containerId, stopAttempts: 0, force: !!values.force, timeoutSeconds: grace };
-          const save = () => requestLaunchStop(sessionId || sessionName || uuid, intent.force, grace, intent);
-          await save();
-          const receipt = await stopDockerExecution(intent, { current: () => true, save });
+          const receipt = await stopByIdentity({ ...task, sessionName: sessionName || task.options?.sessionName || task.session || sessionId }, { force: !!values.force, timeoutSeconds: grace, sessionId });
           if (!receipt.exited) process.exitCode = 1;
           return { ...result, ...receipt, stopPending: receipt.pending };
         }

@@ -226,9 +226,10 @@ test('the generated issue names the hive-mind version that collected it', () => 
 });
 
 test('operator stop fences the next Dependabot write during conflict detection and wait for checks', async () => {
-  for (const phase of ['conflict', 'waiting']) {
+  for (const phase of ['conflict', 'waiting', 'recreation']) {
     const controller = new AbortController();
     const prs = (await incidentPullRequests()).filter(pr => pr.number === 407);
+    if (phase === 'recreation') Object.assign(prs[0], { mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' });
     const gh = fakeGh({ prs, base: baseWithoutDotnetUpdate, merge: () => ({ code: 1, stdout: '', stderr: RULE_VIOLATION }) });
     const writes = [];
     const run = async (command, args) => {
@@ -239,6 +240,7 @@ test('operator stop fences the next Dependabot write during conflict detection a
       return response;
     };
     await assert.rejects(mergeDependabotPullRequests({ repository, run, signal: controller.signal, sleep: async () => controller.abort(), warn: () => {} }), { name: 'AbortError' });
-    assert.equal(writes.filter(action => action === 'comment').length, phase === 'waiting' ? 1 : 0);
+    assert.equal(writes.filter(action => action === 'comment').length, phase === 'conflict' ? 0 : 1);
+    if (phase === 'recreation') assert.match(gh.named('comment')[0].join(' '), /@dependabot recreate/);
   }
 });

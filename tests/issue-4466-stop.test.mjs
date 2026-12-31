@@ -1,4 +1,8 @@
 /** @hive-mind-test-suite default,pr-essential */
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { coordinatedDockerStop } from '../src/lib/docker/isolation/stop-intent.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { stopDockerExecution } from '../src/lib/docker/isolation/stop.mjs';
@@ -111,4 +115,28 @@ test('a PR mentioning an issue cannot be stopped using the issue URL', () => {
   assert.equal(matchesStopLink(repo + '/issues/9', task), false);
   assert.equal(matchesStopLink(repo + '/pull/10#issuecomment-9', task), true);
   assert.equal(matchesStopLink(repo, task), false);
+});
+
+test('concurrent Docker controllers share one dispatch receipt and reject a replacement after restart', { skip: process.platform !== 'linux' }, async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'stop-replay-'));
+  const old = process.env.HIVE_MIND_STATE_DIR;
+  process.env.HIVE_MIND_STATE_DIR = dir;
+  t.after(async () => {
+    if (old === undefined) delete process.env.HIVE_MIND_STATE_DIR;
+    else process.env.HIVE_MIND_STATE_DIR = old;
+    await rm(dir, { recursive: true, force: true });
+  });
+  const f = fixture();
+  const go = () => coordinatedDockerStop({ ...f.intent }, f.options);
+  const results = await Promise.all([go(), go()]);
+  assert.ok(
+    results.every(result => result.delivered && result.exited),
+    JSON.stringify(results)
+  );
+  assert.equal(f.calls.filter(s => s.startsWith('kill')).length, 1);
+  f.control.state = 'running';
+  f.control.id = 'b'.repeat(64);
+  const stale = await go();
+  assert.equal(stale.state, 'unknown');
+  assert.equal(f.calls.filter(s => s.startsWith('kill')).length, 1);
 });

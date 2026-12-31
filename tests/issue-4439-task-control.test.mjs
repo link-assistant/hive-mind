@@ -327,3 +327,38 @@ esac`,
   assert.equal(cancelled.recoveryCancelled, true);
   assert.equal(JSON.parse((await run('stop', receipt)).stdout).delivered, true);
 });
+
+test('manager uses Docker receipts directly for a known execution without calling the history writer', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'task-docker-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const env = { ...process.env, HIVE_MIND_STATE_DIR: dir, PATH: dir + ':' + process.env.PATH };
+  const containerId = 'a'.repeat(64);
+  const executions = [{ uuid: id(6), status: 'executing', command: 'fix ' + repo, options: { isolated: 'docker', sessionName: 'task', containerId } }];
+  await writeFile(
+    join(dir, '$'),
+    `#!/bin/sh
+[ "$1" = --list ] || exit 42
+echo '${JSON.stringify({ executions })}'
+`,
+    { mode: 0o700 }
+  );
+  await writeFile(
+    join(dir, 'docker'),
+    `#!/bin/sh
+case "$1" in
+inspect) state=running
+[ ! -e "${dir}/calls" ] || state=exited
+printf '["${containerId}","/task","${id(6)}","first","%s",0,false]' "$state";;
+kill) echo "$*" >>"${dir}/calls";;
+cp|wait) exit 0;;
+*) exit 42;;
+esac
+`,
+    { mode: 0o700 }
+  );
+  const { stdout } = await promisify(execFile)(process.execPath, ['src/hive-manager/task/control.mjs', 'stop', id(6), '--output-format', 'json'], { env });
+  const result = JSON.parse(stdout);
+  assert.equal(result.delivered, true);
+  assert.equal(result.exited, true);
+  assert.equal((await readFile(join(dir, 'calls'), 'utf8')).trim(), 'kill --signal=TERM ' + containerId);
+});

@@ -22,6 +22,7 @@ const name = randomUUID();
 const containers = new Set([name]);
 const root = await mkdtemp(join(tmpdir(), 'hive-pause-smoke-'));
 process.env.START_TEMP_ROOT = root;
+process.env.HIVE_MIND_STATE_DIR = join(root, 'bot');
 process.env.HIVE_MIND_STOP_TIMEOUT_SECONDS = '60';
 process.env.START_APP_FOLDER = join(root, 'state');
 const script = 'ulimit -v 65536; mkdir -p /task; test -f /task/uncommitted || echo retained-work > /task/uncommitted; i=$(cat /task/progress 2>/dev/null || echo 0); trap "sleep 11; echo cleanup-complete; exit 143" TERM; while [ "$i" -lt 90 ]; do i=$((i+1)); echo "$i" > /task/progress; echo "progress=$i"; sleep 1; done';

@@ -341,7 +341,7 @@
     "test": "tests/orchestrator.test.mjs"
   },
   "experiments/issue-2530-pause-resume.mjs": {
-    "digest": "cd56be6eda2235cb78fc81e1",
+    "digest": "a26ed2bc925dfe5bb4525fda",
     "reason": "A stale target cannot satisfy pause or resume. Verify the observed process transition in the Docker task job. The disposable paused worker must prove the TERM grace, retained workspace and verified exit.",
     "test": "tests/issue-2530-pause-resume.test.mjs"
   },
@@ -1895,8 +1895,8 @@
     "test": "tests/hive-manager-4095.test.mjs"
   },
   "src/hive-manager/task/control.mjs": {
-    "digest": "0c8828556e35727d2354f0b1",
-    "reason": "Reject ambiguous alias stops before dispatch. Require an exact action, target, UUID and status from start-command. Cancellation of a pending recovery is distinct from signal delivery. A missing or contradictory receipt requires status reconciliation without replay. Collect only structured worker limits and local native observations. Missing or inconsistent history cannot prove zero activity. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061.",
+    "digest": "d31448665f92bcb184b788b1",
+    "reason": "Reject ambiguous alias stops before dispatch. Require an exact action, target, UUID and status from start-command. Cancellation of a pending recovery is distinct from signal delivery. A missing or contradictory receipt requires status reconciliation without replay. Collect only structured worker limits and local native observations. Missing or inconsistent history cannot prove zero activity. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. Verify execution identity and replay the same durable stop intent across Docker controllers.",
     "test": "tests/issue-4466-stop.test.mjs"
   },
   "src/hive-manager/task/health.mjs": {
@@ -3332,8 +3332,8 @@
     "test": "tests/issue-4461-docker.test.mjs"
   },
   "src/lib/docker/isolation/index.mjs": {
-    "digest": "47201091e9b056950f39d689",
-    "reason": "Keep failed resource updates fatal. Older launchers use existing tracking semantics. Shared IDs require collision-safe execution history. Container preparation checks the current grant and usable model token before assembling credentials. Reject stale credentials without falling back to native mounts. Carry cancellation through pre-launch preparation and report validated history contention separately from credential failures. Surface image refresh or inspection warnings even without verbose logging. Local launch stays available after registry failure. If the launcher masks Docker info failure before observing a container, diagnose the current server independently without relaunching or claiming the initial cause. Retire this branch with verified link-foundation/start#318 diagnostics. If hook publication fails, omit the unavailable mount, retain transport settings and emit one actionable warning without exposing host details. Covered by issue-4461-git-guard.test.mjs. Report lost or signalled stop helpers separately from explicit refusals and reject missing exit status. Surface a changed worker image even without verbose launch tracing. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061.",
+    "digest": "9b25c3f5d5c58bb237deaae1",
+    "reason": "Keep failed resource updates fatal. Older launchers use existing tracking semantics. Shared IDs require collision-safe execution history. Container preparation checks the current grant and usable model token before assembling credentials. Reject stale credentials without falling back to native mounts. Carry cancellation through pre-launch preparation and report validated history contention separately from credential failures. Surface image refresh or inspection warnings even without verbose logging. Local launch stays available after registry failure. If the launcher masks Docker info failure before observing a container, diagnose the current server independently without relaunching or claiming the initial cause. Retire this branch with verified link-foundation/start#318 diagnostics. If hook publication fails, omit the unavailable mount, retain transport settings and emit one actionable warning without exposing host details. Covered by issue-4461-git-guard.test.mjs. Report lost or signalled stop helpers separately from explicit refusals and reject missing exit status. Surface a changed worker image even without verbose launch tracing. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. Verify execution identity and replay the same durable stop intent across Docker controllers.",
     "test": "tests/issue-4466-stop.test.mjs"
   },
   "src/lib/docker/isolation/inventory.mjs": {
@@ -3380,6 +3380,11 @@
     "digest": "64d6f8bdcfc0230e1663086f",
     "reason": "Bound pre-execution setup and require positive gate and entry evidence before attributing an exit to a task. Project bounded history evidence only for SQLite preparation. Keep cleanup and retry eligibility separate.",
     "test": "tests/issue-4461-history-queue.test.mjs"
+  },
+  "src/lib/docker/isolation/stop-intent.mjs": {
+    "digest": "6fb5c96d5e1457486976b6ed",
+    "reason": "Verify execution identity and replay the same durable stop intent across Docker controllers.",
+    "test": "tests/issue-4466-stop.test.mjs"
   },
   "src/lib/docker/isolation/stop.mjs": {
     "digest": "6a6451dadd6fd7105e824612",
@@ -5765,9 +5770,9 @@
     "test": "tests/issue-2530-pause-resume.test.mjs"
   },
   "src/lib/telegram/commands/telegram-start-stop-command.mjs": {
-    "digest": "ccd2eb10c732259dcdbffadb",
-    "reason": "Cancellation must be authorized before mutation. Confirm the rendered Telegram card with its topic and business connection before dropping its address. A failed edit does not reverse a cancellation or send a second card. Session lookup errors keep availability unknown. Recheck the queue identity after authorization and collect every stop result even if acknowledgement fails. Tell the operator that target termination remains unconfirmed after a stopped helper. Verify terminal edits and route cancellation by exact task, preserving local pacing and resource diagnostics. Await the cancellation receipt and preserve local deferrals without reviving obsolete queue edits.",
-    "test": "tests/issue-4466-telegram.test.mjs"
+    "digest": "ba60dd1b2ec50a977d85f285",
+    "reason": "Cancellation must be authorized before mutation. Confirm the rendered Telegram card with its topic and business connection before dropping its address. A failed edit does not reverse a cancellation or send a second card. Session lookup errors keep availability unknown. Recheck the queue identity after authorization and collect every stop result even if acknowledgement fails. Tell the operator that target termination remains unconfirmed after a stopped helper. Verify terminal edits and route cancellation by exact task, preserving local pacing and resource diagnostics. Await the cancellation receipt and preserve local deferrals without reviving obsolete queue edits. Verify execution identity and replay the same durable stop intent across Docker controllers.",
+    "test": "tests/issue-4466-stop.test.mjs"
   },
   "src/lib/telegram/commands/telegram-task-command.mjs": {
     "digest": "1c179ba3b426e560a835654a",

@@ -414,15 +414,17 @@ export async function forEachLogLine(logPath, onLine, { createReadStream = fsCre
  * @param {string} filePath
  * @param {object} [options]
  * @param {object} [options.fsImpl=fsPromises]
+ * @param {boolean} [options.strict=false] Propagate read failures before rewriting the source.
  * @returns {Promise<boolean>}
  */
-export async function fileEndsWithNewline(filePath, { fsImpl = fsPromises } = {}) {
+export async function fileEndsWithNewline(filePath, { fsImpl = fsPromises, strict = false } = {}) {
   try {
     const { size } = await fsImpl.stat(filePath);
     if (!size) return false;
     const text = await readRangeText(fsImpl, filePath, size - 1, 1);
     return text === '\n' || text === '\r';
-  } catch {
+  } catch (error) {
+    if (strict) throw error;
     return false;
   }
 }

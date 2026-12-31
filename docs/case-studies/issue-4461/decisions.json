@@ -2251,11 +2251,11 @@
     "test": "tests/issue-4461-pricing.test.mjs"
   },
   "src/lib/agents/claude/runtime/session-transcript-repair.mjs": {
-    "digest": "554a671f82b3cfddeb223bf4",
+    "digest": "e289b6ff531cdbb78f933bc7",
     "upstream": "https://github.com/anthropics/claude-code/issues/46843",
     "affected": "Persisted sessions with signed empty thinking blocks",
-    "reason": "Repair only the corrupt history record on rejected resume.",
-    "test": "tests/test-issue-1834-thinking-block-recovery.mjs",
+    "reason": "Repair only the corrupt history record on rejected resume. Require a readable final byte before rewriting history. Refuse unsafe backup destinations, incomplete writes and observed source changes. See tests/issue-4461-agent-recovery.test.mjs.",
+    "test": "tests/issue-4461-agent-recovery.test.mjs",
     "removeWhen": "Verify supported releases resume these transcripts directly."
   },
   "src/lib/agents/claude/runtime/stderr.mjs": {
@@ -4758,8 +4758,8 @@
     "test": "tests/issue-4461-attachment-coverage.test.mjs"
   },
   "src/lib/logging/bounded-read.mjs": {
-    "digest": "3c87d05fdc6d599d759fcff8",
-    "reason": "Freeze the effective request and stage before handoff. Reconcile the receipt, branch and remaining attempts before reusing a workspace. Marker scans start at the byte boundary of the current run, decode split code points and drop an oversized line including its suffix. Bounded range reads finish short transfers without exceeding the initial range. Zero progress is EIO. Strict tail callers receive the original failure and best-effort log displays retain empty fallbacks.",
+    "digest": "898ada8028fd9eea32cc2720",
+    "reason": "Freeze the effective request and stage before handoff. Reconcile the receipt, branch and remaining attempts before reusing a workspace. Marker scans start at the byte boundary of the current run, decode split code points and drop an oversized line including its suffix. Bounded range reads finish short transfers without exceeding the initial range. Zero progress is EIO. Strict tail callers receive the original failure and best-effort log displays retain empty fallbacks. Require a readable final byte before rewriting history. Refuse unsafe backup destinations, incomplete writes and observed source changes. See tests/issue-4461-agent-recovery.test.mjs.",
     "test": "tests/claude-usage-limit-sources-3570.test.mjs"
   },
   "src/lib/logging/compaction-report.mjs": {

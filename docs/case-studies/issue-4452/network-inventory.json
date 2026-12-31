@@ -301,7 +301,7 @@
   "src/lib/agents/claude/runtime/process-exit.mjs": "79cad19417dd9ea6 agent=2 package=1",
   "src/lib/agents/claude/runtime/result-close.mjs": "e5965f1a6ca2fd22 agent=3",
   "src/lib/agents/claude/runtime/session-tokens.mjs": "f753699aaa31b350 dependency=4 http=3 identity=48",
-  "src/lib/agents/claude/runtime/session-transcript-repair.mjs": "916df599abb535fa dependency=3",
+  "src/lib/agents/claude/runtime/session-transcript-repair.mjs": "c31802adff46e0a6 dependency=4",
   "src/lib/agents/claude/runtime/stderr.mjs": "ef94447f564e80ce agent=1",
   "src/lib/agents/claude/runtime/stream-events.mjs": "dea796a5259ad6c8 agent=2 checks=1",
   "src/lib/agents/claude/runtime/thinking-block-recovery.mjs": "31c8d7fff3b691ed agent=2 identity=5",

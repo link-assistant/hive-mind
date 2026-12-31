@@ -761,3 +761,7 @@ The [earlier Docker run](https://github.com/link-assistant/hive-mind/actions/run
 ## December 31 Qwen Code patch
 
 At a5feb1442 the [Pipeline Status job](https://github.com/link-assistant/hive-mind/actions/runs/52878799868/job/163716489307) reported stale Qwen Code 0.35.0 in all three Dockerfiles at lines 419–423 (combined log 87475–87479). Version 0.35.1 shipped while the run was in progress. Align the runtime verifier, image pins and dependency evidence. Reproduce with `node scripts/check-dependency-freshness.mjs` and check the pins with `node --test tests/test-issue-2187-current-dependency-pins.mjs`.
+
+### Claude transcript recovery
+
+On 075f8582a four checks failed in tests/issue-4461-agent-recovery.test.mjs. Supply an empty file, directory or dangling link as the one-time backup of a synthetic rejected session. The repair could still replace the original or follow the backup link. A dangling session link was also indistinguishable from absence. The new checks require a regular source and nonempty regular backup, exclusive publication, complete writes and a source identity check before replacement. Seven isolated checks passed, including an append during repair and failure reading the final byte. The existing issue 1834 and 2189 checks passed. The comparison catches changes visible before rename. It cannot lock a separate upstream writer or authenticate the contents of a pre-existing backup.

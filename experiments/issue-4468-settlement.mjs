@@ -2,7 +2,7 @@ import process from 'node:process';
 import console from 'node:console';
 // Run with node --expose-gc --max-old-space-size=64. Disposable fixed-size
 // history, real storage lock, and a fresh maintenance child per operation.
-import { mkdtemp, rm, readdir, mkdir, stat } from 'node:fs/promises';
+import { mkdtemp, rm, readdir, mkdir, stat, writeFile } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,7 +14,9 @@ const homeDir = await mkdtemp(join(tmpdir(), 'settlement-'));
 const { sqlite } = codexStatePaths(homeDir);
 const cycles = Number(process.argv[2] || 30);
 const control = process.argv.includes('--control');
+const errors = process.argv.includes('--errors');
 let peak = 0;
+let recovered = 0;
 const warn = message => {
   const match = /maxRSSKiB=(\d+)/.exec(message);
   if (match) peak = Math.max(peak, Number(match[1]));
@@ -40,6 +42,13 @@ try {
       const work = await prepareTaskDatabases({ sqlite, sessionId, warn, env: { HIVE_MIND_CODEX_SQLITE_DEBUG: '1' } });
       set(work, i);
       const merge = () => mergeTaskDatabases({ sqlite, sessionId, verbose: true, warn });
+      if (errors && i % 5 === 0) {
+        const orphan = join(work, 'lost_1.sqlite-wal');
+        await writeFile(orphan, 'synthetic', { flag: 'wx' });
+        await assert.rejects(merge(), /Orphaned Codex SQLite sidecar/);
+        await rm(orphan);
+        recovered++;
+      }
       assert.ok(await merge());
       assert.equal(await merge(), false);
       assert.deepEqual(await readdir(sqlite + '-forks'), []);
@@ -54,7 +63,9 @@ try {
       globalThis.gc?.();
       const { rss, heapUsed } = process.memoryUsage();
       const fds = (await readdir('/dev/fd')).length;
-      console.log(JSON.stringify({ i, control, rss, heapUsed, fds, peakKiB: peak, bytes: (await stat(join(sqlite, 'facts_1.sqlite'))).size, children: process.getActiveResourcesInfo().filter(type => type === 'ProcessWrap').length, exitListeners: process.listenerCount('exit') }));
+      const children = process.getActiveResourcesInfo().filter(type => type === 'ProcessWrap').length;
+      assert.equal(children, 0);
+      console.log(JSON.stringify({ i, control, recovered, rss, heapUsed, fds, peakKiB: peak, bytes: (await stat(join(sqlite, 'facts_1.sqlite'))).size, children, exitListeners: process.listenerCount('exit') }));
     }
   }
 } finally {

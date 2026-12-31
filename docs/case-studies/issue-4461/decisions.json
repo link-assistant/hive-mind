@@ -79,9 +79,9 @@
     "test": "tests/upstream-agents.mjs"
   },
   ".github/workflows/e2e-hello-world-matrix.yml": {
-    "digest": "a1887466ba815bc8bbddb704",
-    "reason": "Explicit dispatch or repository opt-in controls live spending. Require shipped version and both metadata and per-row artifacts. Independent bounded jobs continue after another model fails and preserve diagnostics unless cancelled.",
-    "test": "tests/e2e-matrix-harness-3332.test.mjs"
+    "digest": "d6334f79140e4959c018b6a2",
+    "reason": "Explicit dispatch or repository opt-in controls live spending. Require shipped version and both metadata and per-row artifacts. Independent bounded jobs continue after another model fails and preserve diagnostics unless cancelled. Check host and selected Docker storage before extracting image layers. Report independent transient headroom and refuse unverified capacity.",
+    "test": "tests/issue-4461-image-maintenance.test.mjs"
   },
   ".github/workflows/formal-ai-draft.yml": {
     "digest": "6128291478b830583c36e5e5",
@@ -122,8 +122,8 @@
     "test": "tests/release-preflight-2221.test.mjs"
   },
   ".github/workflows/release.yml": {
-    "digest": "4a03323013f17e468f81d2f2",
-    "reason": "Compare source and version inventory before the live upstream review. Propagate query and artifact errors, flag missing repositories for review and retain only issue numbers, tags and fingerprints. Run the offline Anygram import, status verification and rollback rehearsal without SDK credentials before the upstream comparison. Installation and assertions are mandatory with fail-fast shell behavior. Source lanes have separate VM budgets. Require a complete artifact set and successful matrix, conditional integration and aggregate exits before either publication path. Fork checks have read access only. Pipeline Status directly observes both new jobs and the source verifier respects cancellation. Only the synthetic gzip fixture joins the exit receipts for retrieval by a separate VM. Enabled integration uploads per-file exit evidence even on failure, separately from the fixture cleanup report.",
+    "digest": "57a175c141762adfe6798811",
+    "reason": "Compare source and version inventory before the live upstream review. Propagate query and artifact errors, flag missing repositories for review and retain only issue numbers, tags and fingerprints. Run the offline Anygram import, status verification and rollback rehearsal without SDK credentials before the upstream comparison. Installation and assertions are mandatory with fail-fast shell behavior. Source lanes have separate VM budgets. Require a complete artifact set and successful matrix, conditional integration and aggregate exits before either publication path. Fork checks have read access only. Pipeline Status directly observes both new jobs and the source verifier respects cancellation. Only the synthetic gzip fixture joins the exit receipts for retrieval by a separate VM. Enabled integration uploads per-file exit evidence even on failure, separately from the fixture cleanup report. Check host and selected Docker storage before extracting image layers. Report independent transient headroom and refuse unverified capacity.",
     "test": "tests/source-shards-4466.test.mjs"
   },
   ".github/workflows/security.yml": {
@@ -236,9 +236,9 @@
     "test": "tests/issue-4461-workspace.test.mjs"
   },
   "docker-solve.sh": {
-    "digest": "15deba48d9032af2247f030f",
-    "reason": "Docker daemon and image listing errors stop execution. Build only on explicit request or empty successful listing. Mount restoration scripts into the image, keep credentials out of printed arguments and invoke installed solve with literal argv only after restoration. Propagate run failures without replay.",
-    "test": "tests/issue-4461-workspace.test.mjs"
+    "digest": "1e9de4cf9a78562799e112d4",
+    "reason": "Docker daemon and image listing errors stop execution. Build only on explicit request or empty successful listing. Mount restoration scripts into the image, keep credentials out of printed arguments and invoke installed solve with literal argv only after restoration. Propagate run failures without replay. Check host and selected Docker storage before extracting image layers. Report independent transient headroom and refuse unverified capacity.",
+    "test": "tests/issue-4461-image-maintenance.test.mjs"
   },
   "eslint-rules/bot-import-closure.mjs": {
     "digest": "c54bde85709fe500e96090ca",
@@ -863,15 +863,20 @@
     "reason": "Delegate once to src/lib/github/automation/commands/dispatch-checks.mjs. Propagate module initialization failures and preserve the implementation’s exit and retry policy.",
     "test": "tests/formal-ai-draft-checks-3248.test.mjs"
   },
+  "scripts/docker-build-space.sh": {
+    "digest": "76e356592dbfdd42e05017eb",
+    "reason": "Check host and selected Docker storage before extracting image layers. Report independent transient headroom and refuse unverified capacity.",
+    "test": "tests/issue-4461-image-maintenance.test.mjs"
+  },
   "scripts/docker-hive-source.sh": {
     "digest": "064ff8cae4b25f55890f2056",
     "reason": "Resolve the installed launcher before stripping the optional cli directory. Missing executables stop discovery.",
     "test": "tests/hive-manager-task-image-4144.test.mjs"
   },
   "scripts/docker-pr-build.sh": {
-    "digest": "c670e14da3d8d3f98233615d",
-    "reason": "Build and verify the chosen Docker variant without a replacement CLI argument. A failed verification fails the job.",
-    "test": "tests/upstream-agents.mjs"
+    "digest": "b2ab3c1ba62dc4ec21756ecc",
+    "reason": "Build and verify the chosen Docker variant without a replacement CLI argument. A failed verification fails the job. Check host and selected Docker storage before extracting image layers. Report independent transient headroom and refuse unverified capacity.",
+    "test": "tests/issue-4461-image-maintenance.test.mjs"
   },
   "scripts/docker-pr-verify-containers.sh": {
     "digest": "640b0d9f2a650c9e84b2c3ce",
@@ -935,8 +940,8 @@
     "test": "tests/issue-4461-release-evidence.test.mjs"
   },
   "scripts/free-disk-space.mjs": {
-    "digest": "50eaa4cd8016931dabd851d9",
-    "reason": "CI requires both disk reports. Optional removal of runner packages or unused Docker images can fail without blocking a build with sufficient space. Give noninteractive per-step diagnostics and a partial result instead of a success claim.",
+    "digest": "a20ff626549d8de4bdcebd12",
+    "reason": "CI requires both disk reports. Optional removal of runner packages or unused Docker images can fail without blocking a build with sufficient space. Give noninteractive per-step diagnostics and a partial result instead of a success claim. Skip disposable cleanup outside GitHub-hosted Actions runners to protect shared caches.",
     "test": "tests/issue-4461-image-maintenance.test.mjs"
   },
   "scripts/github-retry.mjs": {
@@ -1192,8 +1197,8 @@
     "test": "tests/issue-4461-ci-gates.test.mjs"
   },
   "scripts/test-docker-task-pause.sh": {
-    "digest": "140f13e31d51f2c8a00c4d66",
-    "reason": "Check installed launcher compatibility during the Docker pause exercise and propagate probe failure. Run the published watcher plan and negative receipt controls against the installed pin and each supported backport before Docker scenarios. Render dependency notices with the pinned Bun GFM implementation. Structural assertion failures stop the job. Require real Bun installation with the image pin and fail on missing tooling, shared cache bytes, changed commands or an executed agent fixture in tests/issue-3785-bun-native-install.test.mjs. Exercise the installed Docker formatter against isolated and actual image metadata. Fail on missing or inconsistent stock scheduler evidence using disposable offline model turns.",
+    "digest": "257d11441c634231878fdbb9",
+    "reason": "Check installed launcher compatibility during the Docker pause exercise and propagate probe failure. Run the published watcher plan and negative receipt controls against the installed pin and each supported backport before Docker scenarios. Render dependency notices with the pinned Bun GFM implementation. Structural assertion failures stop the job. Require real Bun installation with the image pin and fail on missing tooling, shared cache bytes, changed commands or an executed agent fixture in tests/issue-3785-bun-native-install.test.mjs. Exercise the installed Docker formatter against isolated and actual image metadata. Fail on missing or inconsistent stock scheduler evidence using disposable offline model turns. Check host and selected Docker storage before extracting image layers. Report independent transient headroom and refuse unverified capacity.",
     "test": "tests/issue-4461-merge.test.mjs"
   },
   "scripts/test-global-commands.sh": {

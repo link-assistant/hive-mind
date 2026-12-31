@@ -144,6 +144,7 @@ jobs:
         run: |
           mkdir -p "$E2E_LOG_DIR"
           if [ -z "$E2E_IMAGE_OVERRIDE" ]; then
+            bash scripts/docker-build-space.sh
             docker build -f Dockerfile.formal-ai --build-arg FORMAL_AI_VERSION="${FORMAL_AI_VERSION#v}" --build-arg HIVE_MIND_VERSION=latest -t hive-e2e:task . 2>&1 | tee "$E2E_LOG_DIR/build.log"
             docker build -f Dockerfile.e2e -t hive-e2e:candidate . 2>&1 | tee "$E2E_LOG_DIR/candidate-build.log"
           fi

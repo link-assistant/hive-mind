@@ -660,7 +660,7 @@ jobs:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
       - name: Free up disk space
-        run: node scripts/free-disk-space.mjs
+        run: node scripts/free-disk-space.mjs && bash scripts/docker-build-space.sh
       - name: Wait for NPM package availability
         run: node scripts/wait-for-npm.mjs --release-version "${{ needs.release.outputs.published_version }}"
       - name: Set up Docker Buildx (resilient)
@@ -774,7 +774,7 @@ jobs:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
       - name: Free up disk space
-        run: node scripts/free-disk-space.mjs
+        run: node scripts/free-disk-space.mjs && bash scripts/docker-build-space.sh
       - name: Wait for NPM package availability
         run: node scripts/wait-for-npm.mjs --release-version "${{ needs.release.outputs.published_version }}"
       - name: Set up Docker Buildx (resilient)
@@ -990,7 +990,7 @@ jobs:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
       - name: Free up disk space
-        run: node scripts/free-disk-space.mjs
+        run: node scripts/free-disk-space.mjs && bash scripts/docker-build-space.sh
       - name: Wait for NPM package availability
         run: node scripts/wait-for-npm.mjs --release-version "${{ needs.instant-release.outputs.published_version }}"
       - name: Set up Docker Buildx (resilient)
@@ -1104,7 +1104,7 @@ jobs:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
       - name: Free up disk space
-        run: node scripts/free-disk-space.mjs
+        run: node scripts/free-disk-space.mjs && bash scripts/docker-build-space.sh
       - name: Wait for NPM package availability
         run: node scripts/wait-for-npm.mjs --release-version "${{ needs.instant-release.outputs.published_version }}"
       - name: Set up Docker Buildx (resilient)

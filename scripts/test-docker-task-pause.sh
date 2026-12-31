@@ -34,6 +34,8 @@ bun experiments/issue-4271/start-command-list.mjs "$test_prefix/node_modules/sta
 node experiments/issue-4461/start-watchers.mjs "$test_prefix/node_modules/start-command"
 bash experiments/issue-4461/start-compat.sh
 node experiments/issue-4289/start-command-terminal-evidence.mjs "$test_prefix/node_modules/start-command"
+# Small disposable Node fixtures, not the full box base.
+DOCKER_BUILD_LAYER_GIB=2 DOCKER_BUILD_TRANSIENT_GIB=1 bash scripts/docker-build-space.sh
 node experiments/issue-2530-pause-resume.mjs
 node experiments/issue-4466/docker-inspect.mjs
 node scripts/npm-install-with-retry.mjs ci --prefix experiments/issue-4461/stock-cli --ignore-scripts --no-audit --no-fund

@@ -25,12 +25,12 @@ const conditions = Object.fromEntries(
   })
 );
 
-function allowed(job, { event = 'push', ref = 'refs/heads/main', imageChanges = 'false', codeChanges = 'true', workflowChanges = 'false', mode = 'checks', buildDocker = false, gate = 'success', sourceGate = 'success', preflightGate = 'success', prBuilds = 'true' } = {}) {
+function allowed(job, { event = 'push', ref = 'refs/heads/main', handover = 'false', imageChanges = 'false', codeChanges = 'true', workflowChanges = 'false', mode = 'checks', buildDocker = false, gate = 'success', sourceGate = 'success', preflightGate = 'success', prBuilds = 'true' } = {}) {
   const needs = Object.fromEntries(['changeset-check', 'test-compilation', 'lint', 'check-file-line-limits', 'test-suites', 'test-execution', 'memory-check-linux', 'validate-docs', 'version-check', 'helm-pr-check'].map(name => [name, { result: 'success' }]));
   needs['test-suites'].result = sourceGate;
   needs['docker-pr-check'] = { result: gate };
   needs['release-preflight'] = { result: preflightGate };
-  needs['detect-changes'] = { result: 'success', outputs: { 'docker-changed': imageChanges, 'workflow-changed': workflowChanges, 'any-code-changed': codeChanges } };
+  needs['detect-changes'] = { result: 'success', outputs: { 'handover-changed': handover, 'docker-changed': imageChanges, 'workflow-changed': workflowChanges, 'any-code-changed': codeChanges } };
   const inputs = { mode, build_docker: buildDocker, release_mode: 'instant' };
   const expression = conditions[job]
     .replaceAll('needs.*.result', 'results')
@@ -44,7 +44,7 @@ test('the terminal gate requires the selected image and source checks', () => {
   const expressions = Array.from(required.matchAll(/\$\{\{ (.+?) \}\}/gu), match => match[1]);
   conditions.required = `[${expressions.join(', ')}].join(" ")`;
   const pr = { event: 'pull_request', ref: 'refs/pull/1/merge', codeChanges: 'false' };
-  for (const options of [pr, { ...pr, imageChanges: 'true' }, { ...pr, workflowChanges: 'true' }, { ...pr, imageChanges: 'true', prBuilds: 'false' }, {}, { event: 'workflow_dispatch', buildDocker: true }]) {
+  for (const options of [pr, { ...pr, handover: 'true', prBuilds: 'false' }, { ...pr, imageChanges: 'true' }, { ...pr, workflowChanges: 'true' }, { ...pr, imageChanges: 'true', prBuilds: 'false' }, {}, { event: 'workflow_dispatch', buildDocker: true }]) {
     const jobs = allowed('required', options).split(/\s+/u);
     for (const job of ['docker-pr-check', 'docker-coolify-check']) {
       assert.equal(jobs.includes(job), allowed(job, options), `${job} ${JSON.stringify(options)}`);
@@ -84,7 +84,11 @@ test('PR image selection and docs-only main pushes retain their existing behavio
 
 // #4017 made real PR Docker builds opt-in; release and instant-release still
 // require this job, so the opt-in must never gate main publication candidates.
-test('PR builds stay opt-in while main publication checks never depend on the opt-in', () => {
+test('handover PRs require both images even without general PR builds', () => {
+  assert.equal(allowed('docker-pr-check', { event: 'pull_request', ref: 'refs/pull/1/merge', handover: 'true', prBuilds: null }), true);
+});
+
+test('Other PR builds stay opt-in while main publication checks never depend on the opt-in', () => {
   for (const prBuilds of [null, '', 'false']) {
     assert.equal(allowed('docker-pr-check', { event: 'pull_request', ref: 'refs/pull/1/merge', imageChanges: 'true', prBuilds }), false, `PR with ${prBuilds}`);
     assert.equal(allowed('docker-pr-check', { prBuilds }), true, `main push with ${prBuilds}`);

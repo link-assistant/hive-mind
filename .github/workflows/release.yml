@@ -64,6 +64,7 @@ jobs:
       package-changed: ${{ steps.freshness.outcome != 'failure' && steps.changes.outputs.package || 'false' }}
       docs-changed: ${{ steps.freshness.outcome != 'failure' && steps.changes.outputs.docs || 'false' }}
       workflow-changed: ${{ steps.freshness.outcome != 'failure' && steps.changes.outputs.workflow || 'false' }}
+      handover-changed: ${{ steps.changes.outputs.handover }}
       docker-changed: ${{ steps.freshness.outcome != 'failure' && steps.changes.outputs.docker || 'false' }}
       any-code-changed: ${{ steps.freshness.outcome != 'failure' && steps.changes.outputs.code || 'false' }}
       helm-changed: ${{ steps.freshness.outcome != 'failure' && steps.changes.outputs.helm || 'false' }}
@@ -481,7 +482,7 @@ jobs:
           node tests/test-docs-language-sync.mjs
   docker-pr-check:
     needs: [detect-changes, changeset-check, test-compilation, lint, check-file-line-limits]
-    # PR builds stay opt-in (#4017). Manual checks can request Docker verification.
+    # Handover changes require both packaged Docker fixtures. Other PR builds stay opt-in.
     if: |
       !cancelled() &&
       !contains(needs.*.result, 'failure') &&
@@ -492,6 +493,7 @@ jobs:
       ((vars.ENABLE_DOCKER_PR_BUILDS == 'true' &&
         github.event_name == 'pull_request' &&
         (needs.detect-changes.outputs.docker-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true')) ||
+       (github.event_name == 'pull_request' && needs.detect-changes.outputs.handover-changed == 'true') ||
        (github.event_name == 'workflow_dispatch' && inputs.build_docker) ||
        (github.ref == 'refs/heads/main' &&
         ((github.event_name == 'push' && (needs.detect-changes.outputs.any-code-changed == 'true' || needs.detect-changes.outputs.docker-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true')) ||
@@ -1330,6 +1332,7 @@ jobs:
             lint
             ${{ (needs.detect-changes.outputs.any-code-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true') && 'test-compilation test-suites test-execution memory-check-linux' || '' }}
             ${{ github.event_name == 'pull_request' && vars.ENABLE_DOCKER_PR_BUILDS == 'true' && (needs.detect-changes.outputs.docker-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true') && 'docker-pr-check' || '' }}
+            ${{ github.event_name == 'pull_request' && needs.detect-changes.outputs.handover-changed == 'true' && 'docker-pr-check' || '' }}
             ${{ inputs.build_docker && 'docker-pr-check docker-coolify-check' || '' }}
             ${{ github.ref == 'refs/heads/main' && (inputs.mode == 'release' || (github.event_name == 'push' && (needs.detect-changes.outputs.any-code-changed == 'true' || needs.detect-changes.outputs.docker-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true'))) && 'docker-pr-check' || '' }}
           NEEDS_JSON: ${{ toJSON(needs) }}

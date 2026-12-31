@@ -252,7 +252,11 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
         if (info.launchPending && !info.executionUuid && !options.deliver) return deferred();
         if (direct) {
           if (!warnings.size) options.progress?.('requested');
-          const result = await direct(intent, { current, save: () => persist(sessionName, info), signal: options.signal, progress: options.progress });
+          const progress = (stage, signal) => {
+            if (stage === 'dispatched') logEvent('session_stop_dispatched', { ...identity, containerId: intent.containerId, startedAt: intent.startedAt, signal });
+            options.progress?.(stage, signal);
+          };
+          const result = await direct(intent, { current, save: () => persist(sessionName, info), signal: options.signal, progress });
           if (!current()) return fail('Tracked execution changed during stop. Check /status.');
           if (result.exited) {
             if (result.delivered) {

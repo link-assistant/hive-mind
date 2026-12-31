@@ -48,7 +48,7 @@ for (const [route, client] of Object.entries(clients)) {
         assert.deepEqual(expected, []);
       } finally {
         worker.stdin.end();
-        if (worker.exitCode === null) worker.kill();
+        // EOF lets the in-container probe run its finally block before the next case.
         await exited;
       }
     });

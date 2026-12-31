@@ -497,6 +497,8 @@ async function detectChanges() {
   const dockerPattern = /^(Dockerfile|Dockerfile\.dind|Dockerfile\.e2e|Dockerfile\.formal-ai|coolify\/(Dockerfile|start\.sh)|\.dockerignore|src\/.+|scripts\/(dind\/.+|lib\/(capability-lifecycle-|mounted-)[^/]+|docker-[^/]+|verify-(docker|dind|mounted|capability)[^/]+|capability-lifecycle-[^/]+|mounted-[^/]+|check-docker-[^/]+|install-image-[^/]+|image-agentic-cli\.sh|detect-code-changes\.mjs))$/;
   const dockerChanged = packageChanged || changedFiles.some(file => file === 'scripts/lib/ci-probes.mjs' || dockerPattern.test(file) || isAgentProbe(file) || /^(?:scripts\/verify-controller-handover\.sh|experiments\/issue-4452-(?:container|handover|launch|ssh)\.mjs)$/u.test(file) || ['experiments/issue-3785/probe-formal-ai-codex-auth.mjs', 'experiments/issue-4248/stock-codex.mjs', 'experiments/issue-4271/opencode-native.mjs', 'experiments/issue-4271/start-command-list.mjs', 'experiments/issue-4311-local-deploy.sh'].includes(file));
   setOutput('docker', dockerChanged ? 'true' : 'false');
+  const handover = /^(?:experiments\/issue-4452-(?:container|handover|launch|ssh)\.mjs|scripts\/(?:verify-controller-handover\.sh|docker-pr-verify-mount-backing\.mjs)|src\/(?:hive-manager\/maintenance\/|lib\/(?:docker\/isolation\/|sessions\/|telegram\/state\/)))/u;
+  setOutput('handover', String(changedFiles.some(file => handover.test(file))));
 
   // Detect helm chart changes
   const helmChanged = changedFiles.some(file => file.startsWith('helm/'));

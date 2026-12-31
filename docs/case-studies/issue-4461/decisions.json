@@ -629,8 +629,8 @@
     "test": "tests/upstream-agents.mjs"
   },
   "experiments/issue-4466/bounded-stream.mjs": {
-    "digest": "1c2ebdaacc946e61be6203b5",
-    "reason": "Fixed-size output with backpressure, small child heaps and an intentional nonzero exit. Keep only byte and exit counts.",
+    "digest": "9b8bc4156946e22e52783b1e",
+    "reason": "Fixed-size output with backpressure, small child heaps and an intentional nonzero exit. Keep only byte and exit counts. Stream only synthetic bytes through gzip with backpressure and a private exclusive destination.",
     "test": "tests/log-evidence-4466.test.mjs"
   },
   "gitpod-backup-auth.sh": {

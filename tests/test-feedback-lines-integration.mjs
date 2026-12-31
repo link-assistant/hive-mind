@@ -16,6 +16,27 @@ import { gh, ghApi } from '../src/lib/github/automation/actions.mjs';
 import { disposableTarget, createBranchFixture, cleanupBranchFixture, fixtureBranch } from '../src/lib/github/automation/fixtures/task-fixture.mjs';
 
 const execute = promisify(execFile);
+export async function verifyFeedback(run, report) {
+  // A rejected execFile may still include a complete prompt. Never publish
+  // that prompt or the error's attached stdout/stderr in the Actions log.
+  let output;
+  try {
+    const result = await run();
+    output = result.stdout + result.stderr;
+  } catch (error) {
+    const exit = Number.isInteger(error.code) ? error.code : null;
+    const signal = /^SIG[A-Z0-9]+$/.test(error.signal) ? error.signal : null;
+    await writeFile(report, JSON.stringify({ exit, signal }));
+    // eslint-disable-next-line preserve-caught-error -- execFile attaches the full prompt to its error. Preserve only the exit and signal.
+    throw new Error('Feedback dry run failed (' + (signal || (exit === null ? 'unknown exit' : 'exit ' + exit)) + ')', { cause: { exit, signal } });
+  }
+  const start = output.indexOf('Issue to solve:');
+  const count = start < 0 ? null : /New comments on the pull request: (\d+)\b/.exec(output.slice(start));
+  const newComments = count ? Number(count[1]) : null;
+  await writeFile(report, JSON.stringify({ exit: 0, newComments }));
+  assert.equal(newComments, 2, 'Unexpected feedback count in the dry-run prompt');
+}
+
 async function integration() {
   const env = process.env;
   const create = env.AUTOMATION_CAN_CREATE_REPOSITORIES === 'true';
@@ -93,18 +114,8 @@ async function integration() {
     await execute('git', ['-C', directory, 'config', 'user.name', 'Hive Mind integration']);
     await execute('git', ['-C', directory, 'config', 'user.email', 'hive-mind-integration@users.noreply.github.com']);
     const solve = new URL('../src/cli/solve.mjs', import.meta.url).pathname;
-    let output;
-    try {
-      const result = await execute(process.execPath, [solve, pr.html_url, '--base-branch', baseBranch, '--dry-run', '--verbose', '--skip-tool-connection-check'], { cwd: directory, env: process.env, maxBuffer: 64 * 1024 * 1024 });
-      output = result.stdout + result.stderr;
-    } catch (error) {
-      output = (error.stdout || '') + (error.stderr || '');
-      if (!output.includes('Issue to solve:')) throw error;
-    }
     const report = join(process.env.RUNNER_TEMP || tmpdir(), 'feedback-lines-integration.log');
-    await writeFile(report, output);
-    const prompt = output.slice(output.indexOf('Issue to solve:'));
-    assert.match(prompt, /New comments on the pull request: 2\b/);
+    await verifyFeedback(() => execute(process.execPath, [solve, pr.html_url, '--base-branch', baseBranch, '--dry-run', '--verbose', '--skip-tool-connection-check'], { cwd: directory, env: process.env, maxBuffer: 64 * 1024 * 1024 }), report);
     console.log(`Feedback integration passed: ${pr.html_url}; log: ${report}`);
   } catch (error) {
     testError = error;

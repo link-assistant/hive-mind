@@ -82,7 +82,7 @@ function printHelp() {
 
 Options:
   --suite <name>          Run tests in the named suite (default: default)
-  --source-shard <name>   Run one CI partition of the default suite
+  --source-shard <name>   Record exits for a default shard or the GitHub integration lane
   --all                   Run every test file under tests/ (ignoring markers)
   --list                  Print selected test files without running them
   --continue-on-failure   Run all selected tests before exiting non-zero
@@ -230,7 +230,11 @@ function runTestFile(file, nodeBin, env = process.env) {
 async function main() {
   const options = parseArgs(process.argv.slice(2));
   let tests = await getSelectedTests(options);
-  if (options.shard) {
+  if (options.shard === 'github-integration') {
+    if (options.all || options.suite !== options.shard || process.env.ENABLE_REAL_GITHUB_E2E !== 'true') throw new Error('GitHub integration disabled or wrong suite');
+    const { integrationPartition } = await import('./source-shards.mjs');
+    integrationPartition(tests);
+  } else if (options.shard) {
     if (options.all || options.suite !== DEFAULT_SUITE) throw new Error('Only the default suite can be partitioned');
     const { partition } = await import('./source-shards.mjs');
     const part = partition(tests).find(item => item.name === options.shard);

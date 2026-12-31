@@ -122,8 +122,8 @@
     "test": "tests/release-preflight-2221.test.mjs"
   },
   ".github/workflows/release.yml": {
-    "digest": "257165dfe702743d4fcaa167",
-    "reason": "Compare source and version inventory before the live upstream review. Propagate query and artifact errors, flag missing repositories for review and retain only issue numbers, tags and fingerprints. Run the offline Anygram import, status verification and rollback rehearsal without SDK credentials before the upstream comparison. Installation and assertions are mandatory with fail-fast shell behavior. Source lanes have separate VM budgets. Require a complete artifact set and successful matrix, conditional integration and aggregate exits before either publication path. Fork checks have read access only. Pipeline Status directly observes both new jobs and the source verifier respects cancellation. Only the synthetic gzip fixture joins the exit receipts for retrieval by a separate VM.",
+    "digest": "4a03323013f17e468f81d2f2",
+    "reason": "Compare source and version inventory before the live upstream review. Propagate query and artifact errors, flag missing repositories for review and retain only issue numbers, tags and fingerprints. Run the offline Anygram import, status verification and rollback rehearsal without SDK credentials before the upstream comparison. Installation and assertions are mandatory with fail-fast shell behavior. Source lanes have separate VM budgets. Require a complete artifact set and successful matrix, conditional integration and aggregate exits before either publication path. Fork checks have read access only. Pipeline Status directly observes both new jobs and the source verifier respects cancellation. Only the synthetic gzip fixture joins the exit receipts for retrieval by a separate VM. Enabled integration uploads per-file exit evidence even on failure, separately from the fixture cleanup report.",
     "test": "tests/source-shards-4466.test.mjs"
   },
   ".github/workflows/security.yml": {
@@ -1152,8 +1152,8 @@
     "test": "tests/optional-automation-2324.test.mjs"
   },
   "scripts/run-tests.mjs": {
-    "digest": "f601801c8beeee7c0f97bd8e",
-    "reason": "Test discovery recognizes inline and adjacent suite declarations. Missing arguments, read failures, no selection, abnormal termination and nonzero child exits fail the requested lane. Continue-on-failure retains each failed file. The default selection is compared in the inventory tests. Record each file and its real child close status. Report failed files after finishing the partition and propagate start, signal, exit and result storage failures.",
+    "digest": "1a2c0f8afcfb69b80697cc2e",
+    "reason": "Test discovery recognizes inline and adjacent suite declarations. Missing arguments, read failures, no selection, abnormal termination and nonzero child exits fail the requested lane. Continue-on-failure retains each failed file. The default selection is compared in the inventory tests. Record each file and its real child close status. Report failed files after finishing the partition and propagate start, signal, exit and result storage failures. Require an enabled GitHub lane and named suite together before recording integration exits.",
     "test": "tests/source-shards-4466.test.mjs"
   },
   "scripts/sanitize-npm-userconfig.mjs": {
@@ -1172,8 +1172,8 @@
     "test": "tests/issue-4461-ci-gates.test.mjs"
   },
   "scripts/source-shards.mjs": {
-    "digest": "4e5b3271d854c17dd5c6272d",
-    "reason": "Check baseline discovery, fail on duplicate or missing entries, and regenerate the expected partition in the aggregate job. Reject stale or partial receipts and abnormal job results. Bound decompression and reject corrupted, missing or oversized cross-worker fixtures.",
+    "digest": "97f6821268a8d627cf1c68a4",
+    "reason": "Check baseline discovery, fail on duplicate or missing entries, and regenerate the expected partition in the aggregate job. Reject stale or partial receipts and abnormal job results. Bound decompression and reject corrupted, missing or oversized cross-worker fixtures. Check both baseline integration files on every manifest and require matching integration exits only for the enabled default branch.",
     "test": "tests/source-shards-4466.test.mjs"
   },
   "scripts/source-test-profile.mjs": {

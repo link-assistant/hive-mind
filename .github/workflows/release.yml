@@ -122,8 +122,7 @@ jobs:
         with: { persist-credentials: false, fetch-depth: 0 }
       - name: Setup Node.js
         uses: actions/setup-node@v7
-        with:
-          node-version: '24.x'
+        with: { node-version: '24.x' }
       - name: Install dependencies
         run: node scripts/npm-install-with-retry.mjs install
       - name: Check for changesets
@@ -147,8 +146,7 @@ jobs:
         with: { persist-credentials: false }
       - name: Setup Node.js
         uses: actions/setup-node@v7
-        with:
-          node-version: 24.x
+        with: { node-version: 24.x }
       - name: Test solve.mjs compilation
         run: timeout 30s node --check src/cli/solve.mjs
       - name: Test hive.mjs compilation
@@ -172,8 +170,7 @@ jobs:
         run: bash scripts/simulate-fresh-merge.sh
       - name: Setup Node.js
         uses: actions/setup-node@v7
-        with:
-          node-version: 24.x
+        with: { node-version: 24.x }
       # Issue #2198: a lockfile for another package manager at the root makes
       # `changeset version` shell out to a package manager the runner does not
       # have. Checked before install so it fails in seconds.
@@ -344,7 +341,16 @@ jobs:
           HIVE_MIND_FIXTURE_REPOSITORY: ${{ vars.HIVE_MIND_FIXTURE_REPOSITORY }}
           AUTOMATION_CAN_CREATE_REPOSITORIES: ${{ steps.gh.outputs.can-create-repositories }}
           AUTOMATION_CAN_DELETE_REPOSITORIES: ${{ steps.gh.outputs.can-delete-repositories }}
-        run: node scripts/run-tests.mjs --suite github-integration
+          RECEIPT: ${{ runner.temp }}/github-integration.json
+        run: node scripts/run-tests.mjs --suite github-integration --source-shard github-integration --continue-on-failure
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: source-exits-github-integration
+          path: ${{ runner.temp }}/github-integration.json
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
       - name: Upload integration evidence
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
@@ -391,8 +397,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Use Node.js 24.x
         uses: actions/setup-node@v7
-        with:
-          node-version: 24.x
+        with: { node-version: 24.x }
       - name: Install dependencies
         run: node scripts/npm-install-with-retry.mjs install
       - name: Pre-install use-m packages (issue #1724)
@@ -442,8 +447,7 @@ jobs:
         with: { persist-credentials: false }
       - name: Use Node.js 24.x
         uses: actions/setup-node@v7
-        with:
-          node-version: 24.x
+        with: { node-version: 24.x }
       - name: Install dependencies
         run: node scripts/npm-install-with-retry.mjs install
       - name: Run memory-check tests
@@ -464,8 +468,7 @@ jobs:
         with: { persist-credentials: false, fetch-depth: 0 }
       - name: Use Node.js 24.x
         uses: actions/setup-node@v7
-        with:
-          node-version: 24.x
+        with: { node-version: 24.x }
       - name: Validate documentation files
         env:
           GITHUB_BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -1246,8 +1249,7 @@ jobs:
           default-token: ${{ github.token }}
       - name: Setup Node.js
         uses: actions/setup-node@v7
-        with:
-          node-version: '24.x'
+        with: { node-version: '24.x' }
       - name: Install dependencies
         run: node scripts/npm-install-with-retry.mjs install
       - name: Create changeset file

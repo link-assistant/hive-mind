@@ -94,3 +94,77 @@ test('another runner must retrieve the entire synthetic stream and reject short,
   await writeFile(path, gzipSync('aaaa'));
   assert.equal(await verifyArchive(path, 4), 4);
 });
+
+test('feedback evidence requires a zero exit even when the dry run printed the expected prompt', async t => {
+  const { verifyFeedback } = await import('./test-feedback-lines-integration.mjs');
+  const cwd = await mkdtemp(join(tmpdir(), 'feedback-proof-'));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const report = join(cwd, 'status');
+  const prompt = 'Issue to solve: private-content\nNew comments on the pull request: 2';
+  const run = code => promisify(execFile)(process.execPath, ['-e', 'console.log(process.argv[1]); process.exitCode = ' + code, prompt]);
+  await assert.rejects(
+    verifyFeedback(() => run(7), report),
+    error => error.message.includes('exit 7') && !error.message.includes('private-content')
+  );
+  await assert.rejects(
+    verifyFeedback(async () => ({ stdout: prompt.replace(': 2', ': 3'), stderr: '' }), report),
+    /feedback count/
+  );
+  await verifyFeedback(() => run(0), report);
+  const receipt = await readFile(report, 'utf8');
+  assert.doesNotMatch(receipt, /private-content/);
+  assert.deepEqual(JSON.parse(receipt), { exit: 0, newComments: 2 });
+});
+
+test('the configured integration lane records every discovered exit and rejects skipped or missing fixtures', async t => {
+  const cwd = await mkdtemp(join(tmpdir(), 'integration-proof-'));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  await mkdir(join(cwd, 'tests'));
+  const files = ['tests/test-ci-cd-templates-inventory.mjs', 'tests/test-feedback-lines-integration.mjs', 'tests/z-new.mjs'];
+  for (const [index, file] of files.entries()) await writeFile(join(cwd, file), '// @hive-mind-test-suite github-integration\nprocess.exitCode = ' + (index === 1 ? 7 : 0));
+  const name = 'github-integration';
+  const args = [join(process.cwd(), 'scripts/run-tests.mjs'), '--suite', name, '--source-shard', name, '--continue-on-failure'];
+  const env = { ...process.env, ENABLE_REAL_GITHUB_E2E: 'true', GITHUB_SHA: sha, RECEIPT: join(cwd, 'results.json') };
+  const run = () => promisify(execFile)(process.execPath, args, { cwd, env });
+  await assert.rejects(run(), error => error.code === 1);
+  const receipt = JSON.parse(await readFile(env.RECEIPT, 'utf8'));
+  assert.deepEqual(
+    receipt.results.map(row => row.code),
+    [0, 7, 0]
+  );
+  assert.throws(() => verifyResults([{ name, files }], [receipt], sha), /unsuccessful/);
+  await writeFile(join(cwd, files[1]), '// @hive-mind-test-suite github-integration\n');
+  env.RECEIPT = join(cwd, 'success.json');
+  await run();
+  const success = JSON.parse(await readFile(env.RECEIPT, 'utf8'));
+  verifyResults([{ name, files }], [success], sha);
+  env.RECEIPT = join(cwd, 'missing.json');
+  env.ENABLE_REAL_GITHUB_E2E = 'false';
+  await assert.rejects(run(), /integration disabled/);
+  env.ENABLE_REAL_GITHUB_E2E = 'true';
+  await rm(join(cwd, files[1]));
+  await assert.rejects(run(), /Missing GitHub integration/);
+});
+
+test('the aggregate requires integration receipts on enabled main and refuses them on a PR', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'aggregate-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const results = join(directory, 'results');
+  await mkdir(results);
+  const env = { ...process.env, RESULTS: results, GITHUB_EVENT_PATH: join(directory, 'event.json'), GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/heads/main', SOURCE_RESULT: 'success', INTEGRATION_RESULT: 'success', ENABLE_REAL_GITHUB_E2E: 'true', GITHUB_SHA: sha };
+  await writeFile(env.GITHUB_EVENT_PATH, JSON.stringify({ repository: { default_branch: 'main' } }));
+  for (const receipt of [...receipts, ...['link', 'network'].map(name => ({ name, sha, results: [{ file: name, code: 0 }] }))]) await writeFile(join(results, receipt.name + '.json'), JSON.stringify(receipt));
+  const verify = () => promisify(execFile)(process.execPath, ['scripts/source-shards.mjs', 'verify'], { env });
+  await assert.rejects(verify(), /Missing results: github-integration/);
+  const name = 'github-integration';
+  const integration = await getSelectedTests({ suite: name });
+  const receipt = { name, sha, results: integration.map(file => ({ file, code: 0 })) };
+  const path = join(results, name + '.json');
+  await writeFile(path, JSON.stringify({ ...receipt, results: receipt.results.slice(1) }));
+  await assert.rejects(verify(), /incomplete receipt: github-integration/);
+  await writeFile(path, JSON.stringify(receipt));
+  // The next required input after every exit is the synthetic archive.
+  await assert.rejects(verify(), /ENOENT.*synthetic-513MiB/);
+  Object.assign(env, { GITHUB_EVENT_NAME: 'pull_request', GITHUB_REF: 'refs/pull/20/merge', INTEGRATION_RESULT: 'skipped' });
+  await assert.rejects(verify(), /Unexpected or incomplete receipt: github-integration/);
+});

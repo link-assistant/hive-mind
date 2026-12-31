@@ -12,6 +12,14 @@ import { selectSourceTestProfile } from './source-test-profile.mjs';
 const baseline = JSON.parse(readFileSync(new URL('./source-test-baseline.json', import.meta.url)));
 export const shards = ['unit-1', 'unit-2', 'unit-3', 'unit-4'];
 
+export function integrationPartition(files) {
+  for (const file of ['tests/test-ci-cd-templates-inventory.mjs', 'tests/test-feedback-lines-integration.mjs']) {
+    if (!files.includes(file)) throw new Error('Missing GitHub integration test: ' + file);
+  }
+  if (new Set(files).size !== files.length) throw new Error('Duplicate GitHub integration test');
+  return { name: 'github-integration', files };
+}
+
 export function partition(files, timings = baseline) {
   const selected = new Set(files);
   if (files.length !== selected.size) throw new Error('Duplicate source file');
@@ -71,6 +79,9 @@ async function verify(env) {
   const integrated = checkJobs(env, event.repository.default_branch);
   console.log('GitHub integration: ' + (integrated ? 'passed' : 'skipped (requires enabled default branch)'));
   const parts = partition(await getSelectedTests({ suite: 'default' }));
+  // Catch marker drift on PRs too, without ever running a live fixture there.
+  const github = integrationPartition(await getSelectedTests({ suite: 'github-integration' }));
+  if (integrated) parts.push(github);
   for (const name of ['link', 'network']) parts.push({ name, files: [name] });
   const archive = 'synthetic-513MiB.gz';
   const receipts = readdirSync(env.RESULTS)

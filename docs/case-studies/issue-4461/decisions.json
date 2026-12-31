@@ -4757,6 +4757,11 @@
     "reason": "Advance coverage monotonically for the generation actually sent. Clear the previous attempt's failure flag on a new AI session, retaining only run metadata when replacing usage.",
     "test": "tests/issue-4461-attachment-coverage.test.mjs"
   },
+  "src/lib/logging/audit-append.mjs": {
+    "digest": "735499d8879851b4f7f68ff3",
+    "reason": "Record unsuccessful audit appends separately from session snapshots, with the operation phase, allowlisted filesystem code and unknown effect. Warn on exit without exposing private log data or replaying partial writes. See tests/issue-4461-audit-writes.test.mjs.",
+    "test": "tests/issue-4461-audit-writes.test.mjs"
+  },
   "src/lib/logging/bounded-read.mjs": {
     "digest": "898ada8028fd9eea32cc2720",
     "reason": "Freeze the effective request and stage before handoff. Reconcile the receipt, branch and remaining attempts before reusing a workspace. Marker scans start at the byte boundary of the current run, decode split code points and drop an oversized line including its suffix. Bounded range reads finish short transfers without exceeding the initial range. Zero progress is EIO. Strict tail callers receive the original failure and best-effort log displays retain empty fallbacks. Require a readable final byte before rewriting history. Refuse unsafe backup destinations, incomplete writes and observed source changes. See tests/issue-4461-agent-recovery.test.mjs.",
@@ -5589,8 +5594,8 @@
     "test": "tests/issue-4439-task-control.test.mjs"
   },
   "src/lib/sessions/store.mjs": {
-    "digest": "f2a0f6b90037f14a2ad4a120",
-    "reason": "Report malformed records and join late cleanup by session and execution. Treat unreadable or incompatible snapshots as uncertain, preserve corrupt bytes before recovery and confirm removal before completion (session-store-async-3278). The snapshot preserves terminal probe timing through restarts. A new launch cannot inherit the earlier observation. Persist the terminal receipt with its attempt identity and sanitized body digest. The reloaded state suppresses a duplicate write and a different launch can post independently. Retain queue and attempt identity on removal. A reused name or a cleanup exit cannot prove an attempt outcome without one matching snapshot.",
+    "digest": "16e19de9f02704f4e5da51e2",
+    "reason": "Report malformed records and join late cleanup by session and execution. Treat unreadable or incompatible snapshots as uncertain, preserve corrupt bytes before recovery and confirm removal before completion (session-store-async-3278). The snapshot preserves terminal probe timing through restarts. A new launch cannot inherit the earlier observation. Persist the terminal receipt with its attempt identity and sanitized body digest. The reloaded state suppresses a duplicate write and a different launch can post independently. Retain queue and attempt identity on removal. A reused name or a cleanup exit cannot prove an attempt outcome without one matching snapshot. Record unsuccessful audit appends separately from session snapshots, with the operation phase, allowlisted filesystem code and unknown effect. Warn on exit without exposing private log data or replaying partial writes. See tests/issue-4461-audit-writes.test.mjs.",
     "test": "tests/startup-4446.test.mjs"
   },
   "src/lib/sessions/survivors.mjs": {
@@ -6034,8 +6039,8 @@
     "test": "tests/recovery-4446.test.mjs"
   },
   "src/lib/telegram/state/logger.mjs": {
-    "digest": "9dce93c7f8cab11287c7f319",
-    "reason": "Keep synchronous drain and teardown out of normal bot operation. Exit-only handling must not block ordinary polling.",
+    "digest": "aac0b9a02a385ea089a1ad86",
+    "reason": "Keep synchronous drain and teardown out of normal bot operation. Exit-only handling must not block ordinary polling. Record unsuccessful audit appends separately from session snapshots, with the operation phase, allowlisted filesystem code and unknown effect. Warn on exit without exposing private log data or replaying partial writes. See tests/issue-4461-audit-writes.test.mjs.",
     "test": "tests/lint-enforcement-3278.test.mjs"
   },
   "src/lib/telegram/state/peer-ownership.mjs": {

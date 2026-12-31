@@ -27,6 +27,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/1927
  */
 
+import { appendFailure, appendWarning } from '../../logging/audit-append.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -140,10 +141,17 @@ export function createBotLogger(options = {}) {
   const activePath = path.join(dir, `${baseName}.log`);
   let fileDisabled = false; // set if the filesystem is unusable; console still works
 
+  let lastAppendFailure;
+  function recordAppendFailure(error, phase, count) {
+    lastAppendFailure = appendFailure(error, phase, count);
+    disableFile('[bot-logger] ' + appendWarning(lastAppendFailure) + ' File logging disabled.');
+  }
+
   function disableFile(message) {
-    if (!fileDisabled) consoleImpl.error(message);
+    if (fileDisabled) return;
     fileDisabled = true;
     pending.length = 0;
+    consoleImpl.error(message);
   }
 
   function backupName(date, suffix = 0) {
@@ -231,7 +239,7 @@ export function createBotLogger(options = {}) {
         pending.splice(0, count);
         size += chunkBytes;
       } catch (error) {
-        disableFile(`[bot-logger] Could not write log line: ${error.message} — file logging disabled`);
+        recordAppendFailure(error, 'append', pending.length);
       }
     }
   }
@@ -264,11 +272,12 @@ export function createBotLogger(options = {}) {
    */
   function flushSync() {
     exiting = true;
-    if (fileDisabled || pending.length === 0) return;
+    const count = pending.length;
+    if (fileDisabled || !count) return;
     try {
       fsImpl.appendFileSync(activePath, pending.splice(0, pending.length).join(''));
-    } catch {
-      /* the process is exiting; nothing else can be done */
+    } catch (error) {
+      recordAppendFailure(error, 'exit', count);
     }
   }
 
@@ -291,6 +300,9 @@ export function createBotLogger(options = {}) {
     /** Absolute directory holding the active + backup logs. */
     get dir() {
       return dir;
+    },
+    get lastAppendFailure() {
+      return lastAppendFailure;
     },
     /** True when file writes have been disabled (console still works). */
     get fileDisabled() {

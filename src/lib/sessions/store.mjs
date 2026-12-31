@@ -26,6 +26,7 @@ import { startupEvidence } from '../cli/tasks/launch-failure.mjs';
  * @see https://github.com/link-assistant/hive-mind/issues/1927
  */
 
+import { appendFailure, appendWarning } from '../logging/audit-append.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -406,6 +407,14 @@ export function createSessionStore(options = {}) {
     return written;
   }
 
+  let lastAppendFailure;
+  function recordAppendFailure(error, phase, count) {
+    lastAppendFailure = appendFailure(error, phase, count);
+    const message = '[session-store] ' + appendWarning(lastAppendFailure);
+    if (typeof logger?.error === 'function') logger.error(message);
+    else console.error(message);
+  }
+
   async function writeEvents() {
     while (pendingEvents.length > 0 && !exiting) {
       if (!(await ensureDir())) {
@@ -416,7 +425,7 @@ export function createSessionStore(options = {}) {
       try {
         await fsp.appendFile(eventsPath, pendingEvents.slice(0, count).join(''));
       } catch (error) {
-        log('error', `Could not append session event: ${error.message}`);
+        recordAppendFailure(error, 'append', count);
       }
       if (exiting) return;
       pendingEvents.splice(0, count);
@@ -425,11 +434,12 @@ export function createSessionStore(options = {}) {
 
   function flushEventsSync() {
     exiting = true;
-    if (pendingEvents.length === 0) return;
+    const count = pendingEvents.length;
+    if (!count) return;
     try {
       fsImpl.appendFileSync(eventsPath, pendingEvents.splice(0, pendingEvents.length).join(''));
-    } catch {
-      /* the process is exiting; nothing else can be done */
+    } catch (error) {
+      recordAppendFailure(error, 'exit', count);
     }
   }
 
@@ -449,7 +459,7 @@ export function createSessionStore(options = {}) {
     }
   }
 
-  /** Resolves once every snapshot update and audit event recorded so far is on disk. */
+  /** Wait for queued writes. Check lastAppendFailure separately from snapshot confirmation. */
   async function flush() {
     while (writing || updating) await Promise.all([writing, updating]);
     if (deliveryStore) await deliveryStore.flush();
@@ -461,6 +471,9 @@ export function createSessionStore(options = {}) {
     },
     get snapshotPath() {
       return snapshotPath;
+    },
+    get lastAppendFailure() {
+      return lastAppendFailure;
     },
     get eventsPath() {
       return eventsPath;
@@ -484,7 +497,7 @@ export function createSessionStore(options = {}) {
         return true;
       }, confirm);
       appendEvent('track', sessionName, { sessionInfo: serialized });
-      log('debug', `Persisted session ${sessionName}`, { command: serialized.command, url: serialized.url });
+      log('debug', `Requested persistence for session ${sessionName}`, { command: serialized.command, url: serialized.url });
       return written;
     },
 
@@ -512,7 +525,7 @@ export function createSessionStore(options = {}) {
       record();
     },
 
-    /** Resolves once every snapshot update and audit event recorded so far is on disk. */
+    /** Wait for queued writes. Check lastAppendFailure separately from snapshot confirmation. */
     flush,
 
     /**

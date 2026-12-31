@@ -769,3 +769,11 @@ On 075f8582a four checks failed in tests/issue-4461-agent-recovery.test.mjs. Sup
 ### Codex progress delivery
 
 At 075f8582a, inject a throwing interactive handler into the stdout dispatch loop at lines 877–892 of src/lib/agents/tools/codex.mjs. A valid turn.completed never reached the progress monitor. The same catch ignored malformed JSON and handler errors. The final unterminated line bypassed both handlers. Reuse the existing protocol parser, flush after command checks and isolate observers. Emit one warning per failed observer without error or command text. The regression in tests/issue-4461-codex-events.test.mjs checks both failures, a stderr echo, primitive values and a final unterminated line. Ten checks passed with the issue 1968 and 2136 controls. A remote receipt still requires independent evidence.
+
+### Audit appends and exit handling
+
+On 969d09978 inject ENOSPC into synchronous and asynchronous audit appends for both the session store and Telegram logger. The two exit handlers swallowed the failure. The asynchronous paths lacked separate, sanitized outcome evidence. Four regression cases failed before the change. tests/issue-4461-audit-writes.test.mjs now verifies a separate warning, phase, count and unknown effect, no replay and no private message in the diagnostic. The session snapshot remains independently confirmable. The first combined run also showed that the existing bot fixture supplies ENOSPC only as a message prefix. Preserve that allowlisted code. All 12 checks passed with the 1927 and 3278 controls. This in-memory diagnostic cannot recover a lost log after restart.
+
+### Checks on 075f8582a
+
+The [Docker preflight](https://github.com/link-assistant/hive-mind/actions/runs/52883802169/job/163719261189) again reported two Docker Hub cancellation denials at lines 267–268. Both uploads remain unconfirmed. The [upstream comparison](https://github.com/link-assistant/hive-mind/actions/runs/52883810243) reported no changes among mapped sources. The missing @dotenvx/providers source remains open.

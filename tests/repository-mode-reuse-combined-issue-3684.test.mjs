@@ -326,3 +326,28 @@ test('an unconfirmed scope update stops before attaching any children', async ()
   assert.match(result.error, /Could not update/);
   assert.equal(gh.attachments().length, 0);
 });
+
+test('Anygram 13–16 conflicts re-read the parent without moving a different parent', async () => {
+  for (const number of [12, 21]) {
+    let writes = 0;
+    const result = await attachSubIssues({
+      parentIssue: { owner: OWNER, repo: REPO, number: 12 },
+      issues: [13, 14, 15, 16].map(n => ({ id: n + 100, number: n })),
+      delayMs: 0,
+      run: async (_, args) => {
+        if (args.includes('POST')) {
+          writes++;
+          throw new Error('HTTP 409 Conflict');
+        }
+        assert.match(args[1], /\/issues\/1[3-6]\/parent$/);
+        return { code: 0, stdout: JSON.stringify({ number, state: 'open', html_url: REPOSITORY_URL + '/issues/' + number }) };
+      },
+    });
+    assert.equal(writes, 4);
+    assert.equal(result.attached.length, number === 12 ? 4 : 0);
+    assert.deepEqual(
+      result.failed.map(row => row.currentParent?.number),
+      number === 12 ? [] : [21, 21, 21, 21]
+    );
+  }
+});

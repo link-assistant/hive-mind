@@ -139,3 +139,22 @@ test('cancelling a rate-limited checkout prevents another transfer', { timeout: 
   assert.equal(events.at(-1).phase, 'clone-retry');
   assert.equal(events.at(-1).reason, 'RATE_LIMIT');
 });
+
+test('clone EOF leaves destination verification and transfer retries to the checkout owner', async () => {
+  const { cloneTransfer } = await import('../src/lib/github/repositories/clone-transfer.mjs');
+  const messages = [];
+  let calls = 0;
+  const transfer = cloneTransfer({
+    $: {
+      raw: () => async () => {
+        calls++;
+        return { code: 1, stderr: 'Get https://api.github.com/repos/one/two: EOF' };
+      },
+    },
+    progress: {},
+    log: async text => messages.push(text),
+  });
+  assert.equal((await transfer.clone`gh repo clone ${'one/two'} ${'local'} -- --progress 2>&1`).code, 1);
+  assert.equal(calls, 1);
+  assert.doesNotMatch(messages.join('\n'), /uncertain response|possible write/);
+});

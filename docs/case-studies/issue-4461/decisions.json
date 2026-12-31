@@ -4453,8 +4453,8 @@
     "test": "tests/issue-4461-branch-proof.test.mjs"
   },
   "src/lib/github/repositories/clone-transfer.mjs": {
-    "digest": "d03a5af4f1a3b4eab284f4c3",
-    "reason": "Keep a bounded tail on truncated capture, publish counters only and preserve interrupted destinations before the next transfer. Propagate cancellation across rate waits.",
+    "digest": "150d6889f5de9c60d3845cc5",
+    "reason": "Keep a bounded tail on truncated capture, publish counters only and preserve interrupted destinations before the next transfer. Propagate cancellation across rate waits. Treat a lost clone response as a remote read with one transfer before checkout verification.",
     "test": "tests/issue-4461-checkout.test.mjs"
   },
   "src/lib/github/repositories/contributing-guidelines.mjs": {
@@ -4493,8 +4493,8 @@
     "test": "tests/repository-mode-reuse-combined-issue-3684.test.mjs"
   },
   "src/lib/github/repositories/repository-mode.run.mjs": {
-    "digest": "67bcd8cf50ab764c58426aa0",
-    "reason": "Validate paginated open issue identities, reread sanitized scope edits, and check parent identity after each attachment. Only retry rate limits or a verified stale parent. Keep unconfirmed attachments in the failure list and in required body references. A foreign child with a matching number does not discharge the local obligation.",
+    "digest": "a82baa18b4f32e3054d2bf98",
+    "reason": "Validate paginated open issue identities, reread sanitized scope edits, and check parent identity after each attachment. Only retry rate limits or a verified stale parent. Keep unconfirmed attachments in the failure list and in required body references. A foreign child with a matching number does not discharge the local obligation. Re-read the issue parent on conflict, verify repository and preserve unrelated parents.",
     "test": "tests/repository-mode-reuse-combined-issue-3684.test.mjs"
   },
   "src/lib/github/repositories/repository-names.mjs": {

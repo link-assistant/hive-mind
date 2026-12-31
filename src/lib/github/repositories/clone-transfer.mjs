@@ -36,6 +36,9 @@ export function cloneTransfer({ $, progress, signal, tempDir, log, preserve }) {
     ghWithRateLimitRetry(() => routeClone(run, strings, values), {
       label: '$gh (gh repo clone)',
       log,
+      // A clone only reads the remote. Keep the local destination under the
+      // checkout owner's single-attempt verification and preservation policy.
+      retryTruncatedReply: true,
       transientMaxAttempts: 1,
       beforeRateLimitRetry: async () => {
         betweenTransfers = true;

@@ -40,6 +40,7 @@ import { conversationPath } from '../../git-hosting/context.mjs';
 
 import { sanitizeForPublication } from '../../logging/sanitize/token-sanitization.mjs'; // issue #1745: anything written back to GitHub is sanitized first
 import { wrapDollarWithGhRetry as _wrapDollarWithGhRetry } from '../rate-limit.mjs'; // rate-limit marker (#1726): caller passes $ already wrapped through wrapDollarWithGhRetry
+import { confirmedCommand, confirmedExit } from '../../runtime/exec-receipt.mjs';
 import { quietProbe } from '../../runtime/quiet-probe.mjs'; // issue #2130: keep read-only probe payloads out of the attached log
 
 /** `https://github.com/<owner>/<repo>/blob|raw/<ref>/<path>` */
@@ -183,12 +184,10 @@ export const createContentsProbe = ({ $ }) => {
     let answer;
     try {
       const result = await quietProbe($)`gh api ${endpoint} --jq .sha`;
-      if (result && result.code === 0) {
-        answer = result.stdout.toString().trim().length > 0;
+      if (confirmedCommand(result)) {
+        answer = fullSha.test(result.stdout.toString().trim()) ? true : null;
       } else {
-        // `gh api` exits 1 for every HTTP error; only a 404/"Not Found" is
-        // evidence of absence. Anything else stays unknown.
-        answer = /HTTP 404|Not Found|No commit found for the ref/i.test(`${result?.stderr ?? ''}`) ? false : null;
+        answer = confirmedExit(result, 1) && /HTTP 404\b|No commit found for the ref/i.test(String(result.stderr)) ? false : null;
       }
     } catch {
       answer = null;
@@ -269,6 +268,30 @@ export const planLinkRepairs = async ({ body, headRepo, refCandidates = [], ownR
   return result;
 };
 
+const fullSha = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i;
+
+function countPlan(stats, plan, dryRun) {
+  stats.scanned += plan.scanned;
+  stats.skipped.push(...plan.skipped);
+  stats.errors += plan.skipped.filter(item => item.reason.endsWith('-unknown')).length;
+  if (dryRun) countRepairs(stats, plan);
+}
+
+function countRepairs(stats, plan) {
+  stats.repairs.push(...plan.repairs);
+  stats.repaired += plan.repairs.reduce((total, repair) => total + repair.occurrences, 0);
+}
+
+function countEdit(stats, plan, edit, field, id, body) {
+  const receipt = confirmedCommand(edit) && JSON.parse(edit.stdout.toString());
+  if (receipt?.[field] !== id || receipt.body !== body) {
+    stats.errors++;
+    return;
+  }
+  stats.edited++;
+  countRepairs(stats, plan);
+}
+
 /**
  * Fetch the pull request fields this repair needs.
  * @param {Object} args
@@ -277,8 +300,9 @@ export const planLinkRepairs = async ({ body, headRepo, refCandidates = [], ownR
 const fetchPullRequest = async ({ $, owner, repo, prNumber, log }) => {
   try {
     const response = await quietProbe($)`gh api repos/${owner}/${repo}/pulls/${prNumber}`;
-    if (!response || response.code !== 0) return null;
+    if (!confirmedCommand(response)) return null;
     const pr = JSON.parse(response.stdout.toString());
+    if (pr?.number !== Number(prNumber) || (pr.body !== null && typeof pr.body !== 'string') || !fullSha.test(pr.head?.sha) || typeof pr.head?.ref !== 'string' || !pr.head.ref || !/^[\w.-]+\/[\w.-]+$/.test(pr.head?.repo?.full_name)) return null;
     return {
       body: typeof pr.body === 'string' ? pr.body : '',
       headRepo: pr.head?.repo?.full_name ?? null,
@@ -323,20 +347,14 @@ export const repairPullRequestBodyLinks = async ({ $, owner, repo, prNumber, log
     log,
     verbose,
   });
-  stats.scanned = plan.scanned;
-  stats.repairs = plan.repairs;
-  stats.skipped = plan.skipped;
-  stats.repaired = plan.repairs.reduce((total, repair) => total + repair.occurrences, 0);
+  countPlan(stats, plan, dryRun);
   if (!plan.changed || dryRun) return stats;
 
   try {
-    const payload = JSON.stringify({ body: await sanitizeForPublication(plan.body) });
+    const bodyToPublish = await sanitizeForPublication(plan.body);
+    const payload = JSON.stringify({ body: bodyToPublish });
     const edit = await $({ stdin: payload })`gh api repos/${owner}/${repo}/pulls/${prNumber} -X PATCH --input -`;
-    if (edit && edit.code === 0) {
-      stats.edited = 1;
-    } else {
-      stats.errors++;
-    }
+    countEdit(stats, plan, edit, 'number', Number(prNumber), bodyToPublish);
   } catch (error) {
     await log(`⚠️ image-link repair: failed to edit PR ${prNumber} description: ${error.message || error}`);
     stats.errors++;
@@ -357,7 +375,7 @@ export const repairPullRequestBodyLinks = async ({ $, owner, repo, prNumber, log
  */
 export const repairPullRequestCommentLinks = async ({ $, owner, repo, prNumber, botLogin, log = async () => {}, verbose = false, dryRun = false }) => {
   const stats = { scanned: 0, repaired: 0, edited: 0, errors: 0, repairs: [], skipped: [] };
-  if (!botLogin) return stats;
+  if (!botLogin) return { ...stats, errors: 1 };
   const pr = await fetchPullRequest({ $, owner, repo, prNumber, log });
   if (!pr) {
     stats.errors++;
@@ -367,41 +385,40 @@ export const repairPullRequestCommentLinks = async ({ $, owner, repo, prNumber, 
 
   let comments;
   try {
-    const response = await quietProbe($)`gh api ${conversationPath(owner, repo, prNumber)} --paginate`;
-    if (!response || response.code !== 0) {
+    const response = await quietProbe($)`gh api ${conversationPath(owner, repo, prNumber)} --paginate --slurp`;
+    if (!confirmedCommand(response)) {
       stats.errors++;
       return stats;
     }
-    comments = JSON.parse(response.stdout.toString());
+    const pages = JSON.parse(response.stdout.toString());
+    if (!Array.isArray(pages) || !pages.length || !pages.every(Array.isArray)) return { ...stats, errors: 1 };
+    comments = pages.flat();
   } catch (error) {
     await log(`⚠️ image-link repair: failed to list comments on PR ${prNumber}: ${error.message || error}`);
     stats.errors++;
     return stats;
   }
-  if (!Array.isArray(comments)) return stats;
 
   const pathExists = createContentsProbe({ $ });
   const refCandidates = [pr.headRef, pr.baseRef, pr.headSha].filter(Boolean);
   const ownRefs = [pr.headRef, pr.headSha].filter(Boolean);
 
   for (const comment of comments) {
-    if (comment?.user?.login !== botLogin) continue;
+    if (!Number.isSafeInteger(comment?.id) || comment.id <= 0 || typeof comment.user?.login !== 'string' || !comment.user.login || typeof comment.body !== 'string') {
+      stats.errors++;
+      continue;
+    }
+    if (comment.user.login !== botLogin) continue;
     const body = typeof comment.body === 'string' ? comment.body : '';
     if (!body) continue;
     const plan = await planLinkRepairs({ body, headRepo: pr.headRepo, refCandidates, ownRefs, pathExists, log, verbose });
-    stats.scanned += plan.scanned;
-    stats.repairs.push(...plan.repairs);
-    stats.skipped.push(...plan.skipped);
-    stats.repaired += plan.repairs.reduce((total, repair) => total + repair.occurrences, 0);
+    countPlan(stats, plan, dryRun);
     if (!plan.changed || dryRun) continue;
     try {
-      const payload = JSON.stringify({ body: await sanitizeForPublication(plan.body) });
+      const bodyToPublish = await sanitizeForPublication(plan.body);
+      const payload = JSON.stringify({ body: bodyToPublish });
       const edit = await $({ stdin: payload })`gh api ${conversationPath(owner, repo, prNumber, 'pull', comment.id)} -X PATCH --input -`;
-      if (edit && edit.code === 0) {
-        stats.edited++;
-      } else {
-        stats.errors++;
-      }
+      countEdit(stats, plan, edit, 'id', comment.id, bodyToPublish);
     } catch (error) {
       await log(`⚠️ image-link repair: failed to edit comment ${comment.id}: ${error.message || error}`);
       stats.errors++;
@@ -419,7 +436,10 @@ export const repairPullRequestCommentLinks = async ({ $, owner, repo, prNumber, 
 export const detectBotLogin = async $ => {
   try {
     const result = await quietProbe($)`gh api user --jq .login`;
-    if (result && result.code === 0) return result.stdout.toString().trim() || null;
+    if (confirmedCommand(result)) {
+      const login = result.stdout.toString().trim();
+      return /^[\w-]+(?:\[bot\])?$/.test(login) ? login : null;
+    }
   } catch {
     /* offline or unauthenticated: the comment sweep simply does not run */
   }
@@ -442,8 +462,9 @@ export const runPullRequestLinkRepair = async ({ $, owner, repo, prNumber, log =
   const botLogin = providedBotLogin || (await detectBotLogin($));
   if (botLogin) {
     result.comments = await repairPullRequestCommentLinks({ $, owner, repo, prNumber, botLogin, log, verbose, dryRun });
-  } else if (verbose) {
-    await log('ℹ️ image-link repair: gh login unknown; skipping the comment sweep.');
+  } else {
+    result.comments.errors++;
+    if (verbose) await log('ℹ️ image-link repair: gh login unknown; skipping the comment sweep.');
   }
 
   result.totalRepaired = result.body.repaired + result.comments.repaired;
@@ -478,7 +499,10 @@ export const reportPullRequestLinkRepair = async ({ $, owner, repo, prNumber, lo
       for (const repair of [...result.body.repairs, ...result.comments.repairs]) {
         await log(`   ${repair.from} → ${repair.to}`);
       }
-    } else if (verbose) {
+    }
+    const errors = result.body.errors + result.comments.errors;
+    if (errors) await log(`⚠️ Image-link repair incomplete (${errors} unverified operation(s)).`);
+    else if (verbose && !result.totalEdited) {
       await log(`ℹ️  Image-link repair: checked ${result.body.scanned + result.comments.scanned} GitHub link(s); nothing needed repair.`);
     }
     return result;

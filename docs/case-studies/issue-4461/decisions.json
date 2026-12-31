@@ -3761,6 +3761,11 @@
     "reason": "Recover only one unambiguous open request with matching repository, source and branch. Creation supplies the expected base and commit too. Lookup errors or saturated results leave publication unconfirmed.",
     "test": "tests/issue-4461-auto-pr.test.mjs"
   },
+  "src/lib/github/pulls/pr-image-link-repair.mjs": {
+    "digest": "f98b3587f489c1861b089d04",
+    "reason": "GitHub image repair treats unconfirmed or malformed blob lookups as unknown and requires a specific missing response plus a full target SHA before rewriting. Check all comment pages and ownership, match PATCH identity and sanitized contents, and warn on incomplete sweeps without retrying ambiguous mutations or failing solver work.",
+    "test": "tests/issue-4461-sweep.test.mjs"
+  },
   "src/lib/github/pulls/pr-issue-link-merge-gate.mjs": {
     "digest": "8091409b2e820eed401bb2f0",
     "reason": "An absent issue is optional. Invalid targets, failed repairs and exceptions block merge with sanitized diagnostics. Only checked link receipts permit progression.",

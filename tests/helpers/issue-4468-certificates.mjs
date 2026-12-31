@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { chmod, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { settings } from '../src/host-metrics/network.mjs';
+import { settings } from '../../src/host-metrics/network.mjs';
 
 export async function credentials(cwd) {
   const openssl = (...args) => promisify(execFile)('openssl', args, { cwd });

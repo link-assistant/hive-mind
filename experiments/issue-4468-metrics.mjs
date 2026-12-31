@@ -7,7 +7,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { credentials } from './issue-4468-certificates.mjs';
+import { credentials } from '../tests/helpers/issue-4468-certificates.mjs';
 import { metricsServer, requestMetrics } from '../src/host-metrics/network.mjs';
 
 const cwd = await mkdtemp(join(tmpdir(), 'metrics-'));

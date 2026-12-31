@@ -3,7 +3,7 @@
   "container:ghcr.io/jqlang/jq": ["jqlang/jq", "1.8.2"],
   "container:ghcr.io/link-assistant/router": ["link-assistant/router", "0.125.4", "1.34.2"],
   "crate:formal-ai": ["link-assistant/formal-ai", "0.359.13"],
-  "crate:link-cli": ["link-foundation/link-cli", "3.8.1"],
+  "crate:link-cli": ["link-foundation/link-cli", "3.8.2"],
   "docker:library/rust": ["rust-lang/docker-rust", "1.101"],
   "github:actions/cache": ["actions/cache", "v6"],
   "github:actions/checkout": ["actions/checkout", "v7"],

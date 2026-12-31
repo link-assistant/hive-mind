@@ -1889,9 +1889,9 @@
   },
   "link-foundation/link-cli": {
     "releases": [
+      ["rust-v3.8.2", "de3f02ec1766fb271693"],
       ["rust-v3.8.1", "506a128b46ebb9e60498"],
-      ["csharp-v5.7.1", "e5572f18f34356f5ff95"],
-      ["rust-v3.8.0", "d23f4ddc34846a0b4452"]
+      ["csharp-v5.7.1", "e5572f18f34356f5ff95"]
     ],
     "issues": [
       [56, "2cce47fc1fdb817b39c9"],

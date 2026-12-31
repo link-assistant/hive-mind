@@ -106,7 +106,10 @@ const documents = [];
 let statusCalls = 0;
 const bot = {
   telegram: {
-    editMessageText: async (...args) => edits.push(args),
+    editMessageText: async (...args) => {
+      edits.push(args);
+      return { message_id: args[1], chat: { id: args[0] }, text: args[3] };
+    },
     sendDocument: async (...args) => documents.push(args),
     sendMessage: async (...args) => edits.push(['sendMessage', ...args]),
   },
@@ -153,7 +156,10 @@ const unchangedInitialMessage = formatTerminalWatchMessage({
 const unchangedControl = watchTerminalLogSession({
   bot: {
     telegram: {
-      editMessageText: async (...args) => unchangedEdits.push(args),
+      editMessageText: async (...args) => {
+        unchangedEdits.push(args);
+        return { message_id: args[1], chat: { id: args[0] }, text: args[3] };
+      },
     },
   },
   chatId: 123,
@@ -184,7 +190,10 @@ const changedOptions = { width: 80, height: 10, intervalMs: 10, maxChars: 1000 }
 const changedControl = watchTerminalLogSession({
   bot: {
     telegram: {
-      editMessageText: async (...args) => changedEdits.push(args),
+      editMessageText: async (...args) => {
+        changedEdits.push(args);
+        return { message_id: args[1], chat: { id: args[0] }, text: args[3] };
+      },
     },
   },
   chatId: 123,
@@ -235,7 +244,7 @@ function createTerminalWatchHarness({ commandText, sessionInfo, repoVisibility, 
     sendMessage: async (...args) => {
       sentMessages.push(args);
       if (sendMessage) return await sendMessage(...args);
-      return { message_id: 9001 };
+      return { message_id: 9001, chat: { id: args[0] }, text: args[1] };
     },
     forwardMessage: async (...args) => {
       forwardedMessages.push(args);
@@ -249,7 +258,7 @@ function createTerminalWatchHarness({ commandText, sessionInfo, repoVisibility, 
     },
     editMessageText: async (...args) => {
       editedMessages.push(args);
-      return true;
+      return { message_id: args[1], chat: { id: args[0] }, text: args[3] };
     },
   };
 
@@ -340,7 +349,7 @@ const ownerHarness = createTerminalWatchHarness({
   statusResult: { exists: true, uuid, status: 'executed', isolation: 'screen', logPath: requesterLogPath, command: 'solve https://github.com/owner/repo/issues/1778' },
   logPath: requesterLogPath,
   fromId: 1778002,
-  getChatMember: async () => ({ status: 'creator' }),
+  getChatMember: async () => ({ status: 'creator', user: { id: 1778002 } }),
 });
 await ownerHarness.register();
 await ownerHarness.handlers.get('terminal_watch')(ownerHarness.ctx);

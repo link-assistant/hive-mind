@@ -17,11 +17,45 @@
 import { beginProgress, updateProgress } from '../progress.mjs';
 import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { promisify } from 'util';
-import { exec as execCallback } from 'child_process';
+import { execFile } from 'node:child_process';
+import { open, unlink } from 'node:fs/promises';
+import { constants } from 'node:fs';
 import { safeEditMessageText } from '../messages/telegram-safe-reply.mjs';
 import { isTelegramRateLimitError, TELEGRAM_PRIORITY_LOW, withTelegramRequestPriority } from '../rate-limit.mjs';
 
-const exec = promisify(execCallback);
+const run = promisify(execFile);
+const defaultScreen = args => run('screen', args, { timeout: 5000, env: { ...process.env, LC_ALL: 'C' } });
+const starting = new Set();
+async function screenIdentity(runScreen, name) {
+  let result;
+  try {
+    result = await runScreen(['-ls']);
+  } catch (error) {
+    if (error.code === 1 && !error.signal && !error.killed && /^No Sockets found /mu.test(error.stdout ?? '')) return null;
+    throw error;
+  }
+  if (!result?.stdout || result.signal || result.killed || result.error || result.code) throw new Error('Screen lookup failed');
+  const ids = Array.from(result.stdout.matchAll(/^\s*(\d+\.([^\s]+))\s+/gmu));
+  if (!ids.length) throw new Error('Incomplete screen listing');
+  const matches = ids.filter(match => match[2] === name);
+  if (matches.length > 1) throw new Error('Ambiguous screen identity');
+  return matches[0]?.[1] ?? null;
+}
+async function outputHandle(chatId, create = false) {
+  const file = await open(`/tmp/top-output-${chatId}.txt`, constants.O_NOFOLLOW | constants.O_NONBLOCK | (create ? constants.O_CREAT | constants.O_RDWR : constants.O_RDONLY), 0o600);
+  try {
+    const stat = await file.stat();
+    if (!stat.isFile() || stat.nlink !== 1 || stat.uid !== process.getuid()) throw new Error('Unexpected monitor file');
+    if (create) {
+      await file.chmod(0o600);
+      await file.truncate(0);
+    }
+    return file;
+  } catch (error) {
+    await file.close();
+    throw error;
+  }
+}
 
 // Store active top sessions: Map<chatId, { messageId, screenName, intervalId }>
 const activeTopSessions = new Map();
@@ -33,15 +67,21 @@ const activeTopSessions = new Map();
  */
 async function captureTopOutput(chatId) {
   try {
-    const outputFile = `/tmp/top-output-${chatId}.txt`;
-    const { readFile } = await import('fs/promises');
-    const output = await readFile(outputFile, 'utf-8');
+    const file = await outputHandle(chatId);
+    const buffer = Buffer.alloc(16384);
+    let output;
+    try {
+      const { bytesRead } = await file.read(buffer);
+      output = buffer.toString('utf8', 0, bytesRead);
+    } finally {
+      await file.close();
+    }
 
     // Format output for Telegram (limit to first 30 lines to fit in message)
     const lines = output.split('\n').slice(0, 30);
     return lines.join('\n');
-  } catch (error) {
-    console.error('[ERROR] Failed to capture top output:', error);
+  } catch {
+    console.error('[ERROR] Failed to capture top output.');
     return null;
   }
 }
@@ -59,7 +99,7 @@ async function captureTopOutput(chatId) {
  * @param {Function} [options.buildAuthErrorMessage] - Function to build authorization error message
  */
 export function registerTopCommand(bot, options) {
-  const { VERBOSE = false, isOldMessage, isForwardedOrReply, isGroupChat, isChatAuthorized, isTopicAuthorized, buildAuthErrorMessage } = options;
+  const { VERBOSE = false, isOldMessage, isForwardedOrReply, isGroupChat, isChatAuthorized, isTopicAuthorized, buildAuthErrorMessage, runScreen = defaultScreen } = options;
 
   // /top command - show system top output in an auto-updating message (EXPERIMENTAL)
   // Only accessible by chat owner
@@ -96,7 +136,7 @@ export function registerTopCommand(bot, options) {
     }
 
     const authorize = isTopicAuthorized || (ctx => isChatAuthorized(ctx.chat.id));
-    if (!authorize(ctx)) {
+    if (!(await authorize(ctx))) {
       if (VERBOSE) {
         console.log('[VERBOSE] /top ignored: not authorized');
       }
@@ -108,11 +148,12 @@ export function registerTopCommand(bot, options) {
     }
 
     const chatId = ctx.chat.id;
+    if (!Number.isSafeInteger(chatId) || !ctx.from?.id) return;
 
     // Check if user is chat owner
     try {
       const chatMember = await ctx.telegram.getChatMember(chatId, ctx.from.id);
-      if (chatMember.status !== 'creator') {
+      if (chatMember?.status !== 'creator' || String(chatMember.user?.id) !== String(ctx.from.id)) {
         if (VERBOSE) {
           console.log('[VERBOSE] /top ignored: user is not chat owner');
         }
@@ -121,8 +162,8 @@ export function registerTopCommand(bot, options) {
         });
         return;
       }
-    } catch (error) {
-      console.error('[ERROR] Failed to check chat member status:', error);
+    } catch {
+      console.error('[ERROR] Failed to check chat member status.');
       await ctx.reply('❌ Failed to verify permissions.', { reply_to_message_id: ctx.message.message_id });
       return;
     }
@@ -138,115 +179,109 @@ export function registerTopCommand(bot, options) {
     });
 
     // Check if there's already an active top session for this chat
-    if (activeTopSessions.has(chatId)) {
-      await ctx.reply('❌ A top session is already running for this chat. Stop it first using the button.', {
-        reply_to_message_id: ctx.message.message_id,
-      });
+    if (activeTopSessions.has(chatId) || starting.has(chatId)) {
+      await ctx.reply('❌ A top session is already running for this chat. Stop it first using the button.', { reply_to_message_id: ctx.message.message_id });
       return;
     }
-
-    // Generate screen session name with chat ID
-    const screenName = `top-chat-${chatId}`;
-
-    // Check if screen session already exists
-    let sessionExists;
+    starting.add(chatId);
     try {
-      const { stdout } = await exec('screen -ls');
-      sessionExists = stdout.includes(screenName);
-    } catch {
-      // screen -ls returns non-zero when no sessions exist
-      sessionExists = false;
-    }
+      const screenName = `top-chat-${chatId}`;
+      let screenId = await screenIdentity(runScreen, screenName);
+      const initialMessage = await beginProgress(ctx, '🧪 📊 Loading system monitor... (EXPERIMENTAL)', {
+        reply_to_message_id: ctx.message.message_id,
+        reply_markup: {
+          inline_keyboard: [[{ text: '🛑 Stop', callback_data: `stop_top_${chatId}` }]],
+        },
+      });
 
-    // Create screen session if it doesn't exist
-    // We'll use a different approach: run top in batch mode with output redirected to a file
-    // that we continuously read instead of using screen hardcopy
-    const outputFile = `/tmp/top-output-${chatId}.txt`;
-
-    if (!sessionExists) {
-      try {
-        // Start top in a screen session with batch mode, outputting to a file
-        // Bound orphan monitors even if the bot disappears before teardown.
-        await exec(`screen -dmS ${screenName} bash -c 'trap "exit 0" TERM INT HUP; for ((i=0;i<43200;i++)); do timeout 5 top -b -n 1 > ${outputFile}; sleep 2; done'`, { timeout: 5000 });
-        if (VERBOSE) {
-          console.log(`[VERBOSE] Created screen session: ${screenName}`);
-        }
-        // Give top a moment to start and produce first output
-        await interruptibleDelay(1500);
-      } catch (error) {
-        console.error('[ERROR] Failed to create screen session:', error);
-        await ctx.reply('❌ Failed to start top command.', { reply_to_message_id: ctx.message.message_id });
-        return;
-      }
-    }
-
-    // Send initial message with loading indicator
-    const initialMessage = await beginProgress(ctx, '🧪 📊 Loading system monitor... (EXPERIMENTAL)', {
-      reply_to_message_id: ctx.message.message_id,
-      reply_markup: {
-        inline_keyboard: [[{ text: '🛑 Stop', callback_data: `stop_top_${chatId}` }]],
-      },
-    });
-
-    // Capture and display first output
-    const firstOutput = await captureTopOutput(chatId);
-    if (firstOutput) {
-      try {
-        await updateProgress(ctx, initialMessage, `\`\`\`\n${firstOutput}\n\`\`\``, {
-          reply_markup: {
-            inline_keyboard: [[{ text: '🛑 Stop', callback_data: `stop_top_${chatId}` }]],
-          },
-          verbose: VERBOSE,
-        });
-      } catch (error) {
-        console.error('[ERROR] Failed to update message:', error);
-      }
-    }
-
-    // Set up periodic update (every 2 seconds)
-    // Issue #2571: 30 edits a minute exceed a group's 20 messages per minute, so the
-    // refresh runs at low priority: the governor drops the edits that would not fit
-    // instead of letting them take the room replies need.
-    let lastOutput = firstOutput;
-    const intervalId = setInterval(async () => {
-      const output = await captureTopOutput(chatId);
-      if (output && output !== lastOutput) {
+      if (!initialMessage?.message_id) return;
+      const outputFile = `/tmp/top-output-${chatId}.txt`;
+      if (!screenId) {
+        await (await outputHandle(chatId, true)).close();
         try {
-          await withTelegramRequestPriority(TELEGRAM_PRIORITY_LOW, () =>
-            updateProgress(ctx, initialMessage, `\`\`\`\n${output}\n\`\`\``, {
-              reply_markup: {
-                inline_keyboard: [[{ text: '🛑 Stop', callback_data: `stop_top_${chatId}` }]],
-              },
-              verbose: VERBOSE,
-            })
-          );
-          lastOutput = output;
-        } catch (error) {
-          if (isTelegramRateLimitError(error)) {
-            if (VERBOSE) console.log(`[VERBOSE] /top refresh for chat ${chatId} skipped: ${error.message}`);
-          } else if (!error.message?.includes('message is not modified')) {
-            // Ignore "message is not modified" errors
-            console.error('[ERROR] Failed to update message:', error);
-          }
+          await runScreen(['-dmS', screenName, 'bash', '-c', 'trap "exit 0" TERM INT HUP; for ((i=0;i<43200;i++)); do timeout 5 top -b -n 1 > "$1"; sleep 2; done', 'top', outputFile]);
+        } catch {
+          if (VERBOSE) console.warn('Monitor launch unconfirmed, checking screen');
+        }
+        await interruptibleDelay(1500);
+        screenId = await screenIdentity(runScreen, screenName);
+        if (!screenId) throw new Error('Monitor launch unconfirmed');
+      }
+      // Capture and display first output
+      const firstOutput = await captureTopOutput(chatId);
+      let lastOutput = null;
+      if (firstOutput) {
+        try {
+          const delivered = await updateProgress(ctx, initialMessage, `\`\`\`\n${firstOutput}\n\`\`\``, {
+            reply_markup: {
+              inline_keyboard: [[{ text: '🛑 Stop', callback_data: `stop_top_${chatId}` }]],
+            },
+            verbose: VERBOSE,
+          });
+          if (delivered) lastOutput = firstOutput;
+        } catch {
+          console.error('[ERROR] Failed to update message.');
         }
       }
-    }, 2000);
 
-    // Store session info
-    activeTopSessions.set(chatId, {
-      messageId: initialMessage.message_id,
-      screenName,
-      intervalId,
-    });
+      // Set up periodic update (every 2 seconds)
+      // Issue #2571: 30 edits a minute exceed a group's 20 messages per minute, so the
+      // refresh runs at low priority: the governor drops the edits that would not fit
+      // instead of letting them take the room replies need.
 
-    if (VERBOSE) {
-      console.log(`[VERBOSE] Top session started for chat ${chatId}`);
+      let refreshing = false;
+      const intervalId = setInterval(async () => {
+        if (refreshing) return;
+        refreshing = true;
+        try {
+          const output = await captureTopOutput(chatId);
+          if (activeTopSessions.get(chatId)?.screenId === screenId && output && output !== lastOutput) {
+            try {
+              const delivered = await withTelegramRequestPriority(TELEGRAM_PRIORITY_LOW, () =>
+                updateProgress(ctx, initialMessage, `\`\`\`\n${output}\n\`\`\``, {
+                  reply_markup: {
+                    inline_keyboard: [[{ text: '🛑 Stop', callback_data: `stop_top_${chatId}` }]],
+                  },
+                  verbose: VERBOSE,
+                })
+              );
+              if (delivered) lastOutput = output;
+            } catch (error) {
+              if (isTelegramRateLimitError(error)) {
+                if (VERBOSE) console.log(`[VERBOSE] /top refresh for chat ${chatId} skipped by rate limit`);
+              } else if (!error.message?.includes('message is not modified')) {
+                // Ignore "message is not modified" errors
+                console.error('[ERROR] Failed to update message.');
+              }
+            }
+          }
+        } finally {
+          refreshing = false;
+        }
+      }, 2000);
+
+      // Store session info
+      activeTopSessions.set(chatId, {
+        messageId: initialMessage.message_id,
+        screenName,
+        screenId,
+        intervalId,
+      });
+
+      if (VERBOSE) {
+        console.log(`[VERBOSE] Top session started for chat ${chatId}`);
+      }
+    } catch {
+      await ctx.reply('❌ Could not verify the monitor. Retry /top to check the existing session.', { reply_to_message_id: ctx.message.message_id });
+    } finally {
+      starting.delete(chatId);
     }
   });
 
   // Handle stop button callback
   bot.action(/^stop_top_(.+)$/, async ctx => {
-    const chatId = parseInt(ctx.match[1]);
+    const chatId = Number(ctx.match[1]);
+    if (!Number.isSafeInteger(chatId) || ctx.chat?.id !== chatId || !ctx.from?.id) return ctx.answerCbQuery('Invalid monitor context.');
 
     if (VERBOSE) {
       console.log(`[VERBOSE] Stop top callback received for chat ${chatId}`);
@@ -255,57 +290,47 @@ export function registerTopCommand(bot, options) {
     // Check if user is chat owner
     try {
       const chatMember = await ctx.telegram.getChatMember(chatId, ctx.from.id);
-      if (chatMember.status !== 'creator') {
+      if (chatMember?.status !== 'creator' || String(chatMember.user?.id) !== String(ctx.from.id)) {
         await ctx.answerCbQuery('❌ Only the chat owner can stop the top session.');
         return;
       }
-    } catch (error) {
-      console.error('[ERROR] Failed to check chat member status:', error);
+    } catch {
+      console.error('[ERROR] Failed to check chat member status.');
       await ctx.answerCbQuery('❌ Failed to verify permissions.');
       return;
     }
 
     const session = activeTopSessions.get(chatId);
-    if (!session) {
-      await ctx.answerCbQuery('❌ No active top session found.');
-      return;
+    if (!session || session.messageId !== ctx.callbackQuery?.message?.message_id || session.stopping) return ctx.answerCbQuery('❌ No matching active top session found.');
+    session.stopping = true;
+    try {
+      const id = await screenIdentity(runScreen, session.screenName);
+      if (id && id !== session.screenId) throw new Error('Screen identity changed');
+      if (id) {
+        try {
+          await runScreen(['-S', id, '-X', 'quit']);
+        } catch {
+          if (VERBOSE) console.warn('Monitor stop unconfirmed, checking screen');
+        }
+        if (await screenIdentity(runScreen, session.screenName)) throw new Error('Monitor still running');
+      }
+      try {
+        await unlink(`/tmp/top-output-${chatId}.txt`);
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+      }
+    } catch {
+      session.stopping = false;
+      return ctx.answerCbQuery('⚠️ Monitor cleanup unconfirmed. Retry Stop.');
     }
-
-    // Stop the update interval
     clearInterval(session.intervalId);
-
-    // Kill the screen session
-    try {
-      await exec(`screen -S ${session.screenName} -X quit`);
-      if (VERBOSE) {
-        console.log(`[VERBOSE] Killed screen session: ${session.screenName}`);
-      }
-    } catch (error) {
-      console.error('[ERROR] Failed to kill screen session:', error);
-    }
-
-    // Clean up the output file
-    try {
-      const { unlink } = await import('fs/promises');
-      await unlink(`/tmp/top-output-${chatId}.txt`);
-      if (VERBOSE) {
-        console.log(`[VERBOSE] Cleaned up output file for chat ${chatId}`);
-      }
-    } catch (error) {
-      // Ignore file cleanup errors
-      if (VERBOSE) {
-        console.log(`[VERBOSE] Could not clean up output file: ${error.message}`);
-      }
-    }
-
-    // Remove from active sessions
     activeTopSessions.delete(chatId);
 
     // Update the message to show it's stopped
     try {
       await safeEditMessageText(ctx.telegram, chatId, ctx.callbackQuery?.message?.message_id, undefined, '🛑 Top session stopped.', { verbose: VERBOSE });
-    } catch (error) {
-      console.error('[ERROR] Failed to edit message:', error);
+    } catch {
+      console.error('[ERROR] Failed to edit message.');
     }
 
     await ctx.answerCbQuery('✅ Top session stopped successfully.');

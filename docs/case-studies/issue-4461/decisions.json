@@ -5078,10 +5078,20 @@
     "reason": "Repository issue creation errors update the creation notice. Invalid task options or models must return before admission. A task with a session gets a bounded initial card with its original route, separate from the repository issue result. The shared locale helper keeps option-like positional data separate from worker flags on both submission paths. Generated issue modes validate the same positional repository as fix before any Dependabot or issue write.",
     "test": "tests/issue-4461-fix-target.test.mjs"
   },
+  "src/lib/telegram/commands/telegram-terminal-watch-command.mjs": {
+    "digest": "1ed20a7aff2621e472e66878",
+    "reason": "Watchers keep missing exit evidence distinct from success, reconcile a late failure footer, verify edit targets and stop only their own polling generation. Unchanged responses acknowledge an edit. Ambiguous forward errors do not authorize a duplicate copy. Recheck permissions and chat identity before exposing output.",
+    "test": "tests/issue-4461-monitor-commands.test.mjs"
+  },
   "src/lib/telegram/commands/telegram-tokens-command.mjs": {
     "digest": "a9b9473ff45dc14a1b42fc9d",
     "reason": "Token enumeration is limited to private contexts and checks matching creator identity for configured chats. Denials are silent, CLI failures generic, and token values masked. Preserve the documented unrestricted private deployment when no allowlist is configured.",
     "test": "tests/issue-4461-telegram-commands.test.mjs"
+  },
+  "src/lib/telegram/commands/telegram-top-command.mjs": {
+    "digest": "e6294b7d0915c507da2f5e21",
+    "reason": "The top monitor checks owner and button identity, bounds screen reads, uses exact names and PID-qualified targets, verifies create and quit against the current listing and retains retry state when cleanup fails. Serialize refresh, reject unsafe output files and only advance displayed state on acknowledgement.",
+    "test": "tests/issue-4461-monitor-commands.test.mjs"
   },
   "src/lib/telegram/config.mjs": {
     "digest": "57ddb5c15cc1133909b944d7",

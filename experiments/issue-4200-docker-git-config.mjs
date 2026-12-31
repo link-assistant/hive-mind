@@ -155,9 +155,9 @@ RUN git config --global user.name stale-image-account`
       path.join(context, 'Dockerfile'),
       `FROM node:24-bookworm
 RUN userdel node && useradd -m -u ${process.getuid() || 1001} -d /home/box box
-COPY --chmod=0755 codex /usr/local/bin/codex
+COPY --chmod=0755 codex /opt/probe/stock/codex
 COPY app /opt/probe
-ENV HOME=/home/box HIVE_MIND_CODEX_BINARY=/usr/local/bin/codex
+ENV HOME=/home/box HIVE_MIND_CODEX_BINARY=/opt/probe/stock/codex
 WORKDIR /home/box
 USER box`
     );

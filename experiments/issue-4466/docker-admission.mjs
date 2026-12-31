@@ -40,7 +40,7 @@ for (const recovery of [false, true]) {
     const text = await readFile(join(task.codexHome, 'config.toml'), 'utf8');
     assert.doesNotMatch(text, /private-role/);
     assert.deepEqual({ ...parse(text).agents }, { [key]: 256 });
-    assert.deepEqual(await inspectRuntime(task.codexHome), { limit: 256, v2: undefined });
+    assert.deepEqual(await inspectRuntime(task.codexHome, process.env.HIVE_MIND_CODEX_BINARY), { limit: 256, v2: undefined });
     await verifyAdmission(task.codexHome, { admitted: 5, resume: recovery, docker: true });
   } finally {
     await task.dispose();

@@ -461,7 +461,7 @@
     "test": "tests/issue-3785-image-gate-selection.test.mjs"
   },
   "experiments/issue-4200-docker-git-config.mjs": {
-    "digest": "0d12f63c7eacb331cfab0e4f",
+    "digest": "abce49fb46403d7ef3ba1ba9",
     "reason": "Check writable Git configuration under Docker before starting the task. A failed copy cannot be acknowledged as ready. Require a digest for the newly built local image before any task is launched. Fail on missing or inconsistent stock scheduler evidence using disposable offline model turns.",
     "test": "tests/hive-manager-launch-4433.test.mjs"
   },

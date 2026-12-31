@@ -1,3 +1,4 @@
+import { sanitizeCredentialText } from '../../logging/sanitize/credential-sanitization-core.mjs';
 import { getProvider } from '../../git-hosting/index.mjs';
 import { currentHost } from '../../git-hosting/context.mjs';
 /**
@@ -7,8 +8,8 @@ import { currentHost } from '../../git-hosting/context.mjs';
  * auto-merge or a merge queue run no Hive Mind code, so the issues they close
  * stay open after a merge into a non-default branch or a GitHub miss. The
  * Telegram bot and `hive` therefore check, every 5 minutes, the pull requests
- * merged in the last 24 h where they work, and close what each one intends to
- * close (the same {@link closeIntendedIssuesAfterMerge} as the merge paths).
+ * merged in the last 24 h plus gaps since the last verified search. They
+ * use the same {@link closeIntendedIssuesAfterMerge} as the merge paths.
  *
  * A state file keeps the time the sweeper was first enabled and the pull
  * requests already checked: nothing is checked twice, and a pull request
@@ -46,8 +47,16 @@ export function sweepScope({ owner = null, repo = null, author = null } = {}) {
 }
 
 /** Pull requests merged at or after `since` (ISO), as [{ owner, repo, number, mergedAt, url }]. */
-export async function searchMergedPullRequests({ scope, since, run = runLinkGh }) {
+export async function searchMergedPullRequests({ scope, since, now = Date.now(), run = runLinkGh }) {
   const found = [];
+  const identities = new Set();
+  const incomplete = () => new Error(`Incomplete merged pull request search since ${since} (${scope})`);
+  const add = pr => {
+    const id = `${pr.owner}/${pr.repo}#${pr.number}`.toLowerCase();
+    if (!pr.owner || !pr.repo || !Number.isSafeInteger(pr.number) || pr.number <= 0 || !validTime(pr.mergedAt) || identities.has(id)) throw incomplete();
+    identities.add(id);
+    if (Date.parse(pr.mergedAt) >= Date.parse(since)) found.push(pr);
+  };
   if (currentHost().name !== 'github') {
     const p = getProvider();
     const [kind, value] = scope.split(':');
@@ -58,23 +67,48 @@ export async function searchMergedPullRequests({ scope, since, run = runLinkGh }
     for (const project of projects) {
       const target = { owner: project.owner.login, repo: project.name };
       for (const pr of await p.listPullRequests({ ...target, state: 'merged' })) {
-        if (Date.parse(pr.mergedAt) >= Date.parse(since)) found.push({ ...target, number: pr.number, mergedAt: pr.mergedAt, url: pr.url });
+        add({ ...target, number: pr.number, mergedAt: pr.mergedAt, url: pr.url });
       }
     }
     return found;
   }
-  for (let page = 1; page <= MAX_SEARCH_PAGES; page++) {
-    const response = await ghJson(run, ['api', '-X', 'GET', 'search/issues', '-f', `q=is:pr is:merged ${scope} merged:>=${since}`, '-f', 'per_page=100', '-f', `page=${page}`]);
-    const items = Array.isArray(response?.items) ? response.items : null;
-    if (!items) throw new Error(`Cannot search the pull requests merged since ${since} (${scope})`);
-    for (const item of items) {
-      const match = String(item.repository_url || '').match(/\/repos\/([^/]+)\/([^/]+)$/);
-      if (match && item.pull_request?.merged_at) found.push({ owner: match[1], repo: match[2], number: Number(item.number), mergedAt: item.pull_request.merged_at, url: item.pull_request.html_url || item.html_url || null });
+  // GitHub only exposes the first thousand results. Bisect at whole
+  // seconds so neither side can skip or double-count a boundary merge.
+  // Bound requests per sweep even if a provider keeps reporting overflow.
+  let remaining = 40;
+  const timestamp = seconds => new Date(seconds * 1000).toISOString().replace('.000Z', 'Z');
+  const search = async (from, through, qualifier) => {
+    const offset = identities.size;
+    let total;
+    for (let page = 1; page <= MAX_SEARCH_PAGES; page++) {
+      if (!remaining--) throw incomplete();
+      const response = await ghJson(run, ['api', '-X', 'GET', 'search/issues', '-f', `q=is:pr is:merged ${scope} merged:${qualifier}`, '-f', 'per_page=100', '-f', `page=${page}`]);
+      const items = Array.isArray(response?.items) ? response.items : null;
+      total ??= response?.total_count;
+      if (!items || response.incomplete_results !== false || !Number.isSafeInteger(total) || total < 0 || total !== response.total_count) throw incomplete();
+      if (total > MAX_SEARCH_PAGES * 100) {
+        const middle = Math.floor((from + through) / 2);
+        if (!(middle > from)) throw incomplete();
+        await search(from, middle - 1, timestamp(from) + '..' + timestamp(middle - 1));
+        await search(middle, through, timestamp(middle) + '..' + timestamp(through));
+        if (identities.size - offset !== total) throw incomplete();
+        return;
+      }
+      if (items.length !== Math.min(100, total - (identities.size - offset))) throw incomplete();
+      for (const item of items) {
+        const match = String(item.repository_url || '').match(/\/repos\/([^/]+)\/([^/]+)$/);
+        if (!match || !item.pull_request || (scope.startsWith('repo:') && scope.slice(5).toLowerCase() !== (match[1] + '/' + match[2]).toLowerCase())) throw incomplete();
+        add({ owner: match[1], repo: match[2], number: item.number, mergedAt: item.pull_request.merged_at, url: item.pull_request.html_url || item.html_url || null });
+      }
+      if (identities.size - offset === total) break;
     }
-    if (items.length < 100 || found.length >= Number(response.total_count || 0)) break;
-  }
+  };
+  await search(Math.floor(Date.parse(since) / 1000), Math.floor(now / 1000), '>=' + since);
   return found;
 }
+
+const validTime = value => typeof value === 'string' && Number.isFinite(Date.parse(value));
+const dictionary = value => value && typeof value === 'object' && !Array.isArray(value);
 
 /**
  * The sweeper state: { enabledAt, checked: { "owner/repo#N": mergedAt },
@@ -84,9 +118,10 @@ export async function searchMergedPullRequests({ scope, since, run = runLinkGh }
 export async function loadSweeperState(path, now = Date.now()) {
   try {
     const state = JSON.parse(await fs.readFile(path, 'utf8'));
-    if (state && typeof state.enabledAt === 'string' && state.checked && typeof state.checked === 'object') return { ...state, reported: state.reported || {}, attempts: state.attempts || {} };
-  } catch {
-    // A missing or unreadable file starts a fresh state.
+    if (!validTime(state?.enabledAt) || !dictionary(state.checked) || ['reported', 'attempts', 'deleted', 'windows'].some(key => state[key] !== undefined && !dictionary(state[key])) || Object.values(state.windows || {}).some(window => !dictionary(window) || !validTime(window.nextFrom) || (window.verifiedThrough !== undefined && !validTime(window.verifiedThrough)))) throw new Error('Invalid merged-PR sweeper state. Restore the last verified window before resuming.');
+    return { ...state, reported: state.reported || {}, attempts: state.attempts || {} };
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
   }
   return { enabledAt: new Date(now).toISOString(), checked: {}, reported: {}, attempts: {} };
 }
@@ -106,7 +141,8 @@ export async function saveSweeperState(path, state) {
  */
 export async function sweepMergedPullRequests({ scopes, state, since = null, now = Date.now(), windowMs = SWEEP_WINDOW_MS, graceMs = SWEEP_GRACE_MS, options = {}, run = runLinkGh, logger = async () => {} }) {
   const { autoCloseLinkedIssues, allowCrossRepositoryClosing, closeCompletedParents } = issueClosingOptions(options);
-  const floor = since ? Date.parse(since) : Math.max(now - windowMs, Date.parse(state.enabledAt));
+  const enabled = Date.parse(state.enabledAt);
+  state.windows ||= {};
   const mode = autoCloseLinkedIssues ? 'close' : 'report';
   state.reported ||= {};
   state.attempts ||= {};
@@ -123,12 +159,20 @@ export async function sweepMergedPullRequests({ scopes, state, since = null, now
     await logger(`Merged-PR sweeper: giving up on ${key} after ${MAX_SWEEP_ATTEMPTS} failed checks; run close-linked-issues --pr for it once the cause is fixed`, { level: 'warning' });
   };
   for (const scope of scopes) {
+    // Keep the normal overlap for indexing delays, but also rescan any gap
+    // after downtime or a failed search. Manual --since never moves the cursor.
+    const id = currentHost().hostname + '/' + scope;
+    const previous = state.windows[id];
+    const floor = since ? Date.parse(since) : Math.max(enabled, Math.min(now - windowMs, previous ? Date.parse(previous.nextFrom) : now));
+    if (!since) state.windows[id] = { ...previous, nextFrom: new Date(floor).toISOString() };
+    let nextFrom = Math.max(enabled, now - graceMs);
     let merged;
     try {
-      merged = await searchMergedPullRequests({ scope, since: new Date(floor).toISOString(), run });
+      merged = await searchMergedPullRequests({ scope, since: new Date(floor).toISOString(), now, run });
     } catch (error) {
-      errors.push({ scope, error: error.message });
-      await logger(`Merged-PR sweeper: ${error.message}`, { level: 'warning' });
+      const message = sanitizeCredentialText(error.message);
+      errors.push({ scope, error: message });
+      await logger(`Merged-PR sweeper: ${message}`, { level: 'warning' });
       continue;
     }
     for (const pr of merged) {
@@ -143,22 +187,29 @@ export async function sweepMergedPullRequests({ scopes, state, since = null, now
         results.push({ key, result });
         for (const line of formatIssueClosingReport(result)) if (result.closed.length || result.failed.length || result.stillOpen.length || result.parents?.closed?.length) await logger(`Merged-PR sweeper, ${key}: ${line}`);
         if (result.failed.length || result.parents?.failed?.length) await failedAttempt(key, pr.mergedAt);
-        else if (result.stillOpen.length) state.reported[key] = pr.mergedAt;
-        else {
+        else if (result.stillOpen.length) {
+          state.reported[key] = pr.mergedAt;
+          delete state.attempts[key];
+        } else {
           state.checked[key] = pr.mergedAt;
           delete state.reported[key];
           delete state.attempts[key];
         }
       } catch (error) {
-        errors.push({ key, error: error.message });
-        await logger(`Merged-PR sweeper: cannot check ${key}: ${error.message}`, { level: 'warning' });
+        const message = sanitizeCredentialText(error.message);
+        errors.push({ key, error: message });
+        await logger(`Merged-PR sweeper: cannot check ${key}: ${message}`, { level: 'warning' });
         await failedAttempt(key, pr.mergedAt);
       }
+      if (state.attempts[key]) nextFrom = Math.min(nextFrom, mergedAt);
     }
+    if (!since) state.windows[id] = { verifiedThrough: new Date(now - graceMs).toISOString(), nextFrom: new Date(nextFrom).toISOString() };
   }
-  // Forget what left the window, so the state file stays small.
-  for (const entries of [state.checked, state.reported, ...Object.values(state.deleted)]) for (const [key, mergedAt] of Object.entries(entries)) if (Date.parse(mergedAt) < now - windowMs - 60 * 60_000) delete entries[key];
-  for (const key of Object.keys(state.attempts)) if (!seen.has(key)) delete state.attempts[key];
+  // Another scope can still need the older deduplication and retry records.
+  let retainFrom = now - windowMs;
+  for (const window of Object.values(state.windows)) retainFrom = Math.min(retainFrom, Date.parse(window.nextFrom));
+  for (const entries of [state.checked, state.reported, ...Object.values(state.deleted)]) for (const [key, mergedAt] of Object.entries(entries)) if (Date.parse(mergedAt) < retainFrom - 60 * 60_000) delete entries[key];
+
   return Object.assign(state, { results, errors });
 }
 

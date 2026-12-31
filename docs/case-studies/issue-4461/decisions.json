@@ -3747,9 +3747,9 @@
     "test": "tests/issue-4461-pull-state.test.mjs"
   },
   "src/lib/github/pulls/merged-pr-sweeper.mjs": {
-    "digest": "bcf90ee9b4e964dff497b8ff",
-    "reason": "Stop on confirmed deletion. Retry only transient lookups and avoid generating an inapplicable follow-up on missing evidence.",
-    "test": "tests/merged-pr-sweeper-3356.test.mjs"
+    "digest": "4b8da4fce2a8e77e387ef41e",
+    "reason": "Stop on confirmed deletion. Retry only transient lookups and avoid generating an inapplicable follow-up on missing evidence. Retain each scope's last verified interval through incomplete searches, restart and denied checks. Validate all pages before acting, split oversized intervals within a request budget and preserve unreadable state for repair.",
+    "test": "tests/issue-4461-merged-window.test.mjs"
   },
   "src/lib/github/pulls/open-for-issue.mjs": {
     "digest": "ed0fa3134900e91d963cbb88",

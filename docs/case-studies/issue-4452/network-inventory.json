@@ -676,7 +676,7 @@
   "src/lib/github/pulls/close-on-failure.mjs": "a5827833e2babc04 hosting=2 http=3 process=1 telemetry=1",
   "src/lib/github/pulls/head-branch.mjs": "b16c35953b54ce13 hosting=1",
   "src/lib/github/pulls/list-solution-drafts.mjs": "af8d7ef103717b60 http=1",
-  "src/lib/github/pulls/merged-pr-sweeper.mjs": "dbae6c502b8233f2 checks=1 dependency=3 hosting=2 http=2 identity=6",
+  "src/lib/github/pulls/merged-pr-sweeper.mjs": "4dbfa4cde151da06 checks=1 dependency=3 hosting=2 http=3 identity=6",
   "src/lib/github/pulls/open-for-issue.mjs": "51a638db84588e47 hosting=1",
   "src/lib/github/pulls/pr-base-guard.mjs": "ed9e5623125c7e9d hosting=10 http=10 process=3",
   "src/lib/github/pulls/pr-draft-state.mjs": "84048d889a39fbaa agent=1 bot=1 hosting=4 http=9 process=1",

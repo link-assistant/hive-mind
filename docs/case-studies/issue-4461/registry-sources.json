@@ -1,0 +1,11 @@
+{
+  "npm:@dotenvx/providers": {
+    "version": "0.3.13",
+    "resolved": "https://registry.npmjs.org/@dotenvx/providers/-/providers-0.3.13.tgz",
+    "integrity": "sha512-fF39zRYFyukQtjZJ8VyrAl6zsZo7t20ZD55QK+yN7VPS5gmEVHoIHwzNZGQHJDNA5A3evWiGM6547egI/sWahQ==",
+    "license": "BSD-3-Clause",
+    "gitHead": "e6ab6d61810c504ba5b57cf74b0893654a252ba4",
+    "copyright": "Copyright (c) 2024, Scott Motte",
+    "repository": null
+  }
+}

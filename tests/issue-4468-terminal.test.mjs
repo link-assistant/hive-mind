@@ -139,3 +139,20 @@ test('interrupted cleanup requires one clean checkpoint matching the live PR bra
     await assert.rejects(check);
   }
 });
+
+test('a stale rename cannot confirm adoption or discard the source in a shared snapshot write', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'rename-'));
+  const store = createSessionStore({ dir });
+  t.after(async () => {
+    await store.flush();
+    await rm(dir, { recursive: true, force: true });
+  });
+  const info = { executionUuid: 'launch', startTime: new Date(), launchAttempt: 2 };
+  await store.persist('destination', info, { confirm: true });
+  await store.persist('source', info, { confirm: true });
+  const pending = store.persist('other', info, { confirm: true });
+  const newer = store.persist('live', info, { confirm: true });
+  const stale = store.persist('destination', { ...info, launchAttempt: 1 }, { confirm: true, replaceSessionName: 'source' });
+  assert.deepEqual(await Promise.all([pending, newer, stale]), [true, true, false]);
+  assert.deepEqual((await store.load()).map(row => row.sessionName).sort(), ['destination', 'live', 'other', 'source']);
+});

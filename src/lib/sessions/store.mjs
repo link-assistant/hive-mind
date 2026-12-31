@@ -496,16 +496,18 @@ export function createSessionStore(options = {}) {
       if (!sessionName) return;
       const serialized = serializeSessionInfo(sessionInfo);
       serialized.persistedAt = toIso(now());
+      let applied = false;
       const written = updateSnapshot(sessions => {
-        if (replaceSessionName && replaceSessionName !== sessionName) delete sessions[replaceSessionName];
         const current = sessions[sessionName];
         if (current && ((current.executionUuid === serialized.executionUuid && (current.launchAttempt > serialized.launchAttempt || (current.stopResumeCount || 0) > (serialized.stopResumeCount || 0))) || Date.parse(current.startTime) > Date.parse(serialized.startTime))) return false;
+        if (replaceSessionName && replaceSessionName !== sessionName) delete sessions[replaceSessionName];
         sessions[sessionName] = serialized;
+        applied = true;
         return true;
       }, confirm);
       appendEvent('track', sessionName, { sessionInfo: serialized });
       log('debug', `Requested persistence for session ${sessionName}`, { command: serialized.command, url: serialized.url });
-      return written;
+      if (confirm) return written.then(saved => saved && applied);
     },
 
     /**

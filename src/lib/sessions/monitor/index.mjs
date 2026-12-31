@@ -419,7 +419,7 @@ async function completeSession(sessionName, expected, exitCode = 0, verbose = fa
   // A retained task already emitted its terminal event at the first
   // completion. Removing that container later is only a storage change.
   sessionInfo.completionRecordedFor = key;
-  if (sessionInfo.retainedForResume) await persistSessionSnapshot(sessionName, sessionInfo);
+  if (sessionInfo.retainedForResume && ((await persistSessionSnapshot(sessionName, sessionInfo)) === false || activeSessions.get(sessionName) !== sessionInfo)) return;
   if (!sessionInfo?.retainedForResume) activeSessions.delete(sessionName);
   if (verbose && !sessionInfo?.retainedForResume) {
     console.log(`[VERBOSE] Session ${sessionName} removed from tracking (exit: ${exitCode}${status ? `, status: ${status}` : ''})`);

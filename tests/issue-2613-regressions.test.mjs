@@ -207,6 +207,15 @@ test('branch fallback commits only its sanitized log and refuses other checkouts
       .split('\n')
       .find(file => file.endsWith('/solve.log'));
     assert.equal(await fs.readFile(path.join(repositoryPath, solveLog), 'utf8'), 'complete diagnostics\n');
+    await fs.writeFile(path.join(repositoryPath, '.gitignore'), '*.log\n');
+    const omitted = await publishLogToPullRequestBranch({ ...options, sessionId: 'omitted-log' });
+    assert.equal(omitted.success, false);
+    assert.match(omitted.failureReason, /ignore policy/);
+    const pinned = (await git('for-each-ref', '--format=%(objectname)', 'refs/hive-mind/evidence')).stdout.trim();
+    assert.equal((await git('cat-file', 'blob', pinned)).stdout, 'complete diagnostics\n');
+    assert.equal((await git('rev-parse', 'HEAD')).stdout.trim(), published);
+    await fs.unlink(path.join(repositoryPath, '.gitignore'));
+    verified = false;
     failPush = true;
     const unpublished = await publishLogToPullRequestBranch({ ...options, sessionId: 'failed-push' });
     assert.equal(unpublished.success, false);

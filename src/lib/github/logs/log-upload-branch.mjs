@@ -32,6 +32,7 @@ export async function publishLogToPullRequestBranch({ logFile, repositoryPath, o
   await log?.('  🧾 Preserving the complete sanitized log on the pull request branch');
   const artifacts = await collectAndCommitDevelopmentLogArtifacts({
     enabled: true,
+    attachment: true,
     repositoryPath,
     logFile,
     issueNumber: parseIssueBranchName(branch)?.issueNumber || null,
@@ -41,7 +42,9 @@ export async function publishLogToPullRequestBranch({ logFile, repositoryPath, o
     $: safeDollar,
     log,
   });
-  if (!artifacts.pushed || !artifacts.copiedLogRelativePath) return failed('Could not push the log attachment to the pull request branch');
+  if (artifacts.skipped === 'ignored') return failed('Repository ignore policy excludes the attachment. Keep the workspace and verify private retrieval before cleanup.');
+  if (artifacts.pushed && !artifacts.copiedLogRelativePath) return failed('Only metadata was published. Check the omission record and verify private retrieval before cleanup.');
+  if (!artifacts.pushed) return failed('Could not push the log attachment to the pull request branch');
   // The worktree may have advanced since remote verification.
   const sha = artifacts.commitSha;
   if (!/^(?:[a-f\d]{40}|[a-f\d]{64})$/i.test(sha)) return failed('Could not resolve the published log commit');

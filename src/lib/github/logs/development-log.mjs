@@ -361,7 +361,7 @@ export const discardUnpublishedDevelopmentLog = async ({ repositoryPath, session
   return { discarded: true };
 };
 
-export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, repositoryPath, logFile, issueNumber, prNumber, tool, sessionId, branchName, rawCommand, logStartByte = 0, $, log }) => {
+export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, attachment = false, repositoryPath, logFile, issueNumber, prNumber, tool, sessionId, branchName, rawCommand, logStartByte = 0, $, log }) => {
   if (!enabled) {
     return { skipped: 'disabled' };
   }
@@ -432,10 +432,11 @@ export const collectAndCommitDevelopmentLogArtifacts = async ({ enabled, reposit
     await ensureSessionDirectory(repositoryPath, artifacts.sessionRelativeDirectory);
     sessionPrepared = true;
     if ($) {
-      publicationPaths = await preparePublication(repositoryPath, $({ ...QUIET_PROBE, cwd: repositoryPath, signal: AbortSignal.timeout(30000) }), artifactRoot, artifacts);
+      publicationPaths = await preparePublication(repositoryPath, $({ ...QUIET_PROBE, cwd: repositoryPath, signal: AbortSignal.timeout(30000) }), artifactRoot, artifacts, { attachment });
       if (!publicationPaths.length) {
         await log?.('Development log skipped by target ignore policy');
         await discardArtifacts();
+        if (artifacts.retainedAttachment) await log?.('The sanitized attachment is pinned locally at ' + artifacts.retainedAttachment.ref + '. Keep the workspace pending verified retrieval.', { level: 'warning' });
         return { skipped: 'ignored', committed: false, pushed: false };
       }
       for (const warning of artifacts.hookWarnings || []) await log?.(warning.message, { level: 'warning' });

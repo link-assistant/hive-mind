@@ -59,23 +59,30 @@ async function ignored(run, file) {
 }
 
 // Only operate on the already sanitized, rescanned private publication tree.
-export async function preparePublication(root, run, tree, artifacts) {
+export async function preparePublication(root, run, tree, artifacts, { attachment = false } = {}) {
   const metadata = artifacts.metadataRelativePath;
-  if (await ignored(run, metadata)) return [];
-  const limit = await publicationLimit(root, run, artifacts);
-  const paths = [metadata];
-  const omitted = [];
   // Keep the verified copy out of the commit, index and working tree.
   // Pin the object before exposing its ID, independently of branch tips.
   const preserve = async path => {
     await retainPublication(root);
     const result = await run`git hash-object -w --no-filters -- ${path}`;
     const oid = result.stdout?.toString().trim();
-    if (result.code !== 0 || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(oid)) throw new Error('Unable to preserve oversized sanitized log locally');
+    if (result.code !== 0 || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(oid)) throw new Error('Unable to preserve sanitized log locally');
     const ref = 'refs/hive-mind/evidence/' + oid;
     if ((await run`git update-ref ${ref} ${oid}`).code !== 0) throw new Error('Unable to pin sanitized log');
     return { storage: 'local Git object database', oid, ref, availability: 'Worker retained pending verified retrieval. No external copy confirmed.' };
   };
+  // An explicit attachment must not be reduced to a metadata-only push.
+  // Honor the ignore policy and retain the verified bytes privately.
+  const excluded = await ignored(run, metadata);
+  if (attachment && artifacts.copiedLogRelativePath && (excluded || (await ignored(run, artifacts.copiedLogRelativePath)))) {
+    artifacts.retainedAttachment = await preserve(join(tree, artifacts.copiedLogRelativePath));
+    return [];
+  }
+  if (excluded) return [];
+  const limit = await publicationLimit(root, run, artifacts);
+  const paths = [metadata];
+  const omitted = [];
   const select = async file => {
     if (!file || (await ignored(run, file))) return null;
     const path = join(tree, file);

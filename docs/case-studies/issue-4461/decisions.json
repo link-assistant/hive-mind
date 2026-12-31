@@ -4033,9 +4033,9 @@
     "test": "tests/fix-dependabot-ci-4457.test.mjs"
   },
   "src/lib/github/fix/dependabot-merge.mjs": {
-    "digest": "4d7ef015f72a3fabf10a0e72",
-    "reason": "Check protection and ownership before cancellation, preserve uncertain receipts, and require successful coverage for the last confirmed merge per branch. Sanitize the supersession comment. After a single close attempt including a dropped reply, verify CLOSED against the same number, base and head. Unconfirmed closure remains a failed update and cannot fall through to merge or recreate. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061.",
-    "test": "tests/issue-4466-stop.test.mjs"
+    "digest": "187ca7dd6e6eae15ee827f05",
+    "reason": "Check protection and ownership before cancellation, preserve uncertain receipts, and require successful coverage for the last confirmed merge per branch. Sanitize the supersession comment. After a single close attempt including a dropped reply, verify CLOSED against the same number, base and head. Unconfirmed closure remains a failed update and cannot fall through to merge or recreate. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. Stringify the verification stream before checking for empty output.",
+    "test": "tests/fix-dependabot-4061.test.mjs"
   },
   "src/lib/github/fix/dependabot-superseded.mjs": {
     "digest": "ec665925111a8b248117538b",

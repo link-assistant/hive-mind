@@ -447,7 +447,7 @@ async function askDependabot({ repository, entry, run, command, now }) {
     if (commented?.code !== 0 || commented.signal) {
       // A timed-out write may have reached GitHub. Never repost to probe.
       const verify = await run('gh', ['pr', 'view', String(entry.number), '--repo', repository.fullName, '--json', 'comments', '--jq', '.comments | ' + query]);
-      const receipts = String(verify.stdout || '')
+      const receipts = (verify.stdout?.toString() || '')
         .trim()
         .split('\n')
         .map(value => Date.parse(value));

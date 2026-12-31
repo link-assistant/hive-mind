@@ -9,9 +9,10 @@ import crypto from 'crypto';
 import path from 'path';
 // Issue #3552: the shared runner retries every gh call through the one GitHub retry loop.
 import { runCommand } from '../lib/github/fix/github.mjs';
-import { fetchIssue, publishSplit, recoverSplitTasks, splitSource } from '../lib/github/task/children.mjs';
+import { bindSplitSource, fetchIssue, publishSplit, recoverSplitTasks, splitSource } from '../lib/github/task/children.mjs';
 import { promises as fs } from 'fs';
 import { buildStartAgentArgs, resolveStartAgentCommand } from '../lib/cli/tasks/agent-command.mjs';
+import { openTaskCheckpoint } from '../lib/cli/tasks/checkpoint.mjs';
 import { parseTaskArguments } from '../lib/cli/tasks/config.mjs';
 import { resolveRuntimeDefaultModel, validateRuntimeModelName } from '../models/index.mjs';
 import { buildTaskSplitPrompt, buildTaskSplitSystemPrompt, extractTaskSplitJson, normalizeSplitTasks, parseParentSplitSection, parseTaskIssueUrl } from '../lib/github/task/split.mjs';
@@ -143,6 +144,9 @@ async function runAgentPrompt(prompt, systemPrompt, issue = null) {
   return output;
 }
 
+let checkpoint;
+const step = (key, operation) => (checkpoint ? checkpoint.step(key, operation) : operation());
+
 async function runSplitMode() {
   const parsedIssue = parseTaskIssueUrl(taskInput);
   if (!parsedIssue.valid) {
@@ -154,17 +158,19 @@ async function runSplitMode() {
   // splitting it again would file and link a second set of child issues.
   const source = splitSource(parentIssue);
   const existingSplit = parseParentSplitSection(source.body);
-  if (existingSplit) {
+  if (existingSplit && !checkpoint?.state.split) {
     await log(`♻️  #${parentIssue.number} was already split into ${existingSplit.length} task(s) by an earlier run; nothing to do (remove its "Split Tasks" section to split it again)`);
     const existingIssues = existingSplit.map(issue => ({ ...issue, url: issueUrlFor(parentIssue.owner, parentIssue.repo, issue.number) }));
     return { parentIssue, tasks: [], createdIssues: [], existingIssues, alreadySplit: true, dryRun: Boolean(argv.dryRun) };
   }
-  let tasks = await recoverSplitTasks(parentIssue, argv.splitCount);
-  if (!tasks) {
+  if (!existingSplit) await bindSplitSource(parentIssue, checkpoint);
+  const tasks = await step('split', async () => {
+    const recovered = await recoverSplitTasks(parentIssue, argv.splitCount);
+    if (recovered) return recovered;
     const prompt = buildTaskSplitPrompt({ issue: { ...parentIssue, body: source.body }, splitCount: argv.splitCount });
     const output = await runAgentPrompt(prompt, buildTaskSplitSystemPrompt(), parentIssue);
-    tasks = normalizeSplitTasks(extractTaskSplitJson(output), argv.splitCount, { strict: true });
-  }
+    return normalizeSplitTasks(extractTaskSplitJson(output), argv.splitCount, { strict: true });
+  });
 
   if (argv.dryRun) {
     return {
@@ -175,7 +181,7 @@ async function runSplitMode() {
     };
   }
 
-  const createdIssues = await publishSplit(parentIssue, tasks, { log });
+  const createdIssues = await publishSplit(parentIssue, tasks, { log, checkpoint });
 
   return {
     parentIssue,
@@ -195,12 +201,12 @@ async function runClarifyOrDecomposeMode() {
 
   if (argv.clarify) {
     const prompt = promptText('prompt.templates.task.runClarifyOrDecomposeMode.text1', { taskInput: String(taskInput) });
-    results.clarification = await runAgentPrompt(prompt, promptText('prompt.system.templates.task.runClarifyOrDecomposeMode.text2'));
+    results.clarification = await step('clarification', () => runAgentPrompt(prompt, promptText('prompt.system.templates.task.runClarifyOrDecomposeMode.text2')));
   }
 
   if (argv.decompose) {
     const prompt = promptText('prompt.templates.task.runClarifyOrDecomposeMode.text4', { taskInput: String(taskInput), value2: String(results.clarification ? promptText('prompt.templates.task.runClarifyOrDecomposeMode.text3', { value1: String(results.clarification) }) : '') });
-    results.decomposition = await runAgentPrompt(prompt, promptText('prompt.system.templates.task.runClarifyOrDecomposeMode.text5'));
+    results.decomposition = await step('decomposition', () => runAgentPrompt(prompt, promptText('prompt.system.templates.task.runClarifyOrDecomposeMode.text5')));
   }
 
   return results;
@@ -240,6 +246,7 @@ try {
   if (['codex', 'antigravity'].includes(argv.tool)) selectedModel = validation.mappedModel;
   await log(formatAligned('🤖', 'Model:', selectedModel));
 
+  if (!argv.dryRun) checkpoint = await openTaskCheckpoint(earlyArgs, { log });
   const result = argv.split ? await runSplitMode() : await runClarifyOrDecomposeMode();
 
   if (argv.outputFormat === 'json') {
@@ -260,6 +267,7 @@ try {
     if (result.decomposition) console.log(`\nDecomposition Results:\n${result.decomposition}`);
   }
 
+  await checkpoint?.finish();
   await log('\n🎉 Task processing completed successfully');
 } catch (error) {
   await log(`❌ Error processing task: ${error.message}`, { level: 'error' });

@@ -207,8 +207,9 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
   // Match the launch path's exec form and quote each argv element. A display
   // string may contain Telegram syntax or shell substitutions (#2630).
   let replacement = plan?.command;
+  const retainedWrapper = replacement?.retainedFix || replacement?.retainedTask;
   const preserve = Boolean(sessionInfo.retainedHead || sessionInfo.worker?.ahead > 0);
-  if (preserve && !replacement?.retainedFix && !requireRetained && (!replacement || !sessionInfo.logPath || (replacement?.binary || sessionInfo.command || 'solve') !== 'solve')) return miss('workspace-unverified');
+  if (preserve && !retainedWrapper && !requireRetained && (!replacement || !sessionInfo.logPath || (replacement?.binary || sessionInfo.command || 'solve') !== 'solve')) return miss('workspace-unverified');
   if (replacement && sessionInfo?.logPath && (replacement?.binary || sessionInfo.command || 'solve') === 'solve' && !requireRetained) {
     const { extractPauseWorkingDirectory, buildPausedTaskCommand } = await import('../pause.mjs');
     const { readLogMarkerLines } = await import('../../logging/bounded-read.mjs');
@@ -241,7 +242,7 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
       // A stop may arrive while waiting for the snapshot guard. An explicit
       // operator resume intentionally re-enters a stopped retained container.
       if (cancelled()) return { success: false, cancelled: true };
-      const dispatch = () => (cancelled() ? { success: false, cancelled: true } : runner.resumeIsolatedSession(decision.identifier, { command, verbose, executionUuid: sessionInfo.executionUuid, containerName: decision.containerName, ...(requireRetained || preserve || replacement?.retainedFix ? { requireRetained: true } : {}) }));
+      const dispatch = () => (cancelled() ? { success: false, cancelled: true } : runner.resumeIsolatedSession(decision.identifier, { command, verbose, executionUuid: sessionInfo.executionUuid, containerName: decision.containerName, ...(requireRetained || preserve || retainedWrapper ? { requireRetained: true } : {}) }));
       if (!runner.resumeGeneration || !sessionInfo.observedContainerId) return dispatch();
       return runner.resumeGeneration({ execution: sessionInfo.executionUuid, name: decision.containerName, containerId: sessionInfo.observedContainerId }, dispatch).catch(() => ({ success: false, uncertain: true }));
     }).catch(error => {
@@ -269,7 +270,7 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
   } else {
     // Legacy containers behind a fail-closed start gate shed their build
     // caches first, so the commit copies less.
-    const prune = !requireRetained && canPruneStoppedContainer(launch) && typeof runner?.pruneStoppedContainerCaches === 'function' ? () => runner.pruneStoppedContainerCaches(decision.containerName, { launch, verbose, originalId: sessionInfo.observedContainerId, executionUuid: sessionInfo.executionUuid, cancelled }) : null;
+    const prune = !requireRetained && !retainedWrapper && canPruneStoppedContainer(launch) && typeof runner?.pruneStoppedContainerCaches === 'function' ? () => runner.pruneStoppedContainerCaches(decision.containerName, { launch, verbose, originalId: sessionInfo.observedContainerId, executionUuid: sessionInfo.executionUuid, cancelled }) : null;
     guarded = await runGuardedSnapshotResume({ sessionName, sessionInfo, containerName: decision.containerName, runner, notify, attempt: plan?.attempt ?? null, prune, verbose, ...snapshotGuard, cancelled }, resume);
   }
   if (guarded.cancelled || guarded.result?.cancelled) return miss('stopped-by-user');

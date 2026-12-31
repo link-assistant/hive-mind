@@ -1437,9 +1437,9 @@
     "test": "tests/start-screen-exit-marker-3215.test.mjs"
   },
   "src/cli/task.mjs": {
-    "digest": "c0ae0fdb0bb7ee07a5a78261",
-    "reason": "Bound pre-execution setup and require positive gate and entry evidence before attributing an exit to a task. Strict split validation runs before the first issue write, including on dry runs. See tests/issue-4461-split.test.mjs. Read the pending parent before replanning and recover a fully published plan only when its digest matches. Dry runs do not create issues. Split interruption coverage is in tests/issue-4461-split.test.mjs.",
-    "test": "tests/issue-4461-gate.test.mjs"
+    "digest": "19262b11ff320c3a33aa6b27",
+    "reason": "Bound pre-execution setup and require positive gate and entry evidence before attributing an exit to a task. Strict split validation runs before the first issue write, including on dry runs. See tests/issue-4461-split.test.mjs. Read the pending parent before replanning and recover a fully published plan only when its digest matches. Dry runs do not create issues. Split interruption coverage is in tests/issue-4461-split.test.mjs. #4468 Retain /task step results, bind the split plan to the original execution and reconcile reservations and publication receipts without resending. Require activity since the latest unpause.",
+    "test": "tests/issue-4461-split.test.mjs"
   },
   "src/cli/telegram-bot.mjs": {
     "digest": "9415b9272b74f67d0ea69bc9",
@@ -3226,6 +3226,11 @@
     "reason": "Run Linux cleanup in a bounded isolated Python process after both success and failure. Warn on missing runtime, unsupported platform, malformed output, denial and remaining work. A failed notification must preserve the task outcome.",
     "test": "tests/autonomous-task-4308.test.mjs"
   },
+  "src/lib/cli/tasks/checkpoint.mjs": {
+    "digest": "e41e5c83b2ae543195d602aa",
+    "reason": " #4468 Retain /task step results, bind the split plan to the original execution and reconcile reservations and publication receipts without resending. Require activity since the latest unpause.",
+    "test": "tests/issue-4461-split.test.mjs"
+  },
   "src/lib/cli/tasks/cleanup-workers.py": {
     "digest": "c77786eec1eb47f13944bab3",
     "reason": "Linux Python 3.9+ procfs scan checks the task marker again after pidfd_open. Disappearance is benign, inaccessible live workers count as unverified and no PID-only fallback is safe. Recheck after TERM and bounded KILL escalation, reporting visible survivors. Requires procfs visibility and a retained marker.",
@@ -4709,8 +4714,8 @@
     "test": "tests/issue-4461-attempt-log.test.mjs"
   },
   "src/lib/github/task/children.mjs": {
-    "digest": "6795839bce155de10103252b",
-    "reason": "The task splitter checks parent identity, confirms its pending batch by readback before each child creation and reconciles attempted slots by exact sanitized text and project. An ambiguous or missing receipt stops the batch. Verify child IDs and native attachment pages or reciprocal Bitbucket bodies before completing. Re-read the saved parent and uniquely tagged announcement after single-shot mutations. Simultaneous writers can still race a read and edit. A different model plan on an incomplete batch requires reconciliation. Standalone helpers retain their call boundaries and use the same child receipt and link checks.",
+    "digest": "575a4ed94b2d7f994de92875",
+    "reason": "The task splitter checks parent identity, confirms its pending batch by readback before each child creation and reconciles attempted slots by exact sanitized text and project. An ambiguous or missing receipt stops the batch. Verify child IDs and native attachment pages or reciprocal Bitbucket bodies before completing. Re-read the saved parent and uniquely tagged announcement after single-shot mutations. Simultaneous writers can still race a read and edit. A different model plan on an incomplete batch requires reconciliation. Standalone helpers retain their call boundaries and use the same child receipt and link checks. #4468 Retain /task step results, bind the split plan to the original execution and reconcile reservations and publication receipts without resending. Require activity since the latest unpause.",
     "test": "tests/issue-4461-split.test.mjs"
   },
   "src/lib/github/task/issue-creation.mjs": {
@@ -5510,14 +5515,14 @@
     "test": "tests/issue-3785-codex-rollout-preservation.test.mjs"
   },
   "src/lib/sessions/kill/resume.in-place.mjs": {
-    "digest": "72af445c68e90d1682f2adf4",
-    "reason": "Freeze the effective request and stage before handoff. Reconcile the receipt, branch and remaining attempts before reusing a workspace. Recheck the pending stop and admission signal at both launch paths. An explicit retained resume can override the previous stop only. A reporting error cannot release the next snapshot. Pass independent recorded IDs to both cleanup paths. Synchronous removal errors retain the original without replaying the accepted launch. Propagate an uncertain launch separately from a known refusal. Pass the stopped name and separate execution UUID into the resume protocol so a different execution cannot be accepted under an alias. Bind queued cleanup to the observed Docker identity. Unknown final state prevents both in-place and fresh launches. Pass the observed ID on in-place restart and the expected execution on all modes. Surface uncertain startup without duplicating an accepted launch. #4468 Claim each verified Docker generation once across manager and monitor. Recheck identity and preserve unknown launch receipts.",
-    "test": "tests/issue-4468-manager.test.mjs"
+    "digest": "0f4ee314e5869e0933755f8d",
+    "reason": "Freeze the effective request and stage before handoff. Reconcile the receipt, branch and remaining attempts before reusing a workspace. Recheck the pending stop and admission signal at both launch paths. An explicit retained resume can override the previous stop only. A reporting error cannot release the next snapshot. Pass independent recorded IDs to both cleanup paths. Synchronous removal errors retain the original without replaying the accepted launch. Propagate an uncertain launch separately from a known refusal. Pass the stopped name and separate execution UUID into the resume protocol so a different execution cannot be accepted under an alias. Bind queued cleanup to the observed Docker identity. Unknown final state prevents both in-place and fresh launches. Pass the observed ID on in-place restart and the expected execution on all modes. Surface uncertain startup without duplicating an accepted launch. #4468 Retain /task step results, bind the split plan to the original execution and reconcile reservations and publication receipts without resending. Require activity since the latest unpause.",
+    "test": "tests/issue-4461-split.test.mjs"
   },
   "src/lib/sessions/kill/resume.mjs": {
-    "digest": "c920dd98864d6afa343d2121",
-    "reason": "Only a successful launch consumes a recovery. Pending admission and cancellation yield the monitor and release the queue reservation on every path. Only the temporary plan discounts a launch that never ran. Advance the deferral on successful registration without exposing a reduced counter to snapshots. Forward cancellation through the queue and prevent a cancelled snapshot from falling through to fresh execution. An unknown resume effect requires execution inspection and must not lead to a fresh launch. The session owner propagates cancellation across disk admission and checks pending stops again after memory admission before a launch. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. #4468 Keep capacity deferrals pending, rank eligible attempts and require fresh measurements and worker activity before advancing.",
-    "test": "tests/issue-4468-pressure.test.mjs"
+    "digest": "93f354fab539985bbff0d8f2",
+    "reason": "Only a successful launch consumes a recovery. Pending admission and cancellation yield the monitor and release the queue reservation on every path. Only the temporary plan discounts a launch that never ran. Advance the deferral on successful registration without exposing a reduced counter to snapshots. Forward cancellation through the queue and prevent a cancelled snapshot from falling through to fresh execution. An unknown resume effect requires execution inspection and must not lead to a fresh launch. The session owner propagates cancellation across disk admission and checks pending stops again after memory admission before a launch. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. #4468 Retain /task step results, bind the split plan to the original execution and reconcile reservations and publication receipts without resending. Require activity since the latest unpause.",
+    "test": "tests/issue-4461-split.test.mjs"
   },
   "src/lib/sessions/kill/resume.start-failure.mjs": {
     "digest": "12445eacb2a7fdca13884815",
@@ -5665,9 +5670,9 @@
     "test": "tests/unobserved-docker-exit-2303.test.mjs"
   },
   "src/lib/sessions/pause.mjs": {
-    "digest": "b309012bd21dc0fe7e38abbc",
-    "reason": "Surface persistence failure during launch as a sanitized restart warning. Keep pending intent distinct from stop delivery. Persist stop intent and attempt count before signalling. Reconcile execution, session and available container identity after a helper interruption. One retry only against the original live target, with observed exit separate from delivered stop. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. Keep signal authorization and dispatch receipts scoped to the requested resume attempt. #4468 Wait for worker activity following the latest restart and unpause before reporting execution or allowing the next recovery. Preserve the Telegram card, avoid unpause PR comments and keep pending stops held.",
-    "test": "tests/issue-4468-manager.test.mjs"
+    "digest": "1b7cc6f3fa9c8526d12b6634",
+    "reason": "Surface persistence failure during launch as a sanitized restart warning. Keep pending intent distinct from stop delivery. Persist stop intent and attempt count before signalling. Reconcile execution, session and available container identity after a helper interruption. One retry only against the original live target, with observed exit separate from delivered stop. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. Keep signal authorization and dispatch receipts scoped to the requested resume attempt. #4468 Retain /task step results, bind the split plan to the original execution and reconcile reservations and publication receipts without resending. Require activity since the latest unpause.",
+    "test": "tests/issue-4461-split.test.mjs"
   },
   "src/lib/sessions/progress.mjs": {
     "digest": "f5a041325f634b7dd39ffbb6",
@@ -6460,9 +6465,9 @@
     "test": "tests/issue-4461-event-index.test.mjs"
   },
   "src/recovery/evidence-file.mjs": {
-    "digest": "3bdd28c49a44f16a96ef9a20",
-    "reason": "Bound private single-link record reads, propagate storage errors, sync both file and directory and best-effort remove the temporary after rename. #4468 Separate observation time from confirmed exits and receipt-backed completion. Reject synthetic signals and stale attempts.",
-    "test": "tests/issue-4468-terminal.test.mjs"
+    "digest": "d07eb38f6aee97a080008987",
+    "reason": "Bound private single-link record reads, propagate storage errors, sync both file and directory and best-effort remove the temporary after rename. #4468 Retain /task step results, bind the split plan to the original execution and reconcile reservations and publication receipts without resending. Require activity since the latest unpause.",
+    "test": "tests/issue-4461-split.test.mjs"
   },
   "src/recovery/identity.mjs": {
     "digest": "c462a9955d8274de39eeef82",

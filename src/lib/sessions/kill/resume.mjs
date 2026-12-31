@@ -68,9 +68,11 @@ export async function planKillRecovery({ sessionInfo = {}, logPath = null, kille
     return { ...base, reason: 'stopped-by-user' };
   }
 
-  if (sessionInfo.command === 'fix') {
-    const { retainedFixCommand } = await import('../pause.mjs');
-    const retained = await retainedFixCommand(sessionInfo, logPath || sessionInfo.logPath, { automatic: true });
+  if (['fix', 'task'].includes(sessionInfo.command)) {
+    const { retainedFixCommand, retainedTaskCommand } = await import('../pause.mjs');
+    const build = sessionInfo.command === 'fix' ? retainedFixCommand : retainedTaskCommand;
+    const retained = await build(sessionInfo, logPath || sessionInfo.logPath, { automatic: true });
+    if (retained?.blocked) return { ...base, reason: 'task-checkpoint-unverified' };
     if (retained) {
       if (attempts >= maxAttempts) return { ...base, reason: 'max-attempts-reached' };
       return { ...base, reason: 'ready', shouldResume: true, command: retained.launch, lastSessionId: retained.lastSessionId, attempt: attempts + 1 };
@@ -241,6 +243,10 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
         await notify({ phase: 'failed', attempt: plan.attempt, reason: inPlace.error });
         return fail(inPlace.reason);
       }
+      if (plan.command.retainedTask) {
+        await notify({ phase: 'failed', attempt: plan.attempt, reason: 'The /task checkpoint requires the original container. ' + (inPlace.error || inPlace.reason) });
+        return fail('task-container-required');
+      }
       if (plan.command.retainedFix) {
         await notify({ phase: 'failed', attempt: plan.attempt, reason: 'The /fix checkpoint requires the original container. ' + (inPlace.error || inPlace.reason) });
         return fail('fix-container-required');
@@ -315,7 +321,7 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
         lastToolSessionId: undefined,
         recoveryLifecycle: sessionInfo.recoveryLifecycle ? { ...sessionInfo.recoveryLifecycle, kind: 'container', attempt: plan.attempt, startedAt: recoveryStartedAt, lastBytes: inPlace.resumed ? previousLogBytes : 0, lastOutputAt: null } : undefined,
         sessionId: newSessionId,
-        args: sessionInfo.command === 'fix' ? [...sessionInfo.args] : [...launchCommand.args],
+        args: ['fix', 'task'].includes(sessionInfo.command) ? [...sessionInfo.args] : [...launchCommand.args],
         // Carry the counter forward so attempt N+1 is bounded by the same cap,
         // and remember what this session is recovering from for its own report.
         [KILL_RESUME_ATTEMPTS_FIELD]: plan.attempt,

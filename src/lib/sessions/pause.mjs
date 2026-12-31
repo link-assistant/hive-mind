@@ -56,6 +56,19 @@ export async function retainedFixCommand(info, path, { automatic = false } = {})
   return { args: [...info.args], launch, lastSessionId: restore.session || null };
 }
 
+// Never replay a task from the beginning on automatic recovery. Only the
+// retained container can prove that the checkpoint matches this invocation.
+export async function retainedTaskCommand(info, path, { automatic = false } = {}) {
+  if (info.command !== 'task' || !path || !Array.isArray(info.args)) return null;
+  const lines = await readLogMarkerLines(path, /\[HIVE-MIND TASK CHECKPOINT\]/);
+  const marker = [...lines.matchAll(/^(?:\[[^\]\r\n]*\] )*\[HIVE-MIND TASK CHECKPOINT\] ([a-f0-9-]{36}) ([a-f0-9-]{36}) (ready|pending|complete)\r?$/gm)].at(-1);
+  if (!marker) return null;
+  if (marker[1] !== info.executionUuid || marker[3] !== 'ready' || (automatic && !info.observedContainerId)) return { blocked: true };
+  const script = '[ -z "$1" ] || rm -f -- "$1" || exit 126; [ -n "$1" ] || export HIVE_MIND_KILL_RECOVERY=1; export HIVE_MIND_TASK_RESTORE="$2"; shift 2; exec task "$@"';
+  const launch = { binary: 'sh', args: ['-c', script, 'resume-task', automatic ? '' : TASK_PAUSE_MARKER, marker[2], ...info.args], retainedTask: true, display: 'Resume retained /task' };
+  return { args: [...info.args], launch };
+}
+
 export function buildPausedTaskCommand(info, lastSessionId, { automatic = false } = {}) {
   const command = info.command || 'solve';
   if (command === 'fix') {
@@ -449,7 +462,8 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
       info.pauseWorkingDirectory ||= extractPauseWorkingDirectory(markers);
       const lastSessionId = await readLastSessionIdFromLog(info.logPath, { verbose: options.verbose });
       if (info.command === 'solve' && (lastSessionId || info.args?.includes('--auto-cleanup')) && !info.pauseWorkingDirectory) return fail('The original working directory could not be found. The container is retained.');
-      const command = (await retainedFixCommand(info, info.logPath)) ?? buildPausedTaskCommand(info, lastSessionId);
+      const command = (await retainedTaskCommand(info, info.logPath)) ?? (await retainedFixCommand(info, info.logPath)) ?? buildPausedTaskCommand(info, lastSessionId);
+      if (command?.blocked) return fail('Verify the execution and pending or completed task before resuming. The container is retained.');
       if (!command) return fail('Cannot verify the solve handoff, tool session and original working directory. The container is retained.');
       const size = await runner.getDockerContainerWritableLayerSize?.(current.container, options.verbose);
       if (Number.isFinite(size)) info.containerFilesystemLastBytes = size;

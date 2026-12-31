@@ -30,12 +30,12 @@ export async function writeEvidence(directory, name, data, { exclusive = false }
   }
 }
 
-export async function readRecord(path, { legacy = false } = {}) {
+export async function readRecord(path, { legacy = false, maxBytes = 16384 } = {}) {
   let file;
   try {
     file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);
     const stat = await file.stat();
-    if (!stat.isFile() || stat.size > 16384 || stat.nlink !== 1) return;
+    if (!stat.isFile() || stat.size > maxBytes || stat.nlink !== 1) return;
     const bytes = Buffer.alloc(stat.size);
     if ((await file.read(bytes, 0, bytes.length, 0)).bytesRead !== stat.size || (!legacy && bytes.at(-1) !== 10)) return;
     return JSON.parse(bytes.toString());

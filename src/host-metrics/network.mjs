@@ -62,6 +62,23 @@ export function metricsServer(config, collect = sample) {
 
 export function validateSample(value, host, now = Date.now()) {
   if (value?.version !== 1 || value.scope !== 'host' || value.host !== host || !Number.isSafeInteger(value.sequence) || value.sequence < 1 || !Number.isSafeInteger(value.timestamp) || value.timestamp > now || now - value.timestamp > interval * 3 || !Array.isArray(value.volumes) || value.volumes.length > 19) throw new Error('Wrong host, stale or invalid metrics');
+  const count = n => Number.isSafeInteger(n) && n >= 0;
+  const capacity = row => count(row?.totalBytes) && row.totalBytes > 0 && count(row.availableBytes) && count(row.usedBytes) && row.availableBytes + row.usedBytes <= row.totalBytes;
+  const devices = new Set();
+  const roles = new Set();
+  if (!Array.isArray(value.gaps) || value.gaps.some(gap => typeof gap !== 'string' || !/^[\w.-]{1,72}$/.test(gap))) throw new Error('Invalid host measurement gaps');
+  for (const row of value.volumes) {
+    if (!capacity(row) || typeof row.id !== 'string' || !label.test(row.id) || devices.has(row.id) || !Array.isArray(row.roles) || !row.roles.length) throw new Error('Invalid host filesystem');
+    devices.add(row.id);
+    if ((row.files != null || row.freeFiles != null) && (!count(row.files) || !count(row.freeFiles) || row.freeFiles > row.files)) throw new Error('Invalid host inode counts');
+    for (const role of row.roles) {
+      if (typeof role !== 'string' || !label.test(role) || roles.has(role)) throw new Error('Invalid host filesystem role');
+      roles.add(role);
+    }
+  }
+  if (value.volumes.length && (!capacity(value.disk) || !devices.has(value.disk.id) || value.disk.availableBytes !== Math.min(...value.volumes.map(row => row.availableBytes)))) throw new Error('Inconsistent host disk summary');
+  if (value.memory && (!capacity(value.memory) || value.memory.usedBytes + value.memory.availableBytes !== value.memory.totalBytes)) throw new Error('Invalid host RAM counters');
+  for (const pressure of [value.ioPressure, value.memoryPressure, value.cpu?.psi]) if (pressure != null && (!Number.isFinite(pressure) || pressure < 0 || pressure > 100)) throw new Error('Invalid host pressure');
   return value;
 }
 

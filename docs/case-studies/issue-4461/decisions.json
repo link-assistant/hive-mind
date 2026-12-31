@@ -2164,12 +2164,12 @@
     "test": "tests/issue-4468-metrics.test.mjs"
   },
   "src/host-metrics/network.mjs": {
-    "digest": "857959bb13278acf108b6bb3",
+    "digest": "a0e7d2d6f0353b1302794648",
     "reason": " #4468 Reject stale, public or untrusted host readings. Preserve independent capacity and report missing counters.",
     "test": "tests/issue-4468-metrics.test.mjs"
   },
   "src/host-metrics/sample.mjs": {
-    "digest": "685e27fb760eb187a257b01a",
+    "digest": "3cea346d2bdce44c6450dc14",
     "reason": " #4468 Reject stale, public or untrusted host readings. Preserve independent capacity and report missing counters.",
     "test": "tests/issue-4468-metrics.test.mjs"
   },

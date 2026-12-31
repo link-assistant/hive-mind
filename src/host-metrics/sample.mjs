@@ -18,8 +18,10 @@ export async function filesystems(paths, inspect = async path => [await stat(pat
       const prior = volumes.get(id);
       const inodes = files > 0 && ffree >= 0 && ffree <= files ? { files, freeFiles: ffree } : {};
       if (!inodes.files) gaps.push(name + '.inodes');
-      if (prior && prior.availableBytes <= row.availableBytes) prior.roles.push(name);
-      else volumes.set(id, { ...row, ...inodes, id, roles: [...(prior?.roles || []), name] });
+      // Byte and inode limits can be tighter on different paths in the same pool.
+      const bytes = prior && prior.availableBytes <= row.availableBytes ? prior : row;
+      const restrictive = prior?.files && (!inodes.files || prior.freeFiles / prior.files <= inodes.freeFiles / inodes.files) ? { files: prior.files, freeFiles: prior.freeFiles } : inodes;
+      volumes.set(id, { ...bytes, ...restrictive, id, roles: [...(prior?.roles || []), name] });
     } catch {
       gaps.push(name);
     }

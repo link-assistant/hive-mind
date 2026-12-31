@@ -36,7 +36,7 @@ test('mutual TLS, pinned identity, bounded history and reconnect', { timeout: 30
   const cwd = await mkdtemp(join(tmpdir(), 'metrics-'));
   t.after(() => rm(cwd, { recursive: true, force: true }));
   const { client, config } = await credentials(cwd);
-  const server = metricsServer(config, async ({ host }, sequence) => ({ host, sequence, version: 1, scope: 'host', volumes: [], timestamp: Date.now() }));
+  const server = metricsServer(config, async ({ host }, sequence) => ({ host, sequence, version: 1, scope: 'host', volumes: [], gaps: ['disk'], timestamp: Date.now() }));
   t.after(() => server.close());
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -62,4 +62,18 @@ test('Darwin handles disabled swap, addressless interfaces, counters and missing
     { device: 'disk1', transferBytes: 0 },
   ]);
   assert.throws(() => transfers('disk0\nKB/t tps MB/s\n12.00 123 1.50'));
+});
+
+test('reject conflicting host scopes, future counters, malformed capacity and duplicate devices', async () => {
+  const input = await sample({ host: 'node' }, 1);
+  assert.equal(validateSample(input, 'node'), input);
+  const disk = input.volumes[0];
+  for (const change of [{ timestamp: Date.now() + 60000 }, { volumes: [disk, disk] }, { volumes: [{ ...disk, roles: ['untrusted\nlabel'] }] }, { volumes: [{ ...disk, availableBytes: disk.totalBytes + 1 }] }, { memory: { ...input.memory, usedBytes: -1 } }, { memoryPressure: 101 }, { gaps: 'unavailable' }]) assert.throws(() => validateSample({ ...input, ...change }, 'node'));
+});
+
+test('same device can have distinct restrictive byte and inode quotas', async () => {
+  const { volumes } = await filesystems({ image: '/a', logs: '/b' }, async path => [{ dev: 1 }, { blocks: 50, bfree: 40, bavail: path === '/a' ? 1 : 20, bsize: 4096, files: 100, ffree: path === '/a' ? 100 : 0 }]);
+  assert.equal(volumes.length, 1);
+  assert.equal(volumes[0].availableBytes, 4096);
+  assert.equal(volumes[0].freeFiles, 0);
 });

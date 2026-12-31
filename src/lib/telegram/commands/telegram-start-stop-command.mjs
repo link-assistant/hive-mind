@@ -608,6 +608,7 @@ export function registerStartStopCommands(bot, options) {
       notices.set(
         item,
         (async () => {
+          if ((await item.cancellationSaved) === false) return reply(ctx, 'Queue entry removed locally. Cancellation storage unconfirmed. Check /status before restarting.');
           const stopperName = ctx.from?.username ? '@' + ctx.from.username : ctx.from?.first_name;
           if (await updateQueueCardForCancellation(item, item.url, item.tool, stopperName, { verbose: VERBOSE })) return;
           const toolLabel = item.tool ? ` from \`${item.tool}\` queue` : '';
@@ -616,8 +617,8 @@ export function registerStartStopCommands(bot, options) {
       );
     return notices.get(item);
   }
-  async function stopQueueItem(ctx, queue, queueItem) {
-    if (!(await authorizeTargetedStop(ctx, 'URL', { queueItem }))) return;
+  async function stopQueueItem(ctx, queue, queueItem, authorized = false) {
+    if (!authorized && !(await authorizeTargetedStop(ctx, 'URL', { queueItem }))) return;
     if (notices.has(queueItem)) return notices.get(queueItem);
     if (queue.cancel(queueItem.id)) return confirmCancellation(ctx, queueItem);
     const session = queueItem.sessionName;
@@ -730,12 +731,19 @@ export function registerStartStopCommands(bot, options) {
         if (matches.length > 1 && (!repository || new Set(matches.map(([info]) => taskOperation(info))).size > 1 || new Set(matches.map(([info]) => info.requesterUserId)).size > 1 || new Set(matches.map(([info]) => info.url)).size < matches.length)) {
           return reply(ctx, 'Multiple operations or tasks match. Choose one:\n' + matches.map(([info, id]) => escapeMarkdown(taskOperation(info) + ' /stop ' + id)).join('\n'));
         }
-        for (const { sessionName, sessionInfo } of active) {
-          if (!(await authorizeTargetedStop(ctx, 'URL', { sessionInfo }))) return;
-          if (sessionInfo.isolationBackend) await runStopIsolatedSessionFlow(ctx, sessionInfo.sessionId || sessionName, sessionInfo);
-          else await reply(ctx, `Session \`${sessionName}\` is not isolated and cannot be stopped.`);
+        // Authorize the whole selection before any mutation. Remove queued
+        // work before a slow graceful stop can free a slot for it.
+        for (const [info] of matches) {
+          // eslint-disable-next-line no-await-in-loop -- stop at the first denial and send only one refusal
+          if (!(await authorizeTargetedStop(ctx, 'URL', { sessionInfo: info }))) return;
         }
-        for (const item of queued) await stopQueueItem(ctx, queue, item);
+        const stopActive = async () => {
+          for (const { sessionName, sessionInfo } of active) {
+            // eslint-disable-next-line no-await-in-loop -- bound simultaneous Docker control operations
+            await (sessionInfo.isolationBackend ? runStopIsolatedSessionFlow(ctx, sessionInfo.sessionId || sessionName, sessionInfo) : reply(ctx, `Session \`${sessionName}\` is not isolated and cannot be stopped.`));
+          }
+        };
+        await Promise.all([...queued.map(item => stopQueueItem(ctx, queue, item, true)), stopActive()]);
         return;
       }
       // Look up the queue item AND any running detached session BEFORE auth so

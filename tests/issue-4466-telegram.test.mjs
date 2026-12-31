@@ -145,3 +145,16 @@ test('local pacing and Telegram responses are distinct', () => {
   assert.equal(deliveryOutcome(local), 'deferred');
   assert.equal(deliveryOutcome({ response: { error_code: 429 } }), 'throttled');
 });
+
+test('no acknowledgement precedes the durable cancellation receipt', async () => {
+  const { item, stop, ctx, edits } = setup();
+  const saved = Promise.withResolvers();
+  item.ctx.intake = { finish: () => saved.promise };
+  const pending = stop();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(edits.length, 0);
+  saved.resolve(false);
+  await pending;
+  assert.equal(edits.length, 0);
+  assert.match(ctx.replies[0].text, /unconfirmed/i);
+});

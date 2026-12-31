@@ -97,8 +97,15 @@ export class SolveQueueItem {
    * Mark item as cancelled
    */
   setCancelled() {
-    this.ctx?.intake?.finish?.('cancelled');
     this.status = QueueItemStatus.CANCELLED;
+    const receipt = this.ctx?.intake;
+    if (receipt?.finish)
+      this.cancellationSaved = Promise.resolve()
+        .then(() => receipt.finish('cancelled'))
+        .catch(error => {
+          console.error('[solve_queue] Cancellation receipt failed', error.code || error.name);
+          return false;
+        });
   }
   /**
    * Get wait time in queue (ms)

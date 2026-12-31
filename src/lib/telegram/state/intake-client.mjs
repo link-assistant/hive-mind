@@ -32,9 +32,12 @@ async function sendWithReceipt(receipt, api, method, payload, args, durable = tr
     const after = error?.response?.parameters?.retry_after;
     const outcome = deliveryOutcome(error);
     if (outcome === 'unchanged') await receipt.reply(payload);
+    // The cancellation handler owns verification and the single fallback.
+    // Do not leave a second edit in the outbox after it changes routes.
+    else if (durable && deliveryContext.getStore()?.terminal && method === 'editMessageText') await receipt.failedReply(payload);
     // A failed result edit that never left the client is replaced by
     // updateProgress, so the outbox must not also deliver it later.
-    else if (durable && ((method === 'editMessageText' && ['uncertain', 'cancelled'].includes(outcome)) || outcome === 'throttled' || (outcome === 'unsent' && !(stage === 'result' && method === 'editMessageText')))) await receipt.retryReply(payload, after * 1000 || retryDelay(0));
+    else if (durable && ((method === 'editMessageText' && ['uncertain', 'cancelled'].includes(outcome)) || ['throttled', 'deferred'].includes(outcome) || (outcome === 'unsent' && !(stage === 'result' && method === 'editMessageText')))) await receipt.retryReply(payload, after * 1000 || retryDelay(0));
     else if (durable) await receipt.failedReply(payload, ['uncertain', 'cancelled'].includes(outcome) ? 'uncertain' : 'failed');
     throw error;
   }

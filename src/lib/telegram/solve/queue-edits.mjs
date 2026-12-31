@@ -23,7 +23,8 @@ export async function queueEdit(item, operation, terminal = false) {
 export async function terminalEdit(telegram, route, text, verbose) {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      await editTaskStatus(telegram, route.chatId, route.messageId, undefined, text, { verbose, business_connection_id: route.businessConnectionId, message_thread_id: route.messageThreadId });
+      // eslint-disable-next-line no-await-in-loop -- only repeat an edit after losing its receipt
+      await deliveryContext.run({ ...deliveryContext.getStore(), stage: 'result', terminal: true }, () => editTaskStatus(telegram, route.chatId, route.messageId, undefined, text, { verbose, business_connection_id: route.businessConnectionId, message_thread_id: route.messageThreadId }));
       return true;
     } catch (error) {
       if (isTelegramMessageNotModifiedError(error)) return true;

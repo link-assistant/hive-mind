@@ -86,6 +86,11 @@ export async function openBackgroundIntake(dir, { startedAt, retentionDays, buff
     };
     receipt.finish = async (state, result) => {
       await queued?.catch(() => {});
+      if (state === 'cancelled')
+        return request('finish', state, attempt(result)).catch(error => {
+          console.error('[intake] Cancellation receipt failed', error.code || error.name);
+          return false;
+        });
       return record('finish', state, attempt(result));
     };
     return receipt;

@@ -713,3 +713,33 @@ test('the receipt scanner reports an unsafe file and continues with verified rot
   await assert.rejects(store.scan(10, dir), { code: 'INCOMPLETE_LOG_SCAN' });
   assert.equal(store.health().gaps.length, 0);
 });
+
+test('a local queue deferral survives a restart until a cancellation retires the stale edit', async t => {
+  const { createTelegramLocalThrottleError } = await import('../src/lib/telegram/rate-limit.mjs');
+  const dir = directory(t);
+  const store = await openIntake(dir);
+  const u = update(808);
+  store.capture(10, [u]);
+  const receipt = store.begin(10, u);
+  receipt.claim();
+  receipt.queue('q808');
+  store.close();
+  const telegram = {
+    async callApi() {
+      throw createTelegramLocalThrottleError({ method: 'editMessageText', retryAfterMs: 45567 });
+    },
+  };
+  await installIntake({ botInfo: { id: 10 }, telegram, use() {}, handleUpdate() {} }, { dir, startedAt: 90, allowed: () => true });
+  const restored = await telegram.restoreReceipt('q808', { messageId: 888, replyToMessageId: 808, chatId: 1, messageThreadId: 33 });
+  await assert.rejects(restored.telegram.callApi('editMessageText', { chat_id: 1, message_id: 888, text: 'Waiting' }), { localThrottle: true });
+  await telegram.closeIntake();
+  assert.equal(intakeHealth(dir).outgoing, 1);
+  const reloaded = await openIntake(dir, { now: () => Date.now() + 60000 });
+  t.after(() => reloaded.close());
+  reloaded.restore(10, 'q808').finish('cancelled');
+  let calls = 0;
+  await reloaded.deliver(10, async () => calls++);
+  assert.equal(calls, 0);
+  assert.equal(reloaded.health().outgoing, 0);
+  assert.equal(reloaded.restore(10, 'q808'), false);
+});

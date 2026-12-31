@@ -665,9 +665,9 @@ export function installTelegramRateLimitTracker(telegram, { tracker = defaultTra
     }
   }
   telegram.callApi = async function governedCallApi(method, payload = {}, ...rest) {
-    const priority = getTelegramRequestPriority();
-    const readOnly = method.startsWith('get');
     const context = deliveryContext.getStore();
+    const priority = context?.terminal ? TELEGRAM_PRIORITY_NORMAL : getTelegramRequestPriority();
+    const readOnly = method.startsWith('get');
     // The durable queue owns retries. A long wait becomes a saved 429
     // deadline instead of an ambiguous timeout during pacing.
     const budget = { remainingMs: context?.durable ? Math.min(5000, maxWaitMs) : maxWaitMs, networkMs: context?.durable ? 1250 : maxWaitMs };

@@ -5765,8 +5765,8 @@
     "test": "tests/issue-2530-pause-resume.test.mjs"
   },
   "src/lib/telegram/commands/telegram-start-stop-command.mjs": {
-    "digest": "a072e12af8d5bbed67d1d20f",
-    "reason": "Cancellation must be authorized before mutation. Confirm the rendered Telegram card with its topic and business connection before dropping its address. A failed edit does not reverse a cancellation or send a second card. Session lookup errors keep availability unknown. Recheck the queue identity after authorization and collect every stop result even if acknowledgement fails. Tell the operator that target termination remains unconfirmed after a stopped helper. Verify terminal edits and route cancellation by exact task, preserving local pacing and resource diagnostics.",
+    "digest": "ccd2eb10c732259dcdbffadb",
+    "reason": "Cancellation must be authorized before mutation. Confirm the rendered Telegram card with its topic and business connection before dropping its address. A failed edit does not reverse a cancellation or send a second card. Session lookup errors keep availability unknown. Recheck the queue identity after authorization and collect every stop result even if acknowledgement fails. Tell the operator that target termination remains unconfirmed after a stopped helper. Verify terminal edits and route cancellation by exact task, preserving local pacing and resource diagnostics. Await the cancellation receipt and preserve local deferrals without reviving obsolete queue edits.",
     "test": "tests/issue-4466-telegram.test.mjs"
   },
   "src/lib/telegram/commands/telegram-task-command.mjs": {
@@ -5935,8 +5935,8 @@
     "test": "tests/issue-4452-recovery.test.mjs"
   },
   "src/lib/telegram/rate-limit.mjs": {
-    "digest": "520a1c9b570baba2e5577e12",
-    "reason": "Observe admission after pacing with opt-in correlation and timestamps only. Continue applying retry ceilings to durable calls. Verify terminal edits and route cancellation by exact task, preserving local pacing and resource diagnostics.",
+    "digest": "4a949e6ffd70c89524582ab8",
+    "reason": "Observe admission after pacing with opt-in correlation and timestamps only. Continue applying retry ceilings to durable calls. Verify terminal edits and route cancellation by exact task, preserving local pacing and resource diagnostics. Await the cancellation receipt and preserve local deferrals without reviving obsolete queue edits.",
     "test": "tests/issue-4466-telegram.test.mjs"
   },
   "src/lib/telegram/show-limits.mjs": {
@@ -5975,8 +5975,8 @@
     "test": "tests/issue-4461-intake.test.mjs"
   },
   "src/lib/telegram/solve/queue-edits.mjs": {
-    "digest": "11d6e5c5e4127d7ade7b4bf2",
-    "reason": "Verify terminal edits and route cancellation by exact task, preserving local pacing and resource diagnostics.",
+    "digest": "690b5d0cf386e4684c93a451",
+    "reason": "Verify terminal edits and route cancellation by exact task, preserving local pacing and resource diagnostics. Await the cancellation receipt and preserve local deferrals without reviving obsolete queue edits.",
     "test": "tests/issue-4466-telegram.test.mjs"
   },
   "src/lib/telegram/solve/queue-status-split.mjs": {
@@ -5995,9 +5995,9 @@
     "test": "tests/startup-4446.test.mjs"
   },
   "src/lib/telegram/solve/queue.item.mjs": {
-    "digest": "48f7fd28f95b31d0099c0ca3",
-    "reason": "The queue owns dispatch history. Missing launch evidence records a queue error while preserving the intake reservation. Reconcile once through the matching reserved session and a valid exit code. A journal failure leaves a reservation to reconcile after restart. Preserve legacy URL fallback for recorded launches only. Exercise duplicate and foreign completions. Decode a pending retry from its verified projection before adding the item. Reject invalid metadata without publishing raw waiting text to Telegram.",
-    "test": "tests/issue-4461-queue-retry.test.mjs"
+    "digest": "ae3774be03cb958096b9f9cd",
+    "reason": "The queue owns dispatch history. Missing launch evidence records a queue error while preserving the intake reservation. Reconcile once through the matching reserved session and a valid exit code. A journal failure leaves a reservation to reconcile after restart. Preserve legacy URL fallback for recorded launches only. Exercise duplicate and foreign completions. Decode a pending retry from its verified projection before adding the item. Reject invalid metadata without publishing raw waiting text to Telegram. Await the cancellation receipt and preserve local deferrals without reviving obsolete queue edits.",
+    "test": "tests/issue-4466-telegram.test.mjs"
   },
   "src/lib/telegram/solve/queue.mjs": {
     "digest": "2a42a1a09c4d2a3bb889a249",
@@ -6070,14 +6070,14 @@
     "test": "tests/test-issue-4143-state-recovery.test.mjs"
   },
   "src/lib/telegram/state/intake-background.mjs": {
-    "digest": "bbf7b1b4f95541eba9951e55",
-    "reason": "Persist before polling advances. Preserve distinct request identities, surface worker failure and keep queued recovery independent of membership stalls.",
-    "test": "tests/issue-4461-intake.test.mjs"
+    "digest": "f00e8ad2275e62f1839cb80c",
+    "reason": "Persist before polling advances. Preserve distinct request identities, surface worker failure and keep queued recovery independent of membership stalls. Await the cancellation receipt and preserve local deferrals without reviving obsolete queue edits.",
+    "test": "tests/issue-4466-telegram.test.mjs"
   },
   "src/lib/telegram/state/intake-client.mjs": {
-    "digest": "2fa759ccb3dd63ccd598848e",
-    "reason": "Keep business reply routing independent. Finish prior notices after peer discovery and report withheld authentication input even on silent deferral. Exclude the undispatched final acknowledgement read from controller readiness. Real polls wake stored results at the committed cursor.",
-    "test": "tests/issue-4452-traffic.test.mjs"
+    "digest": "d5dab1025f8b4000f9ff0649",
+    "reason": "Keep business reply routing independent. Finish prior notices after peer discovery and report withheld authentication input even on silent deferral. Exclude the undispatched final acknowledgement read from controller readiness. Real polls wake stored results at the committed cursor. Await the cancellation receipt and preserve local deferrals without reviving obsolete queue edits.",
+    "test": "tests/issue-4466-telegram.test.mjs"
   },
   "src/lib/telegram/state/intake-health.mjs": {
     "digest": "fe0e257eed8be96dd74a2c8a",
@@ -6090,9 +6090,9 @@
     "test": "tests/intake-4446.test.mjs"
   },
   "src/lib/telegram/state/intake-wire.mjs": {
-    "digest": "d4f6baf25783fd4d60bc96b2",
-    "reason": "Persist before polling advances. Preserve distinct request identities, surface worker failure and keep queued recovery independent of membership stalls.",
-    "test": "tests/issue-4461-intake.test.mjs"
+    "digest": "f667bffd09207cc3f71da4c3",
+    "reason": "Persist before polling advances. Preserve distinct request identities, surface worker failure and keep queued recovery independent of membership stalls. Await the cancellation receipt and preserve local deferrals without reviving obsolete queue edits.",
+    "test": "tests/issue-4466-telegram.test.mjs"
   },
   "src/lib/telegram/state/intake-worker.mjs": {
     "digest": "872f7a2d9a539bb223a324b9",
@@ -6100,9 +6100,9 @@
     "test": "tests/issue-4461-intake.test.mjs"
   },
   "src/lib/telegram/state/intake.mjs": {
-    "digest": "e3a1fa86882c3e8a51e68b26",
-    "reason": "Allow delayed preflight only on its lease and never replay ambiguous launches. Preserve per-target reservations. Scope receipt uniqueness, edits and migration to their business connection so separate conversations cannot cancel or suppress work.",
-    "test": "tests/issue-4452-traffic.test.mjs"
+    "digest": "ca75fdd4ae80ebb4dd956807",
+    "reason": "Allow delayed preflight only on its lease and never replay ambiguous launches. Preserve per-target reservations. Scope receipt uniqueness, edits and migration to their business connection so separate conversations cannot cancel or suppress work. Await the cancellation receipt and preserve local deferrals without reviving obsolete queue edits.",
+    "test": "tests/issue-4466-telegram.test.mjs"
   },
   "src/lib/telegram/state/lifecycle.mjs": {
     "digest": "824da250e9b4f144ab74934e",

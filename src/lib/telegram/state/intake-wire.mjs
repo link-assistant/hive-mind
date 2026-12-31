@@ -30,8 +30,8 @@ export function post(port, packet, callbacks) {
     if (Array.isArray(value)) return value.map(encode);
     return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, encode(item)]));
   };
-  const { stage, durable, id, updateId, signal } = deliveryContext.getStore() || {};
-  port.postMessage({ packet: encode(packet), functions, context: encode({ stage, durable, id, updateId, signal }) }, [...transfers]);
+  const { stage, durable, terminal, id, updateId, signal } = deliveryContext.getStore() || {};
+  port.postMessage({ packet: encode(packet), functions, context: encode({ stage, durable, terminal, id, updateId, signal }) }, [...transfers]);
 }
 export function decode({ packet, functions }, invoke) {
   function visit(value) {
@@ -53,8 +53,8 @@ export async function answer(port, operation, callback) {
     const value = await operation();
     post(port, { callback, value });
   } catch (error) {
-    const { name, message, code, response, parameters, errno, errcode, errstr } = error || {};
-    post(port, { callback, failure: { name, message, code, response, parameters, errno, errcode, errstr } });
+    const { name, message, code, response, parameters, localThrottle, reason, errno, errcode, errstr } = error || {};
+    post(port, { callback, failure: { name, message, code, response, parameters, localThrottle, reason, errno, errcode, errstr } });
   }
 }
 export function settle({ failure, value }, resolve, reject) {

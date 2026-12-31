@@ -4012,6 +4012,11 @@
     "reason": "The worker samples Git in the selected checkout with independent local and provider evidence. Recheck directory, branch, commit and origin after reads. An unavailable API, changed checkout, ambiguous run page or unknown conclusion cannot confirm CI. Create retained refs without replacing existing values or following symbolic refs and check them before reporting retention. A later tick retries missing observations.",
     "test": "tests/issue-4452-worker.test.mjs"
   },
+  "src/lib/github/terminal-state.mjs": {
+    "digest": "f624cd2f993c9f5759af11e5",
+    "reason": "Watch and auto-merge accept only complete repository, PR, issue and branch responses matching the requested entities. A completed gh exit 1 with an explicit missing entity diagnostic stops the watch for a deleted repo, PR or branch. Missing issues and uncertain reads hold automatic merge while the watcher can retry. Quoted HTTP errors in user text cannot end the loop.",
+    "test": "tests/issue-4461-github-state.test.mjs"
+  },
   "src/lib/github/urls/url-diagnostics.mjs": {
     "digest": "8ccc1ee676a134ca6e71f489",
     "reason": "Local input diagnostics preserve the parse failure. Bound typo comparisons and suppress uncertain suggestions so correction stays with the caller. No remote lookup or retry.",

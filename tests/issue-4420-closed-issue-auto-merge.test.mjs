@@ -34,7 +34,7 @@ test('both source issues closed as completed before solve, with no need to reope
     const issue = JSON.parse(readFileSync(new URL(`../dev/log/issues/4420/pulls/4426/ui-${prNumber}/issue.json`, import.meta.url)));
     const commandRunner = async (strings, ...values) => {
       const command = String.raw(strings, ...values);
-      const data = command.endsWith(`/issues/${issueNumber}`) ? issue : { state: 'open', merged: false };
+      const data = command.endsWith(`/issues/${issueNumber}`) ? { ...issue, number: issueNumber } : command.includes('/branches/') ? { name: command.split('/').at(-1) } : command.includes('/pulls/') ? { number: prNumber, state: 'open', merged: false, head: { ref: 'feature', repo: { full_name: 'o/ui' } }, base: { ref: 'main' } } : { full_name: 'o/ui', default_branch: 'main' };
       return { code: 0, stdout: JSON.stringify(data) };
     };
     const result = await checkGitHubTerminalState({ ...params, issueNumber, prNumber, commandRunner });
@@ -83,7 +83,7 @@ test('each GitHub reason can be switched independently through solve arguments',
       [defaults, allowed],
       [overrides, overridden],
     ]) {
-      const commandRunner = async () => ({ code: 0, stdout: JSON.stringify({ number: 337, state, stateReason }) });
+      const commandRunner = async strings => ({ code: 0, stdout: JSON.stringify(strings.includes('/issues/') ? { number: 337, state, stateReason } : { full_name: 'o/ui', default_branch: 'main' }) });
       const result = await checkGitHubTerminalState({ ...params, prNumber: null, commandRunner, argv });
       assert.equal(result.terminal, false);
       assert.equal(result.mergeBlockers[0]?.reason, expected ? undefined : 'issue_closed', stateReason);
@@ -121,8 +121,10 @@ case "$*" in
   "pr view "*) echo '{"headRefOid":"${sha}","isDraft":false,"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","body":"Fixes #337","state":"OPEN","changedFiles":1,"additions":1}' ;;
   "api repos/o/ui --jq .permissions") echo '{"push":true}' ;;
   "api repos/o/ui/pulls/341")
-    if test -f merged; then echo '{"merged":true,"state":"closed","base":{"ref":"main"}}'; exit 0; fi
-    echo '{"number":341,"state":"open","body":"Fixes #337","head":{"repo":{"full_name":"o/ui"},"ref":"feature","sha":"${sha}"},"base":{"ref":"main"}}' ;;
+    if test -f merged; then echo '{"number":341,"merged":true,"state":"closed","base":{"ref":"main"}}'; exit 0; fi
+    echo '{"number":341,"merged":false,"state":"open","body":"Fixes #337","head":{"repo":{"full_name":"o/ui"},"ref":"feature","sha":"${sha}"},"base":{"ref":"main"}}' ;;
+  "api repos/o/ui/branches/feature") echo '{"name":"feature"}' ;;
+  "api repos/o/ui/branches/main") echo '{"name":"main"}' ;;
   "api repos/o/ui/issues/12") echo '{"number":12,"state":"open"}' ;;
   "api repos/o/ui/issues/337")
     if test -f after && grep -q check-runs calls; then mv after issue; fi

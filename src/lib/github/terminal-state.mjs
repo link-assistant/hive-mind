@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { confirmedCommand, confirmedExit } from '../runtime/exec-receipt.mjs';
 import { closedIssueBlocker, closedIssueMergePolicy } from './solve/closed-issue.mjs';
 import { ensureUseM } from '../runtime/modules/use-m-bootstrap.mjs';
 
@@ -111,8 +112,25 @@ const safeJsonParse = value => {
 };
 
 const commandFailedTerminally = result => {
-  const code = result?.code ?? 0;
-  return code !== 0 && isTerminalGitHubEntityError(getGitHubCommandOutput(result));
+  if (!confirmedExit(result, 1)) return false;
+  // A response body can quote arbitrary GitHub errors.
+  const status = safeJsonParse(result.stdout)?.status;
+  return ['404', '410'].includes(String(status)) || isTerminalGitHubEntityError(result.stderr?.toString());
+};
+
+const unverified = (kind, label) =>
+  mergeBlocker({
+    reason: kind + '_unverified',
+    message: 'Could not verify ' + label + '.',
+    resolution: 'Check GitHub access and wait for a complete response before automatic merge.',
+  });
+
+const confirmedData = result => (confirmedCommand(result) ? safeJsonParse(result.stdout) : null);
+
+const matchesPull = (row, number) => {
+  if (row?.number !== Number(number) || typeof row.merged !== 'boolean') return false;
+  if (row.state === 'closed') return true;
+  return row.state === 'open' && !row.merged && Boolean(row.head?.ref && (row.head.repo === null || row.head.repo?.full_name) && row.base?.ref);
 };
 
 const toTemplateStrings = strings => Object.assign([...strings], { raw: [...strings] });
@@ -122,9 +140,14 @@ const runCommand = async (commandRunner, strings, ...values) => {
     return await commandRunner(toTemplateStrings(strings), ...values);
   } catch (error) {
     return {
-      code: error.code || 1,
-      stdout: error.stdout || '',
-      stderr: error.stderr || error.message || '',
+      code: error?.code,
+      signal: error?.signal,
+      killed: error?.killed,
+      timedOut: error?.timedOut,
+      truncated: error?.truncated,
+      exitCode: error?.exitCode,
+      stdout: error?.stdout || '',
+      stderr: error?.stderr || error?.message || '',
       output: textFrom(error),
     };
   }
@@ -146,6 +169,7 @@ const checkBranch = async ({ commandRunner, repoFullName, branchName, reason, la
     });
   }
 
+  if (confirmedData(branchResult)?.name !== branchName) return ok(null, [unverified('branch', label + ' branch ' + branchName)]);
   return ok();
 };
 
@@ -176,7 +200,10 @@ export const checkGitHubTerminalState = async ({ owner, repo, issueNumber = null
     });
   }
 
-  const repoData = safeJsonParse(repoResult.stdout) || {};
+  const mergeBlockers = [];
+  const repoData = confirmedData(repoResult) || {};
+  const repositoryMatches = typeof repoData.full_name === 'string' && repoData.full_name.toLowerCase() === `${owner}/${repo}`.toLowerCase();
+  if (!repositoryMatches) mergeBlockers.push(unverified('repository', `${owner}/${repo}`));
   let prData = null;
 
   if (prNumber) {
@@ -189,8 +216,11 @@ export const checkGitHubTerminalState = async ({ owner, repo, issueNumber = null
       });
     }
 
-    prData = safeJsonParse(prResult.stdout);
-    if (prData) {
+    prData = confirmedData(prResult);
+    if (!repositoryMatches || !matchesPull(prData, prNumber)) {
+      mergeBlockers.push(unverified('pull_request', 'pull request #' + prNumber));
+      prData = null;
+    } else {
       const prState = String(prData.state || '').toLowerCase();
       if (prData.merged === true) {
         return terminal({
@@ -227,6 +257,7 @@ export const checkGitHubTerminalState = async ({ owner, repo, issueNumber = null
         label: 'Source',
       });
       if (sourceBranchState.terminal) return sourceBranchState;
+      mergeBlockers.push(...sourceBranchState.mergeBlockers);
 
       const baseRepo = prData.base?.repo?.full_name || `${owner}/${repo}`;
       const baseRef = prData.base?.ref || targetBranchName || repoData.default_branch;
@@ -247,6 +278,7 @@ export const checkGitHubTerminalState = async ({ owner, repo, issueNumber = null
         label: 'Target',
       });
       if (targetBranchState.terminal) return targetBranchState;
+      mergeBlockers.push(...targetBranchState.mergeBlockers);
     }
   } else {
     const sourceBranchState = await checkBranch({
@@ -257,6 +289,7 @@ export const checkGitHubTerminalState = async ({ owner, repo, issueNumber = null
       label: 'Source',
     });
     if (sourceBranchState.terminal) return sourceBranchState;
+    mergeBlockers.push(...sourceBranchState.mergeBlockers);
 
     const targetBranchState = await checkBranch({
       commandRunner: runner,
@@ -266,12 +299,11 @@ export const checkGitHubTerminalState = async ({ owner, repo, issueNumber = null
       label: 'Target',
     });
     if (targetBranchState.terminal) return targetBranchState;
+    mergeBlockers.push(...targetBranchState.mergeBlockers);
   }
 
   // Issue #2144: issue-scoped problems never stop the loop. They are collected
   // as merge blockers so the pull request still gets made mergeable.
-  const mergeBlockers = [];
-
   if (issueNumber && String(issueNumber) !== String(prNumber)) {
     const issueResult = await runCommand(runner, ['gh api repos/', '/', '/issues/', ''], owner, repo, issueNumber);
     if (commandFailedTerminally(issueResult)) {
@@ -286,7 +318,11 @@ export const checkGitHubTerminalState = async ({ owner, repo, issueNumber = null
       return ok({ repo: repoData, pr: prData }, mergeBlockers);
     }
 
-    const issueData = safeJsonParse(issueResult.stdout);
+    const issueData = confirmedData(issueResult);
+    if (issueData?.number !== Number(issueNumber) || issueData.pull_request || !['open', 'closed'].includes(issueData.state?.toLowerCase?.())) {
+      mergeBlockers.push(unverified('issue', 'issue #' + issueNumber));
+      return ok({ repo: repoData, pr: prData }, mergeBlockers);
+    }
     const blocker = closedIssueBlocker(issueData, closedIssueMergePolicy(argv), issueNumber);
     if (blocker) mergeBlockers.push(blocker);
     if (argv.verbose && String(issueData?.state).toLowerCase() === 'closed') {

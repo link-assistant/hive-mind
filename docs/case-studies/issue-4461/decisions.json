@@ -341,9 +341,9 @@
     "test": "tests/orchestrator.test.mjs"
   },
   "experiments/issue-2530-pause-resume.mjs": {
-    "digest": "02cb6126e560398036a72ae6",
-    "reason": "A stale target cannot satisfy pause or resume. Verify the observed process transition in the Docker task job. The disposable paused worker must prove the TERM grace, retained workspace and verified exit.",
-    "test": "tests/issue-2530-pause-resume.test.mjs"
+    "digest": "3d54eb802a116d4fb52aa6c7",
+    "reason": "A stale target cannot satisfy pause or resume. Verify the observed process transition in the Docker task job. The disposable paused worker must prove the TERM grace, retained workspace and verified exit. #4468 Defer new allocations when readings expire. Check the task generation before control and preserve manual pauses and holds.",
+    "test": "tests/issue-4468-pressure.test.mjs"
   },
   "experiments/issue-3785/native-codex/stock-cli/package-lock.json": {
     "digest": "ce8c3390cefa517aa9429023",

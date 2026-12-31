@@ -3856,6 +3856,16 @@
     "reason": "Report cloning while it is in progress. End progress on failure and bound remote output without hiding the final status.",
     "test": "tests/issue-4461-checkout.test.mjs"
   },
+  "src/lib/github/repositories/repository-mode.mjs": {
+    "digest": "ecbf91cde50101bbc24597cf",
+    "reason": "Repository selection formats references, excludes PRs and marked issues and prefers a covering existing issue. Preserve all eligible references beyond the native child limit. Request slurped pages so malformed or repeated rows are rejected before selecting work.",
+    "test": "tests/repository-mode-reuse-combined-issue-3684.test.mjs"
+  },
+  "src/lib/github/repositories/repository-mode.run.mjs": {
+    "digest": "6b644d4ac76297d57be8491c",
+    "reason": "Validate paginated open issue identities, reread sanitized scope edits, and check parent identity after each attachment. Only retry rate limits or a verified stale parent. Keep unconfirmed attachments in the failure list and in required body references. A foreign child with a matching number does not discharge the local obligation.",
+    "test": "tests/repository-mode-reuse-combined-issue-3684.test.mjs"
+  },
   "src/lib/github/repositories/repository-names.mjs": {
     "digest": "1186d11f0b732124189aa290",
     "reason": "Repository routing restricts parsed identities to an unambiguous provider repository. Invalid, deep or conflicting links give no evidence. A requested name is still subject to an authenticated parent read. Only GitHub comparisons ignore case.",
@@ -3953,8 +3963,8 @@
     "test": "tests/issue-4461-task-receipts.test.mjs"
   },
   "src/lib/github/task/issue-receipts.mjs": {
-    "digest": "89523f40eb22a3281873832f",
-    "reason": "The task command boundary verifies host, path and local ID. Retain the process signal or failure code without command arguments. Validate every issue page, including later pages and PR identities, before accepting absence. The caller owns read retry and any reconciliation after an ambiguous write.",
+    "digest": "5fe8cff638e1a726a29a4aab",
+    "reason": "The task command boundary verifies host, path and local ID. Retain the process signal or failure code without command arguments. Validate every issue page, including later pages and PR identities, before accepting absence. The caller owns read retry and any reconciliation after an ambiguous write. Require a complete command result on every issue lookup, including repository-mode selection and scope verification.",
     "test": "tests/issue-4461-task-receipts.test.mjs"
   },
   "src/lib/github/task/split-section.mjs": {

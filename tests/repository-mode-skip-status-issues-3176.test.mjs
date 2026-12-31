@@ -43,7 +43,7 @@ const entry = (number, { created = `2026-10-${String(number % 28 || 1).padStart(
 // The three open issues of link-assistant/calculator on 2026-10-13.
 const calculatorEntries = () => [entry(247, { title: 'A real bug', created: '2026-10-08T00:00:00Z' }), entry(254, { title: 'A real feature', created: '2026-10-10T00:00:00Z' }), entry(258, { title: 'Coverage gap report', created: '2026-10-12T14:25:19Z', user: actionsBot, body: '<!-- calculator:coverage-gap-report -->\n# Coverage gap report\n...' })];
 
-const runReturning = entries => async () => ({ code: 0, stdout: JSON.stringify(entries), stderr: '' });
+const runReturning = entries => async () => ({ code: 0, stdout: JSON.stringify([entries.map(entry => ({ state: 'open', ...entry }))]), stderr: '' });
 
 test('reproduction: the bot-maintained coverage report is not selected as work', () => {
   const { selected, excluded, totalOpen } = selectOldestOpenIssues(calculatorEntries());

@@ -43,7 +43,8 @@ function fakeGh(entries) {
   const calls = [];
   const run = async (command, args) => {
     calls.push([command, ...args]);
-    if (args[0] === 'api' && String(args[1]).includes('/issues?')) return { code: 0, stdout: JSON.stringify(entries), stderr: '' };
+    if (args[0] === 'api' && String(args[1]).includes('/issues?')) return { code: 0, stdout: JSON.stringify([entries.map(entry => ({ state: 'open', ...entry }))]), stderr: '' };
+    if (String(args[1]).endsWith('/parent')) return { code: 0, stdout: JSON.stringify({ number: 69, state: 'open', html_url: REPOSITORY_URL + '/issues/69' }) };
     if (args[0] === 'issue' && args[1] === 'create') return { code: 0, stdout: `${REPOSITORY_URL}/issues/69\n`, stderr: '' };
     return { code: 0, stdout: '{}', stderr: '' };
   };

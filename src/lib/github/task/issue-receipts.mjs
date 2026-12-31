@@ -1,6 +1,7 @@
 import { currentHost, withTarget } from '../../git-hosting/context.mjs';
 import { parseUrl } from '../../git-hosting/urls.mjs';
 import { validPath } from '../../git-hosting/hosts.mjs';
+import { confirmedCommand } from '../../runtime/exec-receipt.mjs';
 import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
 
 function matchesProject(parsed, repository) {
@@ -40,7 +41,7 @@ export async function readIssueJson(run, args) {
   } catch (error) {
     result = taskCommandFailure(error);
   }
-  if (result?.code !== 0 || result.signal) throw new Error(diagnoseFailure('Issue lookup', result).message);
+  if (!confirmedCommand(result)) throw new Error(diagnoseFailure('Issue lookup', result).message);
   try {
     return JSON.parse(result.stdout);
   } catch {

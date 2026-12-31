@@ -182,6 +182,7 @@ const makeParentRun = parents => {
       if (parents[number] && !args.includes('replace_parent=true')) {
         return { code: 1, stdout: '', stderr: 'gh: Sub issue may only have one parent (HTTP 422)' };
       }
+      parents[number] = { number: 50, state: 'open', html_url: 'https://github.com/o/r/issues/50' };
       return { code: 0, stdout: '{}', stderr: '' };
     }
     return { code: 0, stdout: '{}', stderr: '' };

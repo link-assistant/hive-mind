@@ -1,3 +1,4 @@
+import { recoveryOrder } from './recovery.mjs';
 import { performance } from 'node:perf_hooks';
 import { dirname } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -44,7 +45,7 @@ export async function measure() {
       busy = snapshot.memoryPressure > 10 || snapshot.ioPressure > 25 || snapshot.cpu?.psi > 50;
     } catch {
       gaps.push('physical host');
-      incomplete = Boolean(process.env.HIVE_MIND_METRICS_CLIENT || process.env.HIVE_MIND_PRESSURE_REQUIRED);
+      incomplete ||= Boolean(process.env.HIVE_MIND_METRICS_CLIENT || process.env.HIVE_MIND_PRESSURE_REQUIRED);
     }
   }
   return { rows, gaps, host, incomplete, busy };
@@ -74,11 +75,13 @@ export function historyWindow() {
 
 export function controller({ sessions, pause, unpause, signal, collect = measure, read = readState, save = saveState, stats = workingSets, clock = () => performance.now(), now = Date.now, config = policy() }) {
   let history = historyWindow();
-  let journal, stableSince, previous, previousHost, lastAlert;
+  let journal, demand, stableSince, previous, previousHost, lastAlert;
   return async function tick() {
     journal ??= (await read('actions')) || [];
+    demand ??= (await read('current'))?.demand || [];
     const { rows, gaps, host, incomplete, busy } = await collect();
-    const tracked = sessions().filter(({ sessionInfo: i }) => i.isolationBackend === 'docker' && i.executionUuid && !i.retainedForResume && !i.stopDeliveredAt);
+    const all = sessions();
+    const tracked = all.filter(({ sessionInfo: i }) => i.isolationBackend === 'docker' && i.executionUuid && !i.retainedForResume && !i.stopDeliveredAt && !i.recoveryWait && !i.completionNotifiedAt);
     const usage = await stats(tracked.map(({ sessionInfo: i }) => i.observedContainerId).filter(id => /^[a-f0-9]{64}$/.test(id))).catch(() => new Map());
     const time = clock(),
       at = now();
@@ -109,12 +112,39 @@ export function controller({ sessions, pause, unpause, signal, collect = measure
     history.prune();
     const operator = await read('operator');
     const stable = time - stableSince >= 30000 && !gaps.includes('physical host') && !busy;
-    const plan = forecast(rows, tasks, { now: at, config, stable, hold: operator?.hold, incomplete: incomplete || busy });
+    const recovering = all.some(({ sessionInfo: i }) => i.recoveryWait && !i.stopRequestedByUser && !i.stopPending);
+    const plan = forecast(rows, tasks, { recovering, now: at, config, stable, hold: operator?.hold, incomplete: incomplete || busy });
     if (incomplete || gaps.includes('physical host')) plan.alerts.push('Host coverage incomplete. Check host-metrics probe.');
     if (busy) plan.alerts.push('Host pressure above admission limits.');
     if (!plan.ready) stableSince = undefined;
     else stableSince ??= time;
-    const state = { at, config, host, stable, gaps, ...plan };
+    for (const { execution, containerId, growth, peak, paused } of tasks) {
+      if (!containerId || paused) continue;
+      const last = demand.find(item => item.execution === execution && item.containerId === containerId && item.host === host);
+      if (last && at - last.at < 600000) {
+        for (const row of rows) {
+          growth[row.id] ??= last.growth[row.id];
+          peak[row.id] ??= last.peak[row.id];
+        }
+      }
+      demand = demand.filter(item => item.execution !== execution);
+      demand.push({ execution, containerId, host, at, growth, peak });
+    }
+    demand = demand.slice(-128);
+    const recovery = recoveryOrder(
+      all,
+      plan,
+      config,
+      at,
+      demand.filter(item => item.host === host),
+      journal.filter(item => item.host === host)
+    );
+    if (!stable) delete recovery.next;
+    if (recovery.waiting) {
+      plan.alerts.push('Waiting for verified worker activity on ' + recovery.waiting);
+      delete plan.resume;
+    }
+    const state = { at, config, host, stable, gaps, recovery, demand, ...plan };
     await save('current', state);
     const alert = JSON.stringify([plan.pause, plan.alerts, plan.ready, host]);
     if (alert !== lastAlert && (!plan.ready || plan.alerts.length)) console.warn('[capacity]', describe(state, false, at));

@@ -237,13 +237,13 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
   }
   const { withCapacity } = await import('../../../pressure/state.mjs');
   const resume = () =>
-    withCapacity({ recovery: true }, () => {
+    withCapacity({ recovery: true, execution: sessionInfo.executionUuid }, () => {
       // A stop may arrive while waiting for the snapshot guard. An explicit
       // operator resume intentionally re-enters a stopped retained container.
       if (cancelled()) return { success: false, cancelled: true };
       return runner.resumeIsolatedSession(decision.identifier, { command, verbose, executionUuid: sessionInfo.executionUuid, containerName: decision.containerName, ...(requireRetained || preserve || replacement?.retainedFix ? { requireRetained: true } : {}) });
     }).catch(error => {
-      if (error.capacity) return { success: false, uncertain: true, error: error.message };
+      if (error.capacity) return { success: false, capacity: true, error: error.message };
       throw error;
     });
   // Issue #2889: a replacement command makes `$ --resume` commit the whole
@@ -274,6 +274,7 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
   if (guarded.uncertain) return { ...miss('container-unverified'), error: guarded.detail };
   if (guarded.skipped) return { ...miss(IN_PLACE_SKIP_REASONS.INSUFFICIENT_DISK), error: guarded.detail, unverifiedDisk: !guarded.evaluation.known };
   const result = guarded.result;
+  if (result?.capacity) return { ...miss('capacity'), error: result.error };
   if (result?.uncertain) return { ...miss('resume-unconfirmed'), error: 'The previous resume may have started. Check the execution before retrying.' };
   if (!result?.success) {
     const reason = result?.unsupported ? IN_PLACE_SKIP_REASONS.UNSUPPORTED : IN_PLACE_SKIP_REASONS.REFUSED;

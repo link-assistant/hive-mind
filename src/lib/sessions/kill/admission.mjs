@@ -47,7 +47,7 @@ export async function reserveRecovery(session, attempt, delayMs, { queue, now = 
   const { tool, args, url, locale } = session;
   let slot;
   try {
-    slot = await queue.reserveStartSlot({ tool, args, url, locale, recovery: true });
+    slot = await queue.reserveStartSlot({ tool, args, url, locale, recovery: true, execution: session.executionUuid });
   } catch (error) {
     if (verbose) console.log('[recovery] Queue admission failed', error.name);
     return wait('Waiting for verified queue availability.');

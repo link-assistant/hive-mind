@@ -1567,7 +1567,7 @@
     "test": "tests/issue-4461-storage.test.mjs"
   },
   "src/codex-state/settlement.mjs": {
-    "digest": "ece07ae2d4a27506de14353e",
+    "digest": "66f6e5979dbaf83b4de1206d",
     "reason": "Verify settlement before dropping forks. Preserve incompatible databases, bound transient recovery and avoid replaying already published changes. Unknown owners degrade health. Preserve immutable legacy ownership on locked retries independent of task success. #4468 Reserve staging and WAL space, recheck writers before retirement and retain uncertain or quarantined forks with receipts.",
     "test": "tests/issue-4468-settlement.test.mjs"
   },
@@ -3367,9 +3367,9 @@
     "test": "tests/issue-4461-docker.test.mjs"
   },
   "src/lib/docker/isolation/index.mjs": {
-    "digest": "52925e19480bad8026afc70a",
-    "reason": "Keep failed resource updates fatal. Older launchers use existing tracking semantics. Shared IDs require collision-safe execution history. Container preparation checks the current grant and usable model token before assembling credentials. Reject stale credentials without falling back to native mounts. Carry cancellation through pre-launch preparation and report validated history contention separately from credential failures. Surface image refresh or inspection warnings even without verbose logging. Local launch stays available after registry failure. If the launcher masks Docker info failure before observing a container, diagnose the current server independently without relaunching or claiming the initial cause. Retire this branch with verified link-foundation/start#318 diagnostics. If hook publication fails, omit the unavailable mount, retain transport settings and emit one actionable warning without exposing host details. Covered by issue-4461-git-guard.test.mjs. Report lost or signalled stop helpers separately from explicit refusals and reject missing exit status. Surface a changed worker image even without verbose launch tracing. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. Verify execution identity and replay the same durable stop intent across Docker controllers. #4468 Reserve staging and WAL space, recheck writers before retirement and retain uncertain or quarantined forks with receipts.",
-    "test": "tests/issue-4468-settlement.test.mjs"
+    "digest": "2fce4fdbe59127b692b76424",
+    "reason": "Keep failed resource updates fatal. Older launchers use existing tracking semantics. Shared IDs require collision-safe execution history. Container preparation checks the current grant and usable model token before assembling credentials. Reject stale credentials without falling back to native mounts. Carry cancellation through pre-launch preparation and report validated history contention separately from credential failures. Surface image refresh or inspection warnings even without verbose logging. Local launch stays available after registry failure. If the launcher masks Docker info failure before observing a container, diagnose the current server independently without relaunching or claiming the initial cause. Retire this branch with verified link-foundation/start#318 diagnostics. If hook publication fails, omit the unavailable mount, retain transport settings and emit one actionable warning without exposing host details. Covered by issue-4461-git-guard.test.mjs. Report lost or signalled stop helpers separately from explicit refusals and reject missing exit status. Surface a changed worker image even without verbose launch tracing. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. Verify execution identity and replay the same durable stop intent across Docker controllers. #4468 Keep capacity deferrals pending, rank eligible attempts and require fresh measurements and worker activity before advancing.",
+    "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/lib/docker/isolation/inventory.mjs": {
     "digest": "789a12b4d0cef4e7049e3e39",
@@ -5455,9 +5455,9 @@
     "test": "tests/snapshot-cleanup-2889.test.mjs"
   },
   "src/lib/sessions/kill/admission.mjs": {
-    "digest": "52b0fbec2a0056630d37568f",
-    "reason": "Two distinct safe memory readings and a queue reservation precede recovery. Probe errors leave the wait pending, while a policy floor is terminal.",
-    "test": "tests/issue-3530-recovery-admission.test.mjs"
+    "digest": "672e108ad38bc220ea0ec812",
+    "reason": "Two distinct safe memory readings and a queue reservation precede recovery. Probe errors leave the wait pending, while a policy floor is terminal. #4468 Keep capacity deferrals pending, rank eligible attempts and require fresh measurements and worker activity before advancing.",
+    "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/lib/sessions/kill/attribution.mjs": {
     "digest": "03c43dac7d0df52145f952f2",
@@ -5490,14 +5490,14 @@
     "test": "tests/issue-3785-codex-rollout-preservation.test.mjs"
   },
   "src/lib/sessions/kill/resume.in-place.mjs": {
-    "digest": "8066d3b0e25ca2176d566e23",
-    "reason": "Freeze the effective request and stage before handoff. Reconcile the receipt, branch and remaining attempts before reusing a workspace. Recheck the pending stop and admission signal at both launch paths. An explicit retained resume can override the previous stop only. A reporting error cannot release the next snapshot. Pass independent recorded IDs to both cleanup paths. Synchronous removal errors retain the original without replaying the accepted launch. Propagate an uncertain launch separately from a known refusal. Pass the stopped name and separate execution UUID into the resume protocol so a different execution cannot be accepted under an alias. Bind queued cleanup to the observed Docker identity. Unknown final state prevents both in-place and fresh launches. Pass the observed ID on in-place restart and the expected execution on all modes. Surface uncertain startup without duplicating an accepted launch. #4468 Defer new allocations when readings expire. Check the task generation before control and preserve manual pauses and holds.",
+    "digest": "60eb37c1689c792e653d3c54",
+    "reason": "Freeze the effective request and stage before handoff. Reconcile the receipt, branch and remaining attempts before reusing a workspace. Recheck the pending stop and admission signal at both launch paths. An explicit retained resume can override the previous stop only. A reporting error cannot release the next snapshot. Pass independent recorded IDs to both cleanup paths. Synchronous removal errors retain the original without replaying the accepted launch. Propagate an uncertain launch separately from a known refusal. Pass the stopped name and separate execution UUID into the resume protocol so a different execution cannot be accepted under an alias. Bind queued cleanup to the observed Docker identity. Unknown final state prevents both in-place and fresh launches. Pass the observed ID on in-place restart and the expected execution on all modes. Surface uncertain startup without duplicating an accepted launch. #4468 Keep capacity deferrals pending, rank eligible attempts and require fresh measurements and worker activity before advancing.",
     "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/lib/sessions/kill/resume.mjs": {
-    "digest": "59d5b9ff607f66bc526bf92f",
-    "reason": "Only a successful launch consumes a recovery. Pending admission and cancellation yield the monitor and release the queue reservation on every path. Only the temporary plan discounts a launch that never ran. Advance the deferral on successful registration without exposing a reduced counter to snapshots. Forward cancellation through the queue and prevent a cancelled snapshot from falling through to fresh execution. An unknown resume effect requires execution inspection and must not lead to a fresh launch. The session owner propagates cancellation across disk admission and checks pending stops again after memory admission before a launch. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061.",
-    "test": "tests/issue-4466-stop.test.mjs"
+    "digest": "c920dd98864d6afa343d2121",
+    "reason": "Only a successful launch consumes a recovery. Pending admission and cancellation yield the monitor and release the queue reservation on every path. Only the temporary plan discounts a launch that never ran. Advance the deferral on successful registration without exposing a reduced counter to snapshots. Forward cancellation through the queue and prevent a cancelled snapshot from falling through to fresh execution. An unknown resume effect requires execution inspection and must not lead to a fresh launch. The session owner propagates cancellation across disk admission and checks pending stops again after memory admission before a launch. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. #4468 Keep capacity deferrals pending, rank eligible attempts and require fresh measurements and worker activity before advancing.",
+    "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/lib/sessions/kill/resume.start-failure.mjs": {
     "digest": "12445eacb2a7fdca13884815",
@@ -5575,9 +5575,9 @@
     "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/monitor/index.mjs": {
-    "digest": "721a00d12fa6b8eb45ed4c21",
-    "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification. Completion and stop corrections edit a known task card. A missing receipt cannot advance the delivery latch. Skip tracked launches during legacy reconciliation. Read immutable preservation evidence before offering automatic Docker cleanup. The terminal probe is timestamped before diagnostics, persisted by attempt and correlated with the notification latch. Pass the current log offset to all three diagnostic replays. Only link a confirmed memory comment for its recorded target. Quota checks discard measurements superseded by a new execution or container. An unverified sample cannot authorize a stop by mutable name and produces a retry warning. Delegate bounded filesystem sampling to the monitor filesystem module, passing the live session map and persistence hook to recheck ownership after asynchronous probes. The pre-launch log capture requires known resume bounds even when timestamp-based footer checks are available. Persist the terminal notice and retry uncertain comment effects on retained sessions even while the container remains stopped. Memory policy recovery requires a valid kill count or independent evidence. Retained tasks retry the outstanding range even after a confirmed warning. They never reopen an unfrozen log. Save the matched PR with the bounded terminal receipt before lookup. Only a confirmed interruption spends a restart. Retain the existing blocker notice. Report history finalization separately from terminal detection and notification. Include the observed execution, queue and attempt on launch failure and removal so history can reject ambiguous matches. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. #4468 Match a manager restart to the recorded container generation and a newer launcher attempt before adopting it. Retry the original task card until confirmed.",
-    "test": "tests/issue-4468-manager.test.mjs"
+    "digest": "340f2565f64e32f2611282ff",
+    "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification. Completion and stop corrections edit a known task card. A missing receipt cannot advance the delivery latch. Skip tracked launches during legacy reconciliation. Read immutable preservation evidence before offering automatic Docker cleanup. The terminal probe is timestamped before diagnostics, persisted by attempt and correlated with the notification latch. Pass the current log offset to all three diagnostic replays. Only link a confirmed memory comment for its recorded target. Quota checks discard measurements superseded by a new execution or container. An unverified sample cannot authorize a stop by mutable name and produces a retry warning. Delegate bounded filesystem sampling to the monitor filesystem module, passing the live session map and persistence hook to recheck ownership after asynchronous probes. The pre-launch log capture requires known resume bounds even when timestamp-based footer checks are available. Persist the terminal notice and retry uncertain comment effects on retained sessions even while the container remains stopped. Memory policy recovery requires a valid kill count or independent evidence. Retained tasks retry the outstanding range even after a confirmed warning. They never reopen an unfrozen log. Save the matched PR with the bounded terminal receipt before lookup. Only a confirmed interruption spends a restart. Retain the existing blocker notice. Report history finalization separately from terminal detection and notification. Include the observed execution, queue and attempt on launch failure and removal so history can reject ambiguous matches. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. #4468 Keep capacity deferrals pending, rank eligible attempts and require fresh measurements and worker activity before advancing.",
+    "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/lib/sessions/monitor/isolation-state.mjs": {
     "digest": "e83f41b6cb6bb004c1a91039",
@@ -5700,9 +5700,9 @@
     "test": "tests/issue-4466-stop.test.mjs"
   },
   "src/lib/sessions/store.mjs": {
-    "digest": "47994a9f2418500540c0913f",
-    "reason": "Report malformed records and join late cleanup by session and execution. Treat unreadable or incompatible snapshots as uncertain, preserve corrupt bytes before recovery and confirm removal before completion (session-store-async-3278). The snapshot preserves terminal probe timing through restarts. A new launch cannot inherit the earlier observation. Persist the terminal receipt with its attempt identity and sanitized body digest. The reloaded state suppresses a duplicate write and a different launch can post independently. Retain queue and attempt identity on removal. A reused name or a cleanup exit cannot prove an attempt outcome without one matching snapshot. Record unsuccessful audit appends separately from session snapshots, with the operation phase, allowlisted filesystem code and unknown effect. Warn on exit without exposing private log data or replaying partial writes. See tests/issue-4461-audit-writes.test.mjs. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. Keep signal authorization and dispatch receipts scoped to the requested resume attempt.",
-    "test": "tests/issue-4466-stop.test.mjs"
+    "digest": "fe3756acf5c87ff820bbe988",
+    "reason": "Report malformed records and join late cleanup by session and execution. Treat unreadable or incompatible snapshots as uncertain, preserve corrupt bytes before recovery and confirm removal before completion (session-store-async-3278). The snapshot preserves terminal probe timing through restarts. A new launch cannot inherit the earlier observation. Persist the terminal receipt with its attempt identity and sanitized body digest. The reloaded state suppresses a duplicate write and a different launch can post independently. Retain queue and attempt identity on removal. A reused name or a cleanup exit cannot prove an attempt outcome without one matching snapshot. Record unsuccessful audit appends separately from session snapshots, with the operation phase, allowlisted filesystem code and unknown effect. Warn on exit without exposing private log data or replaying partial writes. See tests/issue-4461-audit-writes.test.mjs. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. Keep signal authorization and dispatch receipts scoped to the requested resume attempt. #4468 Keep capacity deferrals pending, rank eligible attempts and require fresh measurements and worker activity before advancing.",
+    "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/lib/sessions/survivors.mjs": {
     "digest": "b5104ac19bd709812a3ff4da",
@@ -6040,9 +6040,9 @@
     "test": "tests/recovery-4446.test.mjs"
   },
   "src/lib/telegram/solve/queue.mjs": {
-    "digest": "5b4ff4872485c0f45c147373",
-    "reason": "Show untracked containers separately. Retry unavailable inventory and gate one-at-a-time dispatch on detached work too. Queue updates and failed launch notifications require the original task card ID. Do not resend on refusal. Require positive receipts across plain and isolated launch callbacks. Track only the generated exit marker. Keep conflicting responses out of started history and avoid duplicate dispatch while the launch is pending. Reconcile a matching observed completion and retain legacy lookup for prior launches. Check typed preparation evidence before scheduling or exposing retry history. Confirm cleanup, enforce the six-attempt cap, respect cancellation and require the intake backoff reservation before requeueing. An absent exit is unconfirmed and replaceable by verified evidence once. Counters distinguish that state from success. Verify terminal edits and route cancellation by exact task, preserving local pacing and resource diagnostics. #4468 Keep confirmed pre-dispatch shutdown distinct from user cancellation and unknown launch outcomes.",
-    "test": "tests/issue-4468-reload.test.mjs"
+    "digest": "f08ab7fa65188080a8000dc6",
+    "reason": "Show untracked containers separately. Retry unavailable inventory and gate one-at-a-time dispatch on detached work too. Queue updates and failed launch notifications require the original task card ID. Do not resend on refusal. Require positive receipts across plain and isolated launch callbacks. Track only the generated exit marker. Keep conflicting responses out of started history and avoid duplicate dispatch while the launch is pending. Reconcile a matching observed completion and retain legacy lookup for prior launches. Check typed preparation evidence before scheduling or exposing retry history. Confirm cleanup, enforce the six-attempt cap, respect cancellation and require the intake backoff reservation before requeueing. An absent exit is unconfirmed and replaceable by verified evidence once. Counters distinguish that state from success. Verify terminal edits and route cancellation by exact task, preserving local pacing and resource diagnostics. #4468 Keep capacity deferrals pending, rank eligible attempts and require fresh measurements and worker activity before advancing.",
+    "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/lib/telegram/solve/queue.throttling.mjs": {
     "digest": "a82eedde00b0ab566691b21f",
@@ -6360,9 +6360,9 @@
     "test": "tests/orchestrator.test.mjs"
   },
   "src/pressure/command.mjs": {
-    "digest": "3a0d1c09d02129acc6fef0a7",
-    "reason": " #4468 Match a manager restart to the recorded container generation and a newer launcher attempt before adopting it. Retry the original task card until confirmed.",
-    "test": "tests/issue-4468-manager.test.mjs"
+    "digest": "235f44aaa333f07fb1fd7bd3",
+    "reason": " #4468 Keep capacity deferrals pending, rank eligible attempts and require fresh measurements and worker activity before advancing.",
+    "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/pressure/docker.mjs": {
     "digest": "c4e3ce4fdb66e8c15ed28ab1",
@@ -6370,8 +6370,8 @@
     "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/pressure/monitor.mjs": {
-    "digest": "e0512ee8a0d486e24997eaea",
-    "reason": " #4468 Defer new allocations when readings expire. Check the task generation before control and preserve manual pauses and holds.",
+    "digest": "e892ae8a32a802f153794be8",
+    "reason": " #4468 Keep capacity deferrals pending, rank eligible attempts and require fresh measurements and worker activity before advancing.",
     "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/pressure/policy.mjs": {
@@ -6379,9 +6379,14 @@
     "reason": " #4468 Defer new allocations when readings expire. Check the task generation before control and preserve manual pauses and holds.",
     "test": "tests/issue-4468-pressure.test.mjs"
   },
+  "src/pressure/recovery.mjs": {
+    "digest": "baa7ebd32f80ed413cbccc40",
+    "reason": " #4468 Keep capacity deferrals pending, rank eligible attempts and require fresh measurements and worker activity before advancing.",
+    "test": "tests/issue-4468-pressure.test.mjs"
+  },
   "src/pressure/state.mjs": {
-    "digest": "895e4077742b7d8fc56996ff",
-    "reason": " #4468 Defer new allocations when readings expire. Check the task generation before control and preserve manual pauses and holds.",
+    "digest": "452520e7928ffac97cf5fbe6",
+    "reason": " #4468 Keep capacity deferrals pending, rank eligible attempts and require fresh measurements and worker activity before advancing.",
     "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/protect-branch.mjs": {

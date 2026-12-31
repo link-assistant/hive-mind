@@ -1094,7 +1094,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       if (shouldAttemptKillRecovery || (canRecover && !killReport.skippedReason && (isDiskRefusedRecovery({ sessionInfo, exitCode: finalExitCode }) || detectFailedInPlaceStart({ sessionInfo, exitCode: finalExitCode })))) {
         const diagnostics = killReport.sections.length ? `Original solve / container exit: ${finalExitCode}\n${killReport.sections.join('\n')}` : null;
         const recovered = await runKillRecoveryForCompletion({
-          recoveryAdmission: memory && shouldAttemptKillRecovery && options.recoveryQueue ? { queue: options.recoveryQueue, signal: options.signal, now: options.recoveryNow, read: options.readRecoveryMemory } : null,
+          recoveryAdmission: (memory || killReport.infrastructure) && shouldAttemptKillRecovery && options.recoveryQueue ? { queue: options.recoveryQueue, signal: options.signal, now: options.recoveryNow, read: options.readRecoveryMemory } : null,
           exitCode: finalExitCode,
           sessionName,
           sessionInfo,

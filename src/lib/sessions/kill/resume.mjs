@@ -229,6 +229,12 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
     let freshResume = null;
 
     if (!inPlace.resumed) {
+      if (inPlace.reason === 'capacity') {
+        sessionInfo.recoveryWait = { attempt: plan.attempt, notBefore: Date.now() };
+        await persistSnapshot?.();
+        await notify({ phase: 'waiting', attempt: plan.attempt, reason: inPlace.error });
+        return fail('recovery-pending');
+      }
       if (inPlace.reason === 'stopped-by-user') return stopped();
       if (sessionInfo.stopRequestedByUser) return stopped();
       if (inPlace.reason === 'resume-unconfirmed') {
@@ -258,6 +264,12 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
       const tool = sessionInfo?.tool || 'claude';
       if (await check()) return sessionInfo.stopRequestedByUser ? stopped() : fail('task-active');
       const result = await runner.executeWithIsolation(launchCommand.binary || sessionInfo?.command || 'solve', launchCommand.args, { backend, sessionId: newSessionId, previousExecutionUuid: sessionInfo.executionUuid, tool, verbose, killRecovery: true, rootSessionName: sessionInfo.rootSessionName || sessionName, containerResourceLimits: sessionInfo?.containerResourceLimits?.requested || null });
+      if (result?.capacity) {
+        sessionInfo.recoveryWait = { attempt: plan.attempt, notBefore: Date.now() };
+        await persistSnapshot?.();
+        await notify({ phase: 'waiting', attempt: plan.attempt, reason: result.error });
+        return fail('recovery-pending');
+      }
       if (!result?.success) {
         await notify({ phase: 'failed', attempt: plan.attempt, reason: result?.error || 'Automatic recovery could not start a fresh isolated session.' });
         return fail('start-failed');

@@ -39,7 +39,7 @@ export async function settle(root, owner, kind, operation, legacyIdentity) {
   if ((await fs.realpath(root)) !== root) throw new Error('Unsafe settlement directory');
   const previous = await readSettlement(root);
   const attempt = (previous?.status === 'retained' ? 0 : (previous?.attempt ?? 0)) + 1;
-  const record = { kind, owner, attempt, legacyIdentity, startedAt: Date.now(), status: 'pending', retryAt: Date.now() + 60000 };
+  const record = { kind, owner, attempt, legacyIdentity, firstSeenAt: previous?.firstSeenAt ?? previous?.startedAt ?? Date.now(), startedAt: Date.now(), status: 'pending', retryAt: Date.now() + 60000 };
   await write(root, record);
   try {
     const result = await operation();
@@ -73,7 +73,7 @@ export async function settlementHealth(homeDir = os.homedir(), active = new Set(
       try {
         if ((await fs.realpath(root)) !== root) throw new Error('Unsafe fork');
         const record = await readSettlement(root);
-        const started = record?.startedAt ?? (await fs.stat(root)).mtimeMs;
+        const started = record?.firstSeenAt ?? record?.startedAt ?? (await fs.stat(root)).mtimeMs;
         let bytes = 0;
         for (const part of ['base', 'work']) {
           const folder = path.join(root, part);
@@ -91,5 +91,5 @@ export async function settlementHealth(homeDir = os.homedir(), active = new Set(
     if (error.code !== 'ENOENT') return { degraded: true, unavailable: true, forks };
   }
   const backlog = forks.filter(fork => ['failed', 'exhausted', 'quarantined', 'unreadable', 'unconfirmed'].includes(fork.status) || (fork.status === 'pending' && fork.ageMs > 600000));
-  return { forks, backlog: backlog.length, degraded: backlog.length > 0 };
+  return { forks, backlog: backlog.length, oldestMs: backlog.reduce((age, row) => Math.max(age, row.ageMs || 0), 0), degraded: backlog.length > 0 };
 }

@@ -155,6 +155,7 @@ const PERSISTABLE_FIELDS = [
   'telegramRetryAt',
   'recoveryVolumes',
   'recoveryMemory',
+  'recoveryWait',
   'githubDelivery',
   'lastExecutionAt',
   'livePullRequest',

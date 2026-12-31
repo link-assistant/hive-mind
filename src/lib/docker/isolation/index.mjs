@@ -423,10 +423,10 @@ export async function executeWithIsolation(command, args, options = {}) {
   if (options.backend !== 'docker') return launchIsolated(command, args, options);
   const { withCapacity } = await import('../../../pressure/state.mjs');
   try {
-    return await withCapacity({}, () => launchIsolated(command, args, options));
+    return await withCapacity({ recovery: options.killRecovery, execution: options.previousExecutionUuid }, () => launchIsolated(command, args, options));
   } catch (error) {
     if (!error.capacity) throw error;
-    return { success: false, sessionId: options.sessionId, error: error.message, preparation: preparationFailure('mounts', error, true) };
+    return { success: false, capacity: true, sessionId: options.sessionId, error: error.message, preparation: preparationFailure('mounts', error, true) };
   }
 }
 

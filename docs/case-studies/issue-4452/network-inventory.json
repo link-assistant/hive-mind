@@ -1018,6 +1018,7 @@
   "src/pressure/command.mjs": "c9ea05e700058d66 dependency=2 process=2",
   "src/pressure/docker.mjs": "04bbc4f12eb303a3 agent=1 dependency=2 identity=5 image=4 process=3",
   "src/pressure/monitor.mjs": "0c9b5186586e8bfe dependency=4 identity=3 image=1 manager=6",
+  "src/pressure/recovery.mjs": "15e15b1aca433ba0 identity=1",
   "src/pressure/state.mjs": "2962dfd64a4b737a dependency=3 manager=3",
   "src/recovery/attach-log.mjs": "3833561fb07a47fc attachment=2 dependency=1",
   "src/recovery/attempt-log.mjs": "026ec4bcda9613a8 agent=4 attachment=3 dependency=5 http=1 identity=1",

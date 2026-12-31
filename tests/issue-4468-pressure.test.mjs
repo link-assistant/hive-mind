@@ -142,3 +142,32 @@ test('hold, expired samples and allocated bytes apply to the same admission leas
   await saveState('current', { ...state, at: 1 });
   assert.match(await barrier(), /fresh/);
 });
+
+test('nine interruptions and two terminal attempts require stable relief and fresh worker activity between starts', async () => {
+  const { recoveryOrder } = await import('../src/pressure/recovery.mjs');
+  const sessions = Array.from({ length: 11 }, (_, i) => ({
+    sessionInfo: {
+      executionUuid: 'task-' + i,
+      isolationBackend: 'docker',
+      observedContainerId: 'id-' + i,
+      containerFilesystemLastBytes: ((11 - i) * GB) / 3,
+      ...(i < 9 ? { recoveryWait: { notBefore: now - 50, attempt: 1 } } : { completionExitCode: i - 9, completionNotifiedAt: now }),
+      stopRequestedByUser: i === 8,
+      stopPending: i === 7,
+    },
+  }));
+  const order = (free, rate = 0) => recoveryOrder(sessions, decide(row(free, rate), [], { recovering: true, stable: true }), policy(), now);
+  assert.equal(order(20).next, undefined);
+  assert.equal(order(25).next, 'task-6');
+  assert.equal(order(25).candidates.length, 7);
+  const started = sessions[6].sessionInfo;
+  delete started.recoveryWait;
+  started.killRecoveryStartedAt = new Date(now - 10).toISOString();
+  assert.equal(order(25).waiting, 'task-6');
+  assert.equal(order(25).next, undefined);
+  started.worker = { activity: new Date(now - 1000).toISOString() };
+  assert.equal(order(25).next, undefined);
+  started.worker.activity = new Date(now).toISOString();
+  assert.equal(order(25, 2).next, undefined);
+  assert.equal(order(25).next, 'task-5');
+});

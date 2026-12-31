@@ -1023,7 +1023,7 @@
   "src/orchestrator/lib/workers.mjs": "4b4626f05cf4b204 dependency=3 process=3",
   "src/pressure/command.mjs": "c9ea05e700058d66 dependency=2 process=2",
   "src/pressure/docker.mjs": "04bbc4f12eb303a3 agent=1 dependency=2 identity=5 image=4 process=3",
-  "src/pressure/files.mjs": "ddbfb4dcdc55f842 dependency=3 manager=2",
+  "src/pressure/files.mjs": "e799efc9eb6f1a87 attachment=1 dependency=3 image=1 manager=3",
   "src/pressure/monitor.mjs": "702cca60e74ff249 dependency=4 identity=3 image=1 manager=6",
   "src/pressure/recovery.mjs": "15e15b1aca433ba0 identity=1",
   "src/pressure/state.mjs": "2962dfd64a4b737a dependency=3 manager=3",

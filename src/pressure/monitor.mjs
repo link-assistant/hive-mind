@@ -1,4 +1,4 @@
-import { taskFiles, diskActivity } from './files.mjs';
+import { taskFiles, diskActivity, localFilesystems } from './files.mjs';
 import { recoveryOrder } from './recovery.mjs';
 import { performance } from 'node:perf_hooks';
 import { dirname } from 'node:path';
@@ -7,18 +7,18 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { inContainer, memoryProbe, probes, snapshotPath } from '../lib/resources/resource-probes.mjs';
 import { snapshotMetric } from '../lib/resources/resource-scope.mjs';
 import { readBoundedFile } from '../hive-manager/lib/files.mjs';
-import { filesystems, interval } from '../host-metrics/sample.mjs';
+import { interval } from '../host-metrics/sample.mjs';
 import { remoteSample } from '../host-metrics/network.mjs';
 import { forecast, policy, trend } from './policy.mjs';
 import { readState, saveState, describe, withCapacity } from './state.mjs';
 import { change, workingSets } from './docker.mjs';
 
-export async function measure() {
+export async function measure(sessions = []) {
   const local = inContainer ? 'vm' : 'native';
   const paths = { root: '/', temporary: tmpdir(), home: homedir(), state: dirname(snapshotPath) };
-  const { volumes, gaps } = await filesystems(paths);
+  const { volumes, gaps } = await localFilesystems(sessions, paths);
   const rows = [];
-  const add = (id, kind, data, at = Date.now()) => rows.push({ id, kind, at, roles: data.roles, free: data.availableBytes, total: data.totalBytes, files: data.files, freeFiles: data.freeFiles });
+  const add = (id, kind, data, at = Date.now()) => rows.push({ id, kind, at, writers: data.writers, roles: data.roles, free: data.availableBytes, total: data.totalBytes, files: data.files, freeFiles: data.freeFiles });
   for (const row of volumes) add(local + '-' + row.id, 'disk', row);
   const io = probes(local, false);
   try {
@@ -132,9 +132,9 @@ export function controller({ sessions, pause, unpause, signal, collect = measure
     journal ??= (await read('actions')) || [];
     const priorState = previous === undefined ? await read('current') : null;
     demand ??= priorState?.demand || [];
-    const { rows, gaps, host, incomplete, busy } = await collect();
     const all = sessions();
     const tracked = all.filter(({ sessionInfo: i }) => i.isolationBackend === 'docker' && i.executionUuid && !i.retainedForResume && !i.stopDeliveredAt && !i.recoveryWait && !i.terminalObservation && !i.completionNotifiedAt);
+    const { rows, gaps, host, incomplete, busy } = await collect(tracked);
     const usage = await stats(tracked.map(({ sessionInfo: i }) => i.observedContainerId).filter(id => /^[a-f0-9]{64}$/.test(id))).catch(() => new Map());
     const allocated = await taskFiles(tracked);
     const time = clock(),
@@ -162,12 +162,13 @@ export function controller({ sessions, pause, unpause, signal, collect = measure
       const memory = history.counter(task, 'ram', usage.get(containerId), at);
       const growth = {},
         peak = {};
-      for (const row of rows) {
-        const resource = row.kind === 'memory' ? memory : diskActivity(row, disk, files);
+      const affected = rows.filter(row => !row.writers || row.writers.has(execution));
+      for (const row of affected) {
+        const resource = row.kind === 'memory' ? memory : diskActivity(row, disk, files, rows);
         growth[row.id] = automatic ? prior.growth[row.id] : resource.rate;
         peak[row.id] = automatic ? prior.peak[row.id] : resource.peak;
       }
-      return { id, execution, containerId, name: info.dockerContainerName || info.containerName || id, scopes: rows.map(row => row.id), growth, peak, automatic, started: automatic ? prior.started : undefined, paused: info.paused, stopped: info.stopRequestedByUser || info.stopPending, held: prior?.outcome === 'unknown' && at - prior.at < 60000, since: prior?.at };
+      return { id, execution, containerId, name: info.dockerContainerName || info.containerName || id, scopes: affected.map(row => row.id), growth, peak, automatic, started: automatic ? prior.started : undefined, paused: info.paused, stopped: info.stopRequestedByUser || info.stopPending, held: prior?.outcome === 'unknown' && at - prior.at < 60000, since: prior?.at };
     });
     history.prune();
     const operator = await read('operator');

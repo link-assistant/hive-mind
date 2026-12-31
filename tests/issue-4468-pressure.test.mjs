@@ -362,3 +362,71 @@ test('a missing RAM counter stays unknown and cannot extend the life of a recove
   at += 595000;
   assert.equal((await tick()).demand[0].growth.host, undefined);
 });
+
+test('charge the layer to a dedicated image pool once per measurement source', async () => {
+  const { diskActivity } = await import('../src/pressure/files.mjs');
+  const disks = [
+    { id: 'host-1', roles: ['system', 'logs'] },
+    { id: 'host-2', roles: ['image'] },
+    { id: 'vm-3', roles: ['root'] },
+    { id: 'host-4', roles: ['database'] },
+  ];
+  const rates = disks.map(disk => diskActivity(disk, { rate: 5 }, [{ role: 'logs', dev: '3', rate: 2 }], disks).rate);
+  assert.deepEqual(rates, [2, 5, 7, undefined]);
+});
+
+test('a separate full log or audit mount only pauses its managed writers', async () => {
+  const { localFilesystems } = await import('../src/pressure/files.mjs');
+  const entries = ['codex', 'claude', 'agent'].map((tool, index) => ({ sessionName: tool, sessionInfo: { tool, logPath: '/private/log-' + index + '/output', executionUuid: tool, isolationBackend: 'docker', observedContainerId: String(index).repeat(64) } }));
+  const seen = new Set();
+  const inspect = async path => {
+    assert.ok(!seen.has(path));
+    seen.add(path);
+    const dev = path === '/private/log-1' ? 2 : path.endsWith('/.hive-mind-audit/codex') ? 3 : path.endsWith('/work') ? 4 : path.startsWith('/xdg/') ? 5 : path.startsWith('/claude/') ? 6 : 1;
+    return [{ dev }, { blocks: 100, bfree: 50, bavail: dev === 2 || dev === 3 ? 4 : 50, bsize: GB, files: 10000, ffree: 4000 }];
+  };
+  const collected = await localFilesystems(entries, { root: '/', home: '/home', temporary: '/tmp', state: '/home' }, { XDG_DATA_HOME: '/xdg', CLAUDE_CONFIG_DIR: '/claude' }, inspect);
+  assert.equal(collected.volumes.length, 6);
+  assert.deepEqual(collected.gaps, []);
+  assert.ok(!JSON.stringify(collected.volumes).includes('/private/'));
+  const calls = [];
+  const tick = controller({
+    signal: new AbortController().signal,
+    clock: () => now,
+    now: () => now,
+    sessions: () => entries,
+    stats: async () => new Map(),
+    collect: async tracked => {
+      assert.deepEqual(tracked, entries);
+      return { host: 'native', gaps: [], rows: collected.volumes.map(volume => ({ ...volume, ...row(volume.availableBytes / GB, 0, 'native-' + volume.id) })) };
+    },
+    read: async () => null,
+    save: async () => {},
+    pause: async id => {
+      calls.push(id);
+      return { success: true };
+    },
+  });
+  await tick();
+  assert.deepEqual(calls.sort(), ['claude', 'codex']);
+});
+
+test('bound audit attribution to private runs and reject links and incomplete directory totals', async t => {
+  const { taskFiles } = await import('../src/pressure/files.mjs');
+  const { mkdir, writeFile, symlink, link, lstat } = await import('node:fs/promises');
+  const home = await mkdtemp(join(tmpdir(), 'audit-'));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const root = join(home, '.codex', '.hive-mind-audit', 'example', 'run-one');
+  await mkdir(join(root, 'log'), { recursive: true });
+  const log = join(root, 'log', 'session.log');
+  await writeFile(log, 'test');
+  const other = join(home, 'unrelated');
+  await writeFile(other, 'other');
+  await symlink(other, join(root, 'session_index.jsonl'));
+  await link(other, join(root, 'history.jsonl'));
+  const entry = { sessionName: 'example-resume-1', sessionInfo: { tool: 'codex', observedContainerId: 'a' } };
+  const stat = await lstat(log);
+  assert.deepEqual((await taskFiles([entry], home)).get('a'), [{ role: 'audit', dev: String(stat.dev), bytes: stat.blocks * 512 }]);
+  for (let i = 0; i < 66; i++) await writeFile(join(root, 'log', String(i)), 'a');
+  assert.equal((await taskFiles([entry], home)).get('a'), undefined);
+});

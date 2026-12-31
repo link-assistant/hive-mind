@@ -3397,9 +3397,9 @@
     "test": "tests/startup-4446.test.mjs"
   },
   "src/lib/docker/isolation/mounts.mjs": {
-    "digest": "780853c98674bab5bfbe7e0b",
-    "reason": "Include setup stage and safe error code while withholding private operands. Confirm cleanup before permitting a launch retry. Mount preparation differentiates absent credentials, broken links and storage errors. Propagate uncertain access and lstat results to staged cleanup before repair, launch or fallback. Abort SQLite preparation when the launch is cancelled without granting retry or launching the task.",
-    "test": "tests/issue-4461-history-queue.test.mjs"
+    "digest": "a476888240843c8294c079a8",
+    "reason": "Include setup stage and safe error code while withholding private operands. Confirm cleanup before permitting a launch retry. Mount preparation differentiates absent credentials, broken links and storage errors. Propagate uncertain access and lstat results to staged cleanup before repair, launch or fallback. Abort SQLite preparation when the launch is cancelled without granting retry or launching the task. #4468 Match launch projections without auth reads, deduplicate layer and private file counters, report missing mounts and omit incomplete audit totals. Scope emergency actions by device.",
+    "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/lib/docker/isolation/parsers.mjs": {
     "digest": "febf9c76db5cc3749d6aa3fe",
@@ -6405,13 +6405,13 @@
     "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/pressure/files.mjs": {
-    "digest": "1ee907d561c938bfe6987ce4",
-    "reason": " #4468 Keep capacity deferrals pending, rank eligible attempts and require fresh measurements and worker activity before advancing.",
+    "digest": "9a30545cef70269d67149a8a",
+    "reason": " #4468 Match launch projections without auth reads, deduplicate layer and private file counters, report missing mounts and omit incomplete audit totals. Scope emergency actions by device.",
     "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/pressure/monitor.mjs": {
-    "digest": "244d6d43752d668e6c135b02",
-    "reason": " #4468 Transfer bounded, time-checked baselines across fast handovers only for the same host, execution and immutable container. Discard counter resets and expire unavailable measurements.",
+    "digest": "86d65a1a4febeec8db642f84",
+    "reason": " #4468 Match launch projections without auth reads, deduplicate layer and private file counters, report missing mounts and omit incomplete audit totals. Scope emergency actions by device.",
     "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/pressure/policy.mjs": {

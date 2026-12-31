@@ -1091,8 +1091,8 @@
     "test": "tests/upstream-agents.mjs"
   },
   "scripts/network-inventory.mjs": {
-    "digest": "80add4767b65f37d31084f21",
-    "reason": "Read tracked files locally, fail on Git or file errors and expose counts and hashes rather than source. Network policy matches are triage, not proof of an effect. Reject snapshot drift or policies without a runnable recovery test in the default suite.",
+    "digest": "b31ee625ed587220e7385d19",
+    "reason": "Read tracked files locally, fail on Git or file errors and expose counts and hashes rather than source. Network policy matches are triage, not proof of an effect. Reject snapshot drift or policies without a runnable recovery test in the default suite. Include indirect reads through ghJson and ghPaginated.",
     "test": "tests/issue-4452-inventory.test.mjs"
   },
   "scripts/npm-install-with-retry.mjs": {
@@ -4233,7 +4233,7 @@
     "test": "tests/issue-4258-merge-blockers.test.mjs"
   },
   "src/lib/github/merge/auto-merge.mjs": {
-    "digest": "0de47cd327a9480cc3aba34c",
+    "digest": "206247741605d5f601b02e91",
     "reason": "Preserve the feedback cutoff across incomplete polls. Stop with unknown readiness after three attempts. Continue bounding CI waits and surfacing runner errors as covered by issue-4258-merge-blockers. Preserve an unreadable pre-iteration log boundary as unknown so a killed iteration cannot publish earlier work. Carry the checked revision to the write. Unverified merges stop the watch. Unconfirmed status comments warn without retrying a confirmed merge. Use the shared merge notice to distinguish notification failure from merge failure. Separate provider readiness from policy. Use the current issue lookup and propagate the prerequisite option. On a detected merge reconcile stale notices without claiming ownership. Manual mode checks the current head and linked issue again before publishing readiness. Separate PR checks and closure from subsequent push and release job observations. Reconcile only the existing author and comment after a fresh read. Keep missing publication receipts unverified.",
     "test": "tests/issue-4461-merge-notice.test.mjs"
   },
@@ -4253,8 +4253,8 @@
     "test": "tests/issue-4461-merge-verification.test.mjs"
   },
   "src/lib/github/merge/delivery-status.mjs": {
-    "digest": "69b83f127529797e436a1e65",
-    "reason": "Separate PR checks and closure from subsequent push and release job observations. Reconcile only the existing author and comment after a fresh read. Keep missing publication receipts unverified.",
+    "digest": "14685df4313284160b6f6eaa",
+    "reason": "Separate PR checks and closure from subsequent push and release job observations. Reconcile only the existing author and comment after a fresh read. Keep missing publication receipts unverified. Verify the latest GitHub release and deployments with complete GraphQL pages on the actual commit. Missing scope leaves delivery unverified.",
     "test": "tests/issue-4461-merge-notice.test.mjs"
   },
   "src/lib/github/merge/merge-error-classification.mjs": {
@@ -4353,8 +4353,8 @@
     "test": "tests/issue-4461-pull-state.test.mjs"
   },
   "src/lib/github/pulls/merged-pr-sweeper.mjs": {
-    "digest": "af9ea2cfa42f345bae9834de",
-    "reason": "Stop on confirmed deletion. Retry only transient lookups and avoid generating an inapplicable follow-up on missing evidence. Retain each scope's last verified interval through incomplete searches, restart and denied checks. Validate all pages before acting, split oversized intervals within a request budget and preserve unreadable state for repair. Separate PR checks and closure from subsequent push and release job observations. Reconcile only the existing author and comment after a fresh read. Keep missing publication receipts unverified.",
+    "digest": "860e09d74838f52f7082df1e",
+    "reason": "Stop on confirmed deletion. Retry only transient lookups and avoid generating an inapplicable follow-up on missing evidence. Retain each scope's last verified interval through incomplete searches, restart and denied checks. Validate all pages before acting, split oversized intervals within a request budget and preserve unreadable state for repair. Separate PR checks and closure from subsequent push and release job observations. Reconcile only the existing author and comment after a fresh read. Keep missing publication receipts unverified. Track reopened, excluded and deleted targets independently and allow a delayed comment.",
     "test": "tests/merged-pr-sweeper-3356.test.mjs"
   },
   "src/lib/github/pulls/open-for-issue.mjs": {

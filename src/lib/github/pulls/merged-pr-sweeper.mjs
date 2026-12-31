@@ -133,6 +133,16 @@ export async function saveSweeperState(path, state) {
   await fs.rename(temporary, path);
 }
 
+export function closureStatus(result) {
+  if (result.failed.length || result.parents?.failed?.length) return 'unverified';
+  if (result.skippedKeptOpen.some(entry => entry.reason === 'reopened_after_merge')) return 'reopened after merge';
+  if (result.stillOpen.length || result.skippedKeptOpen.length) return 'open or excluded targets';
+  if (result.deleted?.length) return 'deleted target';
+  if (result.closedNotCompleted.length) return 'closed without completion';
+  if (!result.intended.length) return '— no closing targets';
+  return result.intended.length === result.closed.length + result.alreadyClosed.length ? 'closed' : 'unverified';
+}
+
 /**
  * One sweep over `scopes`. Each newly merged pull request is checked once;
  * one with a failed read or close is retried on the next run (within the
@@ -185,7 +195,7 @@ export async function sweepMergedPullRequests({ scopes, state, since = null, now
         const snapshot = await fetchMergedPullRequestSnapshot({ owner: pr.owner, repo: pr.repo, prNumber: pr.number, deleted: (state.deleted[prefix] ??= {}), mergedAt: pr.mergedAt, run, allowCrossRepositoryClosing });
         const result = await closeIntendedIssuesAfterMerge(snapshot, { deleted: (state.deleted[prefix] ??= {}), mode, run, logger, wait: false, closeParents: closeCompletedParents });
         if (delivery && currentHost().name === 'github' && snapshot.pr.merged && snapshot.pr.number === pr.number && /^[0-9a-f]{40}$/u.test(snapshot.pr.merge_commit_sha) && snapshot.pr.base?.ref) {
-          const closure = result.failed.length || result.parents?.failed?.length ? 'unverified' : result.stillOpen.length ? 'still open' : result.closedNotCompleted.length ? 'closed without completion' : result.intended.length ? 'closed' : '— no closing targets';
+          const closure = closureStatus(result);
           state.delivery ||= {};
           state.delivery[key] = { ...state.delivery[key], scope, owner: pr.owner, repo: pr.repo, number: pr.number, mergedAt: pr.mergedAt, sha: snapshot.pr.merge_commit_sha, branch: snapshot.pr.base.ref, closure };
         }
@@ -222,9 +232,12 @@ export async function sweepMergedPullRequests({ scopes, state, since = null, now
       if (!scopes.includes(record.scope)) continue;
       try {
         const receipt = await delivery(record, run);
-        if (!receipt && !record.commentId) delete state.delivery[key];
-        else if (!receipt?.ok) throw new Error('Unconfirmed delivery status');
-        else if (record.ci !== 'pending' && record.ci !== 'unverified' && Date.parse(record.mergedAt) < now - windowMs) delete state.delivery[key];
+        if (!receipt && !record.commentId) {
+          record.misses = (record.misses || 0) + 1;
+          // The merge may be indexed before the notice reaches the conversation.
+          if (Date.parse(record.mergedAt) < now - windowMs || record.misses >= MAX_SWEEP_ATTEMPTS) delete state.delivery[key];
+        } else if (!receipt?.ok) throw new Error('Unconfirmed delivery status');
+        else if (Date.parse(record.mergedAt) < now - windowMs && !record.checks?.some(check => check.state === 'pending')) delete state.delivery[key];
       } catch {
         const error = 'Could not verify the post-merge notice. Check the original comment and Actions runs.';
         errors.push({ key, error });

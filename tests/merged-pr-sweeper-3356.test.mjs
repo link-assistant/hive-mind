@@ -203,3 +203,12 @@ test('post-merge checks resume independently of a completed issue closure', asyn
   assert.equal(restarted.delivery['link-assistant/formal-ai#1103'].ci, 'failed');
   assert.equal(fake.closeCalls().length, 1);
 });
+
+test('a reopened or deleted target must never be reported as closed by the post-merge sweep', async () => {
+  const { closureStatus } = await import('../src/lib/github/pulls/merged-pr-sweeper.mjs');
+  const closed = { intended: ['o/r#1'], closed: ['o/r#1'], alreadyClosed: [], failed: [], stillOpen: [], closedNotCompleted: [], skippedKeptOpen: [] };
+  assert.equal(closureStatus(closed), 'closed');
+  assert.equal(closureStatus({ ...closed, closed: [], skippedKeptOpen: [{ reason: 'reopened_after_merge' }] }), 'reopened after merge');
+  assert.equal(closureStatus({ ...closed, closed: [], deleted: ['o/r#1'] }), 'deleted target');
+  assert.equal(closureStatus({ ...closed, closed: [] }), 'unverified');
+});

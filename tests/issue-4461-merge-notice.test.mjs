@@ -172,3 +172,27 @@ test('reconcile a later push failure by merge SHA after restart, without losing 
   await assert.rejects(readDelivery(record, run), /Incomplete/);
   assert.equal(api.writes.length, 2);
 });
+
+test('only a published tag and complete provider deployment receipts for the merge commit establish delivery', async () => {
+  const { readReceipts } = await import('../src/lib/github/merge/delivery-status.mjs');
+  const record = { owner: 'example', repo: 'r', sha: 'a'.repeat(40) };
+  const release = { databaseId: 123, publishedAt: '2026-12-30T11:01:00Z', isDraft: false, tagCommit: { oid: record.sha } };
+  const node = { databaseId: 456, commit: { oid: record.sha }, latestStatus: { state: 'SUCCESS' } };
+  const deployments = { pageInfo: { hasNextPage: false }, totalCount: 1, nodes: [node] };
+  const repository = { nameWithOwner: 'example/r', latestRelease: release, object: { oid: record.sha, deployments } };
+  const read = () =>
+    readReceipts(record, async args => {
+      assert.ok(args.includes('sha=' + record.sha));
+      return { stdout: JSON.stringify([{ data: { repository } }]) };
+    });
+  assert.deepEqual(await read(), { publication: 123, deployments: [{ id: 456, state: 'delivered' }] });
+  release.tagCommit.oid = 'b'.repeat(40);
+  node.latestStatus.state = 'FAILURE';
+  assert.deepEqual(await read(), { publication: null, deployments: [{ id: 456, state: 'failed' }] });
+  deployments.totalCount = 2;
+  await assert.rejects(read(), /Incomplete/);
+  deployments.nodes.push(node);
+  await assert.rejects(read(), /Incomplete/);
+  deployments.nodes[1] = { ...node, databaseId: 789, commit: { oid: release.tagCommit.oid } };
+  await assert.rejects(read(), /Incomplete/);
+});

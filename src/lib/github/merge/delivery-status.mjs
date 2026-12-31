@@ -56,11 +56,64 @@ export async function readDelivery({ owner, repo, sha, branch }, run) {
   return { checks, ci: outcome([...checks.map(check => check.state), ...pipeline]), pipeline, releases };
 }
 
+// A release on a separate version commit, or a deployment for a different
+// revision, cannot be attributed to this merge from the workflow name alone.
+const query = `query($owner:String!, $repo:String!, $sha:GitObjectID!, $endCursor:String) {
+  repository(owner:$owner, name:$repo) {
+    nameWithOwner
+    latestRelease { databaseId publishedAt isDraft tagCommit { oid } }
+    object(oid:$sha) {
+      ... on Commit {
+        oid
+        deployments(first:100, after:$endCursor) {
+          pageInfo { hasNextPage endCursor }
+          totalCount
+          nodes { databaseId commit { oid } latestStatus { state } }
+        }
+      }
+    }
+  }
+}`;
+const deploymentStates = new Map([
+  ['SUCCESS', 'delivered'],
+  ['ERROR', 'failed'],
+  ['FAILURE', 'failed'],
+  ['INACTIVE', 'inactive'],
+  ['IN_PROGRESS', 'pending'],
+  ['QUEUED', 'pending'],
+  ['PENDING', 'pending'],
+]);
+const validId = id => Number.isSafeInteger(id) && id > 0;
+
+export async function readReceipts({ owner, repo, sha }, run) {
+  const pages = await ghJson(run, ['api', 'graphql', '--paginate', '--slurp', '-f', 'query=' + query, '-f', 'owner=' + owner, '-f', 'repo=' + repo, '-f', 'sha=' + sha]);
+  const deployments = [];
+  const incomplete = () => new Error('Incomplete release or deployment receipts');
+  if (!Array.isArray(pages) || !pages.length) throw incomplete();
+  const release = pages[0]?.data?.repository?.latestRelease;
+  for (const [index, page] of pages.entries()) {
+    const repository = page?.data?.repository;
+    const batch = repository?.object?.deployments;
+    const morePages = index + 1 < pages.length;
+    if (page?.errors || page?.error || repository?.nameWithOwner?.toLowerCase() !== (owner + '/' + repo).toLowerCase() || repository.object?.oid !== sha || repository.latestRelease?.databaseId !== release?.databaseId || !Array.isArray(batch?.nodes) || batch.pageInfo?.hasNextPage !== morePages) throw incomplete();
+    for (const row of batch.nodes) {
+      if (!validId(row?.databaseId) || row.commit?.oid !== sha) throw incomplete();
+      const state = deploymentStates.get(row.latestStatus?.state) ?? 'unverified';
+      deployments.push({ id: row.databaseId, state });
+    }
+  }
+  if (new Set(deployments.map(row => row.id)).size !== deployments.length || pages.some(page => page.data.repository.object.deployments.totalCount !== deployments.length)) throw incomplete();
+  const publication = release?.isDraft === false && validId(release.databaseId) && Number.isFinite(Date.parse(release.publishedAt)) && release.tagCommit?.oid === sha ? release.databaseId : null;
+  return { publication, deployments };
+}
+
 export function deliverySection(record) {
   const { owner, repo, sha, closure, checks, ci, pipeline, releases } = record;
   const links = checks.map(check => '[' + check.id + ' ' + check.state + '](https://github.com/' + owner + '/' + repo + '/actions/runs/' + check.id + ')');
   const jobs = releases.map(job => job.name + ' ' + job.state);
-  return [marker, '### After merge', '', '- Merge commit `' + sha + '`', '- Linked issues ' + closure, '- Requirements unverified. Check the acceptance evidence even if the issues closed.', '- Post-merge CI ' + ci + (links.length ? ' (' + links.join(', ') + ')' : ''), ...(pipeline.length ? ['- Pipeline Status ' + outcome(pipeline)] : []), ...(jobs.length ? ['- Release jobs — ' + jobs.join(', ')] : []), '- Publication unverified', '- Deployment unverified', end].join('\n');
+  const published = record.publication ? 'GitHub release published (ID ' + record.publication + '). Other channels unverified' : 'Publication unverified';
+  const deployments = record.deployments?.map(row => row.id + ' ' + row.state).join(', ');
+  return [marker, '### After merge', '', '- Merge commit `' + sha + '`', '- Linked issues ' + closure, '- Requirements unverified. Check the acceptance evidence even if the issues closed.', '- Post-merge CI ' + ci + (links.length ? ' (' + links.join(', ') + ')' : ''), ...(pipeline.length ? ['- Pipeline Status ' + outcome(pipeline)] : []), ...(jobs.length ? ['- Release jobs — ' + jobs.join(', ')] : []), '- ' + published, deployments ? '- GitHub deployments ' + deployments : '- Deployment unverified', end].join('\n');
 }
 
 // Only edit a generated section of the original notice. The comment is the
@@ -74,6 +127,17 @@ export async function reconcileDelivery(record, run, $) {
     if (start < 0 || stop < start || start !== row.body.lastIndexOf(marker) || stop !== row.body.lastIndexOf(end) || (record.commentId && record.commentId !== row.id)) throw new Error('Ambiguous delivery notice');
     record.commentId = row.id;
     Object.assign(record, await readDelivery(record, run));
+    try {
+      const receipts = await readReceipts(record, run);
+      // The latest release advances. Preserve a previous exact-SHA receipt.
+      record.publication = receipts.publication ?? record.publication ?? null;
+      record.deployments = receipts.deployments;
+      record.receiptsVerified = true;
+    } catch {
+      // Missing deployment permissions must not hide a failed push run.
+      record.receiptsVerified = false;
+      record.deployments = null;
+    }
     return row.body.slice(0, start) + deliverySection(record) + row.body.slice(stop + end.length);
   };
   return reconcileNotice(postTrackedComment, { $, owner, repo, targetNumber }, { matches, replace });

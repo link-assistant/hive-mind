@@ -9,6 +9,7 @@ import { inventory, manifest, policies } from '../scripts/network-inventory.mjs'
 test('review new network boundaries, provider imports and missing recovery checks', () => {
   const reviewed = JSON.parse(readFileSync(manifest, 'utf8'));
   const selected = new Set(execFileSync(process.execPath, ['scripts/run-tests.mjs', '--suite', 'default', '--list'], { encoding: 'utf8' }).trim().split(/\r?\n/));
+  for (const read of ['ghJson(run, args)', 'ghPaginated(run, endpoint)']) assert.match(read, policies.hosting[0]);
   const seen = new Set();
   const actual = inventory((file, line, family) => seen.add(family));
   const changed = [...new Set([...Object.keys(reviewed), ...Object.keys(actual)])].filter(file => reviewed[file] !== actual[file]);

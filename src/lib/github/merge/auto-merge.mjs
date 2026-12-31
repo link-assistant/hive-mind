@@ -463,7 +463,7 @@ const runWatchLoop = async (params, watch) => {
             for (const line of formatIssueClosingReport(mergeResult.issueClosing)) await log(formatAligned('', 'Linked issues:', line, 2));
             const ciLine = buildReadyCiLine({ noCiConfigured, noCiTriggered, workflowRunConclusions });
             // Issue #2492: no footer repeating the heading.
-            const commentBody = appendIssueClosingSection(`## 🎉 ${AUTO_MERGED_MARKER}\n\nThis pull request has been automatically merged by hive-mind.\n${ciLine}`, mergeResult.issueClosing);
+            const commentBody = appendIssueClosingSection(`## 🎉 ${AUTO_MERGED_MARKER}\n\nThis pull request has been automatically merged by hive-mind.\n\n### Pull request checks\n\n${ciLine}`, mergeResult.issueClosing);
             await postMergedNotice(postTrackedComment, { $, owner, repo, targetNumber: prNumber, body: commentBody + pendingDelivery });
             return { success: true, reason: 'auto-merged', checkedHeadSha, latestSessionId, latestAnthropicCost };
           } else {

@@ -81,3 +81,29 @@ for (const command of ['fix', 'solve'])
       assert.doesNotMatch(edit.text, /completed successfully/);
     }
   });
+
+test('simultaneous CLI and monitor claims, lost acknowledgement and a later verified generation', async t => {
+  const { resumeGeneration } = await import('../src/recovery/manager-resume.mjs');
+  const root = await mkdtemp(join(tmpdir(), 'claim-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const execution = randomUUID();
+  const id = { execution, name: 'task', containerId: 'c'.repeat(64) };
+  let current = { ...id, started: new Date(1000).toISOString(), state: 'exited' };
+  const options = { root, probe: async () => current };
+  let calls = 0;
+  const send = () => {
+    calls++;
+    throw new Error('Lost acknowledgement');
+  };
+  const attempts = await Promise.allSettled([resumeGeneration(id, send, options), resumeGeneration({ execution, manager: true }, send, options)]);
+  assert.equal(calls, 1);
+  assert.ok(attempts.every(attempt => attempt.status === 'rejected'));
+  await assert.rejects(resumeGeneration(id, send, options), /already/);
+  current = { ...current, state: 'running' };
+  await assert.rejects(resumeGeneration(id, send, options), /exited/);
+  current = { ...current, started: new Date(5000).toISOString(), state: 'exited' };
+  await assert.rejects(resumeGeneration({ ...id, containerId: 'd'.repeat(64) }, send, options), /identity/);
+  assert.equal((await resumeGeneration(id, () => ({ success: true }), options)).success, true);
+  await assert.rejects(resumeGeneration(id, send, options), /already/);
+  assert.equal(calls, 1);
+});

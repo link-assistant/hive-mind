@@ -3382,9 +3382,9 @@
     "test": "tests/issue-4461-docker.test.mjs"
   },
   "src/lib/docker/isolation/index.mjs": {
-    "digest": "7f348d7effec09114ea02afa",
-    "reason": "Keep failed resource updates fatal. Older launchers use existing tracking semantics. Shared IDs require collision-safe execution history. Container preparation checks the current grant and usable model token before assembling credentials. Reject stale credentials without falling back to native mounts. Carry cancellation through pre-launch preparation and report validated history contention separately from credential failures. Surface image refresh or inspection warnings even without verbose logging. Local launch stays available after registry failure. If the launcher masks Docker info failure before observing a container, diagnose the current server independently without relaunching or claiming the initial cause. Retire this branch with verified link-foundation/start#318 diagnostics. If hook publication fails, omit the unavailable mount, retain transport settings and emit one actionable warning without exposing host details. Covered by issue-4461-git-guard.test.mjs. Report lost or signalled stop helpers separately from explicit refusals and reject missing exit status. Surface a changed worker image even without verbose launch tracing. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. Verify execution identity and replay the same durable stop intent across Docker controllers. #4468 Keep capacity deferrals pending, rank eligible attempts and require fresh measurements and worker activity before advancing.",
-    "test": "tests/issue-4468-pressure.test.mjs"
+    "digest": "606b880c24f4efeb79117a32",
+    "reason": "Keep failed resource updates fatal. Older launchers use existing tracking semantics. Shared IDs require collision-safe execution history. Container preparation checks the current grant and usable model token before assembling credentials. Reject stale credentials without falling back to native mounts. Carry cancellation through pre-launch preparation and report validated history contention separately from credential failures. Surface image refresh or inspection warnings even without verbose logging. Local launch stays available after registry failure. If the launcher masks Docker info failure before observing a container, diagnose the current server independently without relaunching or claiming the initial cause. Retire this branch with verified link-foundation/start#318 diagnostics. If hook publication fails, omit the unavailable mount, retain transport settings and emit one actionable warning without exposing host details. Covered by issue-4461-git-guard.test.mjs. Report lost or signalled stop helpers separately from explicit refusals and reject missing exit status. Surface a changed worker image even without verbose launch tracing. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. Verify execution identity and replay the same durable stop intent across Docker controllers. #4468 Claim each verified Docker generation once across manager and monitor. Recheck identity and preserve unknown launch receipts.",
+    "test": "tests/issue-4468-manager.test.mjs"
   },
   "src/lib/docker/isolation/inventory.mjs": {
     "digest": "789a12b4d0cef4e7049e3e39",
@@ -5510,9 +5510,9 @@
     "test": "tests/issue-3785-codex-rollout-preservation.test.mjs"
   },
   "src/lib/sessions/kill/resume.in-place.mjs": {
-    "digest": "60eb37c1689c792e653d3c54",
-    "reason": "Freeze the effective request and stage before handoff. Reconcile the receipt, branch and remaining attempts before reusing a workspace. Recheck the pending stop and admission signal at both launch paths. An explicit retained resume can override the previous stop only. A reporting error cannot release the next snapshot. Pass independent recorded IDs to both cleanup paths. Synchronous removal errors retain the original without replaying the accepted launch. Propagate an uncertain launch separately from a known refusal. Pass the stopped name and separate execution UUID into the resume protocol so a different execution cannot be accepted under an alias. Bind queued cleanup to the observed Docker identity. Unknown final state prevents both in-place and fresh launches. Pass the observed ID on in-place restart and the expected execution on all modes. Surface uncertain startup without duplicating an accepted launch. #4468 Keep capacity deferrals pending, rank eligible attempts and require fresh measurements and worker activity before advancing.",
-    "test": "tests/issue-4468-pressure.test.mjs"
+    "digest": "72af445c68e90d1682f2adf4",
+    "reason": "Freeze the effective request and stage before handoff. Reconcile the receipt, branch and remaining attempts before reusing a workspace. Recheck the pending stop and admission signal at both launch paths. An explicit retained resume can override the previous stop only. A reporting error cannot release the next snapshot. Pass independent recorded IDs to both cleanup paths. Synchronous removal errors retain the original without replaying the accepted launch. Propagate an uncertain launch separately from a known refusal. Pass the stopped name and separate execution UUID into the resume protocol so a different execution cannot be accepted under an alias. Bind queued cleanup to the observed Docker identity. Unknown final state prevents both in-place and fresh launches. Pass the observed ID on in-place restart and the expected execution on all modes. Surface uncertain startup without duplicating an accepted launch. #4468 Claim each verified Docker generation once across manager and monitor. Recheck identity and preserve unknown launch receipts.",
+    "test": "tests/issue-4468-manager.test.mjs"
   },
   "src/lib/sessions/kill/resume.mjs": {
     "digest": "c920dd98864d6afa343d2121",
@@ -6395,9 +6395,9 @@
     "test": "tests/orchestrator.test.mjs"
   },
   "src/pressure/command.mjs": {
-    "digest": "235f44aaa333f07fb1fd7bd3",
-    "reason": " #4468 Keep capacity deferrals pending, rank eligible attempts and require fresh measurements and worker activity before advancing.",
-    "test": "tests/issue-4468-pressure.test.mjs"
+    "digest": "02c888be702e72a8e6c5acd8",
+    "reason": " #4468 Claim each verified Docker generation once across manager and monitor. Recheck identity and preserve unknown launch receipts.",
+    "test": "tests/issue-4468-manager.test.mjs"
   },
   "src/pressure/docker.mjs": {
     "digest": "c4e3ce4fdb66e8c15ed28ab1",
@@ -6460,8 +6460,8 @@
     "test": "tests/issue-3530-identity.test.mjs"
   },
   "src/recovery/manager-resume.mjs": {
-    "digest": "d946b98698645d4994d074bc",
-    "reason": " #4468 Match a manager restart to the recorded container generation and a newer launcher attempt before adopting it. Retry the original task card until confirmed.",
+    "digest": "332280e0593b56176c7f0b6a",
+    "reason": " #4468 Claim each verified Docker generation once across manager and monitor. Recheck identity and preserve unknown launch receipts.",
     "test": "tests/issue-4468-manager.test.mjs"
   },
   "src/recovery/oom.mjs": {

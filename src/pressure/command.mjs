@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { recordManagerResume } from '../recovery/manager-resume.mjs';
+import { resumeGeneration } from '../recovery/manager-resume.mjs';
 import { once } from 'node:events';
 import { settlementHealth } from '../codex-state/settlement.mjs';
 import { describe, readState, saveState, withCapacity } from './state.mjs';
@@ -15,10 +15,10 @@ if (['hold', 'release', 'inspect', 'status', 'plan', 'dry-run', 'verify'].includ
   }
 } else if (['unpause', 'resume', 'resume-all'].includes(action)) {
   const run = async () => {
-    if (action === 'resume' && args[1] === '--' && args[2]) await recordManagerResume(args[0]);
     const child = spawn('$', ['--' + action, ...args], { stdio: 'inherit' });
     const [code] = await once(child, 'exit');
     process.exitCode = code ?? 1;
+    return { success: code === 0 };
   };
   const separator = args.indexOf('--');
   const flags = separator === -1 ? args : args.slice(0, separator);
@@ -31,6 +31,7 @@ if (['hold', 'release', 'inspect', 'status', 'plan', 'dry-run', 'verify'].includ
       console.error('Supervised recovery skips the stable window and recovery floor. Verify the physical host independently.');
       console.error(describe(await readState('current'), true));
     }
-    await withCapacity({ recovery: true, supervised }, run);
+    const dispatch = action === 'resume' ? () => resumeGeneration({ execution: args[0], manager: true }, run) : run;
+    await withCapacity({ recovery: true, supervised }, dispatch);
   }
 } else throw new Error('Use pressure status, inspect, hold, release, plan, dry-run, verify, unpause or resume.');

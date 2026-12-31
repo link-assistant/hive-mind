@@ -1,3 +1,4 @@
+export { resumeGeneration } from '../../../recovery/manager-resume.mjs';
 import { forkUnused } from '../../../codex-state/mounts.mjs';
 export { forkUnused };
 import { containerEvidencePending, retentionWarning } from '../../github/logs/retention.mjs';

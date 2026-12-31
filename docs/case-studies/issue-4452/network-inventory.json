@@ -1032,7 +1032,7 @@
   "src/recovery/event-index.mjs": "662a508b7db87811 dependency=6",
   "src/recovery/evidence-file.mjs": "e2c9a84766fb5021 dependency=4",
   "src/recovery/identity.mjs": "95bb2d6ef1f6aaab dependency=4 process=2",
-  "src/recovery/manager-resume.mjs": "1451a0266d02dd9d dependency=3 image=1 process=3",
+  "src/recovery/manager-resume.mjs": "c6d16a755964319d dependency=3 http=3 image=6 process=3",
   "src/recovery/oom.mjs": "4377fcf05c2cf072 image=1",
   "src/recovery/ownership.mjs": "f6d424ac5c42c028 dependency=6 http=1 image=2 process=2",
   "src/recovery/quarantine.py": "dad18c61b3179d4b dependency=3",

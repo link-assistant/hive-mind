@@ -68,3 +68,15 @@ test('the profile records real exits after a false pass line and continues after
     [3, 1, 0]
   );
 });
+
+test('a failing dedicated suite records its real nonzero exit before failing the job', async t => {
+  const cwd = await mkdtemp(join(tmpdir(), 'dedicated-'));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  await mkdir(join(cwd, 'scripts'));
+  await writeFile(join(cwd, 'scripts/check-network-recovery.sh'), 'echo "# pass 246"\nexit 5\n');
+  const env = { ...process.env, LANE: 'network', GITHUB_SHA: sha, RECEIPT: join(cwd, 'network.json') };
+  await assert.rejects(promisify(execFile)(process.execPath, [join(process.cwd(), 'scripts/source-shards.mjs')], { cwd, env }), error => error.code === 5);
+  const receipt = JSON.parse(await readFile(env.RECEIPT, 'utf8'));
+  assert.equal(receipt.results[0].code, 5);
+  assert.equal(receipt.sha, sha);
+});

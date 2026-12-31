@@ -55,6 +55,9 @@ export function scan(file, source, report) {
       for (const node of nodes(file, source)) {
         const record = kind => add(node.loc.start.line, kind, source.slice(node.start, node.end));
         if (node.type === 'CatchClause') record(node.body.body.length ? 'catch' : 'emptyCatch');
+        if (node.type === 'ReturnStatement' && node.argument) record('returnedValue');
+        if (node.type === 'ExpressionStatement' && ['CallExpression', 'AwaitExpression'].includes(node.expression.type)) record('discardedResult');
+        if (node.type === 'CallExpression' && node.arguments.some(arg => ['FunctionExpression', 'ArrowFunctionExpression'].includes(arg.type))) record('callback');
         if (node.type === 'ThrowStatement') record('throw');
         if (node.type === 'AssignmentExpression' && node.left.object?.name === 'process' && (node.left.property?.name ?? node.left.property?.value) === 'exitCode') record('exitCode');
         if (node.type === 'ReturnStatement' && (!node.argument || /^(?:false|null|undefined|\[\s*\]|\{\s*\}|''|"")$/.test(source.slice(node.argument.start, node.argument.end)))) record('emptyReturn');
@@ -174,11 +177,11 @@ export function check(actual, original, reviews, exists = testFile, prior = {}) 
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const detail = process.argv.includes('--detail');
-  const actual = inventory(detail ? item => console.log(JSON.stringify(item)) : null);
+  const reviews = JSON.parse(read(decisions));
+  const actual = inventory(detail ? item => console.log(JSON.stringify({ ...item, review: reviews[item.file]?.digest, regression: reviews[item.file]?.test })) : null);
   if (!detail && process.argv.includes('--snapshot')) console.log(JSON.stringify(actual, null, 2));
   else if (!detail) {
     let original = JSON.parse(read(baseline));
-    const reviews = JSON.parse(read(decisions));
     let prior = {};
     const problems = [];
     const base = process.env.FAILURE_BASE;

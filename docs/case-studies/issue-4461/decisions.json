@@ -122,7 +122,7 @@
     "test": "tests/release-preflight-2221.test.mjs"
   },
   ".github/workflows/release.yml": {
-    "digest": "21050971c95571f794cd5843",
+    "digest": "01a5bb0e09fd277c939bb1e6",
     "reason": "Compare source and version inventory before the live upstream review. Propagate query and artifact errors, flag missing repositories for review and retain only issue numbers, tags and fingerprints. Run the offline Anygram import, status verification and rollback rehearsal without SDK credentials before the upstream comparison. Installation and assertions are mandatory with fail-fast shell behavior. Source lanes have separate VM budgets. Require a complete artifact set and successful matrix, conditional integration and aggregate exits before either publication path. Fork checks have read access only.",
     "test": "tests/source-shards-4466.test.mjs"
   },
@@ -628,6 +628,11 @@
     "reason": "Exercise mismatched archives, changed files and extra content before allowing evidence from an installed agent.",
     "test": "tests/upstream-agents.mjs"
   },
+  "experiments/issue-4466/bounded-stream.mjs": {
+    "digest": "1c2ebdaacc946e61be6203b5",
+    "reason": "Fixed-size output with backpressure, small child heaps and an intentional nonzero exit. Keep only byte and exit counts.",
+    "test": "tests/log-evidence-4466.test.mjs"
+  },
   "gitpod-backup-auth.sh": {
     "digest": "c80d497b066f478779a29eb0",
     "reason": "A failed local GitHub identity check or an unverified private copy stops before the single Claude profile store attempt. A store error propagates and must be reconciled before retrying.",
@@ -889,8 +894,8 @@
     "test": "tests/ci-false-positives-4221.test.mjs"
   },
   "scripts/failure-inventory.mjs": {
-    "digest": "ee29dd94510a0c174d0da57c",
-    "reason": "Match removals against Git even on the first review, preserve subsequent records and reject empty or skipped test references. Patch names here are scanner patterns. Require a disposition on edits to an unreviewed baseline module even when its fallback text is unchanged. Strict mode includes every outstanding module in the failure report. Prune disabled suite declarations before visiting child tests. Empty callbacks and literal skip calls provide no verification. Keep runtime TAP enforcement for dynamic skips. Fingerprint deferred process exit assignments as well as immediate exits so CLI output draining cannot bypass outcome review. Every file with a signal requires a decision including untouched baseline cases. Bind executable reviews to full source so replacement operations invalidate old decisions even when exception handling remains the same. Require entry point review even without known failure markers. Guard delegated imports, templates, hooks and the maintenance protocol against unreviewed changes. Include executable CI probes and their stock dependency fixtures even under experiments.",
+    "digest": "d5250a29a564e09079e3e70d",
+    "reason": "Match removals against Git even on the first review, preserve subsequent records and reject empty or skipped test references. Patch names here are scanner patterns. Require a disposition on edits to an unreviewed baseline module even when its fallback text is unchanged. Strict mode includes every outstanding module in the failure report. Prune disabled suite declarations before visiting child tests. Empty callbacks and literal skip calls provide no verification. Keep runtime TAP enforcement for dynamic skips. Fingerprint deferred process exit assignments as well as immediate exits so CLI output draining cannot bypass outcome review. Every file with a signal requires a decision including untouched baseline cases. Bind executable reviews to full source so replacement operations invalidate old decisions even when exception handling remains the same. Require entry point review even without known failure markers. Guard delegated imports, templates, hooks and the maintenance protocol against unreviewed changes. Include executable CI probes and their stock dependency fixtures even under experiments. Record line, signal type, review and regression only. A static match does not prove execution.",
     "localPolicy": true,
     "test": "tests/issue-4461-inventory.test.mjs"
   },
@@ -1005,7 +1010,7 @@
     "test": "tests/issue-4461-ci-gates.test.mjs"
   },
   "scripts/lib/ci-probes.mjs": {
-    "digest": "9f8318ecb9fe05dca9892102",
+    "digest": "d6607d14a1e6cbfd80dccad9",
     "reason": "Keep tracked CI executables and their helpers in the review and change detection paths. Reject new workflow and script references absent from the list.",
     "test": "tests/issue-4461-inventory.test.mjs"
   },
@@ -1147,7 +1152,7 @@
     "test": "tests/optional-automation-2324.test.mjs"
   },
   "scripts/run-tests.mjs": {
-    "digest": "ffbbe86aec18627a1943f89b",
+    "digest": "f601801c8beeee7c0f97bd8e",
     "reason": "Test discovery recognizes inline and adjacent suite declarations. Missing arguments, read failures, no selection, abnormal termination and nonzero child exits fail the requested lane. Continue-on-failure retains each failed file. The default selection is compared in the inventory tests. Record each file and its real child close status. Report failed files after finishing the partition and propagate start, signal, exit and result storage failures.",
     "test": "tests/source-shards-4466.test.mjs"
   },
@@ -1167,7 +1172,7 @@
     "test": "tests/issue-4461-ci-gates.test.mjs"
   },
   "scripts/source-shards.mjs": {
-    "digest": "0a73cf2032febe277554731e",
+    "digest": "f2276e33c4eddbf07f8a005b",
     "reason": "Check baseline discovery, fail on duplicate or missing entries, and regenerate the expected partition in the aggregate job. Reject stale or partial receipts and abnormal job results.",
     "test": "tests/source-shards-4466.test.mjs"
   },

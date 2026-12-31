@@ -207,17 +207,21 @@ function runTestFile(file, nodeBin, env = process.env) {
       env,
     });
 
+    let exited;
+    child.on('exit', () => {
+      exited = globalThis.performance.now();
+    });
     child.on('error', error => {
       console.error(`Failed to start ${file}: ${error.message}`);
-      resolve(1);
+      resolve({ code: 1 });
     });
 
     child.on('close', (code, signal) => {
       if (signal) {
         console.error(`${file} terminated with signal ${signal}`);
-        resolve(1);
+        resolve({ code: 1 });
       } else {
-        resolve(code ?? 1);
+        resolve({ code: code ?? 1, closeMs: exited === undefined ? null : Math.round(globalThis.performance.now() - exited) });
       }
     });
   });
@@ -254,8 +258,8 @@ async function main() {
   for (const [index, testFile] of tests.entries()) {
     console.log(`\n[${index + 1}/${tests.length}] ${testFile}`);
     const start = globalThis.performance.now();
-    const code = await runTestFile(testFile, options.nodeBin, childEnv);
-    if (options.shard) results.push({ file: testFile, code, ms: Math.round(globalThis.performance.now() - start) });
+    const { code, closeMs } = await runTestFile(testFile, options.nodeBin, childEnv);
+    if (options.shard) results.push({ file: testFile, code, closeMs, ms: Math.round(globalThis.performance.now() - start) });
     if (code !== 0) {
       failures.push({ file: testFile, code });
       if (!options.continueOnFailure) {

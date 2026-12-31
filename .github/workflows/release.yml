@@ -186,7 +186,17 @@ jobs:
       - name: Require dispositions for changed failures and dependency workarounds
         env:
           FAILURE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: node scripts/failure-inventory.mjs
+        shell: bash
+        run: |
+          node scripts/failure-inventory.mjs
+          node scripts/failure-inventory.mjs --detail | gzip -1 > "$RUNNER_TEMP/operations.jsonl.gz"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: reviewed-operations
+          path: ${{ runner.temp }}/operations.jsonl.gz
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
       - name: Check all reachable bot modules without inline overrides
         run: node scripts/check-bot-blocking.mjs
       - name: Run Prettier format check
@@ -282,14 +292,10 @@ jobs:
         run: node scripts/preinstall-use-m-packages.mjs
       - name: Check bot state with the Docker image's Link CLI version
         if: matrix.lane == 'link'
-        run: |
-          bash scripts/check-bot-state-with-link-cli.sh
-          RECEIPT="$RUNNER_TEMP/link.json" node scripts/source-shards.mjs
+        run: RECEIPT="$RUNNER_TEMP/link.json" node scripts/source-shards.mjs
       - name: Require network fault and recovery cases
         if: matrix.lane == 'network'
-        run: |
-          bash scripts/check-network-recovery.sh
-          RECEIPT="$RUNNER_TEMP/network.json" node scripts/source-shards.mjs
+        run: RECEIPT="$RUNNER_TEMP/network.json" node scripts/source-shards.mjs
       - name: Run selected source test suite
         if: startsWith(matrix.lane, 'unit-')
         id: test-profile

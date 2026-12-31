@@ -1,5 +1,6 @@
 // The baseline records the slower start-to-start interval (ms) for each
 // default file in jobs 163817100136 and 163801790416. Discovery owns selection.
+import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -62,6 +63,13 @@ async function verify(env) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { LANE: name, GITHUB_SHA: sha, RECEIPT: receipt } = process.env;
   if (process.argv[2] === 'verify') await verify(process.env);
-  else if (['link', 'network'].includes(name)) writeFileSync(receipt, JSON.stringify({ name, sha, results: [{ file: name, code: 0 }] }), { flag: 'wx' });
-  else throw new Error('Unknown test lane');
+  else if (['link', 'network'].includes(name)) {
+    const script = name === 'network' ? 'scripts/check-network-recovery.sh' : 'scripts/check-bot-state-with-link-cli.sh';
+    const start = globalThis.performance.now();
+    const child = spawnSync('bash', [script], { stdio: 'inherit' });
+    const code = child.error || child.signal ? 1 : (child.status ?? 1);
+    const ms = Math.round(globalThis.performance.now() - start);
+    writeFileSync(receipt, JSON.stringify({ name, sha, results: [{ file: name, code, ms }] }), { flag: 'wx' });
+    process.exitCode = code;
+  } else throw new Error('Unknown test lane');
 }

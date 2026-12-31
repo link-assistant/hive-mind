@@ -663,10 +663,13 @@ export function reportDequeueDecision(queue, headDiagnostics, selected) {
  */
 export function hydrateFailedQueueItems({ queue, events, SolveQueueItemClass, isQueued }) {
   if (!queue || !Array.isArray(events) || events.length === 0) return 0;
-  const existingSessions = new Set(queue.failed.map(entry => entry.sessionName).filter(Boolean));
+  const requests = new Set(queue.failed.map(item => item.id));
+  const executions = new Set(queue.failed.map(item => item.executionUuid));
+  const sessions = new Set(queue.failed.map(item => item.sessionName));
   let added = 0;
   for (const event of events) {
-    if (!event?.sessionName || existingSessions.has(event.sessionName)) continue;
+    if (!event?.sessionName || (event.cleanup && !(event.exitCode > 0))) continue;
+    if (event.queueItemId ? requests.has(event.queueItemId) : event.executionUuid ? executions.has(event.executionUuid) : sessions.has(event.sessionName)) continue;
     if (event.queueItemId && isQueued?.(event.queueItemId)) continue;
     const item = new SolveQueueItemClass({ id: event.queueItemId, url: event.url || event.sessionName, tool: event.tool || 'claude' });
     item.sessionName = event.sessionName;
@@ -679,7 +682,9 @@ export function hydrateFailedQueueItems({ queue, events, SolveQueueItemClass, is
     const finishedAt = event.ts ? Date.parse(event.ts) : NaN;
     if (Number.isFinite(finishedAt)) item.completedAt = finishedAt;
     queue.failed.push(item);
-    existingSessions.add(event.sessionName);
+    requests.add(item.id);
+    executions.add(event.executionUuid);
+    sessions.add(event.sessionName);
     queue.stats.totalFailed = (queue.stats.totalFailed || 0) + 1;
     added += 1;
   }

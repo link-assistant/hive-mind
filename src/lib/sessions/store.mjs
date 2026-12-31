@@ -501,7 +501,7 @@ export function createSessionStore(options = {}) {
       // Issue #2154: carry the reason (when the caller knows it) so the durable
       // event log says why a session ended, not just that it did.
       const record = () => {
-        appendEvent('complete', sessionName, { status: meta.status ?? null, exitCode: meta.exitCode ?? null, reason: meta.reason ?? null, ...(meta.executionUuid && { executionUuid: meta.executionUuid }), ...(meta.startup && { startup: startupEvidence(meta.startup) }) });
+        appendEvent('complete', sessionName, { status: meta.status ?? null, exitCode: meta.exitCode ?? null, reason: meta.reason ?? null, ...(meta.executionUuid && { executionUuid: meta.executionUuid }), ...(meta.queueItemId && { queueItemId: meta.queueItemId }), ...(Number.isSafeInteger(meta.launchAttempt) && { launchAttempt: meta.launchAttempt }), ...(meta.startup && { startup: startupEvidence(meta.startup) }) });
         log('debug', `Removed session ${sessionName} from snapshot`, meta);
       };
       if (confirm)
@@ -565,6 +565,17 @@ async function* journalLines(fsImpl, file) {
   }
 }
 
+// Repeated snapshots of an attempt update its evidence. A legacy cleanup
+// without an execution or attempt number must never select the last of
+// several candidates. A failed launch may first learn its UUID at removal.
+function trackedAttempt(attempts, entry, removed) {
+  if (!attempts) return;
+  const candidates = Array.from(attempts.values()).filter(info => (entry.queueItemId == null || entry.queueItemId === info.queueItemId) && (entry.launchAttempt == null || entry.launchAttempt === info.launchAttempt));
+  const matches = entry.executionUuid ? candidates.filter(info => info.executionUuid === entry.executionUuid) : candidates;
+  if (matches.length === 1) return matches[0];
+  if (!removed && !matches.length && candidates.length === 1 && !candidates[0].executionUuid) return candidates[0];
+}
+
 /**
  * Read durable `launch-failed` completion records from `sessions-events.jsonl`,
  * joined with their preceding `track` metadata (url, tool, isolationBackend).
@@ -577,7 +588,6 @@ async function* journalLines(fsImpl, file) {
 export async function readLaunchFailedEvents({ dir = resolveBotStateDir(), fsImpl = fs, limit = 100, coverage = {}, includeCompleted = false, finalAttemptsOnly = false, onTracked } = {}) {
   const eventsPath = path.join(dir, 'sessions-events.jsonl');
   const trackedBySession = new Map();
-  const trackedByExecution = new Map();
   const lastAttempt = new Map();
   const launchFailed = [];
   let malformed = 0;
@@ -606,33 +616,36 @@ export async function readLaunchFailedEvents({ dir = resolveBotStateDir(), fsImp
         for (const key of ['executionUuid', 'queueItemId', 'launchAttempt', 'completionExitCode', 'completionNotifiedAt', 'completionStatus', 'startup', 'stopOutcome', 'resolvedIssueUrl', 'resolvedPullRequestUrl', 'tool', 'url', 'isolationBackend', 'startTime']) {
           if (entry.sessionInfo[key] !== undefined) info[key] = entry.sessionInfo[key];
         }
-        trackedBySession.set(sessionName, info);
-        if (info.executionUuid) trackedByExecution.set(JSON.stringify([sessionName, info.executionUuid]), info);
-        const { queueItemId, launchAttempt } = entry.sessionInfo;
+        const { queueItemId, launchAttempt, executionUuid } = info;
+        const attempts = trackedBySession.get(sessionName) ?? new Map();
+        // A queue launch receives its execution ID after its initial track.
+        if (executionUuid && queueItemId && Number.isSafeInteger(launchAttempt)) attempts.delete(JSON.stringify([null, queueItemId, launchAttempt]));
+        attempts.set(JSON.stringify([executionUuid, queueItemId, launchAttempt]), info);
+        trackedBySession.set(sessionName, attempts);
         if (finalAttemptsOnly && queueItemId && Number.isSafeInteger(launchAttempt)) lastAttempt.set(queueItemId, Math.max(lastAttempt.get(queueItemId) || 0, launchAttempt));
       } else if (eventType === 'complete' && (includeCompleted || entry.status === 'launch-failed' || Number(entry.exitCode) > 0)) {
-        const latest = trackedBySession.get(sessionName);
-        const exact = entry.executionUuid && trackedByExecution.get(JSON.stringify([sessionName, entry.executionUuid]));
-        // A failed launch may acquire its execution ID only after tracking.
-        const info = exact || (!entry.executionUuid || !latest?.executionUuid ? latest : undefined);
         const rawReason = typeof entry.reason === 'string' && entry.reason.trim() ? entry.reason.trim() : null;
         const removed = rawReason === 'retained-container-removed';
-        const postLaunch = removed && Number.isInteger(info?.completionExitCode);
-        const exitCode = postLaunch ? info.completionExitCode : entry.exitCode;
+        const info = trackedAttempt(trackedBySession.get(sessionName), entry, removed);
+        const queueItemId = entry.queueItemId ?? info?.queueItemId;
+        const launchAttempt = entry.launchAttempt ?? info?.launchAttempt;
+        const exitCode = removed ? info?.completionExitCode : entry.exitCode;
+        const confirmed = Number.isInteger(exitCode) && exitCode >= 0;
         if (!includeCompleted && removed && exitCode === 0) continue;
         launchFailed.push({
           sessionName,
           ts: removed ? (info?.completionNotifiedAt ?? null) : (entry.ts ?? null),
-          status: removed ? (info?.completionStatus ?? 'unknown') : entry.status,
-          exitCode: exitCode ?? null,
+          status: removed ? (confirmed ? (info.completionStatus ?? (exitCode ? 'failed' : 'finished')) : 'unknown') : entry.status,
+          exitCode: removed && !confirmed ? null : (exitCode ?? null),
           ...((entry.executionUuid || info?.executionUuid) && { executionUuid: entry.executionUuid || info.executionUuid }),
           ...((entry.startup || info?.startup) && { startup: startupEvidence(entry.startup ?? info?.startup) }),
           ...(info?.stopOutcome && { stopOutcome: info.stopOutcome }),
           ...(info?.resolvedIssueUrl && { resolvedIssueUrl: info.resolvedIssueUrl }),
           ...(info?.resolvedPullRequestUrl && { resolvedPullRequestUrl: info.resolvedPullRequestUrl }),
-          ...(info?.queueItemId && { queueItemId: info.queueItemId, launchAttempt: info.launchAttempt }),
+          ...(queueItemId && { queueItemId }),
+          ...(Number.isSafeInteger(launchAttempt) && { launchAttempt }),
           ...(removed && { cleanupAt: entry.ts, cleanup: rawReason }),
-          reason: removed ? 'Attempt evidence unavailable' : rawReason ? sanitizeCredentialText(rawReason) : null,
+          reason: removed ? (confirmed ? 'Retained container removed after completion' : 'Attempt evidence unavailable') : rawReason ? sanitizeCredentialText(rawReason) : null,
           tool: typeof info?.tool === 'string' ? info.tool : null,
           url: typeof info?.url === 'string' ? info.url : null,
           isolationBackend: typeof info?.isolationBackend === 'string' ? info.isolationBackend : null,

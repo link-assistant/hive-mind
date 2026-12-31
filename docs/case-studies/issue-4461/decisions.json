@@ -4849,9 +4849,9 @@
     "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/monitor/index.mjs": {
-    "digest": "4605c56b8eb12a532880ef5b",
-    "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification. Completion and stop corrections edit a known task card. A missing receipt cannot advance the delivery latch. Skip tracked launches during legacy reconciliation. Read immutable preservation evidence before offering automatic Docker cleanup. The terminal probe is timestamped before diagnostics, persisted by attempt and correlated with the notification latch. Pass the current log offset to all three diagnostic replays. Only link a confirmed memory comment for its recorded target. Quota checks discard measurements superseded by a new execution or container. An unverified sample cannot authorize a stop by mutable name and produces a retry warning. Delegate bounded filesystem sampling to the monitor filesystem module, passing the live session map and persistence hook to recheck ownership after asynchronous probes. The pre-launch log capture requires known resume bounds even when timestamp-based footer checks are available. Persist the terminal notice and retry uncertain comment effects on retained sessions even while the container remains stopped. Memory policy recovery requires a valid kill count or independent evidence. Retained tasks retry the outstanding range even after a confirmed warning. They never reopen an unfrozen log. Save the matched PR with the bounded terminal receipt before lookup. Only a confirmed interruption spends a restart. Retain the existing blocker notice. Report history finalization separately from terminal detection and notification.",
-    "test": "tests/issue-4461-history-queue.test.mjs"
+    "digest": "c71b20462ceba331f97e277d",
+    "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification. Completion and stop corrections edit a known task card. A missing receipt cannot advance the delivery latch. Skip tracked launches during legacy reconciliation. Read immutable preservation evidence before offering automatic Docker cleanup. The terminal probe is timestamped before diagnostics, persisted by attempt and correlated with the notification latch. Pass the current log offset to all three diagnostic replays. Only link a confirmed memory comment for its recorded target. Quota checks discard measurements superseded by a new execution or container. An unverified sample cannot authorize a stop by mutable name and produces a retry warning. Delegate bounded filesystem sampling to the monitor filesystem module, passing the live session map and persistence hook to recheck ownership after asynchronous probes. The pre-launch log capture requires known resume bounds even when timestamp-based footer checks are available. Persist the terminal notice and retry uncertain comment effects on retained sessions even while the container remains stopped. Memory policy recovery requires a valid kill count or independent evidence. Retained tasks retry the outstanding range even after a confirmed warning. They never reopen an unfrozen log. Save the matched PR with the bounded terminal receipt before lookup. Only a confirmed interruption spends a restart. Retain the existing blocker notice. Report history finalization separately from terminal detection and notification. Include the observed execution, queue and attempt on launch failure and removal so history can reject ambiguous matches.",
+    "test": "tests/startup-4446.test.mjs"
   },
   "src/lib/sessions/monitor/isolation-state.mjs": {
     "digest": "8492892ed4594bdefb7a6543",
@@ -4974,9 +4974,9 @@
     "test": "tests/issue-4439-task-control.test.mjs"
   },
   "src/lib/sessions/store.mjs": {
-    "digest": "2000168bac5e96c00d0a6050",
-    "reason": "Report malformed records and join late cleanup by session and execution. Treat unreadable or incompatible snapshots as uncertain, preserve corrupt bytes before recovery and confirm removal before completion (session-store-async-3278). The snapshot preserves terminal probe timing through restarts. A new launch cannot inherit the earlier observation. Persist the terminal receipt with its attempt identity and sanitized body digest. The reloaded state suppresses a duplicate write and a different launch can post independently.",
-    "test": "tests/issue-4461-notice-receipts.test.mjs"
+    "digest": "f2a0f6b90037f14a2ad4a120",
+    "reason": "Report malformed records and join late cleanup by session and execution. Treat unreadable or incompatible snapshots as uncertain, preserve corrupt bytes before recovery and confirm removal before completion (session-store-async-3278). The snapshot preserves terminal probe timing through restarts. A new launch cannot inherit the earlier observation. Persist the terminal receipt with its attempt identity and sanitized body digest. The reloaded state suppresses a duplicate write and a different launch can post independently. Retain queue and attempt identity on removal. A reused name or a cleanup exit cannot prove an attempt outcome without one matching snapshot.",
+    "test": "tests/startup-4446.test.mjs"
   },
   "src/lib/sessions/survivors.mjs": {
     "digest": "b5104ac19bd709812a3ff4da",
@@ -5289,9 +5289,9 @@
     "test": "tests/issue-4461-queue-delivery.test.mjs"
   },
   "src/lib/telegram/solve/queue.helpers.mjs": {
-    "digest": "8169a7ad837d97b10a17530e",
-    "reason": "Queue hydration deduplicates history by session and skips active items. A failed list probe only omits the optional display section with a verbose diagnostic and cannot authorize new launches. Render unconfirmed exits with a warning and preserve the distinct no-changes outcome.",
-    "test": "tests/telegram-after-4069.test.mjs"
+    "digest": "1f136b8d36ca7f91dae6e364",
+    "reason": "Queue hydration deduplicates history by session and skips active items. A failed list probe only omits the optional display section with a verbose diagnostic and cannot authorize new launches. Render unconfirmed exits with a warning and preserve the distinct no-changes outcome. Count distinct requests under a reused session and exclude cleanup without a verified failed attempt from dependency reconciliation.",
+    "test": "tests/startup-4446.test.mjs"
   },
   "src/lib/telegram/solve/queue.item.mjs": {
     "digest": "48f7fd28f95b31d0099c0ca3",

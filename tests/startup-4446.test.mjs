@@ -481,3 +481,43 @@ test('cleanup checks release receipts and leaves the external router alone', asy
   );
   assert.equal(called, false);
 });
+
+test('retained cleanup preserves fourteen exits and never turns an ambiguous cleanup into a queue failure', async () => {
+  const rows = [];
+  const names = ['54d22ce2', 'af472665', '19589cb1', 'b19227b5', ...Array.from({ length: 10 }, (_, i) => 'fixture-' + i)];
+  const track = (sessionName, executionUuid, launchAttempt, completionExitCode, completionNotifiedAt) => rows.push({ type: 'track', sessionName, sessionInfo: { executionUuid, launchAttempt, queueItemId: executionUuid, completionExitCode, completionStatus: 'failed', completionNotifiedAt } });
+  const remove = (sessionName, executionUuid, launchAttempt, ts) => rows.push({ type: 'complete', sessionName, executionUuid, launchAttempt, ts, status: 'launch-failed', reason: 'retained-container-removed', exitCode: 1 });
+  track(names[0], 'earlier', 1, 137, 'earlier');
+  remove(names[0], 'earlier', 1, 'cleanup');
+  for (const [i, name] of names.entries()) {
+    track(name, 'execution-' + i, 1, 1, 'exit-' + i);
+    remove(name, 'execution-' + i, 1, 'batch-' + Math.floor(i / 6));
+  }
+  remove(names[0], undefined, undefined, 'ambiguous-session');
+  track(names[1], 'execution-1', 2, 137, 'later');
+  remove(names[1], 'execution-1', undefined, 'ambiguous-attempt');
+  remove('lost', undefined, undefined, 'missing');
+  const fsImpl = { promises: { readFile: async () => rows.map(row => JSON.stringify(row)).join('\n') } };
+  const events = await readLaunchFailedEvents({ fsImpl });
+  assert.deepEqual(
+    events.slice(1, 15).map(e => [e.exitCode, e.ts, e.cleanupAt]),
+    names.map((_, i) => [1, 'exit-' + i, 'batch-' + Math.floor(i / 6)])
+  );
+  assert.deepEqual(
+    events.slice(15).map(e => [e.status, e.exitCode, e.ts, e.queueItemId]),
+    Array.from({ length: 3 }, () => ['unknown', null, null, undefined])
+  );
+  assert.doesNotMatch(events[1].reason, /unavailable|launch-failed/i);
+  const queue = new SolveQueue({ autoStart: false });
+  // A second attempt supersedes one of the fourteen. The earlier execution
+  // with the same session name is still a separate queue request.
+  assert.equal(await queue.hydrateRecentFailures({ fsImpl }), 14);
+  assert.equal(await queue.hydrateRecentFailures({ fsImpl }), 0);
+  assert.deepEqual(
+    queue.failed.slice(0, 2).map(e => [e.id, e.sessionOutcome.exitCode]),
+    [
+      ['earlier', 137],
+      ['execution-0', 1],
+    ]
+  );
+});

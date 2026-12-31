@@ -938,7 +938,7 @@
   "src/lib/telegram/solve/queue-command.mjs": "03e71615c053720e attachment=1 bot=7 checks=2 identity=5",
   "src/lib/telegram/solve/queue-status-split.mjs": "b6e50304db92f1a7 bot=1 identity=1",
   "src/lib/telegram/solve/queue.dependencies.mjs": "eb26c0d5957c98b0 bot=5",
-  "src/lib/telegram/solve/queue.helpers.mjs": "15e5b5c21ff3464d bot=1 identity=8",
+  "src/lib/telegram/solve/queue.helpers.mjs": "6da7e9b0df8c0137 bot=1 http=2 identity=8",
   "src/lib/telegram/solve/queue.item.mjs": "ccbc9ad8264963f6 bot=2 identity=2",
   "src/lib/telegram/solve/queue.mjs": "f13c841402907ef3 agent=4 bot=12 checks=1 identity=8 image=3",
   "src/lib/telegram/solve/queue.throttling.mjs": "8b5eb43408d44eab hosting=5 identity=35",

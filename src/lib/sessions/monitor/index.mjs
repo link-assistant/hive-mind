@@ -301,7 +301,8 @@ export function untrackSession(sessionName, verbose = false, details = {}) {
   if (!sessionName) return;
   const sessionInfo = activeSessions.get(sessionName) || null;
   const existed = activeSessions.delete(sessionName);
-  const evidence = { ...(details.executionUuid && { executionUuid: details.executionUuid }), ...(details.startup && { startup: details.startup }), ...(Number.isInteger(details.exitCode) && { exitCode: details.exitCode }) };
+  const executionUuid = details.executionUuid || sessionInfo?.executionUuid;
+  const evidence = { ...(executionUuid && { executionUuid }), ...(sessionInfo?.queueItemId && { queueItemId: sessionInfo.queueItemId }), ...(Number.isSafeInteger(sessionInfo?.launchAttempt) && { launchAttempt: sessionInfo.launchAttempt }), ...(details.startup && { startup: details.startup }), ...(Number.isInteger(details.exitCode) && { exitCode: details.exitCode }) };
   const reason = typeof details?.reason === 'string' && details.reason.trim() ? details.reason.trim() : null;
   if (verbose && existed) {
     console.log(`[VERBOSE] Session ${sessionName} untracked (launch failed before it started)${reason ? `: ${reason}` : ''}`);
@@ -404,7 +405,7 @@ async function completeSession(sessionName, expected, exitCode = 0, verbose = fa
     }
   }
   if (sessionStore && isPersistableSession(sessionInfo) && !sessionInfo.retainedForResume) {
-    const removed = await sessionStore.remove(sessionName, { status, exitCode, executionUuid: sessionInfo.executionUuid }, { confirm: true });
+    const removed = await sessionStore.remove(sessionName, { status, exitCode, executionUuid: sessionInfo.executionUuid, queueItemId: sessionInfo.queueItemId, launchAttempt: sessionInfo.launchAttempt }, { confirm: true });
     if (activeSessions.get(sessionName) !== sessionInfo) return;
     if (removed === false) {
       logEvent('session_cleanup_pending', { sessionName, reason: 'snapshot removal failed' });

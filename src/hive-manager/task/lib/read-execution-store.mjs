@@ -1,6 +1,6 @@
 // Self-contained so callers can run it inside a deployment with its installed codec.
 export async function readExecutionStore({ allowMissing = false, appFolder } = {}) {
-  const { accessSync, closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpathSync, statSync } = await import('node:fs');
+  const { access, constants, lstat, open, realpath, stat } = await import('node:fs/promises');
   const { TextDecoder } = await import('node:util');
   const { createRequire } = await import('node:module');
   const { homedir } = await import('node:os');
@@ -8,29 +8,40 @@ export async function readExecutionStore({ allowMissing = false, appFolder } = {
   const folder = appFolder || process.env.START_APP_FOLDER || join(homedir(), '.start-command');
   let fd;
   try {
-    fd = openSync(join(folder, 'executions.lino'), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    fd = await open(join(folder, 'executions.lino'), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   } catch (error) {
-    if (allowMissing && error.code === 'ENOENT' && ['executions.links', 'executions.decoded.js.json'].every(name => !lstatSync(join(folder, name), { throwIfNoEntry: false }))) return [];
+    if (allowMissing && error.code === 'ENOENT') {
+      for (const name of ['executions.links', 'executions.decoded.js.json']) {
+        try {
+          await lstat(join(folder, name));
+        } catch (legacy) {
+          if (legacy.code === 'ENOENT') continue;
+          throw legacy;
+        }
+        throw error;
+      }
+      return [];
+    }
     throw error;
   }
 
   let source;
   try {
-    const stat = fstatSync(fd);
-    const { size } = stat;
-    if (!stat.isFile() || size > 16 * 1024 ** 2) throw new Error('Execution store exceeded its read budget or is not a regular file.');
+    const initial = await fd.stat();
+    const { size } = initial;
+    if (!initial.isFile() || size > 16 * 1024 ** 2) throw new Error('Execution store exceeded its read budget or is not a regular file.');
     const bytes = Buffer.alloc(size + 1);
     let offset = 0;
     while (offset < bytes.length) {
-      const count = readSync(fd, bytes, offset, bytes.length - offset);
+      const { bytesRead: count } = await fd.read(bytes, offset, bytes.length - offset);
       if (!count) break;
       offset += count;
     }
-    const changed = current => ['dev', 'ino', 'size', 'ctimeMs', 'mtimeMs'].some(key => current[key] !== stat[key]);
-    if (offset !== size || changed(fstatSync(fd)) || changed(lstatSync(join(folder, 'executions.lino')))) throw new Error('Execution store changed while reading it.');
+    const changed = current => ['dev', 'ino', 'size', 'ctimeMs', 'mtimeMs'].some(key => current[key] !== initial[key]);
+    if (offset !== size || changed(await fd.stat()) || changed(await lstat(join(folder, 'executions.lino')))) throw new Error('Execution store changed while reading it.');
     source = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, offset));
   } finally {
-    closeSync(fd);
+    await fd.close();
   }
   if (!source.trim()) return [];
 
@@ -38,19 +49,21 @@ export async function readExecutionStore({ allowMissing = false, appFolder } = {
   try {
     records = JSON.parse(source);
   } catch {
-    const cli = (process.env.PATH ?? '/usr/bin:/bin')
-      .split(delimiter)
-      .map(directory => resolve(directory, '$'))
-      .find(candidate => {
-        try {
-          accessSync(candidate, constants.X_OK);
-          return statSync(candidate).isFile();
-        } catch {
-          return false;
+    let cli;
+    for (const directory of (process.env.PATH ?? '/usr/bin:/bin').split(delimiter)) {
+      const candidate = resolve(directory, '$');
+      try {
+        await access(candidate, constants.X_OK);
+        if ((await stat(candidate)).isFile()) {
+          cli = candidate;
+          break;
         }
-      });
+      } catch {
+        // Continue searching PATH.
+      }
+    }
     if (!cli) throw new Error('Cannot locate the installed start-command codec.');
-    const require = createRequire(realpathSync(cli));
+    const require = createRequire(await realpath(cli));
     records = require('lino-objects-codec').decode({ notation: source });
   }
   if (!Array.isArray(records)) throw new Error('Invalid start-command execution store.');

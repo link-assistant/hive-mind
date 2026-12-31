@@ -1990,9 +1990,9 @@
     "test": "tests/issue-4461-probe-evidence.test.mjs"
   },
   "src/hive-manager/task/lib/read-execution-store.mjs": {
-    "digest": "f66da9ab195bcb81f3c8f0bb",
-    "reason": "Deployment task evidence uses a bounded regular-file descriptor and checks the identity and timestamps again at completion. Invalid UTF-8 is rejected before JSON or the installed Lino codec. The empty store convention remains valid and missing storage is optional only when requested without companion files. An explicit path lets repair preview apply the same guards to a selected start-command installation.",
-    "test": "tests/hive-manager-storage-4109.test.mjs"
+    "digest": "2635a1559276b68c6daab676",
+    "reason": "Deployment task evidence uses a bounded regular-file descriptor and checks the identity and timestamps again at completion. Invalid UTF-8 is rejected before JSON or the installed Lino codec. The empty store convention remains valid and missing storage is optional only when requested without companion files. An explicit path lets repair preview apply the same guards to a selected start-command installation. #4468 Use asynchronous file handles and preserve size, type and generation checks for launcher evidence reachable from the Telegram session monitor.",
+    "test": "tests/issue-4468-manager.test.mjs"
   },
   "src/hive-manager/task/lib/record-repair.mjs": {
     "digest": "a814b459145d07e83b3f2557",

@@ -334,3 +334,22 @@ test('automatic unpause edits the same card and waits for post-unpause activity,
   assert.equal(sessionPhases([sessionInfo]).verifiedResumed, 1);
   assert.equal(sessionInfo.recoveryLifecycle, undefined);
 });
+
+test('manager reads the launcher store asynchronously and fails closed for legacy or linked stores', async t => {
+  const { readExecutionStore } = await import('../src/hive-manager/task/lib/read-execution-store.mjs');
+  const { symlink } = await import('node:fs/promises');
+  const appFolder = await mkdtemp(join(tmpdir(), 'manager-store-'));
+  t.after(() => rm(appFolder, { recursive: true, force: true }));
+  const read = () => readExecutionStore({ allowMissing: true, appFolder });
+  assert.deepEqual(await read(), []);
+  const legacy = join(appFolder, 'executions.links');
+  const current = join(appFolder, 'executions.lino');
+  const records = [{ uuid: randomUUID(), alias: 'retained' }];
+  await writeFile(legacy, JSON.stringify(records));
+  await assert.rejects(read, { code: 'ENOENT' });
+  await symlink(legacy, current);
+  await assert.rejects(read);
+  await rm(current);
+  await writeFile(current, JSON.stringify(records));
+  assert.deepEqual(await read(), records);
+});

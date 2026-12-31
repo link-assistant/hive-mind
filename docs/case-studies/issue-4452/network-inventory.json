@@ -260,7 +260,7 @@
   "src/hive-manager/task/lib/launch-failures.mjs": "99b7ecfa5fc31773 image=1",
   "src/hive-manager/task/lib/pending-launch.mjs": "1ae52f4ba7c591b2 dependency=4 image=4 process=3",
   "src/hive-manager/task/lib/probe-health.mjs": "1aee99ec82e64202 identity=1",
-  "src/hive-manager/task/lib/read-execution-store.mjs": "9e0cf3ec12d82855 dependency=6",
+  "src/hive-manager/task/lib/read-execution-store.mjs": "d0bc7eaad170df0a dependency=6",
   "src/hive-manager/task/lib/record-repair.mjs": "05161bee70c60d84 dependency=6 image=8 process=2",
   "src/hive-manager/task/lib/recovery-command.mjs": "acf54da7e7306d83 bot=1 process=5",
   "src/hive-manager/task/lib/session-evidence.mjs": "87dbe42c6b5d5487 bot=1 http=1",

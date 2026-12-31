@@ -1482,7 +1482,7 @@
     "test": "tests/issue-4356-codex-failure.test.mjs"
   },
   "src/codex-state/forks.mjs": {
-    "digest": "95b654c43bce2acdbcf73b63",
+    "digest": "94c77dca09c1ea307a9eb318",
     "reason": "Verify settlement before dropping forks. Preserve incompatible databases, bound transient recovery and avoid replaying already published changes. Revalidate the last writer and directory under the history lock before a legacy merge. Refusal retains work. Check task generation under the lock even for deferred cleanup, accept only a completed worker generation and leave ambiguous changes recoverable. Identify the fork and distinguish reused generations from real merges, absent roots and failures in post-lock observations. #4468 Reserve staging and WAL space, recheck writers before retirement and retain uncertain or quarantined forks with receipts.",
     "test": "tests/issue-4468-settlement.test.mjs"
   },
@@ -1497,9 +1497,9 @@
     "test": "tests/issue-4461-storage.test.mjs"
   },
   "src/codex-state/maintenance/generation.mjs": {
-    "digest": "f053c96ec031f121359e08ea",
-    "reason": "Only an unchanged private receipt covering stopped work, baseline and canonical regular files permits skipping an acknowledged merge. Recheck work after repairs and stop on continuing mutations.",
-    "test": "tests/issue-4461-history-queue.test.mjs"
+    "digest": "5e9e89fbd51d258ef2c9aa9a",
+    "reason": "Only an unchanged private receipt covering stopped work, baseline and canonical regular files permits skipping an acknowledged merge. Recheck work after repairs and stop on continuing mutations. #4468 Reserve staging and WAL space, recheck writers before retirement and retain uncertain or quarantined forks with receipts.",
+    "test": "tests/issue-4468-settlement.test.mjs"
   },
   "src/codex-state/maintenance/integrity.mjs": {
     "digest": "5b630f07b925beaf7912cfc7",

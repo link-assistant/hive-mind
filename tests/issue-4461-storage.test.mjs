@@ -345,7 +345,7 @@ test('markerless upgrade checks launcher and last writer, survives lock refusal 
   status.processIds.containerId = id;
   await poll();
   await poll();
-  assert.deepEqual(await health(), { degraded: false, backlog: 0, forks: [] });
+  assert.deepEqual(await health(), { degraded: false, backlog: 0, oldestMs: 0, forks: [] });
   const shared = new DatabaseSync(path.join(sqlite, 'notes_1.sqlite'), { readOnly: true });
   t.after(() => shared.close());
   assert.deepEqual(

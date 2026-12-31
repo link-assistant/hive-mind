@@ -5,7 +5,7 @@ import { constants } from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 
-async function generation(directory) {
+export async function generation(directory) {
   const hash = createHash('sha256');
   for (const name of (await fs.readdir(directory)).sort()) {
     const info = await fs.lstat(path.join(directory, name), { bigint: true });
@@ -42,7 +42,7 @@ export async function mergeGeneration({ root, baseline, work, sqlite }, merge) {
     return before && base && host ? JSON.stringify([before, base, host]) : null;
   };
   const current = await receipt();
-  if (current && (await confirmed(file, current))) return;
+  if (current && (await confirmed(file, current))) return before;
   await merge();
   if (!before) return;
   // A verified index repair can modify work. Check a fresh snapshot
@@ -54,11 +54,12 @@ export async function mergeGeneration({ root, baseline, work, sqlite }, merge) {
     if (!before || (await generation(work)) !== before) throw new Error('Codex work changed during merge. Retaining the fork.');
   }
   const result = await receipt();
-  if (!result) return;
+  if (!result) return before;
   const temp = path.join(root, '.receipt-' + randomUUID());
   try {
     await fs.writeFile(temp, result, { flag: 'wx', mode: 0o600, flush: true });
     await fs.rename(temp, file);
+    return before;
   } finally {
     await fs.rm(temp, { force: true });
   }

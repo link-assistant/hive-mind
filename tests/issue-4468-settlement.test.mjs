@@ -65,3 +65,21 @@ test('successful return with quarantined history keeps originals for review', as
   const result = await reconcile(['--apply', sessionId], { homeDir, runnerProvider: async () => assert.fail('must not retry quarantine') });
   assert.equal(result.after[0].status, 'quarantined');
 });
+
+test('a last write during the mount recheck invalidates retirement even if the writer disappeared', async t => {
+  const { sqlite, work } = await setup(t);
+  let checks = 0;
+  const verifyWriter = async () => {
+    if (++checks === 2) {
+      const late = new DatabaseSync(join(work, 'facts_1.sqlite'));
+      late.exec("INSERT INTO facts VALUES('during')");
+      late.close();
+    }
+    return true;
+  };
+  await assert.rejects(mergeTaskDatabases({ sqlite, sessionId, verifyWriter }), /work changed before final cleanup/);
+  assert.equal(await mergeTaskDatabases({ sqlite, sessionId, verifyWriter }), true);
+  const shared = new DatabaseSync(join(sqlite, 'facts_1.sqlite'), { readOnly: true });
+  t.after(() => shared.close());
+  assert.equal(shared.prepare('SELECT count(*) AS n FROM facts').get().n, 2);
+});

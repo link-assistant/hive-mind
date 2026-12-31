@@ -1,7 +1,7 @@
 import { writeEvidence } from '../recovery/evidence-file.mjs';
 import { databaseCapacity, allocate } from './capacity.mjs';
 import { historyDiagnosis, startupCode } from '../lib/cli/tasks/launch-failure.mjs';
-import { mergeGeneration } from './maintenance/generation.mjs';
+import { generation, mergeGeneration } from './maintenance/generation.mjs';
 import { settle } from './settlement.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -69,7 +69,7 @@ export async function mergeTaskDatabases({ sqlite, sessionId, retain = false, de
         if (verifyWriter && !(await verifyWriter(fork))) throw new Error('Codex fork ownership changed while waiting for the history lock.');
         await databaseCapacity(sqlite, work);
         outcome = 'unchanged';
-        await mergeGeneration({ root, baseline, work, sqlite }, async () => {
+        const merged = await mergeGeneration({ root, baseline, work, sqlite }, async () => {
           outcome = 'merged';
           databases = await runMaintenance({ operation: 'merge', sqlite, root, baseline, work, sessionId, verbose }, lockFd, warn, { signal });
         });
@@ -95,6 +95,7 @@ export async function mergeTaskDatabases({ sqlite, sessionId, retain = false, de
             const current = await exists();
             if (current?.dev !== fork.dev || current.ino !== fork.ino) throw new Error('Codex fork replaced before final cleanup.');
             await assertCurrent();
+            if (!merged || (await generation(work)) !== merged) throw new Error('Codex work changed before final cleanup. Retaining the fork.');
             await writeEvidence(path.join(sqlite, '.maintenance', 'settled'), sessionId + '.json', { sessionId, outcome, dev: fork.dev, ino: fork.ino, verifiedAt: Date.now() });
             await remove();
           }

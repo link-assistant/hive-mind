@@ -1652,9 +1652,9 @@
     "test": "tests/hive-manager-archive-4108.test.mjs"
   },
   "src/hive-manager/audit-config.mjs": {
-    "digest": "a06f2da09a6069da7d2821a5",
-    "reason": "A version lookup or staged Codex verification failure cannot substitute an empty or mismatched manifest. Warn with sanitized detail and let requireClean validate the installed baseline. Quarantine is opt-in and failed verification exits nonzero. After a refused global audit, independent read-only tool checks explain the refusal with safe diagnostics. They never authorize repairs or admission.",
-    "test": "tests/issue-4461-preflight.test.mjs"
+    "digest": "e209a4510b08992b642879f4",
+    "reason": "A version lookup or staged Codex verification failure cannot substitute an empty or mismatched manifest. Warn with sanitized detail and let requireClean validate the installed baseline. Quarantine is opt-in and failed verification exits nonzero. After a refused global audit, independent read-only tool checks explain the refusal with safe diagnostics. They never authorize repairs or admission. #4468 Only move an owned zero-byte Gemini input and never overwrite a replacement or an earlier backup.",
+    "test": "tests/issue-4468-config.test.mjs"
   },
   "src/hive-manager/auto-fix/index.mjs": {
     "digest": "be58ad7da78c4118dbf727c3",
@@ -1710,6 +1710,11 @@
     "digest": "16ac426d41c59bbe48847292",
     "reason": "Read the bundled command as a literal heredoc for macOS Bash 3.2, tolerating EOF with no NUL. Keep host snapshots distinct from Docker storage and local fallbacks. Missing samples cannot establish admission on another filesystem. Allow preservation of stopped exit-zero tasks. Retain generation, archive, checkpoint and execution checks before explicit removal. Automatic rollback requires the unique trial ID in the locked rollout journal. A stale or lost reply cannot undo an operator update. Manual rollback still accepts earlier journals. #4468 Reject stale, public or untrusted host readings. Preserve independent capacity and report missing counters.",
     "test": "tests/issue-4468-metrics.test.mjs"
+  },
+  "src/hive-manager/empty-gemini.mjs": {
+    "digest": "176d3dd28a6f01479e7386be",
+    "reason": " #4468 Only move an owned zero-byte Gemini input and never overwrite a replacement or an earlier backup.",
+    "test": "tests/issue-4468-config.test.mjs"
   },
   "src/hive-manager/host-report.mjs": {
     "digest": "801c17daa22a44423d80545d",

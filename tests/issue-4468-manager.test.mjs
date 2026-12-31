@@ -226,3 +226,65 @@ test('lost summary acknowledgements survive restart, preserving distinct /fix pa
   await publish();
   assert.equal(writes, 3);
 });
+
+test('manager restart checks the saved Docker generation and concurrent stop before dispatch', async t => {
+  const { managerExecution, resumeGeneration } = await import('../src/recovery/manager-resume.mjs');
+  const { requestLaunchStop } = await import('../src/lib/sessions/stop-request.mjs');
+  const root = await mkdtemp(join(tmpdir(), 'restart-'));
+  const previous = process.env.HIVE_MIND_STATE_DIR;
+  process.env.HIVE_MIND_STATE_DIR = root;
+  t.after(async () => {
+    if (previous === undefined) delete process.env.HIVE_MIND_STATE_DIR;
+    else process.env.HIVE_MIND_STATE_DIR = previous;
+    await rm(root, { recursive: true, force: true });
+  });
+  const execution = randomUUID();
+  const identity = { execution, name: 'original', containerId: 'e'.repeat(64), started: new Date(5000).toISOString(), state: 'exited' };
+  const session = { sessionId: 'original', executionUuid: execution, isolationBackend: 'docker', observedContainerId: identity.containerId, retainedForResume: true };
+  const save = fields => writeFile(join(root, 'sessions.json'), JSON.stringify({ version: 1, sessions: { original: { ...session, ...fields } } }));
+  let launches = 0;
+  const restart = probe =>
+    resumeGeneration(
+      { execution, manager: true },
+      () => {
+        launches++;
+        return { success: true };
+      },
+      { root, probe }
+    );
+  await save({});
+  assert.equal(await managerExecution('original'), execution);
+  assert.equal(await managerExecution(execution), execution);
+  await assert.rejects(
+    restart(async () => null),
+    /identity/
+  );
+  await assert.rejects(
+    restart(async () => ({ ...identity, containerId: 'f'.repeat(64) })),
+    /identity/
+  );
+  for (const flags of [{ stopPending: {} }, { stopRequestedByUser: true }, { pausedBy: 'admin' }, { explicitResumePending: {} }]) {
+    await save(flags);
+    await assert.rejects(
+      restart(async () => identity),
+      /held/
+    );
+  }
+  await save({});
+  let probes = 0;
+  await assert.rejects(
+    restart(async () => {
+      if (++probes === 2) await requestLaunchStop('original', true);
+      return identity;
+    }),
+    /stop/
+  );
+  assert.equal(launches, 0);
+  await rm(join(root, 'stop-original.json'));
+  await save({ isolationBackend: 'tmux', observedContainerId: undefined });
+  await restart(async () => null);
+  assert.equal(launches, 1);
+  await save({});
+  await restart(async () => ({ ...identity, started: new Date(10000).toISOString() }));
+  assert.equal(launches, 2);
+});

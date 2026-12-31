@@ -6400,8 +6400,8 @@
     "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/pressure/command.mjs": {
-    "digest": "2148e92f037fb36ceaed90b7",
-    "reason": " #4468 Claim each verified Docker generation once across manager and monitor. Recheck identity and preserve unknown launch receipts.",
+    "digest": "ebedb7583e1f718d71f4d193",
+    "reason": " #4468 Resolve saved aliases before admission. Require matching retained Docker identity, verify generation and stop requests before dispatch and preserve a positively identified terminal backend.",
     "test": "tests/issue-4468-manager.test.mjs"
   },
   "src/pressure/docker.mjs": {
@@ -6470,8 +6470,8 @@
     "test": "tests/issue-3530-identity.test.mjs"
   },
   "src/recovery/manager-resume.mjs": {
-    "digest": "332280e0593b56176c7f0b6a",
-    "reason": " #4468 Claim each verified Docker generation once across manager and monitor. Recheck identity and preserve unknown launch receipts.",
+    "digest": "f48288aabf78e282e16aa09f",
+    "reason": " #4468 Resolve saved aliases before admission. Require matching retained Docker identity, verify generation and stop requests before dispatch and preserve a positively identified terminal backend.",
     "test": "tests/issue-4468-manager.test.mjs"
   },
   "src/recovery/oom.mjs": {

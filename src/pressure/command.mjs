@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { resumeGeneration } from '../recovery/manager-resume.mjs';
+import { managerExecution, resumeGeneration } from '../recovery/manager-resume.mjs';
 import { once } from 'node:events';
 import { settlementHealth } from '../codex-state/settlement.mjs';
 import { describe, readState, saveState, withCapacity } from './state.mjs';
@@ -31,6 +31,7 @@ if (['hold', 'release', 'inspect', 'status', 'plan', 'dry-run', 'verify'].includ
       console.error('Supervised recovery skips the stable window and recovery floor. Verify the physical host independently.');
       console.error(describe(await readState('current'), true));
     }
+    if (action === 'resume' && args.length) args[0] = await managerExecution(args[0]);
     const dispatch = action === 'resume' ? () => resumeGeneration({ execution: args[0], manager: true }, run) : run;
     await withCapacity({ recovery: true, supervised, execution: action === 'resume' ? args[0] : undefined }, dispatch);
   }

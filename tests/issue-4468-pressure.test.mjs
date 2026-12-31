@@ -288,3 +288,77 @@ test('ordinary arrivals and SQLite copies preserve the recovery reserve while a 
   await plan(21.1, false);
   assert.equal(await barrier(), null);
 });
+
+test('handover retains the growing writer across a cached layer sample, without transferring it to a replacement', async () => {
+  const records = {};
+  let at = 60000,
+    free = 40.4;
+  const sessionInfo = { executionUuid: 'original', isolationBackend: 'docker', observedContainerId: 'a'.repeat(64), containerFilesystemLastObservedAt: new Date(at).toISOString(), containerFilesystemLastBytes: GB };
+  const start = () => {
+    const boot = at;
+    return controller({
+      signal: new AbortController().signal,
+      clock: () => at - boot,
+      now: () => at,
+      sessions: () => [{ sessionName: 'writer', sessionInfo }],
+      stats: async () => new Map(),
+      collect: async () => ({ host: 'original', rows: [{ ...row(free), at }], gaps: [] }),
+      read: async name => records[name],
+      save: async (name, value) => {
+        records[name] = JSON.parse(JSON.stringify(value));
+      },
+      pause: async () => ({ success: true }),
+    });
+  };
+  const tick = start();
+  await tick();
+  at += 5000;
+  free -= 0.25;
+  sessionInfo.containerFilesystemLastBytes += GB / 4;
+  sessionInfo.containerFilesystemLastObservedAt = new Date(at).toISOString();
+  await tick();
+  assert.equal(records.current.demand[0].growth.host, 3 * GB);
+  const snapshot = records.current;
+  at += 5000;
+  free -= 0.25;
+  const restored = await start()();
+  assert.deepEqual(restored.pause, ['writer']);
+  assert.equal(restored.demand[0].growth.host, 3 * GB);
+  for (const field of ['observedContainerId', 'executionUuid']) {
+    records.current = snapshot;
+    const previous = sessionInfo[field];
+    sessionInfo[field] = 'b'.repeat(64);
+    assert.deepEqual((await start()()).pause, []);
+    sessionInfo[field] = previous;
+  }
+});
+
+test('a missing RAM counter stays unknown and cannot extend the life of a recovery estimate', async () => {
+  let at = now,
+    bytes = GB;
+  const records = {};
+  const id = 'c'.repeat(64);
+  const tick = controller({
+    clock: () => at,
+    now: () => at,
+    sessions: () => [{ sessionName: 'ram', sessionInfo: { executionUuid: 'active', isolationBackend: 'docker', observedContainerId: id } }],
+    stats: async () => new Map([[id, bytes]]),
+    collect: async () => ({ host: 'original', rows: [{ ...row(32), kind: 'memory', at }], gaps: [] }),
+    read: async name => records[name],
+    save: async (name, value) => {
+      records[name] = JSON.parse(JSON.stringify(value));
+    },
+  });
+  await tick();
+  at += 5000;
+  bytes += GB / 4;
+  assert.equal((await tick()).demand[0].growth.host, 3 * GB);
+  bytes = undefined;
+  at += 5000;
+  const missing = (await tick()).demand[0];
+  assert.equal(missing.growth.host, 3 * GB);
+  assert.equal(missing.measured.host, now + 5000);
+  assert.equal(missing.counters.ram, undefined);
+  at += 595000;
+  assert.equal((await tick()).demand[0].growth.host, undefined);
+});

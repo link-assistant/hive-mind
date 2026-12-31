@@ -56,13 +56,41 @@ export function historyWindow() {
   const series = new Map();
   const active = new Set();
   return {
-    add(id, time, bytes, direction = 1) {
+    add(id, time, bytes, direction = 1, stamp) {
       active.add(id);
       const samples = series.get(id) || [];
-      if (!samples.length || samples.at(-1).time < time) samples.push({ time, bytes });
+      const last = samples.at(-1);
+      if (last && stamp !== undefined) {
+        // A cached layer has the same source timestamp even if clock
+        // translation shifts by a fraction of a millisecond.
+        if (stamp === last.stamp && bytes === last.bytes) return trend(samples);
+        if (stamp <= last.stamp || bytes < last.bytes || time <= last.time || time - last.time > 360000) samples.length = 0;
+      }
+      if (!samples.length || samples.at(-1).time < time) samples.push({ time, bytes, stamp });
       while (samples.length > 120 || samples[0].time < time - 600000) samples.shift();
       series.set(id, samples);
       return trend(samples, 'bytes', direction);
+    },
+    // Keep a baseline and the last interval per counter, without writing
+    // a full ten-minute series for every worker on every tick.
+    counter(task, name, bytes, observed) {
+      if (!Number.isSafeInteger(bytes) || bytes < 0) return {};
+      const { execution, containerId, prior, counters, at, time } = task;
+      const id = JSON.stringify([execution, containerId, name]);
+      if (!series.has(id) && prior && at >= prior.at && at - prior.at <= 15000) {
+        const saved = prior.counters?.[name];
+        if (Array.isArray(saved) && saved.length <= 3) {
+          for (const pair of saved) {
+            if (!Array.isArray(pair)) continue;
+            const [stamp, value] = pair;
+            if (Number.isSafeInteger(stamp) && stamp <= prior.at && stamp <= observed && at - stamp <= 600000 && Number.isSafeInteger(value) && value >= 0) this.add(id, time - (at - stamp), value, 1, stamp);
+          }
+        }
+      }
+      const result = this.add(id, time - (at - observed), bytes, 1, observed);
+      const samples = series.get(id);
+      counters[name] = [...new Set([samples[0], ...samples.slice(-2)])].map(sample => [sample.stamp, sample.bytes]);
+      return samples.length > 1 ? result : {};
     },
     // Only transfer recent capacity samples. Monotonic clocks have different
     // origins across processes, so translate elapsed time at the handover.
@@ -119,15 +147,19 @@ export function controller({ sessions, pause, unpause, signal, collect = measure
     previousHost = host;
     previous = time;
     for (const row of rows) Object.assign(row, history.add(host + ':' + row.id, time - (at - row.at), row.free, -1));
+    const countersByTask = new Map();
     const tasks = tracked.map(({ sessionName: id, sessionInfo: info }) => {
       const containerId = info.observedContainerId;
       const execution = info.executionUuid;
       const prior = journal.findLast(item => item.execution === execution && item.containerId === containerId && item.host === host);
       const automatic = info.paused && info.pausedBy === 'capacity' && prior?.action === 'pause' && prior.outcome === 'confirmed';
       const layerAt = Date.parse(info.containerFilesystemLastObservedAt);
-      const disk = Number.isFinite(layerAt) && layerAt <= at && at - layerAt <= 360000 ? history.add(containerId + ':disk', time - (at - layerAt), info.containerFilesystemLastBytes) : {};
-      const files = (allocated.get(containerId) || []).map(file => ({ ...file, ...history.add(containerId + ':' + file.role + ':' + file.dev, time, file.bytes) }));
-      const memory = history.add(containerId + ':ram', time, usage.get(containerId));
+      const last = priorState?.host === host ? priorState.demand?.find(item => item.execution === execution && item.containerId === containerId && item.host === host) : null;
+      const task = { execution, containerId, prior: last, at, time, counters: {} };
+      countersByTask.set(execution, task.counters);
+      const disk = Number.isFinite(layerAt) && layerAt <= at && at - layerAt <= 360000 ? history.counter(task, 'disk', info.containerFilesystemLastBytes, layerAt) : {};
+      const files = (allocated.get(containerId) || []).map(file => ({ ...file, ...history.counter(task, file.role + ':' + file.dev, file.bytes, at) }));
+      const memory = history.counter(task, 'ram', usage.get(containerId), at);
       const growth = {},
         peak = {};
       for (const row of rows) {
@@ -148,15 +180,22 @@ export function controller({ sessions, pause, unpause, signal, collect = measure
     else stableSince ??= time;
     for (const { execution, containerId, growth, peak, paused } of tasks) {
       if (!containerId || paused) continue;
+      // Preserve recent estimates for recovery without crediting unobserved
+      // writers with pressure relief or refreshing stale evidence.
       const last = demand.find(item => item.execution === execution && item.containerId === containerId && item.host === host);
-      if (last && at - last.at < 600000) {
-        for (const row of rows) {
-          growth[row.id] ??= last.growth[row.id];
-          peak[row.id] ??= last.peak[row.id];
+      const measured = {};
+      const retained = { growth: { ...growth }, peak: { ...peak } };
+      for (const { id } of rows) {
+        const stamp = last?.measured?.[id] ?? last?.at;
+        if (growth[id] != null) measured[id] = at;
+        else if (stamp <= at && at - stamp < 600000 && last.growth[id] != null) {
+          measured[id] = stamp;
+          retained.growth[id] = last.growth[id];
+          retained.peak[id] = last.peak[id];
         }
       }
       demand = demand.filter(item => item.execution !== execution);
-      demand.push({ execution, containerId, host, at, growth, peak });
+      demand.push({ execution, containerId, host, at, ...retained, measured, counters: countersByTask.get(execution) });
     }
     demand = demand.slice(-128);
     const recovery = recoveryOrder(

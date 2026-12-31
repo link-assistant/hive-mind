@@ -6,6 +6,9 @@ import { defaultModels } from '../src/models/catalog.mjs';
 import { protocols } from '../src/lib/telegram/state/adapters.mjs';
 
 export const requiredCases = [
+  'a permanent verification denial parks the operation without assuming the write failed',
+  'cancellation during a write preserves an uncertain effect until verified',
+  ...['github.com', 'gitlab.com', 'bitbucket.org'].map(host => host + ' keeps a lost task issue result uncertain after permanent verification denial'),
   'only the exact opening task card or its actual formatting fallback can own later edits',
   'the first queued card cannot split on either long text or the formatting warning',
   ...['solve', 'fix'].map(command => command + ' progress uses one verified business card even for a long info block'),

@@ -218,6 +218,9 @@ test('verify after a crash between acceptance and local commit, resume only abse
   now += 90000;
   queue = open();
   t.after(() => db.close());
+  assert.equal(queue.outcome(row).phase, 'claim');
+  assert.equal(queue.outcome(row).effect, 'unknown');
+  assert.equal(queue.outcome(row).next, 'verify');
   failProbe = true;
   await queue.run(row, adapter);
   assert.equal(queue.get(row).status, 'verify');
@@ -350,6 +353,10 @@ test('a restart preserves the original write fault, the verification fault and t
   now += 60000;
   assert.equal(await queue.run(key, { verify: () => ({ status: 'confirmed', receipt: 41 }) }), 'confirmed');
   assert.equal(queue.failures(key).original.message, original.message);
+  assert.equal(queue.outcome(key).phase, 'verify');
+  assert.equal(queue.outcome(key).effect, 'confirmed');
+  assert.equal(queue.outcome(key).next, 'none');
+  assert.equal(queue.outcome(key).attempt, 3);
   db.exec('DELETE FROM network_operations');
   assert.equal(queue.failures(key), undefined);
 });
@@ -697,4 +704,76 @@ test('only the exact opening task card or its actual formatting fallback can own
   assert.equal((await beginTaskProgress(ctx, '*Starting*')).message_id, 19);
   assert.equal(bound, 1);
   assert.equal(calls, 3);
+});
+
+test('a permanent verification denial parks the operation without assuming the write failed', async t => {
+  const path = join(folder(t), 'verify-denial.sqlite');
+  let now = 100000;
+  const open = () => {
+    const db = new DatabaseSync(path);
+    return { db, queue: createOperations({ db, transaction: work => work(), now: () => now, attemptMs: 5000 }) };
+  };
+  const key = { service: 'bot-api', owner: 7, operation: 'result-52', part: 0 };
+  const first = open();
+  t.after(() => {
+    if (first.db.isOpen) first.db.close();
+  });
+  for (const status of [401, 403, 407]) {
+    const row = { ...key, operation: 'result-' + status };
+    first.queue.enqueue({ ...row, intent: { text: 'private body' } });
+    const result = await first.queue.run(row, {
+      apply: () => ({ token: 'private receipt' }),
+      verify: () => {
+        throw Object.assign(new Error('denied'), { response: { status } });
+      },
+    });
+    assert.equal(result, 'blocked');
+    const record = first.queue.outcome(row);
+    assert.equal(record.provider, 'bot-api');
+    assert.equal(record.phase, 'receipt');
+    assert.equal(record.effect, 'unknown');
+    assert.equal(record.retryable, false);
+    assert.equal(record.deadline, now + 5000);
+    assert.equal(record.attempt, 1);
+    assert.equal(record.next, 'inspect');
+    assert.equal(record.status, 'blocked');
+    assert.doesNotMatch(JSON.stringify(record), /private/);
+  }
+  first.db.close();
+  now += 86400000;
+  const { db, queue } = open();
+  t.after(() => db.close());
+  assert.equal(queue.wake('bot-api', 7), 0);
+  assert.deepEqual(queue.due('bot-api', 7), []);
+  assert.equal(queue.outcome({ ...key, operation: 'result-403' }).cause, 'permission');
+  db.exec('DELETE FROM network_operations');
+  assert.equal(queue.outcome({ ...key, operation: 'result-403' }), undefined);
+});
+
+test('cancellation during a write preserves an uncertain effect until verified', async t => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  const queue = createOperations({ db, transaction: work => work() });
+  const row = { service: 'telegram', owner: 3, operation: 'pending', part: 0 };
+  queue.enqueue({ ...row, intent: {} });
+  const controller = new globalThis.AbortController();
+  const status = await queue.run(
+    row,
+    {
+      apply() {
+        assert.equal(queue.outcome(row).phase, 'claim');
+        controller.abort();
+        throw controller.signal.reason;
+      },
+    },
+    controller.signal
+  );
+  assert.equal(status, 'verify');
+  assert.equal(queue.outcome(row).effect, 'unknown');
+  assert.equal(queue.outcome(row).cancellation, 'parent');
+  assert.equal(queue.outcome(row).next, 'verify');
+  assert.equal(queue.cancel(row), true);
+  assert.equal(queue.outcome(row).cancellation, 'operator');
+  assert.equal(queue.outcome(row).effect, 'unknown');
+  assert.equal(queue.outcome(row).retryable, false);
 });

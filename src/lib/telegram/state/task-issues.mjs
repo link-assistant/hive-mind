@@ -28,6 +28,12 @@ export function taskIssues({ db, transaction, now, issueProvider = getProvider, 
       }
       if (!['confirmed', 'blocked'].includes(row.status)) return;
       const url = JSON.parse(row.receipt)?.url;
+      if (row.status === 'blocked' && operations.outcome(row)?.effect === 'unknown') {
+        // Retain the private marker for reconciliation. Denial on the
+        // read-back cannot establish that the original create was rejected.
+        results.issueResult(row.owner, row.operation, 'Could not verify issue creation (' + row.reason + '). The issue may already exist. Check the repository before retrying.');
+        return;
+      }
       const text = url ? 'Created issue:\n' + url + '\n\nReply to this message with /solve to start a solution.' : 'Issue creation stopped (' + row.reason + '). Check the repository before retrying.';
       results.issueResult(row.owner, row.operation, text);
       db.prepare("UPDATE network_operations SET intent='null' WHERE service=? AND owner=? AND operation=?").run(service, row.owner, row.operation);

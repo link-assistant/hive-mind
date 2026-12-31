@@ -880,6 +880,42 @@ for (const [host, repo, path] of [
     assert.equal(delivered[0][1].reply_to_message_id, 72);
     assert.equal(second.health().recent[0].delivery, 'delivered');
   });
+  test(host + ' keeps a lost task issue result uncertain after permanent verification denial', async t => {
+    const state = await fixture(t);
+    const url = 'https://' + host + '/' + repo;
+    const request = update(72, '/task ' + url + '\nRestore connection');
+    state.store.capture(10, [request]);
+    const intake = state.store.begin(10, request);
+    assert.ok(intake.claim());
+    let creates = 0,
+      probes = 0;
+    await intake.createIssue({ repository: { url }, title: 'Restore connection', body: 'Restore connection' }, async () => {
+      creates++;
+      throw Object.assign(new Error('lost after dispatch'), { code: 'ECONNRESET' });
+    });
+    const options = {
+      issueProvider: () => ({
+        listIssues() {
+          probes++;
+          throw Object.assign(new Error('denied'), { response: { status: 403 } });
+        },
+      }),
+    };
+    const replies = [];
+    for (let i = 0; i < 2; i++) {
+      const reader = await state.open(options);
+      state.time += 180000;
+      await reader.deliver(10, async (method, payload) => {
+        replies.push(payload.text);
+        return { ...receiptText(payload), chat: request.message.chat, message_id: 90, reply_to_message: request.message };
+      });
+      assert.deepEqual(reader.due(10), []);
+    }
+    assert.equal(creates, 1);
+    assert.equal(probes, 1);
+    assert.equal(replies.length, 1);
+    assert.match(replies[0], /could not verify.*permission.*may already exist/i);
+  });
 }
 
 test('the authorized task handler commits the created issue and edits its verified progress card once', async t => {

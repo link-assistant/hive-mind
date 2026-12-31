@@ -41,7 +41,10 @@ export async function boundedProbe(operation, run, signal, session) {
     signal.addEventListener('abort', abort, { once: true });
   });
   try {
-    const result = await Promise.race([run(), cancelled]);
+    // A synchronous adapter can abort and then throw before race attaches
+    // its handlers. Capture that throw without deferring the actual call.
+    const work = new Promise(resolve => resolve(run()));
+    const result = await Promise.race([work, cancelled]);
     signal.throwIfAborted();
     finish();
     return result;

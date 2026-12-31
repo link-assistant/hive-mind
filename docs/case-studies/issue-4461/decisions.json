@@ -722,8 +722,8 @@
     "test": "tests/github/retry-shell-3552.test.mjs"
   },
   "scripts/check-lifecycle-cases.mjs": {
-    "digest": "760e30cc3540ede51c040d27",
-    "reason": "Require one passing TAP record per lifecycle, tool, host, transport and fix checkpoint. A missing log, failed case, directive or duplicate cannot prove recovery. Require explicit admission, live progress, completion, stale receipt and cancellation cases. Include contradictory receipts for each account adapter and the direct reminder path in the enforced TAP cases. Enforce opening-card verification independently of later edits.",
+    "digest": "cfa9da1c37046205e60656d5",
+    "reason": "Require one passing TAP record per lifecycle, tool, host, transport and fix checkpoint. A missing log, failed case, directive or duplicate cannot prove recovery. Require explicit admission, live progress, completion, stale receipt and cancellation cases. Include contradictory receipts for each account adapter and the direct reminder path in the enforced TAP cases. Enforce opening-card verification independently of later edits. Require denied verification on each host and cancellation during dispatch.",
     "test": "tests/issue-4461-inventory.test.mjs"
   },
   "scripts/check-mjs-syntax.sh": {
@@ -4873,9 +4873,9 @@
     "test": "tests/issue-4461-thinking.test.mjs"
   },
   "src/lib/network/operations.mjs": {
-    "digest": "2c83dcab567231e988fa93e7",
-    "reason": "Limit paced destinations before acquiring the service slot. The existing attempt deadline, lease check and verification still fence the write.",
-    "test": "tests/issue-4452-traffic.test.mjs"
+    "digest": "38d677dd7b7617503b8cf7b8",
+    "reason": "Limit paced destinations before acquiring the service slot. The existing attempt deadline, lease check and verification still fence the write. Persist only the latest bounded operation summary alongside the first and latest errors. A denied read-back stops retries with the original effect unknown until independent evidence is available.",
+    "test": "tests/issue-4452-recovery.test.mjs"
   },
   "src/lib/network/policy.mjs": {
     "digest": "a9a94d4cda4aaaece5d615bb",
@@ -5274,9 +5274,9 @@
     "test": "tests/issue-4461-use-m.test.mjs"
   },
   "src/lib/runtime/probe-deadline.mjs": {
-    "digest": "dcd99ea0b326a03bf48e8ba0",
-    "reason": "The bot records bounded observations separately from command effects. Aborted observers remove listeners, late replies cannot settle them twice and no timeout replays a mutation. Persist known operation labels so the manager can identify delivery failures. The probes-4446 tests also cover hangs, cancellations and late settlement.",
-    "test": "tests/issue-4461-probe-evidence.test.mjs"
+    "digest": "9b24c73228e58697dd1ea595",
+    "reason": "The bot records bounded observations separately from command effects. Aborted observers remove listeners, late replies cannot settle them twice and no timeout replays a mutation. Persist known operation labels so the manager can identify delivery failures. The probes-4446 tests also cover hangs, cancellations and late settlement. An abort followed by a synchronous throw must settle both observers.",
+    "test": "tests/issue-4452-recovery.test.mjs"
   },
   "src/lib/runtime/process-debug.mjs": {
     "digest": "c8d25fef1718faed2c126120",
@@ -6084,8 +6084,8 @@
     "test": "tests/test-issue-4143-state-recovery.test.mjs"
   },
   "src/lib/telegram/state/task-issues.mjs": {
-    "digest": "0b06a190cf2282fe8dab96d2",
-    "reason": "Only the authorized handler can retry a proved unsent creation with the same marker. A contradictory response, ambiguous write or missing native identity leaves verification pending. One matching remote title, body with marker and repository URL resolves the operation after restart. Legacy injected callbacks can acknowledge with the number and URL alone.",
+    "digest": "59d46ecb6d5e6e4c45e6dc3a",
+    "reason": "Only the authorized handler can retry a proved unsent creation with the same marker. A contradictory response, ambiguous write or missing native identity leaves verification pending. One matching remote title, body with marker and repository URL resolves the operation after restart. Legacy injected callbacks can acknowledge with the number and URL alone. When an independent lookup is denied, preserve the marker, stop retries and warn the user that creation may already have succeeded.",
     "test": "tests/issue-4452-traffic.test.mjs"
   },
   "src/lib/telegram/state/uploads.mjs": {

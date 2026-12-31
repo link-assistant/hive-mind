@@ -11,7 +11,7 @@ The acceptance ledger includes the following existing tables by reference. Each 
 
 ## Candidate observations
 
-Revision f1300a7ea4ecde8128ab46aa5fc163710cb11218 on Linux, Node 26.15.1, shared memory limit 2,079,809,536 bytes, no accessible Docker daemon. From the repository root in Bash the focused run took 31.399 seconds with 119 passes and zero skips.
+Revision 83c23cf92379a2861152d4d4b812db45a4d38211 on Linux, Node 26.15.1, shared memory limit 2,079,809,536 bytes, no accessible Docker daemon. From the repository root in Bash the focused run took 31.672 seconds with 122 passes and zero skips.
 
 ```sh
 node --test --test-concurrency=1 tests/{issue-4468-*,issue-4466-*,issue-4461-merge-notice,issue-4461-dependencies,source-shards-4466,log-evidence-4466,issue-4452-inventory,issue-4441-preview,issue-2498-merged-pr-recovery,issue-2498-oom-false-positive,hive-manager-4110}.test.mjs
@@ -56,6 +56,8 @@ At sample points the parent retained zero active child processes and zero exit l
 - In the issue-4356-codex-sqlite contention test four live records remain separate from two waiting for the shared database. An interruption edit to the original status was confirmed before releasing the lock. The controlled test took 287 ms in the first local run. The elapsed test duration includes setup and teardown. This is not the historical 21-minute wait or a measurement of provider latency. The terminal test rejects a receipt for a different message and checks a simulated 25 ms interval. The monitor records wait and hold timing per execution. Operator verification of the original chats, delayed completions, launcher ancestry and durable provider effects remains open.
 - The issue-4468-manager test covers independent manager and monitor requests for one generation, lost acknowledgement and a subsequent generation. The manager-4095 and manager-4110 fixtures cover administrator holds, recovery selection, original stop intent, stale receipts and launch eligibility. Fault injection found that recover-failed could bypass a hold and a supervised resume could ignore the selected task. Both now check the shared admission policy. The nine-interruption fixture ranks eligible work and waits for activity. A separate handover control preserves a same-host forecast and rejects a changed host, time reversal or stale samples. Combined replay on Docker Desktop and proof of wrapper and remote effects remain outstanding.
 - Quarantined history, changed WALs and outstanding backoff block automatic recovery. A repeated unchanged settlement no longer consumes the next sample. The host client rejects inconsistent capacity, clock and device readings. The same-device test preserves the tighter byte and inode restrictions.
+
+The focused SQLite run on 83c23cf92 passed 57 tests in 7.915 seconds. Run `node --test --test-concurrency=1 tests/{issue-4468-settlement,issue-4461-storage,issue-4356-codex-sqlite}.test.mjs`. The CLI used to report an applied pass for quarantined forks or unexplained disappearance. It now requires a recent receipt matching each original device and inode and lists unverified selections. A missing work directory remains visible. The retained-merge fixture permits the stopped owner by immutable ID, name, UUID and state while rejecting live aliases and replacements. The Docker inventory in this fixture is simulated.
 
 ## Oversized logs
 

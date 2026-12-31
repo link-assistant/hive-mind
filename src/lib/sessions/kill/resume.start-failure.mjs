@@ -31,7 +31,7 @@ import { readLastSessionIdFromLog } from '../resume.mjs';
  */
 export function detectFailedInPlaceStart({ sessionInfo = null, exitCode = null } = {}) {
   if (sessionInfo?.killRecoveryResumed !== true || sessionInfo?.killRecoveryInPlace !== true) return null;
-  if (sessionInfo?.stopRequestedByUser === true || sessionInfo?.killRecoverySessionId) return null;
+  if (sessionInfo?.stopPending || sessionInfo?.stopRequestedByUser === true || sessionInfo?.killRecoverySessionId) return null;
   return describeCommandStartFailure(exitCode);
 }
 

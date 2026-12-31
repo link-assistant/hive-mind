@@ -63,7 +63,7 @@ export async function planKillRecovery({ sessionInfo = {}, logPath = null, kille
   if (!shouldResumeKilledSession({ policy, killed })) {
     return { ...base, reason: killed ? 'policy-report' : 'not-killed' };
   }
-  if (sessionInfo?.stopRequestedByUser === true) {
+  if (sessionInfo?.stopPending || sessionInfo?.stopRequestedByUser === true) {
     // A `/stop` is a kill the operator asked for; restarting it would fight them.
     return { ...base, reason: 'stopped-by-user' };
   }

@@ -53,10 +53,14 @@ esac\n`,
       (await run(action, repo + '/pull/8')).map(record => record.uuid),
       [id(1)]
     );
-    assert.deepEqual(
-      (await run(action, repo + '/issues/9')).map(record => record.uuid),
-      [id(1)]
-    );
+    if (action === 'stop') {
+      await assert.rejects(run(action, repo + '/issues/9'), /No matching live/);
+    } else {
+      assert.deepEqual(
+        (await run(action, repo + '/issues/9')).map(record => record.uuid),
+        [id(1)]
+      );
+    }
     const records = await run(action, repo);
     assert.deepEqual(
       records.map(record => record.uuid),

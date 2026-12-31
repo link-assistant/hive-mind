@@ -3,12 +3,13 @@ import { execFile } from 'node:child_process';
 import { parseArgs, promisify } from 'node:util';
 import { sanitizeCredentialText } from '../../lib/logging/sanitize/credential-sanitization-core.mjs';
 import { taskUuidPattern } from '../../lib/cli/tasks/launch-failure.mjs';
-import { taskLink } from '../../lib/sessions/task-target.mjs';
+import { stopDockerExecution } from '../../lib/docker/isolation/stop.mjs';
+import { matchesStopLink, taskLink } from '../../lib/sessions/task-target.mjs';
 import { requestLaunchStop, stopGraceSeconds } from '../../lib/sessions/stop-request.mjs';
 import { outputTasks, selectTargets, trackedRecords } from './lib/targets.mjs';
 
 const run = promisify(execFile);
-const usage = 'Usage: hive-manager tasks status|stop SESSION_OR_EXECUTION_UUID_OR_TASK_URL [--collect] [--output-format json|text|links-notation] [--force | --stop-timeout SECONDS]\nA repository, issue or PR URL selects all matching tasks. Stop affects live tasks only.';
+const usage = 'Usage: hive-manager tasks status|stop SESSION_OR_EXECUTION_UUID_OR_TASK_URL [--collect] [--output-format json|text|links-notation] [--force | --stop-timeout SECONDS]\nA repository URL selects matching tasks. Ambiguous stops require an exact ID.';
 
 // start-command reports a cancelled pending recovery as successful without
 // delivering a signal. Accept one receipt for the requested execution only.
@@ -46,7 +47,7 @@ async function main() {
   const options = { timeout: (grace + 5) * 1000, killSignal: 'SIGKILL', maxBuffer: 8 * 1024 * 1024 };
   if (values.collect && action !== 'status') throw new Error(usage);
   const tasks = await trackedRecords({ report: values.collect });
-  const matches = selectTargets(tasks, target);
+  const matches = selectTargets(tasks, target).filter(task => !url || action !== 'stop' || url.type === 'repo' || matchesStopLink(target, task));
   if (values.collect) {
     if (!matches.length || (!url && matches.length !== 1)) throw new Error('Specify a tracked execution UUID.');
     const results = [];
@@ -61,7 +62,7 @@ async function main() {
     return process.stdout.write(stdout);
   }
   const selected = matches.filter(task => action === 'status' || ['executing', 'running', 'paused', 'launching', 'starting'].includes(task.status));
-  if (action === 'stop' && url && new Set(selected.map(task => task.operation || 'unknown')).size > 1) throw new Error('Multiple operations match. Specify a session or execution UUID.');
+  if (action === 'stop' && url && selected.length > 1 && (url.type !== 'repo' || new Set(selected.map(task => task.operation)).size > 1 || new Set(selected.map(task => task.stopRequester)).size > 1 || new Set(selected.map(task => task.url || task.command)).size < selected.length)) throw new Error('Multiple operations or tasks match. Specify a session or execution UUID.');
   if (!selected.length) throw new Error('No matching ' + (action === 'stop' ? 'live ' : '') + 'tasks.');
   const records = await Promise.all(
     selected.map(async task => {
@@ -79,7 +80,15 @@ async function main() {
           await requestLaunchStop(sessionId || sessionName || uuid, grace === 0, grace);
           return { ...result, stopPending: true };
         }
-        const backend = task.options?.isolated;
+        const backend = task.options?.isolated || task.isolation;
+        if (backend === 'docker') {
+          const intent = { executionUuid: uuid, container: sessionName || task.options?.sessionName || sessionId, containerId: task.processIds?.containerId || task.options?.containerId, stopAttempts: 0, force: !!values.force, timeoutSeconds: grace };
+          const save = () => requestLaunchStop(sessionId || sessionName || uuid, intent.force, grace, intent);
+          await save();
+          const receipt = await stopDockerExecution(intent, { current: () => true, save });
+          if (!receipt.exited) process.exitCode = 1;
+          return { ...result, ...receipt, stopPending: receipt.pending };
+        }
         const stopArgs = backend && backend !== 'docker' ? [values.force ? '--terminate' : '--stop', uuid] : ['--stop', uuid, ...args];
         const { stdout } = await run('$', stopArgs, options);
         return { ...result, stopPending: true, ...controlReceipt(stdout, stopArgs[0].slice(2), uuid, uuid) };

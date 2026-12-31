@@ -41,6 +41,7 @@ export async function trackedRecords({ report = false } = {}) {
     if (claimed.has(task.uuid) || (byId.has(task.uuid) && byId.get(task.uuid) !== task)) throw new Error('Multiple sessions match one execution.');
     claimed.add(task.uuid);
     task.sessionId = id;
+    Object.defineProperty(task, 'stopRequester', { value: info.requesterUserId });
     // For matching only. Keep private routing data out of serialized reports.
     if (report) onTracked({ ...info, executionUuid: task.uuid }, sessionName);
     task.sessionName ??= sessionName;

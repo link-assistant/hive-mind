@@ -48,6 +48,7 @@ import { getStartCommandVersion } from '../../cli/start-command-cli.mjs';
 export { applyDockerContainerResourceLimits };
 import { inspectDockerContainerState, killDockerContainer } from '../container-control.mjs';
 export { killDockerContainer };
+export { stopDockerExecution } from './stop.mjs';
 export { cancelDockerTaskStop, inspectDockerContainerState, markDockerTaskForStop, pauseDockerSession, unpauseDockerSession } from '../container-control.mjs';
 export { copyFromDockerContainer } from './docker-cp.mjs'; // Issue #2888
 import { checkDockerDiskSpace } from '../disk-space.mjs';

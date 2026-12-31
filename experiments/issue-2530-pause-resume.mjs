@@ -79,9 +79,12 @@ try {
   console.log(`Docker freeze, no task output and unfreeze verified for PID ${originalPid}.`);
 
   checked(await controls.pauseTrackedSession(name, { requestedBy: 'ci', reason: 'stop from paused' }));
-  await runner.markDockerTaskForStop(name);
+
   const stopped = checked(await controls.stopTrackedDockerSession(name, { requestedBy: 'ci' }));
-  assert.match(stopped.output, /\bstopTimeout 60\b/u);
+  assert.equal(stopped.delivered, true, stopped.warning);
+  assert.equal(stopped.exited, true, stopped.warning);
+  assert.ok(stopped.timings.grace >= 10000);
+  assert.equal(activeSessions.get(name).stopRequestedByUser, true);
   assert.equal(await runner.inspectDockerContainerState(name), 'exited');
   assert.equal(await docker(['inspect', '--format', '{{.State.ExitCode}}', name]), '143');
   assert.match(await log(), /^cleanup-complete$/m);

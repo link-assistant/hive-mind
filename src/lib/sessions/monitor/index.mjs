@@ -689,7 +689,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
     exitCode = state.exitCode;
     statusResult = state.statusResult;
     if (stillRunning && !state.deferred && !state.unverifiedRunning && !launchUnobserved && heartbeat(sessionInfo)) persistSessionSnapshot(sessionName, sessionInfo);
-    if (!stillRunning && !sessionInfo.stopRequestedByUser) {
+    if (!stillRunning && !sessionInfo.stopPending && !sessionInfo.stopRequestedByUser) {
       const observed = applyHostEvidence(sessionInfo, statusResult, exitCode);
       if (infrastructureCause(observed)) {
         statusResult = observed;
@@ -927,7 +927,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       try {
         const outcome = classifySessionOutcome({ exitCode: finalExitCode, status: resolvedStatus });
         const isResumableCommand = (sessionInfo?.command || 'solve') === 'solve';
-        if (outcome.killed && isResumableCommand && !sessionInfo?.stopRequestedByUser && !sessionInfo?.containerResourceLimitExceeded && pullRequestState?.merged !== true) {
+        if (outcome.killed && isResumableCommand && !sessionInfo?.stopPending && !sessionInfo?.stopRequestedByUser && !sessionInfo?.containerResourceLimitExceeded && pullRequestState?.merged !== true) {
           const logPath = statusResult?.logPath || sessionInfo?.logPath || null;
           // The id must be the AI TOOL's session id, not the isolation session
           //   id (sessionInfo.sessionId — wrong namespace for `solve --resume`).
@@ -1021,7 +1021,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       if (killReport.skippedReason) logEvent('session_kill_report_skipped', { sessionName, reason: killReport.skippedReason, exitCode: finalExitCode ?? null, status: resolvedStatus || null, mergedAt: pullRequestState?.mergedAt || null });
       // Launch before formatting so Telegram and GitHub name the same replacement (#2134).
       let killRecovery = { resumed: false, sessionId: null, attempt: 0, maxAttempts: 0 };
-      const canRecover = !sessionInfo.stopRequestedByUser && !killReport.stopped;
+      const canRecover = !sessionInfo.stopPending && !sessionInfo.stopRequestedByUser && !killReport.stopped;
       const shouldAttemptKillRecovery = canRecover && (killReport.killed || (killReport.oomEventOnly && killReport.childInterrupted)) && !killReport.deliberateStop && !sessionInfo?.containerResourceLimitExceeded;
       const previousRecovery = (sessionInfo.memoryToolAttempts || 0) + (sessionInfo.killRecoveryAttempts || 0) - (sessionInfo.killRecoverySessionId ? 1 : 0);
       const memory = killReport.infrastructure ? null : observeMemory(sessionInfo, statusResult, { logEvent, exitCode: finalExitCode, attach: argsIncludeAttachLogs(sessionInfo.args) && finalExitCode !== 0 });

@@ -42,7 +42,7 @@ const MB = 1024 * 1024;
 
 /** True when a kill-recovery session ended because solve refused to start for disk space. */
 export function isDiskRefusedRecovery({ sessionInfo, exitCode }) {
-  return Number(exitCode) === EXIT_CODE_INSUFFICIENT_DISK_SPACE && sessionInfo?.killRecoveryResumed === true && !sessionInfo?.stopRequestedByUser && !sessionInfo?.killRecoverySessionId;
+  return Number(exitCode) === EXIT_CODE_INSUFFICIENT_DISK_SPACE && sessionInfo?.killRecoveryResumed === true && !sessionInfo?.stopPending && !sessionInfo?.stopRequestedByUser && !sessionInfo?.killRecoverySessionId;
 }
 
 /** The free space (bytes) solve asks for: its `--min-disk-space`, in MB. */
@@ -89,7 +89,7 @@ export async function relaunchDiskRefusedRecovery({ sessionName, sessionInfo, ru
   const headroom = await waitForSnapshotDiskHeadroom({
     measure,
     requireKnown: true,
-    cancelled: () => sessionInfo.stopRequestedByUser,
+    cancelled: () => sessionInfo.stopPending || sessionInfo.stopRequestedByUser,
     onWaiting: async evaluation => {
       if (told) return;
       told = true;
@@ -100,7 +100,7 @@ export async function relaunchDiskRefusedRecovery({ sessionName, sessionInfo, ru
     ...(diskSleep ? { sleep: diskSleep } : {}),
     ...(diskNow ? { now: diskNow } : {}),
   });
-  if (sessionInfo.stopRequestedByUser) return giveUp('stopped-by-user', 'Recovery cancelled.');
+  if (sessionInfo.stopPending || sessionInfo.stopRequestedByUser) return giveUp('stopped-by-user', 'Recovery cancelled.');
   if (!headroom.ok) return giveUp('disk-still-full', `Disk space did not free up within ${Math.round(waitMs / 60000)} minutes (${formatGiB(headroom.evaluation.availableBytes)} free, ${formatGiB(required)} needed); the recovery session was not relaunched (issue #2888).`);
 
   // Only the planner may discount this failed launch. The live snapshot

@@ -529,8 +529,8 @@
     "test": "experiments/issue-4461/start-compat.sh"
   },
   "experiments/issue-4452-telegraf-replay.mjs": {
-    "digest": "9c077afafe2dc41dd3465990",
-    "reason": "Replay Telegraf middleware offline. Verify API effects through the client and reject duplicate delivery after recovery.",
+    "digest": "d40d58509b379a71013087ec",
+    "reason": "Replay Telegraf middleware offline. Verify API effects through the client and reject duplicate delivery after recovery. #4468 Advance only the chat pacing clock on simulated requests, preserving actual delivery, polling and cancellation deadlines.",
     "test": "tests/issue-4452-adapters.test.mjs"
   },
   "experiments/issue-4461/anygram/cutover.mjs": {

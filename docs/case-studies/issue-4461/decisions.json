@@ -461,9 +461,9 @@
     "test": "tests/issue-3785-image-gate-selection.test.mjs"
   },
   "experiments/issue-4200-docker-git-config.mjs": {
-    "digest": "5c05a00a87f1b370cbd2751b",
-    "reason": "Check writable Git configuration under Docker before starting the task. A failed copy cannot be acknowledged as ready. Require a digest for the newly built local image before any task is launched. Fail on missing or inconsistent stock scheduler evidence using disposable offline model turns. Create the worker-owned Codex home before child mounts so staging and readback run as the image user.",
-    "test": "tests/hive-manager-launch-4433.test.mjs"
+    "digest": "0d6b82ec0ea2fdeb82784156",
+    "reason": "Check writable Git configuration under Docker before starting the task. A failed copy cannot be acknowledged as ready. Require a digest for the newly built local image before any task is launched. Fail on missing or inconsistent stock scheduler evidence using disposable offline model turns. Create the worker-owned Codex home before child mounts so staging and readback run as the image user. Replace only the disposable tag and compare the new ID with the launched container.",
+    "test": "tests/issue-4461-task-controls.test.mjs"
   },
   "experiments/issue-4248/stock-codex.mjs": {
     "digest": "6319e0db16f3c936f7f72e3a",
@@ -3187,8 +3187,8 @@
     "test": "tests/issue-4461-task-controls.test.mjs"
   },
   "src/lib/cli/tasks/image-refresh.mjs": {
-    "digest": "d67b17381c81519f1158fd99",
-    "reason": "Docker image refresh is advisory. Inspect on every launch, identify a single matching repository digest or the local image ID, and expose sanitized failures or deployment drift. Only reuse verified pulls under unchanged policy, runner and deployment ID. Detached pulls can outlive the wait. The next launch retries after a failed refresh. Iterate optional registry aliases without a typed Docker template join. Missing aliases retain the local ID. The Docker smoke job also checks the installed client.",
+    "digest": "4696dae5d173a8548514f31c",
+    "reason": "Docker image refresh is advisory. Inspect on every launch, identify a single matching repository digest or the local image ID, and expose sanitized failures or deployment drift. Only reuse verified pulls under unchanged policy, runner and deployment ID. Detached pulls can outlive the wait. The next launch retries after a failed refresh. Iterate optional registry aliases without a typed Docker template join. Missing aliases retain the local ID. The Docker smoke job also checks the installed client. A locally replaced version tag is observable independently of whether a pull succeeded. Compare the inspected image IDs and retain pull policy.",
     "test": "tests/issue-4461-task-controls.test.mjs"
   },
   "src/lib/cli/tasks/launch-failure.mjs": {
@@ -3312,9 +3312,9 @@
     "test": "tests/issue-4461-docker.test.mjs"
   },
   "src/lib/docker/isolation/index.mjs": {
-    "digest": "cc4892d945d8ffdc68cdcf42",
-    "reason": "Keep failed resource updates fatal. Older launchers use existing tracking semantics. Shared IDs require collision-safe execution history. Container preparation checks the current grant and usable model token before assembling credentials. Reject stale credentials without falling back to native mounts. Carry cancellation through pre-launch preparation and report validated history contention separately from credential failures. Surface image refresh or inspection warnings even without verbose logging. Local launch stays available after registry failure. If the launcher masks Docker info failure before observing a container, diagnose the current server independently without relaunching or claiming the initial cause. Retire this branch with verified link-foundation/start#318 diagnostics. If hook publication fails, omit the unavailable mount, retain transport settings and emit one actionable warning without exposing host details. Covered by issue-4461-git-guard.test.mjs. Report lost or signalled stop helpers separately from explicit refusals and reject missing exit status.",
-    "test": "tests/issue-2530-pause-resume.test.mjs"
+    "digest": "6078889abb6961571261d16f",
+    "reason": "Keep failed resource updates fatal. Older launchers use existing tracking semantics. Shared IDs require collision-safe execution history. Container preparation checks the current grant and usable model token before assembling credentials. Reject stale credentials without falling back to native mounts. Carry cancellation through pre-launch preparation and report validated history contention separately from credential failures. Surface image refresh or inspection warnings even without verbose logging. Local launch stays available after registry failure. If the launcher masks Docker info failure before observing a container, diagnose the current server independently without relaunching or claiming the initial cause. Retire this branch with verified link-foundation/start#318 diagnostics. If hook publication fails, omit the unavailable mount, retain transport settings and emit one actionable warning without exposing host details. Covered by issue-4461-git-guard.test.mjs. Report lost or signalled stop helpers separately from explicit refusals and reject missing exit status. Surface a changed worker image even without verbose launch tracing.",
+    "test": "tests/issue-4461-task-controls.test.mjs"
   },
   "src/lib/docker/isolation/inventory.mjs": {
     "digest": "789a12b4d0cef4e7049e3e39",

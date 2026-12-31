@@ -105,7 +105,7 @@ export const shouldPullTaskImage = ({ image, env = process.env } = {}) => {
   if (policy === 'always') return { pull: true, reason: `${TASK_IMAGE_PULL_POLICY_ENV}=always` };
   if (!image) return { pull: false, reason: 'no image to refresh' };
   if (isMutableImageReference(image)) return { pull: true, reason: 'the tag is mutable and can drift from the registry' };
-  return { pull: false, reason: 'the reference is pinned and cannot drift' };
+  return { pull: false, reason: 'the reference is pinned, checking the local image' };
 };
 
 /** One line naming the image a task ran inside. */
@@ -198,7 +198,7 @@ export const refreshTaskImage = async ({ image, env = process.env, run = runDock
   const cached = refreshed.get(image);
   let decision = shouldPullTaskImage({ image, env });
   let inspected;
-  if (!force && cached && cached.policy === policy && cached.expectedImageId === expectedImageId && cached.run === run) {
+  if (!force && cached?.pulled && cached.policy === policy && cached.expectedImageId === expectedImageId && cached.run === run) {
     inspected = await inspectTaskImage({ image, run });
     if (inspected.imageId === cached.imageId && inspected.digest === cached.digest) {
       decision = { pull: false, reason: 'this image was already refreshed during this run' };
@@ -224,9 +224,14 @@ export const refreshTaskImage = async ({ image, env = process.env, run = runDock
   const mismatch = expectedImageId && imageId && expectedImageId !== imageId;
   error = [error, inspectError, mismatch && 'Local image differs from the image prepared by deploy'].filter(Boolean).join(' | ') || null;
   if (error) await say(`⚠️ Could not refresh or verify task image ${image}: ${error}`);
-  const outcome = { image, digest, digestSource: source, pulled, reason: decision.reason, error };
+  const outcome = { image, imageId, digest, digestSource: source, pulled, reason: decision.reason, error };
+  if (cached?.run === run && imageId && imageId !== cached.imageId) {
+    outcome.warning = `Worker image replaced (${cached.imageId} → ${imageId}). Recheck the effective configuration in the launched worker. Existing workers retain their previous image until restart.`;
+    await say(outcome.warning);
+  }
   if (digest) await say(`🐳 Task image ${describeTaskImage({ image, digest })}${pulled && !error ? ' (refreshed)' : ''}`);
-  if (pulled && !error && digest) refreshed.set(image, { policy, expectedImageId, run, imageId, digest });
+  // A local observation can detect a retag but cannot satisfy a future pull.
+  if (!error && digest && (pulled || !cached?.pulled || policy !== cached.policy || cached.imageId !== imageId)) refreshed.set(image, { policy, expectedImageId, run, imageId, digest, pulled });
   return outcome;
 };
 

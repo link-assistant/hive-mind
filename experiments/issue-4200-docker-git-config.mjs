@@ -163,7 +163,14 @@ USER box
 # Match the production image before Docker creates the nested bind targets.
 RUN mkdir -m 0700 "$HOME/.codex" && touch "$HOME/.codex/config.toml"`
     );
+    // Warm the same tag with a different image before a local replacement.
+    await docker(['tag', image, workerImage]);
+    const observe = () => refreshTaskImage({ image: workerImage, env: { [TASK_IMAGE_PULL_POLICY_ENV]: 'never' } });
+    assert.equal((await observe()).imageId, inspected.imageId);
     await docker(['build', '--quiet', '--tag', workerImage, context]);
+    const refreshed = await observe();
+    assert.match(refreshed.warning, /Worker image replaced/);
+    assert.equal(refreshed.pulled, false);
     const homeDir = await makeHome('worker');
     await fs.mkdir(path.join(homeDir, '.codex'), { mode: 0o700 });
     await fs.writeFile(path.join(homeDir, '.codex', 'auth.json'), '{}', { mode: 0o600 });
@@ -175,6 +182,8 @@ RUN mkdir -m 0700 "$HOME/.codex" && touch "$HOME/.codex/config.toml"`
     detachedSessions.add(sessionId);
     const code = await docker(['wait', sessionId]);
     const { stdout, stderr } = await run('docker', ['logs', sessionId]);
+    assert.equal(await docker(['inspect', '--format', '{{.Image}}', sessionId]), refreshed.imageId);
+    log('Verified replacement of a cached worker tag against the launched container image ID.');
     assert.equal(code, '0', stderr.slice(-2000));
     assert.match(stdout, /Docker stock worker verified 256/);
     log(stdout.trim());

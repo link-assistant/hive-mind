@@ -4258,8 +4258,8 @@
     "test": "tests/issue-4461-merge-verification.test.mjs"
   },
   "src/lib/github/merge/delivery-status.mjs": {
-    "digest": "14685df4313284160b6f6eaa",
-    "reason": "Separate PR checks and closure from subsequent push and release job observations. Reconcile only the existing author and comment after a fresh read. Keep missing publication receipts unverified. Verify the latest GitHub release and deployments with complete GraphQL pages on the actual commit. Missing scope leaves delivery unverified.",
+    "digest": "3b12252a1b4957a4421003cf",
+    "reason": "Separate PR checks and closure from subsequent push and release job observations. Reconcile only the existing author and comment after a fresh read. Keep missing publication receipts unverified. Verify the latest GitHub release and deployments with complete GraphQL pages on the actual commit. Missing scope leaves delivery unverified. Require the configured main release workflow and exactly one successful Pipeline Status for its current attempt.",
     "test": "tests/issue-4461-merge-notice.test.mjs"
   },
   "src/lib/github/merge/merge-error-classification.mjs": {

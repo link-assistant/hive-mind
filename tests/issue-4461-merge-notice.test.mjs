@@ -196,3 +196,53 @@ test('only a published tag and complete provider deployment receipts for the mer
   deployments.nodes[1] = { ...node, databaseId: 789, commit: { oid: release.tagCommit.oid } };
   await assert.rejects(read(), /Incomplete/);
 });
+
+test('a successful optional push cannot stand in for the required release workflow and Pipeline Status on the same merge', async () => {
+  const api = fixture();
+  api.row.body = '## 🎉 Auto-merged\n\nPull request checks passed.' + pendingDelivery + log;
+  const record = { ...target, number: 85, sha: 'b'.repeat(40), branch: 'main', closure: 'closed', requirePipeline: true };
+  const docs = { id: 41, path: '.github/workflows/docs.yml', repository: { full_name: 'example/r' }, head_sha: record.sha, head_branch: 'main', event: 'push', status: 'completed', conclusion: 'success', run_attempt: 1 };
+  const release = { ...docs, id: 42, path: '.github/workflows/release.yml' };
+  const status = { id: 4, run_id: 42, run_attempt: 1, head_sha: record.sha, name: 'Pipeline Status', status: 'completed', conclusion: 'success' };
+  const runs = [docs],
+    jobs = [];
+  const run = async args => ({ stdout: JSON.stringify([args[1].includes('/jobs?') ? { total_count: jobs.length, jobs } : { total_count: runs.length, workflow_runs: runs }]) });
+  assert.equal((await readDelivery({ ...record, requirePipeline: false }, run)).ci, 'passed');
+  assert.equal((await readDelivery({ ...record, owner: 'link-assistant', repo: 'hive-mind', requirePipeline: undefined }, async () => ({ stdout: JSON.stringify([{ total_count: 1, workflow_runs: [{ ...docs, repository: { full_name: 'link-assistant/hive-mind' } }] }]) }))).ci, 'pending');
+  const check = async expected => {
+    assert.ok((await reconcileDelivery(record, run, api.$)).ok);
+    assert.equal(record.ci, expected);
+    assert.equal(record.commentId, 717);
+    assert.match(api.row.body, new RegExp('Post-merge CI ' + expected));
+    assert.ok(api.row.body.endsWith(log));
+  };
+  await check('pending');
+  runs.push(release);
+  await check('unverified');
+  jobs.push({ ...status, name: 'Renamed' });
+  await check('unverified');
+  jobs.push({ ...status, id: 5, conclusion: 'skipped' });
+  await check('unverified');
+  jobs[1].conclusion = 'failure';
+  await check('failed');
+  release.run_attempt = 2;
+  release.status = 'in_progress';
+  jobs.splice(0);
+  await check('pending');
+  release.status = 'completed';
+  jobs.push({ ...status, run_attempt: 2 }, { ...status, id: 6, name: 'Release', conclusion: 'skipped', run_attempt: 2 });
+  await check('passed');
+  assert.equal(record.releases[0].state, 'skipped');
+  jobs.push({ ...status, id: 7, run_attempt: 2 });
+  await check('unverified');
+  docs.conclusion = 'failure';
+  await check('failed');
+});
+
+test('C# template 155 discusses a prerequisite annotation without declaring a merge dependency', async () => {
+  const { findMergePrerequisiteDeclarations: find } = await import('../src/lib/github/merge/merge-prerequisites.mjs');
+  const context = { owner: 'link-foundation', repo: 'csharp-ai-driven-development-pipeline-template' };
+  const body = '* #152. Combine an unacquired runner with a failed test, or omit the test from a partial page. [Failed-job retries](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs) replay unrelated failures. Require complete distinct IDs, classify the attempt and recheck live and latest runs before one mutation. Only a matching failed aggregate step and prerequisite annotation excuse a failed gate. runner-acquisition tests cover mixed outcomes, pagination, stale attempts, gate evidence and pure capacity loss.';
+  assert.deepEqual(find(body, context), []);
+  assert.equal(find(body + '\nDepends on #12', context).length, 1);
+});

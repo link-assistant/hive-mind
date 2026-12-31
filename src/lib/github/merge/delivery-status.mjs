@@ -34,10 +34,12 @@ async function completeList(run, endpoint, key) {
 }
 
 // A workflow conclusion is never a receipt for an actual publication or deployment.
-export async function readDelivery({ owner, repo, sha, branch }, run) {
+export async function readDelivery({ owner, repo, sha, branch, requirePipeline }, run) {
   const project = owner + '/' + repo;
   const actions = 'repos/' + project + '/actions/runs';
   const runs = await completeList(run, actions + '?event=push&head_sha=' + sha + '&branch=' + encodeURIComponent(branch) + '&per_page=100', 'workflow_runs');
+  // Only require this project's workflow contract on repositories using it.
+  const required = requirePipeline ?? (project.toLowerCase() === 'link-assistant/hive-mind' && branch === 'main');
   const checks = [];
   const releases = [];
   const pipeline = [];
@@ -46,13 +48,17 @@ export async function readDelivery({ owner, repo, sha, branch }, run) {
     checks.push({ id: row.id, state: classify(row) });
     if (row.path === '.github/workflows/release.yml') {
       const jobs = await completeList(run, actions + '/' + row.id + '/jobs?per_page=100', 'jobs');
+      const gates = jobs.filter(job => job.name === 'Pipeline Status');
+      if (required && gates.length !== 1) pipeline.push(row.status === 'completed' ? 'unverified' : 'pending');
+      if (required && classify(row) === 'skipped') pipeline.push('unverified');
       for (const job of jobs) {
         if (job.run_id !== row.id || job.head_sha !== sha || job.run_attempt !== row.run_attempt) throw new Error('Unexpected job identity');
-        if (job.name === 'Pipeline Status') pipeline.push(classify(job));
+        if (job.name === 'Pipeline Status') pipeline.push(required && classify(job) === 'skipped' ? 'unverified' : classify(job));
         if (/^(?:Release|Instant Release|Docker Publish(?: DinD)?(?: Instant)? \(Merge\)|Helm Release(?: \(Instant\))?)$/u.test(job.name)) releases.push({ name: job.name, state: classify(job) });
       }
     }
   }
+  if (required && !pipeline.length) pipeline.push('pending');
   return { checks, ci: outcome([...checks.map(check => check.state), ...pipeline]), pipeline, releases };
 }
 

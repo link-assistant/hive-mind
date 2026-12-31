@@ -937,6 +937,7 @@ export class SolveQueue {
    * @param {SolveQueueItem} item
    */
   async executeItem(item) {
+    const hold = () => this.updateItemMessage(item, escapeMarkdown('Recovering... Bot shutdown interrupted launch confirmation. Held for review. Check hive-manager tasks recover-queue --session ' + (item.sessionName || '[session unavailable]') + ' and execution history before retry.'));
     if (!this.isRunning || item.launchInFlight || item.nextAttemptAt > Date.now() || item.status === QueueItemStatus.CANCELLED) return;
     item.launchInFlight = true;
     try {
@@ -958,6 +959,7 @@ export class SolveQueue {
           this.rememberCancelled(item);
           return;
         }
+        if (item.shutdownUnconfirmed && !result?.success) return await hold();
         item.executionUuid = result?.executionUuid;
         const sessionName = result?.success === false ? result.sessionId || 'unknown' : launchSession(result, item.command);
         if (!sessionName) {
@@ -1060,6 +1062,7 @@ export class SolveQueue {
     } catch (error) {
       if (item.status === QueueItemStatus.CANCELLED) return;
       if (item.shutdownInterrupted) return;
+      if (item.shutdownUnconfirmed) return await hold();
       const failure = diagnoseFailure('Queue dispatch', error, { attempt: (item.launchHistory?.length || 0) + 1 });
       item.setFailed(failure.publicMessage);
       this.stats.totalFailed++;
@@ -1120,8 +1123,11 @@ export class SolveQueue {
       // No await between freezing selection and fencing the launcher. A
       // detached command may have produced effects even without a receipt.
       for (const item of this.processing.values()) {
-        if (item.status !== QueueItemStatus.STARTING || (item.dispatchStarted && !item.beforeLaunch)) continue;
-        if (item.beforeLaunch && !item.beforeLaunch()) continue;
+        if (item.status !== QueueItemStatus.STARTING) continue;
+        if ((item.dispatchStarted && !item.beforeLaunch) || (item.beforeLaunch && !item.beforeLaunch())) {
+          item.shutdownUnconfirmed = true;
+          continue;
+        }
         item.shutdownInterrupted = true;
         item.interruptedReservation = item.reservation;
         item.setWaiting('Bot shutdown before launch');

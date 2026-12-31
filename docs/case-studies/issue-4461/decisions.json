@@ -2045,9 +2045,9 @@
     "test": "tests/issue-4461-memory-evidence.test.mjs"
   },
   "src/hive-manager/task/recover-queue.mjs": {
-    "digest": "3d143cb3fc8dcaa9b58915e2",
-    "reason": "Expose uncertain URL and identity matches separately, match cancellations by queue ID and exclude unrelated authentication commands from the local preview.",
-    "test": "tests/recovery-4446.test.mjs"
+    "digest": "2b9ef782df41cffac2c39501",
+    "reason": "Expose uncertain URL and identity matches separately, match cancellations by queue ID and exclude unrelated authentication commands from the local preview. #4468 Keep confirmed pre-dispatch shutdown distinct from user cancellation and unknown launch outcomes.",
+    "test": "tests/issue-4468-reload.test.mjs"
   },
   "src/hive-manager/task/repair-records.mjs": {
     "digest": "679780df71d2be58986b6ee2",
@@ -6040,7 +6040,7 @@
     "test": "tests/recovery-4446.test.mjs"
   },
   "src/lib/telegram/solve/queue.mjs": {
-    "digest": "707ce8f54a681acfbca276c6",
+    "digest": "5b4ff4872485c0f45c147373",
     "reason": "Show untracked containers separately. Retry unavailable inventory and gate one-at-a-time dispatch on detached work too. Queue updates and failed launch notifications require the original task card ID. Do not resend on refusal. Require positive receipts across plain and isolated launch callbacks. Track only the generated exit marker. Keep conflicting responses out of started history and avoid duplicate dispatch while the launch is pending. Reconcile a matching observed completion and retain legacy lookup for prior launches. Check typed preparation evidence before scheduling or exposing retry history. Confirm cleanup, enforce the six-attempt cap, respect cancellation and require the intake backoff reservation before requeueing. An absent exit is unconfirmed and replaceable by verified evidence once. Counters distinguish that state from success. Verify terminal edits and route cancellation by exact task, preserving local pacing and resource diagnostics. #4468 Keep confirmed pre-dispatch shutdown distinct from user cancellation and unknown launch outcomes.",
     "test": "tests/issue-4468-reload.test.mjs"
   },
@@ -6140,8 +6140,13 @@
     "test": "tests/issue-4461-intake.test.mjs"
   },
   "src/lib/telegram/state/intake.mjs": {
-    "digest": "2aa4d0b763cb28c5834bcb39",
+    "digest": "8cc6bb52a0208948c006123c",
     "reason": "Allow delayed preflight only on its lease and never replay ambiguous launches. Preserve per-target reservations. Scope receipt uniqueness, edits and migration to their business connection so separate conversations cannot cancel or suppress work. Await the cancellation receipt and preserve local deferrals without reviving obsolete queue edits. #4468 Keep confirmed pre-dispatch shutdown distinct from user cancellation and unknown launch outcomes.",
+    "test": "tests/issue-4468-reload.test.mjs"
+  },
+  "src/lib/telegram/state/interrupted-start.mjs": {
+    "digest": "b73052b47eacf664d1a6a96a",
+    "reason": " #4468 Keep confirmed pre-dispatch shutdown distinct from user cancellation and unknown launch outcomes.",
     "test": "tests/issue-4468-reload.test.mjs"
   },
   "src/lib/telegram/state/lifecycle.mjs": {

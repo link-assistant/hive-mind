@@ -2,6 +2,7 @@
  * Only unclaimed commands may be replayed. A crash after a claim needs
  * reconciliation with the queue or detached worker, never a blind replay.
  */
+import { checkInterruptedStart } from './interrupted-start.mjs';
 import { accountHealth } from './account-intake.mjs';
 import { boundedProbe } from '../../runtime/probe-deadline.mjs';
 import { acknowledgementStore } from './acknowledgements.mjs';
@@ -287,10 +288,10 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
           .filter(task => task.source === 'session' && task.sessionName && task.executionUuid)
           .map(task => [task.sessionName, task.executionUuid])
       );
-      for (const row of db.prepare("SELECT id,state,queue,session,reason,body IS NOT NULL AS recoverable FROM receipts WHERE bot=? AND (state IN ('queued','launching') OR (state='ambiguous' AND reason='verify launch before retry'))").all(bot)) {
+      for (const row of db.prepare("SELECT rowid,id,chat,topic,msg,state,queue,session,reason,body IS NOT NULL AS recoverable FROM receipts WHERE bot=? AND (state IN ('queued','launching') OR (state='ambiguous' AND reason='verify launch before retry'))").all(bot)) {
         if (row.state !== 'queued') {
           if (sessions.has(row.session)) recordLaunch(bot, row.id, row.session, sessions.get(row.session));
-          else if (row.state === 'launching' && tasks[row.queue]?.source === 'queue' && tasks[row.queue].status === 'waiting' && tasks[row.queue].shutdownInterrupted === true && tasks[row.queue].interruptedReservation && row.reason === 'preparing ' + tasks[row.queue].interruptedReservation && (!row.session || row.session === tasks[row.queue].sessionName)) {
+          else if (!checkInterruptedStart(db, tasks, row)) {
             run("UPDATE receipts SET state='queued',session=NULL,reason='shutdown before dispatch' WHERE bot=? AND id=?", bot, row.id);
           } else run("UPDATE receipts SET state='ambiguous',reason='verify launch before retry' WHERE bot=? AND id=?", bot, row.id);
         } else if (!Object.hasOwn(tasks, row.queue) || tasks[row.queue]?.status === 'starting') {

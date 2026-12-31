@@ -6,6 +6,7 @@ import { parseArgs } from 'node:util';
 import { readBoundedFile } from '../lib/files.mjs';
 
 const usage = `Usage: hive-manager tasks recover-queue --previous LOG [--current LOG] [--include-commands]
+       hive-manager tasks recover-queue --session SESSION [--apply]
 List requests from the last verbose bot run that never started, excluding queue IDs confirmed in the current run. Check unresolved matches against the durable store before replay.
 Use --include-commands to include matching original Telegram text for local review.
 `;
@@ -84,11 +85,21 @@ async function queueFromFile(path, label) {
 }
 
 async function main() {
-  const { values } = parseArgs({ options: { help: { type: 'boolean', short: 'h' }, previous: { type: 'string' }, current: { type: 'string' }, 'include-commands': { type: 'boolean' } } });
+  const { values } = parseArgs({ options: { help: { type: 'boolean', short: 'h' }, session: { type: 'string' }, apply: { type: 'boolean' }, previous: { type: 'string' }, current: { type: 'string' }, 'include-commands': { type: 'boolean' } } });
   if (values.help) {
     process.stdout.write(usage);
     return;
   }
+  if (values.session && !values.previous && !values.current) {
+    const { createBotStateStore } = await import('../../lib/telegram/state/state-store.mjs');
+    const { recoverInterruptedStart } = await import('../../lib/telegram/state/interrupted-start.mjs');
+    const store = createBotStateStore();
+    const result = await recoverInterruptedStart({ dir: store.paths.dir, snapshot: await store.read(), session: values.session, apply: values.apply });
+    console.log(JSON.stringify(result));
+    if (values.apply && result.blocker) process.exitCode = 1;
+    return;
+  }
+  if (values.apply || values.session) throw new Error(usage);
   if (!values.previous) throw new Error('Supply the previous verbose bot log with --previous LOG.');
   const previous = await queueFromFile(values.previous, 'previous log');
   const seen = new Map();

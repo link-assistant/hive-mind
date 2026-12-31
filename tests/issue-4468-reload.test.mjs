@@ -5,6 +5,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createShutdownHandler } from '../src/lib/telegram/state/lifecycle.mjs';
+import { recoverInterruptedStart } from '../src/lib/telegram/state/interrupted-start.mjs';
 import { openIntake } from '../src/lib/telegram/state/intake.mjs';
 import { snapshotTasks, restoreQueuedTasks } from '../src/lib/telegram/state/instance-state.mjs';
 import { stateToStringTree, stringTreeToState } from '../src/lib/telegram/state/state-store.mjs';
@@ -17,7 +18,7 @@ const args = [url, '--think', 'high', '--auto-merge', '--tool', 'codex', '--atta
 const session = '84afaefe-3b5f-4017-9632-952e51fc4094';
 const id = 'solve-1798744076669-blp58gw';
 
-for (const phase of ['selection', 'preparation', 'dispatched', 'cancel']) {
+for (const phase of ['selection', 'preparation', 'operator', 'dispatched', 'cancel']) {
   test('bot SIGTERM during ' + phase + ' preserves the authorized /codex request without replaying a dispatch', { timeout: 5000 }, async t => {
     const dir = await mkdtemp(join(tmpdir(), 'reload-'));
     let store = await openIntake(dir);
@@ -91,6 +92,17 @@ for (const phase of ['selection', 'preparation', 'dispatched', 'cancel']) {
     await work;
     store.close();
     store = await openIntake(dir);
+    const preview = { dir, snapshot: { exists: true, state: { tasks } }, session };
+    if (phase === 'operator') {
+      assert.equal((await recoverInterruptedStart(preview)).blocker, null);
+      assert.equal((await recoverInterruptedStart({ ...preview, apply: true })).requeued, true);
+      assert.equal((await recoverInterruptedStart({ ...preview, apply: true })).requeued, false);
+    }
+    if (phase === 'dispatched' || phase === 'cancel') assert.ok((await recoverInterruptedStart(preview)).blocker);
+    if (phase === 'dispatched') {
+      assert.match(edits[0].text, /Recovering.*Held for review/);
+      assert.equal(queue.failed.length, 0);
+    }
     const next = new SolveQueue({
       autoStart: false,
       executeCallback: async task => {

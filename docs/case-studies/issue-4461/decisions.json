@@ -122,9 +122,9 @@
     "test": "tests/release-preflight-2221.test.mjs"
   },
   ".github/workflows/release.yml": {
-    "digest": "de301f99f2cb161ecf7bc756",
-    "reason": "Compare source and version inventory before the live upstream review. Propagate query and artifact errors, flag missing repositories for review and retain only issue numbers, tags and fingerprints. Run the offline Anygram import, status verification and rollback rehearsal without SDK credentials before the upstream comparison. Installation and assertions are mandatory with fail-fast shell behavior.",
-    "test": "tests/issue-4461-dependencies.test.mjs"
+    "digest": "21050971c95571f794cd5843",
+    "reason": "Compare source and version inventory before the live upstream review. Propagate query and artifact errors, flag missing repositories for review and retain only issue numbers, tags and fingerprints. Run the offline Anygram import, status verification and rollback rehearsal without SDK credentials before the upstream comparison. Installation and assertions are mandatory with fail-fast shell behavior. Source lanes have separate VM budgets. Require a complete artifact set and successful matrix, conditional integration and aggregate exits before either publication path. Fork checks have read access only.",
+    "test": "tests/source-shards-4466.test.mjs"
   },
   ".github/workflows/security.yml": {
     "digest": "085915b75986584c379e6148",
@@ -725,8 +725,8 @@
     "test": "tests/github/retry-shell-3552.test.mjs"
   },
   "scripts/check-lifecycle-cases.mjs": {
-    "digest": "cfa9da1c37046205e60656d5",
-    "reason": "Require one passing TAP record per lifecycle, tool, host, transport and fix checkpoint. A missing log, failed case, directive or duplicate cannot prove recovery. Require explicit admission, live progress, completion, stale receipt and cancellation cases. Include contradictory receipts for each account adapter and the direct reminder path in the enforced TAP cases. Enforce opening-card verification independently of later edits. Require denied verification on each host and cancellation during dispatch.",
+    "digest": "427310c3b9b5f3b1d577dbfb",
+    "reason": "Require one passing TAP record per lifecycle, tool, host, transport and fix checkpoint. A missing log, failed case, directive or duplicate cannot prove recovery. Require explicit admission, live progress, completion, stale receipt and cancellation cases. Include contradictory receipts for each account adapter and the direct reminder path in the enforced TAP cases. Enforce opening-card verification independently of later edits. Require denied verification on each host and cancellation during dispatch. Check all original 246 named cases along with the current generated tool and transport names. A missing or duplicate result fails the lane.",
     "test": "tests/issue-4461-inventory.test.mjs"
   },
   "scripts/check-mjs-syntax.sh": {
@@ -735,8 +735,8 @@
     "test": "tests/issue-4461-ci-gates.test.mjs"
   },
   "scripts/check-network-recovery.sh": {
-    "digest": "934b9b4f5a793f7206881d5f",
-    "reason": "Run interrupted fixes and verify named TAP cases after checking failures and skip totals.",
+    "digest": "e17f42ed3e97c2f79fd62ead",
+    "reason": "Run interrupted fixes and verify named TAP cases after checking failures and skip totals. Require at least 246 passes, zero skips and the named outcomes in addition to pipefail.",
     "test": "tests/issue-4461-inventory.test.mjs"
   },
   "scripts/check-npm-audit.mjs": {
@@ -1147,9 +1147,9 @@
     "test": "tests/optional-automation-2324.test.mjs"
   },
   "scripts/run-tests.mjs": {
-    "digest": "50fc1c98b67c552dd492f34a",
-    "reason": "Test discovery recognizes inline and adjacent suite declarations. Missing arguments, read failures, no selection, abnormal termination and nonzero child exits fail the requested lane. Continue-on-failure retains each failed file. The default selection is compared in the inventory tests.",
-    "test": "tests/issue-4461-ci-gates.test.mjs"
+    "digest": "ffbbe86aec18627a1943f89b",
+    "reason": "Test discovery recognizes inline and adjacent suite declarations. Missing arguments, read failures, no selection, abnormal termination and nonzero child exits fail the requested lane. Continue-on-failure retains each failed file. The default selection is compared in the inventory tests. Record each file and its real child close status. Report failed files after finishing the partition and propagate start, signal, exit and result storage failures.",
+    "test": "tests/source-shards-4466.test.mjs"
   },
   "scripts/sanitize-npm-userconfig.mjs": {
     "digest": "1482e25d6dc55a35f0256dae",
@@ -1166,10 +1166,15 @@
     "reason": "CI verifies the base ref, explicitly refreshes the tracking ref even without default fetch mappings and compares it with FETCH_HEAD. Git failures and missing ancestry after a merge stop the job. Only fetch uses the shared network retry.",
     "test": "tests/issue-4461-ci-gates.test.mjs"
   },
+  "scripts/source-shards.mjs": {
+    "digest": "0a73cf2032febe277554731e",
+    "reason": "Check baseline discovery, fail on duplicate or missing entries, and regenerate the expected partition in the aggregate job. Reject stale or partial receipts and abnormal job results.",
+    "test": "tests/source-shards-4466.test.mjs"
+  },
   "scripts/source-test-profile.mjs": {
-    "digest": "f20731ceecfda00197bc6810",
-    "reason": "Actions selects a fixed command from event and default branch. Child environment drops overrides for runner and integration effects. Missing context, failed output writes, signals, invalid status and launch errors block the job. Ordinary exits propagate.",
-    "test": "tests/issue-4461-ci-gates.test.mjs"
+    "digest": "eb5f6693800332758f5261d5",
+    "reason": "Actions selects a fixed command from event and default branch. Child environment drops overrides for runner and integration effects. Missing context, failed output writes, signals, invalid status and launch errors block the job. Ordinary exits propagate. Forward the CI shard to the existing fixed entrypoint. The child failure or signal still blocks the lane.",
+    "test": "tests/source-shards-4466.test.mjs"
   },
   "scripts/test-auto-fork-option.sh": {
     "digest": "732c2b5ce69602638465a936",

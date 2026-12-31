@@ -25,8 +25,9 @@ const conditions = Object.fromEntries(
   })
 );
 
-function allowed(job, { event = 'push', ref = 'refs/heads/main', imageChanges = 'false', codeChanges = 'true', workflowChanges = 'false', mode = 'checks', buildDocker = false, gate = 'success', preflightGate = 'success', prBuilds = 'true' } = {}) {
+function allowed(job, { event = 'push', ref = 'refs/heads/main', imageChanges = 'false', codeChanges = 'true', workflowChanges = 'false', mode = 'checks', buildDocker = false, gate = 'success', sourceGate = 'success', preflightGate = 'success', prBuilds = 'true' } = {}) {
   const needs = Object.fromEntries(['changeset-check', 'test-compilation', 'lint', 'check-file-line-limits', 'test-suites', 'test-execution', 'memory-check-linux', 'validate-docs', 'version-check', 'helm-pr-check'].map(name => [name, { result: 'success' }]));
+  needs['test-suites'].result = sourceGate;
   needs['docker-pr-check'] = { result: gate };
   needs['release-preflight'] = { result: preflightGate };
   needs['detect-changes'] = { result: 'success', outputs: { 'docker-changed': imageChanges, 'workflow-changed': workflowChanges, 'any-code-changed': codeChanges } };
@@ -95,6 +96,7 @@ for (const job of ['release', 'instant-release']) {
   test(`${job} refuses skipped, cancelled and failed packaged checks`, () => {
     const event = job === 'release' ? 'push' : 'workflow_dispatch';
     assert.equal(allowed(job, { event, mode: 'release' }), true);
+    for (const sourceGate of ['skipped', 'cancelled', 'failure', 'queued', null]) assert.equal(allowed(job, { event, mode: 'release', sourceGate }), false);
     for (const gate of ['skipped', 'cancelled', 'failure']) assert.equal(allowed(job, { event, mode: 'release', gate }), false, gate);
   });
 }

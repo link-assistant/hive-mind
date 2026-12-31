@@ -24,7 +24,8 @@
  */
 
 import { spawn } from 'node:child_process';
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
 import { join, relative } from 'node:path';
 
 const DEFAULT_SUITE = 'default';
@@ -56,6 +57,9 @@ function parseArgs(argv) {
       if (!value?.trim() || value.startsWith('--')) throw new Error('Missing argument for ' + flag);
       if (flag === '--suite') options.suite = value;
       else options.nodeBin = value;
+    } else if (arg === '--source-shard') {
+      options.shard = argv[++index];
+      if (!options.shard) throw new Error('Missing shard');
     } else if (arg === '--list') {
       options.list = true;
     } else if (arg === '--all') {
@@ -78,6 +82,7 @@ function printHelp() {
 
 Options:
   --suite <name>          Run tests in the named suite (default: default)
+  --source-shard <name>   Run one CI partition of the default suite
   --all                   Run every test file under tests/ (ignoring markers)
   --list                  Print selected test files without running them
   --continue-on-failure   Run all selected tests before exiting non-zero
@@ -168,7 +173,7 @@ function shouldIncludeInDefault(record) {
   return false;
 }
 
-async function getSelectedTests(options) {
+export async function getSelectedTests(options) {
   const records = await loadTestMarkers();
 
   if (options.all) {
@@ -220,7 +225,14 @@ function runTestFile(file, nodeBin, env = process.env) {
 
 async function main() {
   const options = parseArgs(process.argv.slice(2));
-  const tests = await getSelectedTests(options);
+  let tests = await getSelectedTests(options);
+  if (options.shard) {
+    if (options.all || options.suite !== DEFAULT_SUITE) throw new Error('Only the default suite can be partitioned');
+    const { partition } = await import('./source-shards.mjs');
+    const part = partition(tests).find(item => item.name === options.shard);
+    if (!part) throw new Error('Unknown source shard');
+    tests = part.files;
+  }
 
   if (tests.length === 0) {
     console.error(`No tests selected for suite "${options.suite}".`);
@@ -235,12 +247,15 @@ async function main() {
   }
 
   const failures = [];
+  const results = [];
 
   console.log(`Running ${tests.length} ${options.suite} test file(s)...`);
   const childEnv = isIntegrationSuite(options.suite) ? { ...process.env, HIVE_MIND_RUN_INTEGRATION: '1' } : process.env;
   for (const [index, testFile] of tests.entries()) {
     console.log(`\n[${index + 1}/${tests.length}] ${testFile}`);
+    const start = globalThis.performance.now();
     const code = await runTestFile(testFile, options.nodeBin, childEnv);
+    if (options.shard) results.push({ file: testFile, code, ms: Math.round(globalThis.performance.now() - start) });
     if (code !== 0) {
       failures.push({ file: testFile, code });
       if (!options.continueOnFailure) {
@@ -249,6 +264,10 @@ async function main() {
     }
   }
 
+  if (options.shard) {
+    const { RECEIPT, GITHUB_SHA } = process.env;
+    await writeFile(RECEIPT, JSON.stringify({ name: options.shard, sha: GITHUB_SHA, results }), { flag: 'wx' });
+  }
   if (failures.length > 0) {
     console.error('\nFailed test files:');
     for (const failure of failures) {
@@ -260,7 +279,8 @@ async function main() {
   console.log(`\nAll ${tests.length} selected test file(s) passed.`);
 }
 
-main().catch(error => {
-  console.error(error.message);
-  process.exit(1);
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
+  main().catch(error => {
+    console.error(error.message);
+    process.exit(1);
+  });

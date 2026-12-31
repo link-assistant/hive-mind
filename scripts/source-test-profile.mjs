@@ -35,6 +35,7 @@ export function runSourceTestSuite(env = process.env, run = spawnSync) {
   appendFileSync(env.GITHUB_OUTPUT, 'suite=' + suite + '\n');
   appendFileSync(env.GITHUB_ENV, 'TEST_SUITE=' + suite + '\n');
   const { command, args } = sourceTestCommand(suite);
+  if (env.LANE) args.push('--source-shard', env.LANE);
   const childEnv = { ...env, TEST_SUITE: suite };
   delete childEnv.HIVE_MIND_TEST_NODE;
   delete childEnv.HIVE_MIND_RUN_INTEGRATION;

@@ -250,26 +250,30 @@ jobs:
         run: bash scripts/simulate-fresh-merge.sh
       - name: Check JavaScript, workflow and action line limits
         run: bash scripts/check-file-line-limits.sh
-  # The full unit suite (~10 min on PRs and main, issue #4025) runs only after all fast checks pass
-  test-suites:
-    permissions:
-      contents: write
-      issues: write
-      pull-requests: write
-      actions: read
+  # Every lane runs on a fresh VM (including HOME, ports, global npm, Docker and temp).
+  source-lanes:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 20
+    permissions: { contents: read }
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [unit-1, unit-2, unit-3, unit-4, link, network]
     needs: [detect-changes, changeset-check, test-compilation, lint, check-file-line-limits]
     if: |
       !cancelled() &&
       !contains(needs.*.result, 'failure') &&
+      !contains(needs.*.result, 'cancelled') &&
       (github.event_name == 'push' || needs.changeset-check.result == 'success' || needs.changeset-check.result == 'skipped') &&
       needs.test-compilation.result == 'success' &&
       needs.lint.result == 'success' &&
       (needs.check-file-line-limits.result == 'success' || needs.check-file-line-limits.result == 'skipped') &&
       (needs.detect-changes.outputs.any-code-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true')
+    env:
+      LANE: ${{ matrix.lane }}
     steps:
       - uses: actions/checkout@v7
+        with: { persist-credentials: false }
       - uses: actions/setup-node@v7
         with: { node-version: 24.x }
       - name: Install dependencies
@@ -277,13 +281,49 @@ jobs:
       - name: Pre-install use-m packages (issue #1724)
         run: node scripts/preinstall-use-m-packages.mjs
       - name: Check bot state with the Docker image's Link CLI version
-        run: bash scripts/check-bot-state-with-link-cli.sh
-      - { name: 'Require network fault and recovery cases', run: bash scripts/check-network-recovery.sh }
+        if: matrix.lane == 'link'
+        run: |
+          bash scripts/check-bot-state-with-link-cli.sh
+          RECEIPT="$RUNNER_TEMP/link.json" node scripts/source-shards.mjs
+      - name: Require network fault and recovery cases
+        if: matrix.lane == 'network'
+        run: |
+          bash scripts/check-network-recovery.sh
+          RECEIPT="$RUNNER_TEMP/network.json" node scripts/source-shards.mjs
       - name: Run selected source test suite
+        if: startsWith(matrix.lane, 'unit-')
         id: test-profile
+        env:
+          RECEIPT: ${{ runner.temp }}/${{ matrix.lane }}.json
         run: node scripts/source-test-profile.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: source-exits-${{ matrix.lane }}
+          path: ${{ runner.temp }}/${{ matrix.lane }}.json
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
+  github-integration:
+    needs: [source-lanes]
+    if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && vars.ENABLE_REAL_GITHUB_E2E == 'true'
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      actions: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24.x }
+      - name: Install dependencies
+        run: node scripts/npm-install-with-retry.mjs install
+      - name: Pre-install use-m packages (issue #1724)
+        run: node scripts/preinstall-use-m-packages.mjs
       - name: Resolve GitHub credentials
-        if: steps.test-profile.outputs.suite == 'default' && vars.ENABLE_REAL_GITHUB_E2E == 'true'
         id: gh
         uses: ./.github/actions/resolve-github-token # https://github.com/link-foundation/.github/issues/1
         with:
@@ -292,7 +332,6 @@ jobs:
           token: ${{ secrets.AUTOMATION_TOKEN }}
           default-token: ${{ github.token }}
       - name: Run GitHub integration test suite
-        if: steps.test-profile.outputs.suite == 'default' && vars.ENABLE_REAL_GITHUB_E2E == 'true'
         env:
           GH_TOKEN: ${{ steps.gh.outputs.token }}
           ENABLE_REAL_GITHUB_E2E: 'true'
@@ -301,13 +340,35 @@ jobs:
           AUTOMATION_CAN_DELETE_REPOSITORIES: ${{ steps.gh.outputs.can-delete-repositories }}
         run: node scripts/run-tests.mjs --suite github-integration
       - name: Upload integration evidence
-        if: ${{ !cancelled() && steps.test-profile.outputs.suite == 'default' && vars.ENABLE_REAL_GITHUB_E2E == 'true' }}
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
           name: feedback-lines-integration
           path: |
             ${{ runner.temp }}/feedback-lines-integration.log
             ${{ runner.temp }}/feedback-lines-cleanup.json
+  test-suites:
+    needs: [detect-changes, source-lanes, github-integration]
+    if: always() && (needs.detect-changes.outputs.any-code-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24.x }
+      - uses: ./.github/actions/download-artifact
+        with:
+          pattern: source-exits-*
+          path: ${{ runner.temp }}/source-results
+          merge-multiple: 'true'
+      - name: Require every selected file and successful lane
+        env:
+          RESULTS: ${{ runner.temp }}/source-results
+          SOURCE_RESULT: ${{ needs.source-lanes.result }}
+          INTEGRATION_RESULT: ${{ needs.github-integration.result }}
+          ENABLE_REAL_GITHUB_E2E: ${{ vars.ENABLE_REAL_GITHUB_E2E }}
+        run: node scripts/source-shards.mjs verify
   test-execution:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -480,7 +541,7 @@ jobs:
   release:
     name: Release
     needs: [detect-changes, version-check, changeset-check, test-compilation, lint, check-file-line-limits, test-suites, test-execution, memory-check-linux, validate-docs, docker-pr-check, helm-pr-check, release-preflight]
-    if: ${{ !cancelled() && needs.docker-pr-check.result == 'success' && github.ref == 'refs/heads/main' && github.event_name == 'push' && !contains(needs.*.result, 'failure') && needs.release-preflight.result == 'success' && needs.lint.result == 'success' && (needs.test-suites.result == 'success' || needs.test-suites.result == 'skipped') && (needs.test-execution.result == 'success' || needs.test-execution.result == 'skipped') && (needs.memory-check-linux.result == 'success' || needs.memory-check-linux.result == 'skipped') && (needs.detect-changes.outputs.any-code-changed == 'true' || needs.detect-changes.outputs.docker-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true') }}
+    if: ${{ !cancelled() && needs.docker-pr-check.result == 'success' && github.ref == 'refs/heads/main' && github.event_name == 'push' && !contains(needs.*.result, 'failure') && needs.release-preflight.result == 'success' && needs.lint.result == 'success' && !contains(needs.*.result, 'cancelled') && ((needs.detect-changes.outputs.any-code-changed == 'false' && needs.detect-changes.outputs.workflow-changed == 'false') || (needs.test-suites.result == 'success' && needs.test-execution.result == 'success' && needs.memory-check-linux.result == 'success')) && (needs.detect-changes.outputs.any-code-changed == 'true' || needs.detect-changes.outputs.docker-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true') }}
     runs-on: ubuntu-24.04
     # Post-publish verification takes up to 25 minutes (#2923: 2.35.1 took 874s).
     timeout-minutes: 75
@@ -869,7 +930,7 @@ jobs:
     name: Instant Release
     needs: [detect-changes, version-check, changeset-check, test-compilation, lint, check-file-line-limits, test-suites, test-execution, memory-check-linux, validate-docs, docker-pr-check, helm-pr-check, release-preflight]
     # Issue #2221: a manual release publishes too, so it waits on the same proof.
-    if: ${{ !cancelled() && needs.docker-pr-check.result == 'success' && !contains(needs.*.result, 'failure') && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'release' && github.event.inputs.release_mode == 'instant' && needs.lint.result == 'success' && needs.release-preflight.result == 'success' }}
+    if: ${{ !cancelled() && needs.docker-pr-check.result == 'success' && !contains(needs.*.result, 'failure') && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'release' && github.event.inputs.release_mode == 'instant' && !contains(needs.*.result, 'cancelled') && ((needs.detect-changes.outputs.any-code-changed == 'false' && needs.detect-changes.outputs.workflow-changed == 'false') || (needs.test-suites.result == 'success' && needs.test-execution.result == 'success' && needs.memory-check-linux.result == 'success')) && needs.lint.result == 'success' && needs.release-preflight.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     outputs:

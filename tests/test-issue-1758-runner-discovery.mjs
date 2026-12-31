@@ -143,7 +143,7 @@ try {
   assert(JSON.stringify(fullAfterProfile.filter(file => !expectedEssential.includes(file))) === JSON.stringify(defaultTests), 'all pre-existing default fixture members remain selected');
 
   const releaseWorkflow = readFileSync(join(repoRoot, '.github/workflows/release.yml'), 'utf8');
-  const jobStart = releaseWorkflow.indexOf('  test-suites:\n');
+  const jobStart = releaseWorkflow.indexOf('  source-lanes:\n');
   const nextJob = /\n {2}[A-Za-z0-9_-]+:\n/.exec(releaseWorkflow.slice(jobStart + 1));
   assert(jobStart >= 0, 'the source test job exists');
   const jobSource = releaseWorkflow.slice(jobStart, nextJob ? jobStart + 1 + nextJob.index : undefined);
@@ -214,8 +214,9 @@ try {
     assert(failed, 'spawn errors, signals and null status cannot report success');
   }
   assert(runSourceTestSuite(env, () => ({ status: 7, signal: null })) === 7, 'a nonzero child exit propagates');
-  const gate = "steps.test-profile.outputs.suite == 'default' && vars.ENABLE_REAL_GITHUB_E2E == 'true'";
-  for (const name of ['Resolve GitHub credentials', 'Run GitHub integration test suite', 'Upload integration evidence']) assert(stepSource(name).includes(gate), 'real integration remains full-branch and explicitly opt-in: ' + name);
+  const integration = releaseWorkflow.split('  github-integration:\n')[1].split('  test-suites:\n')[0];
+  const gate = "github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && vars.ENABLE_REAL_GITHUB_E2E == 'true'";
+  for (const name of ['Resolve GitHub credentials', 'Run GitHub integration test suite', 'Upload integration evidence']) assert(integration.includes('    if: ' + gate) && integration.includes('      - name: ' + name), 'real integration remains full-branch and explicitly opt-in: ' + name);
   const runSource = stepSource('Run selected source test suite');
   assert(runSource.includes('node scripts/source-test-profile.mjs') && sourceTestCommand('default').command === 'npm' && sourceTestCommand('default').args[0] === 'test', 'both lanes retain the existing shared test entrypoints');
   // Issue #4025: a pull request runs the same unit suite as main, and neither

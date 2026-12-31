@@ -75,3 +75,32 @@ test('verifyResults and the e2e harness share the detector', () => {
   const e2e = fs.readFileSync(path.join(repositoryRoot, 'src/lib/github/automation/commands/e2e-hello-world.mjs'), 'utf8');
   assert.match(e2e, /detectWorkflowPushRejection\(solveLog, \{ files: pullRequest \? files : null \}\)/);
 });
+
+test('reading the regression fixtures does not report a push or request workflow permissions', async () => {
+  const source = fs.readFileSync(import.meta.filename, 'utf8');
+  const event = JSON.stringify({ type: 'item.completed', item: { type: 'command_execution', command: 'cat tests/workflow-push-rejection-3332.test.mjs', aggregated_output: source, exit_code: 0 } });
+  const logText = `${source}\n[2026-12-31T04:00:00.000Z] [STDOUT] ${event}`;
+  assert.deepEqual(detectWorkflowPushRejections(logText), []);
+  const posted = [];
+  assert.equal(await reportWorkflowPushRejection({ owner: 'o', repo: 'r', prNumber: 7, logText, $: fakeDollar({ posted }) }), null);
+  assert.equal(posted.length, 0);
+});
+
+test('only Git diagnostics in output count, including after quoted source on the same run', () => {
+  const output = JSON.parse(REJECTED).output;
+  const events = [
+    { type: 'item.completed', item: { type: 'command_execution', aggregated_output: output, exit_code: 1 } },
+    { type: 'user', message: { content: [{ type: 'tool_result', content: [{ type: 'text', text: output }] }] } },
+    { type: 'tool_use', part: { type: 'tool', state: { status: 'error', error: output } } },
+    { type: 'tool_result', output },
+  ];
+  const quoted = JSON.stringify({ type: 'item.completed', item: { type: 'command_execution', command: output, aggregated_output: REJECTED } });
+  assert.equal(detectWorkflowPushRejection(quoted), null);
+  assert.equal(detectWorkflowPushRejection(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: output }] } })), null);
+  const diagnostic = output.split('\n')[1];
+  const porcelain = diagnostic.replace(' ! [remote rejected] issue-3308-abc -> issue-3308-abc', '!\trefs/heads/main:refs/heads/main\t[remote rejected]');
+  for (const message of [...events.map(event => JSON.stringify(event)), diagnostic, porcelain]) {
+    const log = `${quoted}\n[2026-12-31T04:00:00.000Z] [STDOUT] ${message}`;
+    assert.deepEqual(detectWorkflowPushRejections(log), [{ workflow: '.github/workflows/test-hello-world.yml', credential: 'GitHub App' }]);
+  }
+});

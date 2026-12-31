@@ -580,7 +580,7 @@
   "src/lib/github/ci/ci-pre-existing-failure.mjs": "555291d1c1fab406 checks=21 hosting=6 http=4",
   "src/lib/github/ci/ci-stuck-runs.mjs": "729d55ba967d12c8 checks=18 identity=2",
   "src/lib/github/ci/ci-unstarted-runs.mjs": "82f5ff1df06471fe bot=1",
-  "src/lib/github/ci/workflow-push-rejection.mjs": "fcafabab59797246 hosting=2 identity=2",
+  "src/lib/github/ci/workflow-push-rejection.mjs": "6b6b2efe0c481747 hosting=2 identity=2 manager=1",
   "src/lib/github/cli/cleanup-test-repos.mjs": "d62ae867636741b0 automation=1 hosting=6 identity=12",
   "src/lib/github/cli/create-github-release.mjs": "13b7e68bd62eea04 automation=1 dependency=2 hosting=3 identity=1 package=1 process=2",
   "src/lib/github/cli/create-test-repo.mjs": "ebeb9ab7baaf1246 agent=1 dependency=5 git=5 hosting=6 identity=8 manager=2 package=1 process=7",

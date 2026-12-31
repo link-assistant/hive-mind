@@ -3843,9 +3843,9 @@
     "test": "tests/issue-4091-unstarted-ci-runs.test.mjs"
   },
   "src/lib/github/ci/workflow-push-rejection.mjs": {
-    "digest": "3bf24b3f79b8ab14880b1f4a",
-    "reason": "The solver reports a GitHub workflow denial only after a bounded paginated file read. A partial list retains an unverified local warning without claiming non-delivery or repeating a post. A later listed file suppresses the warning.",
-    "test": "tests/issue-4461-fork-diagnostics.test.mjs"
+    "digest": "adf81e86b545640a734c00a0",
+    "reason": "The solver reports a GitHub workflow denial only after a bounded paginated file read. A partial list retains an unverified local warning without claiming non-delivery or repeating a post. A later listed file suppresses the warning. Require a Git diagnostic in plain text or a tool output field. Ignore quoted source, tool input and incomplete JSON to avoid false permission requests.",
+    "test": "tests/workflow-push-rejection-3332.test.mjs"
   },
   "src/lib/github/cli/cleanup-test-repos.mjs": {
     "digest": "daeff0d88bf5d141acb79b08",

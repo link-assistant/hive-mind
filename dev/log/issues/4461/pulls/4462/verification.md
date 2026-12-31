@@ -807,3 +807,9 @@ Advance Date.now by one millisecond per call during the post-release list in exp
 Applied the installer twice per disposable package and passed the listing, contention, recovery and repair probe on 0.48.0, 1.0.0, 1.0.1, 1.0.2 and 1.0.4. The regression keeps the one-write assertion and rejects a sleep on contention. The mock race additionally forbids a write or release when another owner wins. All 44 focused checks passed without skips. The inventory covers 1,247 files.
 
 The [workflow notice](https://github.com/link-assistant/hive-mind/pull/4462#issuecomment-8243686647) names a file used in a rejection fixture. The candidate has no such workflow or pending change to it. The [log notice](https://github.com/link-assistant/hive-mind/pull/4462#issuecomment-8243729518) reports blocked sanitization. The original private log remains unpublished and unverified.
+
+### Workflow permission warning after reading a fixture
+
+The [notice](https://github.com/link-assistant/hive-mind/pull/4462#issuecomment-8243686647) names exactly the workflow in tests/workflow-push-rejection-3332.test.mjs. The private session transcript is unavailable, so the origin of that specific warning is uncertain. A controlled reproduction needs no GitHub push. Read the fixture as source text or return it inside a Codex command result. The old detector found a denial anywhere in the log and the missing path triggered a permission warning.
+
+Two new tests failed on 3112094e5. Match Git diagnostics in plain logs or a single layer of tool output, excluding commands, assistant text and quoted source. Verify plain, timestamped, porcelain, Codex, Claude, agent and Gemini examples, including an actual rejection following quoted input. File-list checks and suppression after delivery still apply. All 21 tests in workflow-push-rejection-3332, e2e-matrix-harness-3332 and issue-4461-fork-diagnostics passed. No workflow permission change is indicated by the fixture.

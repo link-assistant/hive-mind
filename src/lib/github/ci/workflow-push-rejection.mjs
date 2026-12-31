@@ -1,3 +1,4 @@
+import { stripSessionLogPrefix } from '../../runtime/child-exit.mjs';
 import { completeGitOutput } from '../../git/verified-output.mjs';
 import { currentHost } from '../../git-hosting/context.mjs';
 import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
@@ -16,7 +17,42 @@ import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
 
 import { postTrackedComment, WORKFLOW_PUSH_REJECTED_MARKER } from '../comments/tool-comments.mjs';
 
-const WORKFLOW_PUSH_REJECTION = /refusing to allow an? (GitHub App|OAuth App|Personal Access Token|integration) to create or update workflow `?([^`\s)\\"]+)`? without `?workflows?`? (?:permission|scope)/gi;
+const WORKFLOW_PUSH_REJECTION = /^[ \t]*(?:remote:[ \t]*(?:error:[ \t]*)?|(?:![ \t]*)?\[remote rejected\][ \t]+\S+[ \t]+->[ \t]+\S+[ \t]+\(|!\t\S+:\S+\t\[remote rejected\] \()?refusing to allow an? (GitHub App|OAuth App|Personal Access Token|integration) to create or update workflow `?([^`\s)\\"]+)`? without `?workflows?`? (?:permission|scope)/gim;
+
+// Read one layer of tool output. Recursing into printed source, quoted
+// transcripts or the command itself can turn a fixture into a permission alert.
+function* diagnosticOutput(raw) {
+  const line = stripSessionLogPrefix(raw).replace(/^\[STD(?:OUT|ERR)\]\s*/i, '');
+  if (!line.startsWith('{')) {
+    yield line;
+    return;
+  }
+  let event;
+  try {
+    event = JSON.parse(line);
+  } catch {
+    return;
+  }
+  if (event.item?.type === 'command_execution') yield event.item.aggregated_output;
+  if (event.part?.type === 'tool') {
+    const state = event.part.state;
+    yield state?.error?.message ?? state?.error;
+    yield state?.output ?? state?.metadata?.output;
+  }
+  yield event.toolUseResult?.stderr;
+  yield event.toolUseResult?.stdout;
+  yield event.stderr;
+  yield event.stdout;
+  const blocks = Array.isArray(event.message?.content) ? event.message.content : [event];
+  for (const block of blocks) {
+    if (block?.type !== 'tool_result') continue;
+    yield block.output;
+    yield block.error?.message ?? block.error;
+    if (Array.isArray(block.content)) {
+      for (const part of block.content) yield part?.text;
+    } else yield block.content;
+  }
+}
 
 /**
  * Every workflow GitHub refused, in log order and without repeats.
@@ -26,7 +62,21 @@ const WORKFLOW_PUSH_REJECTION = /refusing to allow an? (GitHub App|OAuth App|Per
  */
 export const detectWorkflowPushRejections = logText => {
   const seen = new Map();
-  for (const match of String(logText ?? '').matchAll(WORKFLOW_PUSH_REJECTION)) if (!seen.has(match[2])) seen.set(match[2], { workflow: match[2], credential: match[1] });
+  const text = String(logText ?? '');
+  // Avoid splitting multi-megabyte solve logs or parsing unrelated events.
+  let end = -1;
+  for (const { index } of text.matchAll(/refusing to allow /gi)) {
+    if (index < end) continue;
+    const start = text.lastIndexOf('\n', index) + 1;
+    end = text.indexOf('\n', index);
+    if (end === -1) end = text.length;
+    for (const output of diagnosticOutput(text.slice(start, end))) {
+      if (typeof output !== 'string') continue;
+      for (const [, credential, workflow] of output.matchAll(WORKFLOW_PUSH_REJECTION)) {
+        if (!seen.has(workflow)) seen.set(workflow, { workflow, credential });
+      }
+    }
+  }
   return [...seen.values()];
 };
 

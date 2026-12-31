@@ -293,8 +293,8 @@ export async function captureStartSnapshotAndAppend({ infoBlock, tool = 'claude'
     limitsAtStart = await captureLimitsSnapshot({ tool, verbose, limitsLib });
     const block = formatLimitsSnapshotBlock(limitsAtStart, { locale });
     if (block) nextInfoBlock = appendInfoSection(nextInfoBlock, block);
-  } catch (e) {
-    if (verbose) console.log(`[VERBOSE] ${commandLabel} --show-limits snapshot failed: ${e?.message || e}`);
+  } catch {
+    if (verbose) console.log(`[VERBOSE] ${commandLabel} --show-limits snapshot failed`);
   }
   return { infoBlock: nextInfoBlock, limitsAtStart };
 }

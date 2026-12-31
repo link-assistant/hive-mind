@@ -150,6 +150,15 @@ test('Telegram preflight keeps the #2266 no-work reply and the boolean wrapper',
   assert.deepEqual(await preflightRepositoryTarget(params), { repliedNoWork: true, singleIssue: null });
   assert.equal(await replyIfRepositoryHasNoWork(params), true);
   assert.equal(replies.length, 2);
+  await assert.rejects(
+    preflightRepositoryTarget({
+      ...params,
+      reply: async () => {
+        throw Error('delivery failed');
+      },
+    }),
+    /delivery failed/
+  );
   assert.equal(await replyIfRepositoryHasNoWork({ ...params, run: fakeGh([issueEntry(68)]).run }), false);
 });
 

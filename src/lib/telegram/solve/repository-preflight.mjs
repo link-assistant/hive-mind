@@ -88,17 +88,18 @@ export async function replyIfRepositoryHasNoWork(params = {}) {
  * @returns {Promise<{repliedNoWork: boolean, singleIssue: {number: number, url: string}|null}>}
  */
 export async function preflightRepositoryTarget({ ctx, parsed, locale, run, selection, reply = safeReply, translate = t, escape = escapeMarkdown, onError = null } = {}) {
+  let repositoryWork;
   try {
-    const repositoryWork = await checkRepositoryModeWork({ parsed, run, selection });
-    if (!repositoryWork.noWork) return { repliedNoWork: false, singleIssue: repositoryWork.singleIssue || null };
-
-    const message = translate('telegram.repository_no_open_issues', { repository: escape(repositoryWork.repository.fullName) }, { locale });
-    await reply(ctx, message, { reply_to_message_id: ctx.message.message_id });
-    return { repliedNoWork: true, singleIssue: null };
+    repositoryWork = await checkRepositoryModeWork({ parsed, run, selection });
   } catch (error) {
     await onError?.(error);
     return { repliedNoWork: false, singleIssue: null };
   }
+  if (!repositoryWork.noWork) return { repliedNoWork: false, singleIssue: repositoryWork.singleIssue || null };
+
+  const message = translate('telegram.repository_no_open_issues', { repository: escape(repositoryWork.repository.fullName) }, { locale });
+  await reply(ctx, message, { reply_to_message_id: ctx.message.message_id });
+  return { repliedNoWork: true, singleIssue: null };
 }
 
 /**

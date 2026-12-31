@@ -39,12 +39,14 @@ export const solveQueueDependencyMethods = {
     await this.updateItemMessage(item, t('telegram.solve_rejected', { infoBlock: item.infoBlock, reason: t('telegram.solve_after_dependency_failed', { task: escapeMarkdown(reason) }, { locale: item.locale }) }, { locale: item.locale }), false);
   },
   /** Recheck items that wait for other tasks; never throws. */
-  reconcileDependencies() {
-    if (this.dependencies.size === 0) return Promise.resolve({ released: [], failed: [] });
-    return this.dependencies.reconcile().catch(error => {
-      console.error(`[solve_queue] Dependency recheck failed: ${error?.message || error}`);
-      return { released: [], failed: [] };
-    });
+  async reconcileDependencies() {
+    try {
+      if (this.dependencies.size === 0) return { released: [], failed: [] };
+      return await this.dependencies.reconcile();
+    } catch {
+      console.error('[solve_queue] Dependency recheck failed');
+      return { released: [], failed: [], error: 'dependency-recheck-failed' };
+    }
   },
   /** The launched (or launching) item whose session has this name. */
   findItemBySession(name) {

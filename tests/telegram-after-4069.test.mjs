@@ -321,6 +321,11 @@ test('planSolveLaunchWait combines /enqueue with blockers that must succeed', as
     ]
   );
   assert.match(plan.waitingText, /finish/i);
+  const original = createItemTarget(blocker);
+  const overlap = await planSolveLaunchWait({ dependsOn: { targets: [original], mode: DEPENDENCY_MODE.FINISH }, respectBlockers: true, planBlockers: () => planBlockerWait({ url: A, relations, solveQueue: queue }), tr });
+  assert.equal(overlap.targets.length, 1);
+  assert.equal(overlap.targets[0].mode, DEPENDENCY_MODE.SUCCESS);
+  assert.equal(original.mode, undefined);
   assert.equal((await planSolveLaunchWait({ respectBlockers: false, planBlockers: () => assert.fail('not read'), tr })).action, 'start');
   const reject = await planSolveLaunchWait({ respectBlockers: true, planBlockers: () => planBlockerWait({ url: A, relations, solveQueue: newQueue() }), tr });
   assert.equal(reject.action, 'reject');

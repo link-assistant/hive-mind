@@ -5154,8 +5154,8 @@
     "test": "tests/issue-4461-invitations.test.mjs"
   },
   "src/lib/telegram/messages/telegram-after-command.mjs": {
-    "digest": "772d87807934af012ecb98f9",
-    "reason": "Dependency parsing rejects ambiguous, absent and invalid targets. Unknown evidence requires a reply, active dependencies wait and failed outcomes block success-only requests. The queue owns later dispatch and duplicate suppression.",
+    "digest": "c5b1cfcc0b26c010eb19f4a2",
+    "reason": "Dependency parsing rejects ambiguous, absent and invalid targets. Unknown evidence requires a reply, active dependencies wait and failed outcomes block success-only requests. The queue owns later dispatch and duplicate suppression. When an explicit dependency is also a GitHub blocker, require success without modifying the input.",
     "test": "tests/telegram-after-4069.test.mjs"
   },
   "src/lib/telegram/messages/telegram-command-args.mjs": {
@@ -5218,6 +5218,11 @@
     "reason": "Discovery probes are low-priority bounded hints. A failed send deletes the pending probe and leaves ownership unknown until another probe. Use only delivery codes in logs.",
     "test": "tests/issue-4452-traffic.test.mjs"
   },
+  "src/lib/telegram/private-configuration.mjs": {
+    "digest": "5c29c5a28e2fc9482495d106",
+    "reason": "The private configuration reader propagates unreadable files, prefers explicit environment settings and removes inherited secret fields before exec. The replacement only happens once and configuration errors must be repaired by the operator.",
+    "test": "tests/telegram-private-configuration-2647.test.mjs"
+  },
   "src/lib/telegram/progress.mjs": {
     "digest": "34b3aba2a05714078a682130",
     "reason": "Classify interim edits as progress so a preflight card cannot settle an intake receipt. Record a replacement card only on a verified response. Task card edit refusal stays undelivered. Lookup results retain separate direct send recovery. Bound the initial card including localized formatting fallback. Opening task cards verify the actual rendered chunk before storing its ID, including the fallback after a formatting refusal. A stale or missing result cannot become an edit target.",
@@ -5228,10 +5233,25 @@
     "reason": "Observe admission after pacing with opt-in correlation and timestamps only. Continue applying retry ceilings to durable calls.",
     "test": "tests/issue-4452-recovery.test.mjs"
   },
+  "src/lib/telegram/show-limits.mjs": {
+    "digest": "21c4159491f5c44dc6177656",
+    "reason": "The optional limits snapshot retains the existing message on read failure and emits only a verbose stage diagnostic. Missing limits are not an estimate of zero.",
+    "test": "tests/telegram-show-limits.test.mjs"
+  },
   "src/lib/telegram/solve/admission.mjs": {
     "digest": "f7cdb48260d2a252a1b5cccc",
     "reason": "Bound interim edits and keep them separate from the terminal reply. A batch transfers ownership to each queued target before issuing the next card. Transfer a single preflight card into the queue. A missing acknowledgement cannot authorize a duplicate send.",
     "test": "tests/issue-4452-recovery.test.mjs"
+  },
+  "src/lib/telegram/solve/batch.mjs": {
+    "digest": "21b1e2a003ebee16b2be40bc",
+    "reason": "Batch launch accepts only a boolean start without rejection or signal. A failed target has sanitized context in the summary and other targets still run without replaying the first.",
+    "test": "tests/issue-4461-queue-delivery.test.mjs"
+  },
+  "src/lib/telegram/solve/blockers.mjs": {
+    "digest": "c912df848ca8f76882625299",
+    "reason": "Blocker reads retain the documented best effort mode with a note and sanitized logs. A known blocker must succeed even when also named in /enqueue.",
+    "test": "tests/telegram-after-4069.test.mjs"
   },
   "src/lib/telegram/solve/command.mjs": {
     "digest": "4e8c2e75feb24f8eec37351f",
@@ -5239,9 +5259,9 @@
     "test": "tests/issue-4461-command-routing.test.mjs"
   },
   "src/lib/telegram/solve/dependencies.mjs": {
-    "digest": "07abae90eaaf1a78879a5ff2",
-    "reason": "Wait for monitored sessions after uncertain dispatch even when the queue has recorded a dispatch error. Check the existing missing-session grace window and rely on the matching terminal event before releasing a dependent operation.",
-    "test": "tests/issue-4461-queue-evidence.test.mjs"
+    "digest": "9f55654b6a4c5db86b3494d0",
+    "reason": "Wait for monitored sessions after uncertain dispatch even when the queue has recorded a dispatch error. Check the existing missing-session grace window and rely on the matching terminal event before releasing a dependent operation. Recheck live membership after awaiting each release so concurrent callbacks and cancellations cannot release stale entries.",
+    "test": "tests/issue-4461-queue-delivery.test.mjs"
   },
   "src/lib/telegram/solve/queue-command.mjs": {
     "digest": "a152369d128e1df441102745",
@@ -5252,6 +5272,16 @@
     "digest": "01ae686df9195de78a0c7e03",
     "reason": "Queue presentation carries tool and list context over line breaks and delegates pathological lines to bounded UTF-16 splitting. No transport or retry here. The queue-status-2823 and multipart tests cover oversized lines and preserved headers.",
     "test": "tests/issue-4461-multipart.test.mjs"
+  },
+  "src/lib/telegram/solve/queue.dependencies.mjs": {
+    "digest": "d9d966caed187d54f3871397",
+    "reason": "Queue rechecks expose synchronous and asynchronous errors separately from no changes. The tracker claims entries before invoking callbacks and retries only still waiting items.",
+    "test": "tests/issue-4461-queue-delivery.test.mjs"
+  },
+  "src/lib/telegram/solve/queue.helpers.mjs": {
+    "digest": "e4879bc03a79fb7768d6f81f",
+    "reason": "Queue hydration deduplicates history by session and skips active items. A failed list probe only omits the optional display section with a verbose diagnostic and cannot authorize new launches.",
+    "test": "tests/phase-4446.test.mjs"
   },
   "src/lib/telegram/solve/queue.item.mjs": {
     "digest": "1493fe88f762bf1bded3ca72",
@@ -5267,6 +5297,11 @@
     "digest": "167d5ed4d0befb49a4432ee5",
     "reason": "Require verified RAM, CPU and disk before restarting a memory casualty without changing normal admission defaults.",
     "test": "tests/issue-3530-recovery-admission.test.mjs"
+  },
+  "src/lib/telegram/solve/repository-preflight.mjs": {
+    "digest": "ba5fb37916c600ea822e524d",
+    "reason": "The CLI repeats a failed repository query. A verified empty repository stays empty when Telegram delivery rejects and the error propagates to the command handler.",
+    "test": "tests/test-issue-3108-repository-single-issue.mjs"
   },
   "src/lib/telegram/state/account-connectors.mjs": {
     "digest": "e8176ec54573f31e216fefd6",
@@ -5417,6 +5452,16 @@
     "digest": "82bc02f0d319b2d16bfe451b",
     "reason": "Stage one source at a time and remove incomplete data before enqueue. Bound even stalled one-shot streams and reject late chunks after cancellation. Missing or short replay data must fail the read. The traffic suite exercises replay after file removal.",
     "test": "tests/issue-4461-intake.test.mjs"
+  },
+  "src/lib/telegram/subscribers.mjs": {
+    "digest": "7fd6df35add3304a73ee4ec9",
+    "reason": "Only authorized positive user IDs can subscribe. Async state listener failures are reported without private details. Match Telegram receipt and fallback text, and permit fallback only after explicit refusal or with no forwarding target.",
+    "test": "tests/issue-4461-queue-delivery.test.mjs"
+  },
+  "src/lib/telegram/subscription-block-telegram.mjs": {
+    "digest": "4b8187139cc2178054af5362",
+    "reason": "Subscription notices require recognized failure markers for the selected tool. Absent diagnostics leave the failure for ordinary handling without attempting a subscription switch.",
+    "test": "tests/subscription-error-2161.test.mjs"
   },
   "src/lib/telegram/task-pause-display.mjs": {
     "digest": "3df383011aa0356e3a69ff71",

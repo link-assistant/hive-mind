@@ -18,6 +18,7 @@
  * @see https://github.com/link-assistant/hive-mind/issues/2615
  */
 
+import { sanitizeCredentialText } from '../../logging/sanitize/credential-sanitization-core.mjs';
 import { describeWaitReasons, formatIssueRef, getWaitReasons, parseIssueRef, planIssueQueue } from '../../github/hive/issue-relations.mjs';
 import { resolveDependencyTarget } from './dependencies.mjs';
 
@@ -84,7 +85,7 @@ export async function planBlockerWait({ url, relations = null, fetchRelations = 
     try {
       known = await fetchRelations([ref.url]);
     } catch (error) {
-      log(`Could not read the issue relations of ${url}; starting without them: ${error?.message || error}`);
+      log(`Could not read the issue relations of ${url}; starting without them: ${sanitizeCredentialText(String(error?.message || error))}`);
       return { action: 'start', note: 'issue relations could not be read' };
     }
   }
@@ -176,7 +177,7 @@ export async function prepareBatchBlockers({ urls, fetchRelations, log = () => {
     log(`[solve batch] blockers: ${order.ready} ready, ${order.waiting} waiting${order.cycles.length ? `, ${order.cycles.length} cycle(s)` : ''}; order: ${order.urls.join(' ')}`);
     return { urls: order.urls, relations };
   } catch (error) {
-    log(`[solve batch] could not read issue relations; keeping the given order: ${error?.message || error}`);
+    log(`[solve batch] could not read issue relations; keeping the given order: ${sanitizeCredentialText(String(error?.message || error))}`);
     return { urls, relations: null };
   }
 }

@@ -401,9 +401,9 @@ export async function getRunningSessionItems(verbose = false) {
   try {
     const { getRunningSessionItems: impl } = await import('../../sessions/monitor/index.mjs');
     return await impl(verbose);
-  } catch (error) {
+  } catch {
     if (verbose) {
-      console.error('[VERBOSE] /queue error getting running session items:', error.message);
+      console.error('[VERBOSE] /queue error getting running session items');
     }
     return [];
   }

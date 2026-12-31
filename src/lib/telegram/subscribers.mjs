@@ -15,17 +15,19 @@
  * @see https://github.com/link-assistant/hive-mind/issues/1688
  */
 
+import { matchesMessage } from './state/receipt-proof.mjs';
 import { safeReply } from './messages/telegram-safe-reply.mjs';
 
 // Map<userId, { username, firstName, subscribedAt, sourceChatId }>
 const subscribers = new Map();
 const changeListeners = new Set();
+const listenerFailed = () => console.error('[subscribers] change listener failed');
 const notifyChange = () => {
   for (const listener of changeListeners) {
     try {
-      listener();
-    } catch (error) {
-      console.error('[subscribers] change listener failed:', error.message);
+      Promise.resolve(listener()).catch(listenerFailed);
+    } catch {
+      listenerFailed();
     }
   }
 };
@@ -45,7 +47,7 @@ export function restoreSubscribers(list = []) {
   let restored = 0;
   for (const entry of list) {
     const userId = typeof entry?.userId === 'string' && /^-?\d+$/.test(entry.userId) ? Number(entry.userId) : entry?.userId;
-    if (!Number.isSafeInteger(userId) || subscribers.has(userId)) continue; // Telegram user ids are integers
+    if (!Number.isSafeInteger(userId) || userId <= 0 || subscribers.has(userId)) continue; // Telegram user ids are integers
     const subscribedAt = entry.subscribedAt ? new Date(entry.subscribedAt) : new Date();
     subscribers.set(userId, { username: entry.username || null, firstName: entry.firstName || null, subscribedAt: Number.isNaN(subscribedAt.getTime()) ? new Date() : subscribedAt, sourceChatId: entry.sourceChatId ?? null });
     restored++;
@@ -59,7 +61,7 @@ export function isSubscribed(userId) {
 }
 
 export function addSubscriber(userId, info = {}) {
-  if (userId === null || userId === undefined) return false;
+  if (!Number.isSafeInteger(userId) || userId <= 0) return false;
   const existed = subscribers.has(userId);
   subscribers.set(userId, {
     username: info.username || null,
@@ -119,34 +121,41 @@ export async function notifySubscribers({ bot, fromChatId, messageId, fallbackTe
   const summary = { forwarded: 0, sent: 0, skipped: 0, failures: [] };
   if (!bot || !bot.telegram) {
     if (verbose) console.log('[VERBOSE] notifySubscribers: missing bot/telegram, skipping');
+    for (const userId of subscribers.keys()) {
+      if (skipUserIds?.has(userId)) summary.skipped++;
+      else summary.failures.push({ userId, reason: 'Telegram unavailable' });
+    }
     return summary;
   }
 
-  for (const [userId, info] of subscribers.entries()) {
+  for (const userId of subscribers.keys()) {
     if (skipUserIds && skipUserIds.has(userId)) {
       summary.skipped += 1;
       if (verbose) console.log(`[VERBOSE] notifySubscribers: skipping user ${userId} (in skip set)`);
       continue;
     }
 
-    let forwarded = false;
     if (fromChatId !== null && fromChatId !== undefined && messageId !== null && messageId !== undefined) {
       try {
         // eslint-disable-next-line no-await-in-loop -- subscribers are notified one at a time under the Telegram rate limit
-        await bot.telegram.forwardMessage(userId, fromChatId, messageId);
-        summary.forwarded += 1;
-        forwarded = true;
-        if (verbose) {
-          console.log(`[VERBOSE] notifySubscribers: forwarded to user ${userId} (${info.username || info.firstName || 'unknown'})`);
+        const receipt = await bot.telegram.forwardMessage(userId, fromChatId, messageId);
+        if (!matchesMessage(receipt, { chat_id: userId }, false, 'forwardMessage')) {
+          summary.failures.push({ userId, reason: 'forward receipt unverified' });
+          continue;
         }
-      } catch (error) {
+        summary.forwarded += 1;
         if (verbose) {
-          console.log(`[VERBOSE] notifySubscribers: forwardMessage to ${userId} failed: ${error?.message || error}`);
+          console.log(`[VERBOSE] notifySubscribers: forwarded to user ${userId}`);
+        }
+        continue;
+      } catch (error) {
+        // A transport failure may have delivered the forward already.
+        if (![400, 403].includes(error?.response?.error_code ?? error?.code)) {
+          summary.failures.push({ userId, reason: 'forward delivery unconfirmed' });
+          continue;
         }
       }
     }
-
-    if (forwarded) continue;
 
     if (!fallbackText) {
       summary.failures.push({ userId, reason: 'forwardMessage failed and no fallback text supplied' });
@@ -155,15 +164,19 @@ export async function notifySubscribers({ bot, fromChatId, messageId, fallbackTe
 
     try {
       // eslint-disable-next-line no-await-in-loop -- subscribers are notified one at a time under the Telegram rate limit
-      await bot.telegram.sendMessage(userId, fallbackText, fallbackOptions);
+      const receipt = await bot.telegram.sendMessage(userId, fallbackText, fallbackOptions);
+      if (!matchesMessage(receipt, { ...fallbackOptions, chat_id: userId, text: fallbackText }, false, 'sendMessage')) {
+        summary.failures.push({ userId, reason: 'send receipt unverified' });
+        continue;
+      }
       summary.sent += 1;
       if (verbose) {
         console.log(`[VERBOSE] notifySubscribers: sent fallback message to user ${userId}`);
       }
-    } catch (error) {
-      summary.failures.push({ userId, reason: error?.message || String(error) });
+    } catch {
+      summary.failures.push({ userId, reason: 'send delivery unconfirmed' });
       if (verbose) {
-        console.log(`[VERBOSE] notifySubscribers: sendMessage to ${userId} failed: ${error?.message || error}`);
+        console.log(`[VERBOSE] notifySubscribers: sendMessage to ${userId} failed`);
       }
     }
   }
@@ -209,14 +222,14 @@ export function registerSubscribeCommands(bot, options = {}) {
     // chats cannot use the bot to spam.
     const chatType = ctx.chat?.type;
     const isPrivateChat = chatType === 'private';
-    if (!isPrivateChat && isTopicAuthorized && !isTopicAuthorized(ctx)) {
+    if (!isPrivateChat && isTopicAuthorized && !(await isTopicAuthorized(ctx))) {
       VERBOSE && console.log(`[VERBOSE] ${cmdName} ignored: not authorized`);
       if (buildAuthErrorMessage) {
         await ctx.reply(buildAuthErrorMessage(ctx), { reply_to_message_id: ctx.message?.message_id });
       }
       return false;
     }
-    if (!ctx.from?.id) {
+    if (!Number.isSafeInteger(ctx.from?.id) || ctx.from.id <= 0) {
       VERBOSE && console.log(`[VERBOSE] ${cmdName} ignored: no user id on update`);
       return false;
     }

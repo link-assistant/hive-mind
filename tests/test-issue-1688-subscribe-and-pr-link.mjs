@@ -129,12 +129,12 @@ const fakeBot = {
     forwardMessage: async (toChat, fromChat, msgId) => {
       forwardCalls.push({ toChat, fromChat, msgId });
       // Pretend user 200 has never opened a private chat with the bot
-      if (toChat === 200) throw new Error("Forbidden: bot can't initiate conversation with a user");
-      return { message_id: 9999 };
+      if (toChat === 200) throw Object.assign(new Error("Forbidden: bot can't initiate conversation with a user"), { code: 403 });
+      return { message_id: 9999, chat: { id: toChat } };
     },
     sendMessage: async (toChat, text, options) => {
       sendCalls.push({ toChat, text, options });
-      return { message_id: 8888 };
+      return { message_id: 8888, text, chat: { id: toChat } };
     },
   },
 };
@@ -197,7 +197,7 @@ const monitorBot = {
     },
     forwardMessage: async (toChat, fromChat, msgId) => {
       forwardCalls2.push({ toChat, fromChat, msgId });
-      return { message_id: 555 };
+      return { message_id: 555, chat: { id: toChat } };
     },
   },
 };

@@ -210,6 +210,8 @@ export class SolveDependencyTracker {
     while (changed) {
       changed = false;
       for (const entry of [...this.entries]) {
+        // Another recheck or /stop can claim an entry while a prior callback awaits.
+        if (!this.entries.includes(entry)) continue;
         const decision = this.decide(entry);
         if (decision.action === 'wait') continue;
         this.remove(entry.item.id);
@@ -257,7 +259,7 @@ export class SolveDependencyTracker {
     if (this.timer) return;
     this.timer = setInterval(() => {
       if (this.entries.length === 0) return;
-      this.reconcile().catch(error => console.error(`[solve_queue] Dependency recheck failed: ${error?.message || error}`));
+      this.reconcile().catch(() => console.error('[solve_queue] Dependency recheck failed'));
     }, intervalMs);
     this.timer.unref?.();
   }

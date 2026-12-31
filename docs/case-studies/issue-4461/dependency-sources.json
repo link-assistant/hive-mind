@@ -123,7 +123,7 @@
   "npm:@jridgewell/trace-mapping": ["jridgewell/sourcemaps", "0.3.31"],
   "npm:@keyv/bigmap": ["jaredwray/keyv", "1.3.1"],
   "npm:@keyv/serialize": ["jaredwray/keyv", "1.1.1"],
-  "npm:@link-assistant/agent": ["link-assistant/agent", "0.31.0"],
+  "npm:@link-assistant/agent": ["link-assistant/agent", "0.32.0"],
   "npm:@link-foundation/anygram": ["link-foundation/anygram", "0.6.1"],
   "npm:@link-foundation/sensitive-data-sanitizer": ["link-foundation/sensitive-data-sanitizer", "2.3.3"],
   "npm:@lydell/node-pty": ["lydell/node-pty", "1.1.0", "1.2.0-beta.10"],

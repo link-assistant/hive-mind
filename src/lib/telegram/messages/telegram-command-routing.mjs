@@ -190,6 +190,7 @@ export function installTelegramCommandRouting(bot, { stateDir, configuredPeers =
     const result = Promise.allSettled([lookup('getChatAdministrators', { return_bots: true }), discovery && !ids.length ? lookup('getChatMemberCount') : null, ...ids.map(id => lookup('getChatMember', { user_id: id }))])
       .then(async ([admins, memberCount, ...members]) => {
         if (checks.get(chatId)?.result !== result || known !== knownPeers.get(chatId)) return 'unknown'; // Membership changed while the lookup was in flight.
+        if (memberCount.status === 'rejected') console.warn('[telegram-bot] getChatMemberCount unavailable. Membership remains unverified.', memberCount.reason?.localThrottle ? 'local throttle' : Number(memberCount.reason?.response?.error_code) || (signal.aborted ? 'deadline' : 'transport'));
         const adminList = admins.status === 'fulfilled' && Array.isArray(admins.value) && admins.value.every(entry => Number.isSafeInteger(entry?.user?.id)) ? admins.value : null;
         const otherAdmins = (adminList ?? []).map(({ user }) => user).filter(user => user?.is_bot && user.id !== selfId);
         const peerAdmins = otherAdmins.filter(isPeer);

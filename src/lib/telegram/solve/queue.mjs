@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 import { observeLaunch, launchSession, unconfirmedLaunch } from '../launch-receipt.mjs';
 import { parseScreenExitMarkerPath } from '../../cli/start-screen-exit-marker.mjs';
-import { matchesMessage } from '../state/receipt-proof.mjs';
 import { updateProgress } from '../progress.mjs';
 import { taskOperation } from '../../sessions/task-operation.mjs';
 import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
@@ -31,9 +30,8 @@ import { formatLaunchedFixMessage } from '../../cli/fix/progress.mjs';
 import { classifySessionOutcome, formatExecutingWorkSessionMessage, formatFailedLaunchMessage, formatStartingWorkSessionMessage } from '../../logging/work-session-formatting.mjs';
 import { canonicalizeGitHubUrl as canonicalizeQueueUrl } from '../../github/urls/url-parser.mjs';
 import { t } from '../../i18n/i18n.mjs';
-import { isTelegramMessageNotModifiedError } from '../messages/telegram-safe-reply.mjs';
-import { editTaskStatus } from '../messages/task-status.mjs';
-import { isTelegramRateLimitError, TELEGRAM_PRIORITY_LOW, withTelegramRequestPriority } from '../rate-limit.mjs';
+import { queueEdit, renderItemMessage } from './queue-edits.mjs';
+import { TELEGRAM_PRIORITY_LOW, withTelegramRequestPriority } from '../rate-limit.mjs';
 import { lt } from '../../limits/i18n.mjs';
 import { SolveDependencyTracker } from './dependencies.mjs';
 import { installSolveQueueDependencyMethods } from './queue.dependencies.mjs';
@@ -282,6 +280,14 @@ export class SolveQueue {
       this.stats.totalCancelled++;
       this.log(`Cancelled waiting item: ${entry.item.toString()}`);
       this.rememberCancelled(entry.item);
+      return true;
+    }
+    const starting = this.processing.get(id);
+    if (starting?.status === QueueItemStatus.STARTING && (!starting.dispatchStarted || starting.identifying)) {
+      starting.setCancelled();
+      this.processing.delete(id);
+      this.stats.totalCancelled++;
+      this.rememberCancelled(starting);
       return true;
     }
     if (this.processing.has(id)) {
@@ -703,39 +709,7 @@ export class SolveQueue {
    * @returns {Promise<'updated'|'unchanged'|'rate_limited'|'failed'|'skipped'>}
    */
   async updateItemMessage(item, text, trackUpdateTime = true) {
-    if (!item.messageInfo || !item.ctx) return 'skipped';
-    // Issue #2571: 38% of production edits re-sent the text the message already showed. Telegram
-    // answers those with "message is not modified" but still counts them against the group limit.
-    if (item.lastRenderedText === text) {
-      if (trackUpdateTime) item.lastMessageUpdateTime = Date.now();
-      return 'unchanged';
-    }
-    try {
-      const { chatId, messageId } = item.messageInfo;
-      if (!messageId) return 'failed';
-      const options = buildQueueItemTelegramOptions(item, this.verbose);
-      const result = await editTaskStatus(item.ctx.telegram, chatId, messageId, undefined, text, options);
-      if (!matchesMessage(result, { chat_id: chatId, message_id: messageId, message_thread_id: options.message_thread_id ?? 0, business_connection_id: options.business_connection_id }, true, 'editMessageText', item.ctx.botInfo?.id)) return 'failed';
-      item.lastRenderedText = text;
-      if (trackUpdateTime) {
-        item.lastMessageUpdateTime = Date.now();
-      }
-      return 'updated';
-    } catch (error) {
-      if (isTelegramMessageNotModifiedError(error)) {
-        // The message already shows this text (issue #2301), so it is up to date.
-        item.lastRenderedText = text;
-        if (trackUpdateTime) item.lastMessageUpdateTime = Date.now();
-        return 'unchanged';
-      }
-      if (isTelegramRateLimitError(error)) {
-        // Issue #2571: the governor already logged it; the next cycle retries this card.
-        if (this.verbose) this.log(`Message update deferred by Telegram rate limit: ${error.message}`);
-        return 'rate_limited';
-      }
-      this.log(`Failed to update message: ${error.message}`);
-      return 'failed';
-    }
+    return queueEdit(item, () => renderItemMessage(this, item, text, trackUpdateTime, buildQueueItemTelegramOptions(item, this.verbose)));
   }
   /**
    * Check if an item's message should be updated periodically
@@ -798,6 +772,7 @@ export class SolveQueue {
           reservation.releaseStartReservation();
           this.stats.totalStarted++;
           await this.updateItemMessage(item, formatStartingWorkSessionMessage({ infoBlock: item.infoBlock, locale: item.locale }));
+          if (item.status === QueueItemStatus.CANCELLED) continue;
           this.audit?.('queue_dispatched', item);
           this.log(`Starting: ${item.toString()} from ${tool} queue`);
           // Execute in background
@@ -968,7 +943,16 @@ export class SolveQueue {
           this.log('Another consumer owns the launch for ' + item.id);
           return;
         }
+        if (item.status === QueueItemStatus.CANCELLED) return;
+        item.dispatchStarted = true;
         let result = await this.executeCallback(item);
+        if (item.status === QueueItemStatus.CANCELLED) return;
+        if (result?.stopRequested) {
+          item.setCancelled();
+          this.stats.totalCancelled++;
+          this.rememberCancelled(item);
+          return;
+        }
         item.executionUuid = result?.executionUuid;
         const sessionName = result?.success === false ? result.sessionId || 'unknown' : launchSession(result, item.command);
         if (!sessionName) {
@@ -1069,6 +1053,7 @@ export class SolveQueue {
         this.stats.totalCompleted++;
       }
     } catch (error) {
+      if (item.status === QueueItemStatus.CANCELLED) return;
       const failure = diagnoseFailure('Queue dispatch', error, { attempt: (item.launchHistory?.length || 0) + 1 });
       item.setFailed(failure.publicMessage);
       this.stats.totalFailed++;
@@ -1086,6 +1071,8 @@ export class SolveQueue {
         }
       }
     } finally {
+      delete item.identifying;
+      delete item.dispatchStarted;
       delete item.launchInFlight;
       this.processing.delete(item.id);
       if (item.status === QueueItemStatus.STARTED) {

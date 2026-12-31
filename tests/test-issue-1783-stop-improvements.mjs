@@ -188,11 +188,7 @@ function makeStubQueue({ items = [], processing = [] } = {}) {
   assert(queueCardEdits[0]?.cId === -1001 && queueCardEdits[0]?.mId === 42, 'queue card edit uses item.messageInfo coordinates', { queueCardEdits });
   assert(queueCardEdits[0]?.text.includes('Cancelled'), 'queue card text says Cancelled', { text: queueCardEdits[0]?.text });
   assert(ISSUE_URL_PATTERN.test(queueCardEdits[0]?.text), 'queue card text includes the URL');
-  assert(
-    ctx.replies.some(r => r.text.includes('Removed queued task') && ISSUE_URL_PATTERN.test(r.text)),
-    'dispatcher still sends the ack reply',
-    { replies: ctx.replies.map(r => r.text) }
-  );
+  assert(ctx.replies.length === 0, 'a confirmed terminal edit needs no second reply');
 }
 
 {

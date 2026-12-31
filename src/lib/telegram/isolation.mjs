@@ -82,12 +82,16 @@ export async function resolveIsolation(perCommandIsolation, botIsolationBackend,
  */
 export function createIsolationAwareQueueCallback(botIsolationBackend, botIsolationRunner, trackSession, fallbackCallback, verbose, containerResourceLimits = null, untrackSession = null, { signal, onLaunching, onLaunched, sessionStore } = {}) {
   return async item => {
+    item.identifying = true;
     const iso = await resolveIsolation(item.perCommandIsolation, botIsolationBackend, botIsolationRunner, verbose);
+    if (item.status === 'cancelled') return { cancelled: true };
     if (iso) {
       const sid = iso.runner.generateSessionId();
       const tool = item.tool || 'claude';
       item.sessionName = sid;
       await item.ctx?.intake?.identify?.(sid);
+      delete item.identifying;
+      if (item.status === 'cancelled') return { cancelled: true };
       const info = {
         chatId: item.ctx?.chat?.id,
         ...(item.ctx?.message?.message_id && { replyToMessageId: item.ctx.message.message_id }),
@@ -136,8 +140,9 @@ export function createIsolationAwareQueueCallback(botIsolationBackend, botIsolat
         trackSession(sid, info, verbose);
         await onLaunched?.(item, sid, info);
       }
-      return { ...r, cancelled: Boolean(signal?.aborted || info.stopPending || info.stopDeliveredAt), sessionId: sid, isolationBackend: iso.backend, output: r.output || `session: ${sid}` };
+      return { ...r, stopRequested: Boolean(info.stopPending || info.stopDeliveredAt), cancelled: Boolean(signal?.aborted || info.stopPending || info.stopDeliveredAt), sessionId: sid, isolationBackend: iso.backend, output: r.output || `session: ${sid}` };
     }
+    delete item.identifying;
     return fallbackCallback(item);
   };
 }

@@ -625,14 +625,16 @@ export function installTelegramRateLimitTracker(telegram, { tracker = defaultTra
   async function admit(method, payload, priority, budget, signal) {
     const event = classifyTelegramRequest(method, payload);
     const context = deliveryContext.getStore();
-    const direct = context?.stage === 'response' && method === 'sendMessage';
+    const direct = (context?.stage === 'response' && method === 'sendMessage') || (context?.terminal && method === 'editMessageText');
     // A progress edit and a direct reply often wake at the same millisecond.
     // Give replies the next paced slot, in update order across all clients of this bot.
     const key = event.chatId;
     const queue = tracker.waitingReplies?.get(key) ?? [];
-    const ticket = { order: context?.updateId ?? Infinity };
+    const ticket = { order: context?.updateId ?? Infinity, terminal: !!context?.terminal, at: Date.now() };
     if (direct && key != null && tracker.waitingReplies) {
-      const position = queue.findIndex(other => other.order > ticket.order);
+      // Terminal cards precede fresh responses, never an older waiter
+      // that already yielded a slot in this pacing window.
+      const position = queue.findIndex(other => (other.terminal === ticket.terminal ? other.order > ticket.order : ticket.terminal && ticket.at - other.at < 1000));
       queue.splice(position < 0 ? queue.length : position, 0, ticket);
       tracker.waitingReplies.set(key, queue);
     }

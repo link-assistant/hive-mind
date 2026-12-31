@@ -5165,9 +5165,9 @@
     "test": "tests/issue-4461-reclaim-estimates.test.mjs"
   },
   "src/lib/resources/health.mjs": {
-    "digest": "befde2798a1da60125307b44",
-    "reason": "Keep probe failures and recoveries independent across CPU, memory, load and daemon operations. The bot retains bounded labels, counts repeated outages and only emits sanitized verbose diagnostics for transitions and periodic updates. A later successful read of the same probe clears the warning.",
-    "test": "tests/issue-4461-probe-evidence.test.mjs"
+    "digest": "ea731b42672641db3b46cb60",
+    "reason": "Keep probe failures and recoveries independent across CPU, memory, load and daemon operations. The bot retains bounded labels, counts repeated outages and only emits sanitized verbose diagnostics for transitions and periodic updates. A later successful read of the same probe clears the warning. Verify terminal edits and route cancellation by exact task, preserving local pacing and resource diagnostics.",
+    "test": "tests/issue-4466-telegram.test.mjs"
   },
   "src/lib/resources/reclaimable-space.mjs": {
     "digest": "86fe300b8c644531a0b2858b",
@@ -5765,9 +5765,9 @@
     "test": "tests/issue-2530-pause-resume.test.mjs"
   },
   "src/lib/telegram/commands/telegram-start-stop-command.mjs": {
-    "digest": "44b1bf356a94468b043cffee",
-    "reason": "Cancellation must be authorized before mutation. Confirm the rendered Telegram card with its topic and business connection before dropping its address. A failed edit does not reverse a cancellation or send a second card. Session lookup errors keep availability unknown. Recheck the queue identity after authorization and collect every stop result even if acknowledgement fails. Tell the operator that target termination remains unconfirmed after a stopped helper.",
-    "test": "tests/issue-2530-pause-resume.test.mjs"
+    "digest": "a072e12af8d5bbed67d1d20f",
+    "reason": "Cancellation must be authorized before mutation. Confirm the rendered Telegram card with its topic and business connection before dropping its address. A failed edit does not reverse a cancellation or send a second card. Session lookup errors keep availability unknown. Recheck the queue identity after authorization and collect every stop result even if acknowledgement fails. Tell the operator that target termination remains unconfirmed after a stopped helper. Verify terminal edits and route cancellation by exact task, preserving local pacing and resource diagnostics.",
+    "test": "tests/issue-4466-telegram.test.mjs"
   },
   "src/lib/telegram/commands/telegram-task-command.mjs": {
     "digest": "1c179ba3b426e560a835654a",
@@ -5800,9 +5800,9 @@
     "test": "tests/issue-4461-telegram-commands.test.mjs"
   },
   "src/lib/telegram/delivery.mjs": {
-    "digest": "b5788cfac16635fc80131518",
-    "reason": "The delivery logger scopes opaque correlations and reports only known codes. Even an unsent continuation cannot authorize replay of an acknowledged edit or earlier send. Tests distinguish partial, refused and pre-connect outcomes.",
-    "test": "tests/issue-4461-multipart.test.mjs"
+    "digest": "ce87afce54bf786ecafe27d4",
+    "reason": "The delivery logger scopes opaque correlations and reports only known codes. Even an unsent continuation cannot authorize replay of an acknowledged edit or earlier send. Tests distinguish partial, refused and pre-connect outcomes. Verify terminal edits and route cancellation by exact task, preserving local pacing and resource diagnostics.",
+    "test": "tests/issue-4466-telegram.test.mjs"
   },
   "src/lib/telegram/dry-run.mjs": {
     "digest": "b27f3ce1f8fcfc5fdc5082a5",
@@ -5810,9 +5810,9 @@
     "test": "tests/telegram-dry-run-4394.test.mjs"
   },
   "src/lib/telegram/isolation.mjs": {
-    "digest": "099f5eb5d22eaa239f6fa0bb",
-    "reason": "Keep launch and recovery state across handover. Distinguish an expired gate from a running worker before acknowledging startup. Track both the original command ID and its status edit target through pending and completed queue launch snapshots on every isolation backend. Neither identity authorizes sending a replacement status. A requested backend cannot fall through to an unisolated launch on import failure. Keep the pending monitor entry when the runner throws or returns a contradictory identity. Only a matching explicit refusal ends tracking. Only option tokens select the execution backend. Tokens after the delimiter are preserved for the worker.",
-    "test": "tests/issue-4461-command-routing.test.mjs"
+    "digest": "e787ac059c53cfaf97f61574",
+    "reason": "Keep launch and recovery state across handover. Distinguish an expired gate from a running worker before acknowledging startup. Track both the original command ID and its status edit target through pending and completed queue launch snapshots on every isolation backend. Neither identity authorizes sending a replacement status. A requested backend cannot fall through to an unisolated launch on import failure. Keep the pending monitor entry when the runner throws or returns a contradictory identity. Only a matching explicit refusal ends tracking. Only option tokens select the execution backend. Tokens after the delimiter are preserved for the worker. Verify terminal edits and route cancellation by exact task, preserving local pacing and resource diagnostics.",
+    "test": "tests/issue-4466-telegram.test.mjs"
   },
   "src/lib/telegram/launch-receipt.mjs": {
     "digest": "54ebec83439bf28e57af074d",
@@ -5870,9 +5870,9 @@
     "test": "tests/issue-4461-queue-evidence.test.mjs"
   },
   "src/lib/telegram/messages/telegram-command-routing.mjs": {
-    "digest": "0de2c930f5ba37b3c3690a20",
-    "reason": "Defer bare commands on unreadable peer snapshots or incomplete membership, even with a prior failure. Retry pending writes and preserve the server retry floor (also tests/issue-4452-membership.test.mjs). Serialize the optional mirror with one pending snapshot.",
-    "test": "tests/issue-4461-peer-state.test.mjs"
+    "digest": "d0c5b71c1c9aded1a767079c",
+    "reason": "Defer bare commands on unreadable peer snapshots or incomplete membership, even with a prior failure. Retry pending writes and preserve the server retry floor (also tests/issue-4452-membership.test.mjs). Serialize the optional mirror with one pending snapshot. Verify terminal edits and route cancellation by exact task, preserving local pacing and resource diagnostics.",
+    "test": "tests/issue-4466-telegram.test.mjs"
   },
   "src/lib/telegram/messages/telegram-command-text.mjs": {
     "digest": "959ff993881dd170d65ceb44",
@@ -5935,9 +5935,9 @@
     "test": "tests/issue-4452-recovery.test.mjs"
   },
   "src/lib/telegram/rate-limit.mjs": {
-    "digest": "735eda19a51f451e39004d59",
-    "reason": "Observe admission after pacing with opt-in correlation and timestamps only. Continue applying retry ceilings to durable calls.",
-    "test": "tests/issue-4452-recovery.test.mjs"
+    "digest": "520a1c9b570baba2e5577e12",
+    "reason": "Observe admission after pacing with opt-in correlation and timestamps only. Continue applying retry ceilings to durable calls. Verify terminal edits and route cancellation by exact task, preserving local pacing and resource diagnostics.",
+    "test": "tests/issue-4466-telegram.test.mjs"
   },
   "src/lib/telegram/show-limits.mjs": {
     "digest": "ceddf4e2589020b83aee239a",
@@ -5974,6 +5974,11 @@
     "reason": "Show pending authorized requests and durable intake state independently of worker counts.",
     "test": "tests/issue-4461-intake.test.mjs"
   },
+  "src/lib/telegram/solve/queue-edits.mjs": {
+    "digest": "11d6e5c5e4127d7ade7b4bf2",
+    "reason": "Verify terminal edits and route cancellation by exact task, preserving local pacing and resource diagnostics.",
+    "test": "tests/issue-4466-telegram.test.mjs"
+  },
   "src/lib/telegram/solve/queue-status-split.mjs": {
     "digest": "747711bd3fc657801f3a3303",
     "reason": "Queue presentation carries tool and list context over line breaks and delegates pathological lines to bounded UTF-16 splitting. No transport or retry here. The queue-status-2823 and multipart tests cover oversized lines and preserved headers.",
@@ -5995,9 +6000,9 @@
     "test": "tests/issue-4461-queue-retry.test.mjs"
   },
   "src/lib/telegram/solve/queue.mjs": {
-    "digest": "af07d239252f2854ad9a92c6",
-    "reason": "Show untracked containers separately. Retry unavailable inventory and gate one-at-a-time dispatch on detached work too. Queue updates and failed launch notifications require the original task card ID. Do not resend on refusal. Require positive receipts across plain and isolated launch callbacks. Track only the generated exit marker. Keep conflicting responses out of started history and avoid duplicate dispatch while the launch is pending. Reconcile a matching observed completion and retain legacy lookup for prior launches. Check typed preparation evidence before scheduling or exposing retry history. Confirm cleanup, enforce the six-attempt cap, respect cancellation and require the intake backoff reservation before requeueing. An absent exit is unconfirmed and replaceable by verified evidence once. Counters distinguish that state from success.",
-    "test": "tests/telegram-after-4069.test.mjs"
+    "digest": "2a42a1a09c4d2a3bb889a249",
+    "reason": "Show untracked containers separately. Retry unavailable inventory and gate one-at-a-time dispatch on detached work too. Queue updates and failed launch notifications require the original task card ID. Do not resend on refusal. Require positive receipts across plain and isolated launch callbacks. Track only the generated exit marker. Keep conflicting responses out of started history and avoid duplicate dispatch while the launch is pending. Reconcile a matching observed completion and retain legacy lookup for prior launches. Check typed preparation evidence before scheduling or exposing retry history. Confirm cleanup, enforce the six-attempt cap, respect cancellation and require the intake backoff reservation before requeueing. An absent exit is unconfirmed and replaceable by verified evidence once. Counters distinguish that state from success. Verify terminal edits and route cancellation by exact task, preserving local pacing and resource diagnostics.",
+    "test": "tests/issue-4466-telegram.test.mjs"
   },
   "src/lib/telegram/solve/queue.throttling.mjs": {
     "digest": "a82eedde00b0ab566691b21f",

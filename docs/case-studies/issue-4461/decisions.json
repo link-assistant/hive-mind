@@ -704,14 +704,14 @@
     "test": "tests/helm-release-2082.test.mjs"
   },
   "package-lock.json": {
-    "digest": "bb380300b35477b333365baf",
+    "digest": "35fbb25cb91af75424681104",
     "reason": "Reject unreviewed lock version changes and retain source gaps for inspection. Monitor transitive and optional packages too. Reconcile the 8.20.0 loader integrity and registry version against the public release and the pin index. The 0.27.0 Agent Commander registry release removes the conversation tarball. The 0.7.0 codec alias must match the reviewed archive and alias name. Regenerate only the transitive bare-stream lock entry and integrity within the allowed range, checked by dependency freshness. Pin the reviewed Agent Commander 0.28.0 registry archive. Verify distribution integrity and four monitor fixtures on both versions. The 0.29.0 Agent Commander integrity, owner and CLI version match the installed distribution. Commander 0.30.0 separates reasoning events. Verify package integrity and keep process evidence independent of content. #4468 Check compatible packaged versions and leave native watcher handling to the released launcher.",
     "test": "tests/test-issue-2187-current-dependency-pins.mjs"
   },
   "package.json": {
-    "digest": "8e17ffd1bc08afbd7b1acfc7",
-    "reason": "Reject unreviewed lock version changes and retain source gaps for inspection. Monitor transitive and optional packages too. Use the exact 8.20.0 loader with the upstream response deadline fix. Keep both bootstrap URLs and the installed pin synchronized. Use the 0.27.0 Agent Commander release. Retain the supported tools, controller options and host memory instruction tests and reconcile all lock versions against the owner index. Agent Commander 0.28.0 adds CLI engine checks and signal options. Confirm installed CLI version, launcher option handling and process evidence before rollout. 0.29.0 separates session history from activity. Preserve independent checks of live identity before signaling. Commander 0.30.0 separates reasoning events. Verify package integrity and keep process evidence independent of content.",
-    "test": "tests/issue-4461-dependencies.test.mjs"
+    "digest": "65f3be53777dedd0bffe9a14",
+    "reason": "Reject unreviewed lock version changes and retain source gaps for inspection. Monitor transitive and optional packages too. Use the exact 8.20.0 loader with the upstream response deadline fix. Keep both bootstrap URLs and the installed pin synchronized. Use the 0.27.0 Agent Commander release. Retain the supported tools, controller options and host memory instruction tests and reconcile all lock versions against the owner index. Agent Commander 0.28.0 adds CLI engine checks and signal options. Confirm installed CLI version, launcher option handling and process evidence before rollout. 0.29.0 separates session history from activity. Preserve independent checks of live identity before signaling. Commander 0.30.0 separates reasoning events. Verify package integrity and keep process evidence independent of content. #4468 Use the packaged Teleproto client with pinned integrity. Keep client credentials and failed deliveries private.",
+    "test": "tests/test-issue-2187-current-dependency-pins.mjs"
   },
   "scripts/build-native-codex.py": {
     "digest": "98ddc7b9a218739b622e9d5f",

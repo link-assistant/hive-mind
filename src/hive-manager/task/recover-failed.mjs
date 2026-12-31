@@ -1,4 +1,7 @@
 import { memoryFailure } from '../../lib/cli/tasks/failure-signature.mjs';
+import { resumeGeneration } from '../../recovery/manager-resume.mjs';
+import { inspect } from '../../pressure/docker.mjs';
+import { barrier, readState, withCapacity } from '../../pressure/state.mjs';
 import { resumeIsolatedSession } from '../../lib/docker/isolation/resume.mjs';
 import { createHash } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
@@ -54,7 +57,7 @@ function belongsTo(name, family) {
 
 function recoveryPlan(executions, containers, sessions, policy) {
   const tasks = executions.map(taskFacts);
-  const pendingSessions = sessions.filter(({ sessionInfo }) => sessionInfo.launchPending || sessionInfo.explicitResumePending);
+  const pendingSessions = sessions.filter(({ sessionInfo }) => sessionInfo.launchPending || sessionInfo.explicitResumePending || sessionInfo.stopPending || sessionInfo.stopRequestedByUser || sessionInfo.stopDeliveredAt || (sessionInfo.paused && sessionInfo.status !== 'executed') || sessionInfo.pausedBy);
   const busyTargets = new Set(pendingSessions.map(({ sessionInfo }) => issueTarget(sessionInfo.url)).filter(Boolean));
   const busyFamilies = new Set();
   for (const { task, target, family, container } of tasks) {
@@ -100,6 +103,8 @@ async function currentPlan(policy) {
   return recoveryPlan(executions, containers, await createSessionStore().load({ strict: policy.profile }), policy);
 }
 
+const capacity = (execution, snapshot) => ({ recovery: true, execution, extra: 2 * snapshot.writableLayerBytes });
+
 async function reviewCandidate(entry, requireIdentity, watchers) {
   const { task, container, family, alias, attempt, target } = entry;
   const { uuid: id, exitCode, endTime } = task;
@@ -108,16 +113,29 @@ async function reviewCandidate(entry, requireIdentity, watchers) {
   const candidate = { id, attempt, nextAttempt: attempt + 1, exitCode, finishedAt: endTime ?? null, recovery: alias ? 'telegram-alias' : 'memory-exhaustion', snapshot };
   if (alias && !command) candidate.blocked = 'unrecognized-alias-arguments';
   if (watchers?.has(container) || watchers?.has(snapshot.containerId?.slice(7))) candidate.blocked = 'completion-watcher-present';
+  if (snapshot.state === 'ready' && !candidate.blocked) {
+    const blocker = await barrier(capacity(id, snapshot));
+    if (blocker) candidate.blocked = blocker;
+    else if (!snapshot.generation && (await readState('current'))) candidate.blocked = 'container-generation-unverified';
+  }
   if (requireIdentity && snapshot.state === 'ready' && !candidate.blocked) {
     candidate.approval = `sha256:${createHash('sha256')
-      .update(JSON.stringify([id, attempt, entry.startedAt, endTime, exitCode, family, snapshot.containerId, task.command, command]))
+      .update(JSON.stringify([id, attempt, entry.startedAt, endTime, exitCode, family, snapshot.containerId, snapshot.generation, task.command, command]))
       .digest('hex')}`;
   }
   return { candidate, command };
 }
 
-async function resumeCandidate({ task: { uuid: id }, attempt, container: containerName }, command, profile) {
-  const result = await resumeIsolatedSession(id, { command, requireRetained: true, executionUuid: id, containerName });
+async function resumeCandidate({ task: { uuid: id }, attempt, container: containerName }, command, profile, snapshot) {
+  const launch = () => resumeIsolatedSession(id, { command, requireRetained: true, executionUuid: id, containerName });
+  const result = await withCapacity(capacity(id, snapshot), async () => {
+    if (!snapshot.generation) {
+      if (await readState('current')) throw new Error('Cannot verify Docker generation');
+      return launch();
+    }
+    const task = { ...snapshot.generation, name: containerName, execution: id };
+    return resumeGeneration({ ...task, manager: true }, launch, { probe: async () => ({ ...task, ...(await inspect(task)) }) });
+  });
   if (!result.success) throw new Error('Retained task resume unconfirmed.');
   // A well-formed receipt for a previous start can have the same UUID and
   // Docker name. Check the exact successor in the durable launcher history.
@@ -159,7 +177,7 @@ export async function applyProfileRecovery(policy, { id, attempt, approval }) {
     const watchers = await observedWatchers();
     if (watchers.has(current.container) || watchers.has(candidate.snapshot.containerId.slice(7))) return { id, attempt, state: 'changed' };
     try {
-      await resumeCandidate(current, command, true);
+      await resumeCandidate(current, command, true, candidate.snapshot);
       return { id, attempt, nextAttempt: candidate.nextAttempt, state: 'resumed' };
     } catch {
       return { id, attempt, state: 'resume-unconfirmed' };
@@ -233,7 +251,7 @@ async function recoverFailed() {
         continue;
       }
       try {
-        await resumeCandidate(current, review.command, false);
+        await resumeCandidate(current, review.command, false, review.candidate.snapshot);
         attempts.set(id, nextAttempt);
         outcomes.push({ id, state: 'resumed' });
       } catch {

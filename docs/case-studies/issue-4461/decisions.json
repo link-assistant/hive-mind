@@ -2010,8 +2010,8 @@
     "test": "tests/issue-4468-terminal.test.mjs"
   },
   "src/hive-manager/task/lib/snapshot-space.mjs": {
-    "digest": "54c8cdbe0bc1f6e98b518ae8",
-    "reason": "Require a matching stopped name, exit, full ID and any supplied owner or family before sizing. Bound each local Docker and df probe. Check both snapshotter and Docker roots and require two writable layers plus reserve. Unavailable size or storage yields a non-actionable state.",
+    "digest": "bb9d223c65b63161882ea14d",
+    "reason": "Require a matching stopped name, exit, full ID and any supplied owner or family before sizing. Bound each local Docker and df probe. Check both snapshotter and Docker roots and require two writable layers plus reserve. Unavailable size or storage yields a non-actionable state. #4468 Scope recovery to an idle task without stop intent. Recheck shared capacity, snapshot space and Docker generation before dispatch.",
     "test": "tests/hive-manager-4110.test.mjs"
   },
   "src/hive-manager/task/lib/store-observations.mjs": {
@@ -2045,9 +2045,9 @@
     "test": "tests/issue-4439-task-control.test.mjs"
   },
   "src/hive-manager/task/recover-failed.mjs": {
-    "digest": "2a1f7e4d70e590b74f94a331",
-    "reason": "Select an idle attributed family only within the attempt cap. Refuse changed failures and low snapshot space. A retained resume needs a matching launcher receipt and a unique successor in history. Do not replay on a lost acknowledgement. A bounded follow can report the exact exit separately from launch. Recovery planning requires terminal memory evidence before resuming. A positive sticky counter with exit one cannot authorize a retry.",
-    "test": "tests/issue-4461-memory-evidence.test.mjs"
+    "digest": "13fab331e3c17f6e345b7d23",
+    "reason": "Select an idle attributed family only within the attempt cap. Refuse changed failures and low snapshot space. A retained resume needs a matching launcher receipt and a unique successor in history. Do not replay on a lost acknowledgement. A bounded follow can report the exact exit separately from launch. Recovery planning requires terminal memory evidence before resuming. A positive sticky counter with exit one cannot authorize a retry. #4468 Scope recovery to an idle task without stop intent. Recheck shared capacity, snapshot space and Docker generation before dispatch.",
+    "test": "tests/hive-manager-4110.test.mjs"
   },
   "src/hive-manager/task/recover-queue.mjs": {
     "digest": "2b9ef782df41cffac2c39501",

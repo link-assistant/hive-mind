@@ -608,6 +608,15 @@ esac`
   });
   assert.throws(() => readFileSync(join(cwd, 'invoked')), { code: 'ENOENT' });
 
+  const dir = join(environment.HIVE_MIND_STATE_DIR, 'pressure');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'operator.json'), JSON.stringify({ hold: true }));
+  const held = run(['tasks', 'recover-failed', '--apply'], { environment });
+  assert.equal(held.status, 1, held.stderr);
+  assert.match(JSON.parse(held.stdout).outcomes[0].reason, /Administrator hold/);
+  assert.throws(() => readFileSync(join(cwd, 'invoked')), { code: 'ENOENT' });
+  rmSync(join(dir, 'operator.json'));
+
   const applied = run(['tasks', 'recover-failed', '--apply'], { environment });
   assert.equal(applied.status, 0, applied.stderr);
   assert.deepEqual(JSON.parse(applied.stdout).outcomes, [{ id: id(1), state: 'resumed' }]);

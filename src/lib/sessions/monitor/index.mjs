@@ -668,7 +668,8 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
   let statusResult = null;
   let resolvedStatus = null;
   let observedContainerFilesystemBytes = null;
-  let launchUnobserved = false;
+  let launchUnobserved = false,
+    backendPhase;
   if (sessionInfo.isolationBackend && sessionInfo.sessionId) {
     // Isolation mode: use $ --status, with screen -ls only as a fallback
     // when the status record is unavailable. Terminal $ statuses are
@@ -683,6 +684,8 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
     if (activeSessions.get(sessionName) !== sessionInfo || dockerControlsInFlight.has(sessionName)) return;
     stillRunning = state.running;
     launchUnobserved = state.launchUnobserved === true;
+    if (launchUnobserved) backendPhase = 'launch-unobserved';
+    else if (state.backendGone || state.statusResult?.backendGone) backendPhase = 'terminal-disappearance';
     exitCode = state.exitCode;
     statusResult = state.statusResult;
     if (stillRunning && !state.deferred && !state.unverifiedRunning && !launchUnobserved && heartbeat(sessionInfo)) persistSessionSnapshot(sessionName, sessionInfo);
@@ -758,7 +761,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
     if (Number.isInteger(exitCode)) observation.exitCode = exitCode;
     if (previous?.identity !== observation.identity || previous.endedAt !== observation.endedAt) {
       const { endedAt, detectedAt, detectionDelayMs } = observation;
-      logEvent('session_terminal_observed', { sessionName, executionUuid: sessionInfo.executionUuid, launchAttempt: sessionInfo.launchAttempt, exitCode, endedAt, detectedAt, detectionDelayMs });
+      logEvent('session_terminal_observed', { sessionName, executionUuid: sessionInfo.executionUuid, launchAttempt: sessionInfo.launchAttempt, exitCode, endedAt, detectedAt, detectionDelayMs, backendPhase });
       persistSessionSnapshot(sessionName, sessionInfo);
     }
   }

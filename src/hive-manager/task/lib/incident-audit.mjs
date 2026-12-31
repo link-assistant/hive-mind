@@ -49,7 +49,7 @@ export function auditSegment({ available, bounded, text = '' }, source, seen = n
     if (item?.id) seen.add(key);
     const output = item?.type === 'command_execution' ? String(item.aggregated_output || '') : line;
     const kind = observations.record(output, lineNumber, item, thread);
-    const category = Object.keys(categories).find(name => categories[name].test(output)) ?? kind;
+    const category = item?.type === 'command_execution' ? kind : (Object.keys(categories).find(name => categories[name].test(output)) ?? kind);
     if (!category) continue;
     seen.add(key);
     counts[category] = (counts[category] || 0) + 1;

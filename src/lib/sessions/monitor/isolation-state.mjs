@@ -101,7 +101,7 @@ export async function getIsolationSessionState(sessionName, sessionInfo, options
           }
           // Rewrite the status payload so downstream completion formatting sees the real terminal status/exit code instead of the stale `executing`.
           const correctedStatus = stale.status || 'killed';
-          const corrected = { ...statusResult, status: correctedStatus, exitCode: stale.exitCode, endTime: statusResult.endTime || stale.endTime || null };
+          const corrected = { ...statusResult, status: correctedStatus, exitCode: stale.exitCode, ...(stale.reason === 'backend-gone' && { backendGone: true }), endTime: statusResult.endTime || stale.endTime || null };
           return { running: false, exitCode: stale.exitCode, status: correctedStatus, statusResult: corrected, stale: true };
         }
         // Back to a plain `executing` report: any earlier unverified terminal failure was provisional and is now moot (issue #2117).
@@ -192,6 +192,7 @@ export async function getIsolationSessionState(sessionName, sessionInfo, options
     }
     return {
       running,
+      ...(running === false && { backendGone: true }),
       exitCode: running ? null : (statusResult?.exitCode ?? null),
       status: statusResult?.status || null,
       statusResult,

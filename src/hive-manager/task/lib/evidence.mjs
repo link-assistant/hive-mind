@@ -6,7 +6,7 @@ import { latestWorker } from '../../../lib/sessions/worker-progress.mjs';
 import { readAgentLimit, readAgentScope } from '../../../lib/agents/codex/agent-limit-log.mjs';
 import { sessionEvidence } from './session-evidence.mjs';
 import { providerObservations } from './worker-observations.mjs';
-import { stopCode } from '../../../lib/sessions/stop-outcome.mjs';
+import { stopCode, prerequisiteEvidence } from '../../../lib/sessions/stop-outcome.mjs';
 import { parseSolveProgressEvent } from '../../../lib/cli/solve/progress-event.mjs';
 import { gateDiagnosis, persistenceWarning, startupEvidence } from '../../../lib/cli/tasks/launch-failure.mjs';
 import { readExitMarkers, stripSessionLogPrefix } from '../../../lib/runtime/child-exit.mjs';
@@ -176,7 +176,9 @@ export function summarizeTaskEvidence({ available, bounded, text = '', initialLi
   if (worker) launch.worker = worker;
   if (attempt.terminalObservation) launch.terminalObservation = sessionEvidence(attempt).terminalObservation;
   if (attempt.memoryReports) launch.memoryReports = sessionEvidence(attempt).memoryReports;
-  if (attempt.stopOutcome) launch.stopOutcome = attempt.stopOutcome;
+  if (attempt.stopOutcome) launch.stopOutcome = sessionEvidence(attempt).stopOutcome;
+  if (!launch.stopOutcome && ['merge-prerequisite', 'merge-prerequisite-unverified'].includes(signature)) launch.stopOutcome = { reason: signature.replaceAll('-', '_') };
+  if (attempt.exitCode === 0 && (attempt.cgroupMemory?.oomEvents > 0 || attempt.cgroupMemory?.oomKills > 0 || launch.memoryReports?.some(report => report.kills > 0))) launch.memoryWarning = 'Cgroup memory event observed during a successful execution. Recovery unknown.';
   if (!available) return { available, signature, ...launch };
   if (initialScope) launch.codexAgentScope = initialScope;
   if (initialLimit) launch.codexAgentLimit = initialLimit;
@@ -206,7 +208,16 @@ export function summarizeTaskEvidence({ available, bounded, text = '', initialLi
     for (const key of ['attempt', 'percent', 'objects', 'total', 'cloneMs']) if (Number.isSafeInteger(event[key]) && event[key] >= 0) launch.checkout[key] = event[key];
   }
   const reason = stopCode(text);
-  if (attempt.stopOutcome || reason) launch.stopOutcome = attempt.stopOutcome || { reason };
+  if (!launch.stopOutcome && reason) launch.stopOutcome = { reason };
+  if (attempt.exitCode > 0) {
+    const records = lines.map(line => line.replace(/^\s*(?:\[STDOUT\]\s*)?/, ''));
+    const hold = records.findLastIndex(line => /^⚠️\s+AUTO-MERGE HELD BACK:\s+\d+ declared merge prerequisite/.test(line));
+    if (!launch.stopOutcome && hold >= 0 && event?.decision !== 'success') launch.stopOutcome = { reason: 'merge_prerequisite' };
+    if (launch.stopOutcome?.reason === 'merge_prerequisite') {
+      const refs = records.slice(Math.max(0, hold)).flatMap(line => (line.startsWith('[HIVE-MIND PREREQUISITE]') || (hold >= 0 && line.startsWith('- Declared in the ')) ? prerequisiteEvidence(line) : []));
+      if (refs.length) launch.prerequisites = refs.slice(0, 20);
+    }
+  }
 
   // A stream marker describes the solver's decision. Only inspection can
   // correlate the separate receipt with this attempt, PR and checked head.

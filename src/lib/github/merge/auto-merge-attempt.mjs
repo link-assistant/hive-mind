@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { prerequisiteEvidence } from '../../sessions/stop-outcome.mjs';
 import { pendingDelivery } from './reconcile-notice.mjs';
 import { closedIssueMergePolicy } from '../solve/closed-issue.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
@@ -98,6 +99,11 @@ export const reportAutoMergeBlockedByIssue = async ({ owner, repo, prNumber, iss
   await log('');
   await log(formatAligned('⚠️', 'AUTO-MERGE HELD BACK:', blockers.map(b => b.message).join('; '), 2), { level: 'warning' });
   for (const blocker of blockers) {
+    if (blocker.reason === 'merge_prerequisite') {
+      for (const detail of blocker.details || []) {
+        for (const { source, number, state } of prerequisiteEvidence(detail)) await log('[HIVE-MIND PREREQUISITE] ' + source + ' #' + number + ' ' + state);
+      }
+    }
     if (blocker.resolution && !(blockers.length > 1 && blocker.reason === 'issue_closed')) {
       await log(formatAligned('', 'Action:', blocker.resolution, 4), { level: 'warning' });
     }

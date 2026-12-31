@@ -1895,17 +1895,17 @@
     "test": "tests/issue-4452-codex-agents.test.mjs"
   },
   "src/hive-manager/task/lib/correlated-events.mjs": {
-    "digest": "78a3dc53cc3c98c58d44975d",
+    "digest": "69ef7ddf68b8dce23c21798c",
     "reason": "Correlate attempts and destinations. Verify uncertain publications and preserve the warning receipt before announcing recovery.",
     "test": "tests/issue-4461-notices.test.mjs"
   },
   "src/hive-manager/task/lib/evidence.mjs": {
-    "digest": "85eacc0244f4025ab27d576d",
+    "digest": "6090285ffeddffb12c9e85b1",
     "reason": "Treat a terminal solver log as an observation. Missing independent proof stays incomplete even on exit zero. An executing or truncated solve marker on zero exit leaves missing decision evidence even alongside a no-change warning. Collect only structured worker limits and local native observations. Missing or inconsistent history cannot prove zero activity.",
     "test": "tests/issue-4461-terminal.test.mjs"
   },
   "src/hive-manager/task/lib/incident-audit.mjs": {
-    "digest": "6c007b848834b8ae6f8cb5fe",
+    "digest": "f068848eec68e27f234b341f",
     "reason": "Count repeated observations across rotated bot logs once while retaining distinct timestamps and ambiguous journal outcomes without assigning an attempt.",
     "test": "tests/recovery-4446.test.mjs"
   },
@@ -1985,7 +1985,7 @@
     "test": "tests/hive-manager-auto-fix-4131.test.mjs"
   },
   "src/hive-manager/task/lib/worker-observations.mjs": {
-    "digest": "06ce1c9e67c5d242be272ffc",
+    "digest": "81cb4da038cd76b3b1f4e1b2",
     "reason": "Separate turns, drops, quota recovery and command results by private thread key. Use independent scopes for unnamed threads and report only segment offsets, counts and fixed labels.",
     "test": "tests/issue-4461-actions.test.mjs"
   },
@@ -2020,7 +2020,7 @@
     "test": "tests/hive-manager-4132.test.mjs"
   },
   "src/hive-manager/task/report.mjs": {
-    "digest": "204e5e8696cbcc05959483e8",
+    "digest": "7e41e104a8e67f919286ff0a",
     "reason": "Report bounded evidence as incomplete, retain verified events across rotation and avoid double counting cumulative worker metrics.",
     "test": "tests/issue-4461-event-index.test.mjs"
   },
@@ -4203,7 +4203,7 @@
     "test": "tests/incident-recovery-4358.test.mjs"
   },
   "src/lib/github/merge/auto-merge-attempt.mjs": {
-    "digest": "2aa228b7ad0a85fd8630bd81",
+    "digest": "11fd6f640728b5b73cb0502b",
     "reason": "A CI stop or unverified revision blocks the attempt. Restore a rejected draft once only after a definite refusal. Check the same revision again, stop on uncertain results and warn if the merge notice fails. Merge notice verification is shared with the watch loop. Use post-CI issue state and propagate the prerequisite option through draft recovery. Check all pages before attaching a new held notice. A prior matching status is reconciled by ID. On ambiguity log a warning and stop without another write. A one-shot closure may only permit manual merge after checking for simultaneous prerequisites. Respect the explicit opt-out and propagate any unverifiable reads. Separate PR checks and closure from subsequent push and release job observations. Reconcile only the existing author and comment after a fresh read. Keep missing publication receipts unverified.",
     "test": "tests/issue-4461-merge-notice.test.mjs"
   },
@@ -5510,12 +5510,12 @@
     "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/monitor/index.mjs": {
-    "digest": "0ff649d4edcdb5b4e8b59f11",
+    "digest": "429e8568630f9e776cae2f24",
     "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification. Completion and stop corrections edit a known task card. A missing receipt cannot advance the delivery latch. Skip tracked launches during legacy reconciliation. Read immutable preservation evidence before offering automatic Docker cleanup. The terminal probe is timestamped before diagnostics, persisted by attempt and correlated with the notification latch. Pass the current log offset to all three diagnostic replays. Only link a confirmed memory comment for its recorded target. Quota checks discard measurements superseded by a new execution or container. An unverified sample cannot authorize a stop by mutable name and produces a retry warning. Delegate bounded filesystem sampling to the monitor filesystem module, passing the live session map and persistence hook to recheck ownership after asynchronous probes. The pre-launch log capture requires known resume bounds even when timestamp-based footer checks are available. Persist the terminal notice and retry uncertain comment effects on retained sessions even while the container remains stopped. Memory policy recovery requires a valid kill count or independent evidence. Retained tasks retry the outstanding range even after a confirmed warning. They never reopen an unfrozen log. Save the matched PR with the bounded terminal receipt before lookup. Only a confirmed interruption spends a restart. Retain the existing blocker notice. Report history finalization separately from terminal detection and notification. Include the observed execution, queue and attempt on launch failure and removal so history can reject ambiguous matches.",
     "test": "tests/startup-4446.test.mjs"
   },
   "src/lib/sessions/monitor/isolation-state.mjs": {
-    "digest": "8492892ed4594bdefb7a6543",
+    "digest": "e83f41b6cb6bb004c1a91039",
     "reason": "Recheck the observed immutable ID before accepting a prior attempt footer. Defer unknown exits during adoption.",
     "test": "tests/issue-2917-docker.test.mjs"
   },
@@ -5625,7 +5625,7 @@
     "test": "tests/status-query-failure-2303.test.mjs"
   },
   "src/lib/sessions/stop-outcome.mjs": {
-    "digest": "209ef7f490212cd1436dcf5f",
+    "digest": "7f608809b97c562b06d218f8",
     "reason": "Merge reconciliation advances only on independent PR evidence, durable intent and a verified edit to the same attempt and route. Missing cards stay pending and edit errors propagate to the monitor for retry.",
     "test": "tests/issue-4452-merge.test.mjs"
   },

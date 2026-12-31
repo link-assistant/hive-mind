@@ -1,3 +1,5 @@
+import { workerWarnings } from './lib/worker-observations.mjs';
+import { describeStopOutcome } from '../../lib/sessions/stop-outcome.mjs';
 import { describeAgentLimit } from '../../lib/agents/codex/agent-limit-log.mjs';
 import { correlatedEvents, eventLines } from './lib/correlated-events.mjs';
 import { launchIncidentLines } from './lib/launch-failures.mjs';
@@ -56,6 +58,12 @@ function incidentContext(task, attempt, evidence) {
   if (command && !evidence.launchFailure) lines.push('Command ' + command);
   const tool = evidence.child?.tool || task.options?.tool;
   if (/^(?:claude|codex|opencode|qwen code|gemini|agent)$/i.test(tool)) lines.push('Tool ' + tool);
+  if (evidence.stopOutcome) {
+    lines.push(describeStopOutcome(evidence.stopOutcome));
+    if (/^[a-f0-9]{40}$/.test(evidence.solveDecision?.checkedHeadSha)) lines.push('Checked head ' + evidence.solveDecision.checkedHeadSha);
+    for (const ref of evidence.prerequisites || []) lines.push('Declared in the ' + ref.source + ' · #' + ref.number + ' · ' + ref.state);
+  }
+  if (evidence.memoryWarning) lines.push(evidence.memoryWarning);
   if (evidence.checkout) lines.push('Repository phase ' + evidence.checkout.phase);
   if (evidence.bounded) lines.push('Partial log. Event counts are lower bounds.');
   if (evidence.codexAgentLimit) lines.push(describeAgentLimit(evidence.codexAgentLimit));
@@ -67,6 +75,7 @@ function incidentContext(task, attempt, evidence) {
     ['cgroupMemory', ['limitBytes', 'peakBytes', 'oomEvents', 'oomKills'], attempt.cgroupMemory],
     ['exitEvidence', ['daemonRestart', 'mainOom'], attempt.exitEvidence],
     ['Evidence', ['turns', 'retries', 'reconnects', 'providerRetries', 'githubRetries', 'githubRetryExhaustions', 'httpFallbacks'], evidence],
+    ['Worker warnings', Object.keys(workerWarnings), evidence.providerEvidence],
     ['Provider observations', ['unknownTurnDrops', 'distinctDroppedTurns', 'distinctDroppedPairs', 'dropsDuringResume', 'statsigWarnings', 'analyticsWarnings', 'invalidCacheTtl', 'modelRefreshTimeouts', 'webSocketWarnings', 'requiredMcpWarnings', 'mcpWarnings', 'httpFallbackEvents', 'quotaFailureRecords', 'distinctQuotaFailures', 'laterTurnCompleted'], evidence.providerEvidence],
     ['Tool observations', ['failedTools', 'splitEvents', 'incompleteEvents', 'recoveredActions', 'unconfirmedActions'], evidence.toolEvidence],
   ]) {

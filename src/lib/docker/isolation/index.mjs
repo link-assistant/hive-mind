@@ -16,7 +16,8 @@ import { stopGraceSeconds } from '../../sessions/stop-request.mjs';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { describeChildExit } from '../../runtime/child-exit.mjs';
-import { lookup as lookupHost } from 'node:dns/promises';
+import { resolveFormalAiIsolationEnv } from './compose-origin.mjs';
+export { resolveFormalAiIsolationEnv };
 import os from 'node:os';
 import { isExecutingSessionStatus, isTerminalSessionStatus } from '../../sessions/status.mjs';
 import { acquireFormalAiSidecarForTask, attachFormalAiTaskContainer, buildFormalAiTaskEnv, FORMAL_AI_SIDECAR_WARNING_ENV, releaseFormalAiSidecarForTask } from '../../formal-ai/isolation.mjs';
@@ -85,7 +86,6 @@ export { ensureHostGitIdentityForIsolation, hostHasMountableGitIdentity } from '
 // daemon fails them (each is already handled as a failed query) instead of
 // leaving the awaiting monitor or command waiting forever.
 const DOCKER_CLI_TIMEOUT_MS = 5_000;
-const FORMAL_AI_COMPOSE_HOSTNAME = 'link-assistant-formal-ai';
 // Default path where the host Docker socket is bind-mounted inside a DinD container so box's host-image passthrough can copy host images into the nested daemon. Matches box's own DIND_HOST_DOCKER_SOCK default. The deploy must mount it (`-v /var/run/docker.sock:/var/run/host-docker.sock:ro`) or the nested daemon starts empty and the first isolated task pulls the full, multi-gigabyte image. See issue #1914.
 const DEFAULT_HOST_DOCKER_SOCK = '/var/run/host-docker.sock';
 // Force a POSIX shell for the inner command of Docker-isolated tasks. solve/ hive/task live on the image's baked-in PATH, so `sh -c` resolves them without needing a login shell. Forcing the shell (instead of start's 'auto') also skips start's shell-detection probe, which would otherwise `docker run` a throwaway container — booting the dind image's dockerd entrypoint — purely to check whether bash exists. See issue #1914.
@@ -131,40 +131,6 @@ function resolveImageVariant(image, env = process.env) {
   if (explicitImage) return isDindImageName(image) ? 'dind' : 'regular';
   return String(image || '').includes('hive-mind-dind') ? 'dind' : env.HIVE_MIND_IMAGE_VARIANT || 'regular';
 }
-/**
- * Resolve an outer Compose HTTP service before handing its origin to a nested
- * Docker daemon. The nested daemon has its own DNS namespace, but it can route
- * to the outer service's address through the parent container.
- *
- * HTTPS names are deliberately preserved for certificate verification.
- */
-export async function resolveFormalAiIsolationEnv(env = process.env, { lookup = lookupHost } = {}) {
-  const baseUrl = env.HIVE_MIND_FORMAL_AI_BASE_URL;
-  if (!baseUrl) return env;
-  let parsed;
-  try {
-    parsed = new URL(baseUrl);
-  } catch {
-    return env;
-  }
-  if (parsed.protocol !== 'http:' || parsed.hostname !== FORMAL_AI_COMPOSE_HOSTNAME) {
-    return env;
-  }
-  try {
-    const addresses = await lookup(parsed.hostname, { all: true, verbatim: true });
-    const selected = addresses.find(candidate => candidate.family === 4) || addresses[0];
-    if (!selected?.address) return env;
-    const host = selected.family === 6 ? `[${selected.address}]` : selected.address;
-    return {
-      ...env,
-      HIVE_MIND_FORMAL_AI_BASE_URL: `${parsed.protocol}//${host}${parsed.port ? `:${parsed.port}` : ''}`,
-    };
-  } catch {
-    // Keep the hostname for deployments whose nested DNS can resolve it.
-    return env;
-  }
-}
-
 /**
  * Build the `$` (start-command) arguments that launch a Docker-isolated task
  * using start-command's NATIVE Docker backend (`$ --isolated docker`).

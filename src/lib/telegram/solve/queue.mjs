@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { freezeStarts } from './freeze-starts.mjs';
 import { observeLaunch, launchSession, unconfirmedLaunch } from '../launch-receipt.mjs';
 import { parseScreenExitMarkerPath } from '../../cli/start-screen-exit-marker.mjs';
 import { updateProgress } from '../progress.mjs';
@@ -943,12 +944,12 @@ export class SolveQueue {
     try {
       if (this.executeCallback) {
         item.reservation = globalThis.crypto.randomUUID();
-        if ((await item.ctx?.intake?.reserve?.(item.id, item.reservation)) === false) {
+        if (item.ctx?.intake?.reserve && (await item.ctx.intake.reserve(item.id, item.reservation)) === false) {
           this.log('Another consumer owns the launch for ' + item.id);
           return;
         }
         if (item.status === QueueItemStatus.CANCELLED) return;
-        if (!this.isRunning) return;
+        if (!this.isRunning || item.shutdownInterrupted) return;
         item.dispatchStarted = true;
         let result = await this.executeCallback(item);
         if (item.shutdownInterrupted) return;
@@ -1119,22 +1120,7 @@ export class SolveQueue {
   stop({ shutdown = false } = {}) {
     this.log('Stopping queue...');
     this.isRunning = false;
-    if (shutdown) {
-      // No await between freezing selection and fencing the launcher. A
-      // detached command may have produced effects even without a receipt.
-      for (const item of this.processing.values()) {
-        if (item.status !== QueueItemStatus.STARTING) continue;
-        if ((item.dispatchStarted && !item.beforeLaunch) || (item.beforeLaunch && !item.beforeLaunch())) {
-          item.shutdownUnconfirmed = true;
-          continue;
-        }
-        item.shutdownInterrupted = true;
-        item.interruptedReservation = item.reservation;
-        item.setWaiting('Bot shutdown before launch');
-        this.processing.delete(item.id);
-        this.getToolQueue(item.tool).unshift(item);
-      }
-    }
+    if (shutdown) freezeStarts(this);
     this.wake?.();
     this.dependencies.stop();
   }

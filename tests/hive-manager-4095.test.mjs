@@ -510,7 +510,10 @@ test('task inspection and recovery preserve start-command arguments locally and 
   assert.equal(list.stdout, '<--list>\n<--running>\n');
   const resume = run(['deploy', 'tasks', 'resume', 'task-id', '--', 'echo', 'two words']);
   assert.equal(resume.status, 0, resume.stderr);
-  assert.equal(resume.stdout, '<exec>\n<--user>\n<box>\n<-i>\n<hive-mind>\n<$>\n<--resume>\n<task-id>\n<-->\n<echo>\n<two words>\n');
+  assert.equal(resume.stdout, '<exec>\n<--user>\n<box>\n<-i>\n<hive-mind>\n<hive-manager>\n<tasks>\n<resume>\n<task-id>\n<-->\n<echo>\n<two words>\n');
+  const localResume = run(['tasks', 'resume', 'task-id', '--', 'echo', 'two words']);
+  assert.equal(localResume.status, 0, localResume.stderr);
+  assert.equal(localResume.stdout, '<--resume>\n<task-id>\n<-->\n<echo>\n<two words>\n');
   const cleanup = run(['tasks', 'cleanup-dry-run', 'task-id']);
   assert.equal(cleanup.stdout, '<--cleanup-dry-run>\n<task-id>\n');
   const report = run(['deploy', 'tasks', 'report']);

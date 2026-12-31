@@ -54,8 +54,7 @@ jobs:
   detect-changes:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    # The detector needs actions: read to verify a successful run of this
-    # workflow before trusting an incremental diff (issue #2198).
+    # Verify a successful run before trusting an incremental diff (#2198).
     permissions:
       contents: read
       actions: read
@@ -82,8 +81,7 @@ jobs:
           GITHUB_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           GITHUB_BEFORE_SHA: ${{ github.event.before }}
           GITHUB_AFTER_SHA: ${{ github.event.after }}
-          # The runner supplies GITHUB_WORKFLOW_REF for the successful-run
-          # lookup. Only the API token needs to be passed explicitly.
+          # The runner supplies GITHUB_WORKFLOW_REF for the successful-run lookup.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/detect-code-changes.mjs
       - name: Enforce upstream CLI distributions

@@ -12,7 +12,7 @@ import { shouldRefreshDockerFilesystemSize, refreshDockerContainerFilesystemSize
 export { DOCKER_FILESYSTEM_REFRESH_INTERVAL_MS, shouldRefreshDockerFilesystemSize } from './filesystem.mjs';
 import { hasKills, hasMainOom, infrastructureCause } from '../../../recovery/oom.mjs';
 import { observeWork } from '../../runtime/probe-deadline.mjs';
-import { cloudItems } from '../../git-hosting/hosts.mjs';
+export { extractPullRequestUrlFromText } from './pull-request.mjs';
 /**
  * Session monitoring for Telegram bot
  *
@@ -449,15 +449,6 @@ function isMessageAlreadyUpdatedError(error) {
 function normalizeSessionUrl(url) {
   // Strip the fragment first, then any trailing slashes, so URLs that carry a fragment after a trailing slash (e.g. `.../issues/18/#comment`) normalize to the same value as the bare `.../issues/18`. Doing it in the other order would leave a dangling trailing slash. (Issue #1871.)
   return url.replace(/#.*$/, '').replace(/\/+$/, '').toLowerCase();
-}
-export function extractPullRequestUrlFromText(text, { owner = null, repo = null, provider = null } = {}) {
-  const links = cloudItems(text).filter(link => link.type === 'pull');
-  if (!provider || provider === 'github') {
-    for (const [, name, project, number] of String(text || '').matchAll(/https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)/g)) {
-      links.push({ owner: name, repo: project, provider: 'github', canonical: `https://github.com/${name}/${project}/pull/${number}` });
-    }
-  }
-  return links.find(link => (!provider || link.provider === provider) && (!owner || link.owner.toLowerCase() === owner.toLowerCase()) && (!repo || link.repo.toLowerCase() === repo.toLowerCase()))?.canonical ?? null;
 }
 export { buildSessionNotificationOptions };
 export { formatContainerResourceLimitExceededSection };

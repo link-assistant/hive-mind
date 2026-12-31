@@ -17,7 +17,7 @@ export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, l
     // The callback can run after a long delivery wait, across a restart
     // or after another container claimed the name.
     if ((await inspect().catch(() => null)) !== 'removed' || (await writerMayBeAlive(action.containerName, runner))) return action.deferCodexFork();
-    return finishCodexTask(options);
+    return finishCodexTask({ ...options, verifyWriter: async () => (await inspect()) === 'removed' && !(await writerMayBeAlive(action.containerName, runner, true)) });
   };
   if (launchUnobserved || action.containerRemoved || !['created', 'exited', 'dead'].includes(state)) return;
   if (await writerMayBeAlive(action.containerName, runner)) return;
@@ -36,7 +36,7 @@ export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, l
   }
   // Merge for a potential recovery. Recheck the delta after removal, since
   // a kept container may have been started again during notification.
-  if (!(await finishCodexTask({ ...options, retain: true }))) {
+  if (!(await finishCodexTask({ ...options, retain: true, verifyWriter: async () => (await inspect()) === state && !(await writerMayBeAlive(action.containerName, runner)) }))) {
     delete action.removeCodexFork;
     delete action.deferCodexFork;
   }

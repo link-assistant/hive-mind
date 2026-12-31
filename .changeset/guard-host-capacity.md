@@ -9,3 +9,5 @@ Recover queued commands interrupted by bot shutdown before dispatch. Use start-c
 Support optional read-only host metrics over mutual TLS through hive-manager.
 
 Forecast disk and RAM pressure, defer conflicting allocations and pause verified Docker tasks with automatic recovery after stable relief.
+
+Inspect and reconcile retained Codex databases through hive-manager with writer checks, quarantine status and settlement receipts.

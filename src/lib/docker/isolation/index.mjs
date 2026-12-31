@@ -1,3 +1,5 @@
+import { forkUnused } from '../../../codex-state/mounts.mjs';
+export { forkUnused };
 import { containerEvidencePending, retentionWarning } from '../../github/logs/retention.mjs';
 import { historyDiagnosis, gateDiagnosis } from '../../cli/tasks/launch-failure.mjs';
 import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
@@ -582,7 +584,7 @@ async function launchIsolated(command, args, options) {
   let leasesReleased = false;
   const failStartedLaunch = async (error, extra = {}) => {
     if (preparedHostPaths?.discardUnlaunchedFork) {
-      await finishFailedLaunchCodexFork({ homeDir: options.homeDir, sessionId, verbose, removeContainer: gate?.id ? (_, ...args) => removeDockerContainer(gate.id, ...args) : undefined, runner: { listRunningDockerNames } }).catch(cause => console.error('[codex-sqlite] Failed launch fork retained:', cause.message));
+      await finishFailedLaunchCodexFork({ homeDir: options.homeDir, sessionId, verbose, removeContainer: gate?.id ? (_, ...args) => removeDockerContainer(gate.id, ...args) : undefined, runner: { listRunningDockerNames, forkUnused } }).catch(cause => console.error('[codex-sqlite] Failed launch fork retained:', cause.message));
     }
     extra.executionUuid = parseStartCommandExecutionUuid(extra.output || '');
     if (setupFailure) {

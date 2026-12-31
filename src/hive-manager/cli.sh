@@ -28,6 +28,7 @@ Usage: hive-manager [--host HOST] [SSH options] COMMAND [ARGS]
   deploy                Configure, deploy and maintain a Hive Mind instance
   in-place              Control the supervised bot inside this instance
   auth                  Sign in to Claude, Codex or GitHub without opening the agent UI
+  sqlite-reconcile      Inspect, preview or apply verified Codex history settlement
   pressure              Inspect capacity, hold or release automatic recovery
   host-metrics          Manage host service (install, start, status, probe, diagnostics, restart, upgrade, rollback, stop, remove) or publish [FILE] [--once] [--verbose]
   cleanup               Reclaim stale task state, processes and Docker resources
@@ -172,6 +173,7 @@ over_ssh() {
 }
 maintenance_spec() {
   case "$1" in
+    sqlite-reconcile) bin=hive-manager; module=codex-state/reconcile.mjs ;;
     pressure) bin=hive-manager; module=pressure/command.mjs ;;
     host-metrics) bin=hive-manager; module=host-metrics.mjs ;;
     cleanup|hive-cleanup) bin=hive-cleanup; module=cleanup.mjs ;;

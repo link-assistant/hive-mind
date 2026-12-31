@@ -16,7 +16,7 @@ export async function readSettlement(root) {
     const stat = await handle.stat();
     if (!stat.isFile() || stat.nlink !== 1 || stat.size > 4096) throw new Error('Unsafe settlement receipt');
     const record = JSON.parse(await handle.readFile('utf8'));
-    if (!Number.isSafeInteger(record.attempt) || record.attempt < 1 || !['docker', 'local'].includes(record.kind) || !['pending', 'failed', 'exhausted', 'retained'].includes(record.status) || !Number.isFinite(record.retryAt)) throw new Error('Invalid settlement receipt');
+    if (!Number.isSafeInteger(record.attempt) || record.attempt < 1 || !['docker', 'local'].includes(record.kind) || !['pending', 'failed', 'exhausted', 'retained', 'quarantined'].includes(record.status) || !Number.isFinite(record.retryAt)) throw new Error('Invalid settlement receipt');
     return record;
   } finally {
     await handle.close();
@@ -44,14 +44,21 @@ export async function settle(root, owner, kind, operation, legacyIdentity) {
   try {
     const result = await operation();
     // Non-retained successful forks have already been deleted.
-    if (result)
-      await write(root, { ...record, status: 'retained', retryAt: 0 }).catch(error => {
+    if (result) {
+      try {
+        const files = await fs.readdir(path.join(root, 'work'));
+        const quarantined = files.some(name => name.startsWith('.quarantine-'));
+        await write(root, { ...record, status: quarantined ? 'quarantined' : 'retained', retryAt: 0, ...(quarantined && { cause: 'QUARANTINED_HISTORY' }) });
+      } catch (error) {
         if (error.code !== 'ENOENT') throw error;
-      });
+      }
+    }
     return result;
   } catch (error) {
     const cause = error.errcode != null ? 'SQLITE_' + error.errcode : error.code || (/Incompatible Codex schemas/.test(error.message) ? 'SCHEMA_MISMATCH' : 'UNVERIFIED');
-    await write(root, { ...record, status: attempt >= attempts ? 'exhausted' : 'failed', cause, retryAt: Date.now() + Math.min(3600000, 30000 * 2 ** Math.min(7, attempt - 1)) }).catch(() => {});
+    const transient = ['EAGAIN', 'EIO', 'ENOSPC', 'EBUSY', 'ETIMEDOUT', 'SQLITE_BUSY', 'SQLITE_LOCKED', 'SQLITE_5', 'SQLITE_6'].includes(cause);
+    const delay = Math.min(3600000, Math.ceil(30000 * (1 + Math.random() * 0.2) * 2 ** Math.min(7, attempt - 1)));
+    await write(root, { ...record, status: !transient && attempt >= attempts ? 'exhausted' : 'failed', cause, retryAt: Date.now() + delay }).catch(() => {});
     throw error;
   }
 }
@@ -75,7 +82,7 @@ export async function settlementHealth(homeDir = os.homedir(), active = new Set(
             if (file.isFile()) bytes += (await fs.lstat(path.join(folder, file.name))).size;
           }
         }
-        forks.push({ owner: record?.owner ?? entry.name, ageMs: Math.max(0, Date.now() - started), bytes, status: record?.status ?? (active.has(entry.name) ? 'active' : 'unconfirmed'), attempt: record?.attempt, cause: record?.cause, retryAt: record?.retryAt });
+        forks.push({ sessionId: entry.name, owner: record?.owner ?? entry.name, ageMs: Math.max(0, Date.now() - started), bytes, status: record?.status ?? (active.has(entry.name) ? 'active' : 'unconfirmed'), attempt: record?.attempt, cause: record?.cause, retryAt: record?.retryAt });
       } catch (error) {
         if (error.code !== 'ENOENT') forks.push({ owner: entry.name, status: 'unreadable' });
       }
@@ -83,6 +90,6 @@ export async function settlementHealth(homeDir = os.homedir(), active = new Set(
   } catch (error) {
     if (error.code !== 'ENOENT') return { degraded: true, unavailable: true, forks };
   }
-  const backlog = forks.filter(fork => ['failed', 'exhausted', 'unreadable', 'unconfirmed'].includes(fork.status) || (fork.status === 'pending' && fork.ageMs > 600000));
+  const backlog = forks.filter(fork => ['failed', 'exhausted', 'quarantined', 'unreadable', 'unconfirmed'].includes(fork.status) || (fork.status === 'pending' && fork.ageMs > 600000));
   return { forks, backlog: backlog.length, degraded: backlog.length > 0 };
 }

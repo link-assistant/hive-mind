@@ -30,7 +30,8 @@ export async function awaitForkRemoval(options) {
   if (options.verbose) console.warn(`[codex-sqlite] ${options.sessionId} waiting for container removal`);
 }
 
-export async function writerMayBeAlive(sessionId, runner) {
+export async function writerMayBeAlive(sessionId, runner, checkMounts = false) {
+  if (checkMounts && runner?.forkUnused && !(await runner.forkUnused(sessionId.replace(/(?:-resume-\d+)+$/, '')))) return true;
   if (!runner?.listRunningDockerNames) return true;
   return recoveryBlocked({ sessionName: sessionId, sessionInfo: { isolationBackend: 'docker' }, runner }).catch(() => true);
 }
@@ -42,7 +43,7 @@ export async function finishFailedLaunchCodexFork({ homeDir = os.homedir(), sess
   if ((stopped || state === 'removed') && !(await writerMayBeAlive(sessionId, runner))) {
     // This launch failed behind the start gate. Non-forced removal also
     // guards against a concurrent restart between inspection and cleanup.
-    if (state === 'removed' || (await removeContainer?.(sessionId, verbose, { force: false }).catch(() => null))?.success) return finishCodexTask(options);
+    if (state === 'removed' || (await removeContainer?.(sessionId, verbose, { force: false }).catch(() => null))?.success) return finishCodexTask({ ...options, verifyWriter: async () => !(await writerMayBeAlive(sessionId, runner, true)) && (!runner.forkUnused || (await inspectContainerState(sessionId, verbose)) === 'removed') });
   }
   await awaitForkRemoval(options);
   return false;
@@ -59,7 +60,7 @@ async function reconcileLegacy({ homeDir, sessionId, root, runner, verbose, reco
     const id = status?.processIds?.containerId;
     if (!status?.exists || status.queryError || status.isolation !== 'docker' || status.sessionName !== sessionId || !status.uuid || !/^[a-f0-9]{64}$/u.test(id)) return;
     if (!['executed', 'completed', 'failed', 'killed', 'terminated', 'canceled', 'cancelled'].includes(status.status)) return;
-    if ((await runner.inspectDockerContainerState(sessionId, verbose)) !== 'removed' || (await runner.inspectDockerContainerState(id, verbose)) !== 'removed' || (await writerMayBeAlive(sessionId, runner))) return;
+    if ((await runner.inspectDockerContainerState(sessionId, verbose)) !== 'removed' || (await runner.inspectDockerContainerState(id, verbose)) !== 'removed' || (await writerMayBeAlive(sessionId, runner, true))) return;
     return status.uuid + '/' + id;
   };
   const identity = await identify();
@@ -71,20 +72,23 @@ async function reconcileLegacy({ homeDir, sessionId, root, runner, verbose, reco
 // A failed launch leaves the session list immediately. Persist just the
 // mount's owner so a later poll (including after restart) can settle it.
 let polling = false;
-export async function settleRemovedForks({ homeDir = os.homedir(), verbose, runnerProvider, tracked, now = Date.now }) {
+let cursor = '';
+export async function settleRemovedForks({ homeDir = os.homedir(), verbose, runnerProvider, tracked, selected, limit = 8, now = Date.now }) {
   if (polling) return;
   polling = true;
   try {
     const directory = codexStatePaths(homeDir).sqlite + '-forks';
-    const entries = await fs.readdir(directory, { withFileTypes: true });
-    for (const entry of entries) {
-      if (!entry.isDirectory()) continue;
+    const entries = (await fs.readdir(directory, { withFileTypes: true })).filter(entry => entry.isDirectory() && (!selected || selected.has(entry.name))).sort((a, b) => a.name.localeCompare(b.name));
+    const next = entries.findIndex(entry => entry.name.localeCompare(cursor) > 0);
+    const start = next < 0 ? 0 : next;
+    for (const entry of [...entries.slice(start), ...entries.slice(0, start)].slice(0, limit)) {
+      cursor = entry.name;
       const file = path.join(directory, entry.name, marker);
       try {
         const root = path.dirname(file);
         if ((await fs.realpath(root)) !== root) continue;
         const record = await readSettlement(root);
-        if (record && (record.status === 'exhausted' || record.retryAt > now())) continue;
+        if (record && (['exhausted', 'quarantined'].includes(record.status) || record.retryAt > now())) continue;
         if (record?.kind === 'local') {
           if (record.status === 'retained' || record.owner !== entry.name || !/^local-[a-f0-9-]{36}$/u.test(record.owner)) continue;
           await settle(root, record.owner, 'local', () => mergeTaskDatabases({ sqlite: codexStatePaths(homeDir).sqlite, sessionId: record.owner, verbose }));
@@ -107,7 +111,7 @@ export async function settleRemovedForks({ homeDir = os.homedir(), verbose, runn
         if ((await runner.inspectDockerContainerState?.(sessionId, verbose)) !== 'removed' || (await writerMayBeAlive(sessionId, runner))) continue;
         // Keep the marker until verified publication. Transient failures
         // persist their retry deadline and attempt count across restarts.
-        await finishCodexTask({ homeDir, sessionId, verbose: verbose || process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' });
+        await finishCodexTask({ homeDir, sessionId, verifyWriter: async () => (await runner.inspectDockerContainerState?.(sessionId, verbose)) === 'removed' && !(await writerMayBeAlive(sessionId, runner, true)), verbose: verbose || process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' });
       } catch (error) {
         if (error.code !== 'ENOENT') console.warn('[codex-sqlite] Fork cleanup deferred:', error.message);
       }

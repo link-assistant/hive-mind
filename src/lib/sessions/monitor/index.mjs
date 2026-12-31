@@ -642,7 +642,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
     if ((await runner.inspectDockerContainerState?.(containerName, verbose)) === 'removed') {
       if (!sessionInfo.tool || sessionInfo.tool === 'codex') {
         if (await writerMayBeAlive(containerName, runner)) return;
-        await finishCodexTask({ sessionId: containerName, homeDir: options.homeDir, verbose: verbose || process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' });
+        await finishCodexTask({ verifyWriter: async () => (await runner.inspectDockerContainerState?.(containerName, verbose)) === 'removed' && !(await writerMayBeAlive(containerName, runner, true)), sessionId: containerName, homeDir: options.homeDir, verbose: verbose || process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' });
       }
       delete sessionInfo.retainedForResume;
       await completeSession(sessionName, sessionInfo, completionExitForAudit(sessionInfo.completionExitCode), verbose, sessionInfo.completionStatus ?? null);

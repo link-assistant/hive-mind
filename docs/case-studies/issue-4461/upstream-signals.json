@@ -38,31 +38,6 @@
       [59765, "6895ffc1f7889563ead5"]
     ]
   },
-  "JoshGlazebrook/smart-buffer": {
-    "releases": [
-      ["v4.2.0", null],
-      ["v3.0.0", null],
-      ["v2.0.3", null]
-    ],
-    "issues": [
-      [23, "769a15be6596a33024e0"],
-      [30, "14b8f3ab614a0e4f20be"],
-      [38, "cee0cb7268c2a6c349af"],
-      [39, "1578b25ecc0821c570a6"],
-      [36, "de46708e08ce5a90f113"]
-    ]
-  },
-  "JoshGlazebrook/socks": {
-    "releases": [
-      ["2.8.11", null],
-      ["2.8.10", "b3c6f74fc804acb063e8"],
-      ["2.8.9", null]
-    ],
-    "issues": [
-      [137, "5b63f8a7d52032f87427"],
-      [144, "152733b10169f03e22ec"]
-    ]
-  },
   "LinusU/buffer-alloc": {
     "releases": [],
     "issues": [[5, "72ea2297c00c925c37a2"]]
@@ -411,14 +386,6 @@
       [47, "af1a8184a13cf2c7049c"],
       [73, "ad4d1371055baac4500c"]
     ]
-  },
-  "beaugunderson/ip-address": {
-    "releases": [
-      ["v10.7.8", "f7f0128c6c0f2ebd9e14"],
-      ["v10.7.7", "ce27baa5c401e8471044"],
-      ["v10.7.6", "c79e36e87b9215696d86"]
-    ],
-    "issues": [[233, "58afee79814927954c07"]]
   },
   "bitinn/node-fetch": {
     "releases": [
@@ -2108,16 +2075,6 @@
   "ljharb/side-channel-weakmap": {
     "releases": [],
     "issues": [[1, "ddc5073386e4f80ae880"]]
-  },
-  "lmaccherone/node-localstorage": {
-    "releases": [],
-    "issues": [
-      [74, "2421414fbe877208c881"],
-      [90, "9b69bcc5edad541de070"],
-      [91, "9fa71ca3ae69b60014c2"],
-      [89, "416aa2c24979a9eadc2b"],
-      [67, "fdd816ea7695f30649c4"]
-    ]
   },
   "lovell/colour": {
     "releases": [],

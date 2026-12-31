@@ -13,7 +13,24 @@ export function transportFields(data) {
 // recordDelivery emits a separate structured line. Free-text scanning
 // strips its quoted fields and can misclassify a correlation ID as a code.
 const deliveryPrefix = '[telegram-delivery] ';
-function deliveryWarning(line) {
+// A wrapper rejection and the API failure share an opaque call ID. Pair
+// them even if stderr precedes stdout, retaining neither target nor text.
+const observed = new WeakMap();
+function duplicate(logger, line, warning, correlation, attempt) {
+  const wrapper = /^\[telegram-send\] (s\d{1,15}) (editMessageText|sendMessage)(?::plainText)? ✗ /.exec(line);
+  const id = wrapper?.[1] ?? correlation;
+  if (!/^s\d{1,15}$/.test(id)) return false;
+  if (!observed.has(logger)) observed.set(logger, new Map());
+  const cache = observed.get(logger);
+  const key = id + '/' + warning.operation + '/' + warning.reason;
+  const now = Date.now();
+  const prior = cache.get(key);
+  const side = wrapper ? 'wrapper' : 'api';
+  if (cache.size >= 512) cache.delete(cache.keys().next().value);
+  cache.set(key, { side, at: now, attempt });
+  return Boolean(prior && now - prior.at < 60000 && (prior.side !== side || prior.attempt === attempt));
+}
+function deliveryWarning(line, logger) {
   let data;
   try {
     data = JSON.parse(line.slice(deliveryPrefix.length));
@@ -23,13 +40,18 @@ function deliveryWarning(line) {
   if (!['throttled', 'uneditable', 'refused', 'cancelled', 'unsent', 'uncertain'].includes(data?.outcome)) return;
   const reason = String(data.code);
   const fields = transportFields({ operation: data.operation, reason });
-  if (fields.operation && fields.operation === data.operation && fields.reason === reason) return fields;
+  if (fields.operation && fields.operation === data.operation && fields.reason === reason && !duplicate(logger, line, fields, data.correlation, data.attempt)) return fields;
 }
 
 export function observeRootOutput(logger, chunk) {
   for (const line of chunk.split('\n')) {
+    if (line.startsWith('[telegram-edit] ')) {
+      const match = /^\[telegram-edit\] \{"outcome":"laterEditConfirmed","delayMs":(\d{1,7})\}$/.exec(line);
+      if (match && Number(match[1]) <= 3600000) logger.event('transport_reconciled', { operation: 'editMessageText', delayMs: Number(match[1]) });
+      continue;
+    }
     if (line.startsWith(deliveryPrefix)) {
-      const warning = deliveryWarning(line);
+      const warning = deliveryWarning(line, logger);
       if (warning) logger.event('transport_warning', warning);
       continue;
     }
@@ -40,6 +62,6 @@ export function observeRootOutput(logger, chunk) {
     const operation = operations.exec(result)?.[1];
     const reason = reasonFor(result.replace(/\b(?:message|chat|topic|thread|chars|bytes|attempt|id)=\S+/gi, ''));
     if (/^\d+$/.test(reason) && !/\b(?:HTTP|status|error(?:_code)?|failed|retry|too many requests|conflict)\b|✗|❌/i.test(result)) continue;
-    if (operation && reason) logger.event('transport_warning', { operation, reason });
+    if (operation && reason && !duplicate(logger, line, { operation, reason })) logger.event('transport_warning', { operation, reason });
   }
 }

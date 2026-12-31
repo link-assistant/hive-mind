@@ -6,8 +6,8 @@ import { readAttemptEvidence } from './evidence.mjs';
 
 // Only these event names and allowlisted observations cross the publication boundary.
 // Neither the message, the identifiers used to join it, nor arbitrary metadata do.
-const categories = /\b(session_(?:terminal_observed|history_finalized|finalization_edit_failed|tracked|untracked|killed|completed|completion_notified|completion_unlatched|resumed|explicitly_resumed|launched|persistence_failed|delivery_failed|stop_requested|stop_failed|stop_delivered|oom_observed|kill_recovery_decision|kill_recovery_launched|kill_not_recovered|kill_report_skipped|recovery_lifecycle)|sessions_resumed|intake_received|queue_(?:added|pending|dispatched|started|completed|failed)|handler_(?:slow|stalled|failed)|background_(?:started|failed)|transport_warning|bot_(?:starting|launched|started|stopped|shutdown)|orchestrator_(?:started|stopped|queued|completed|failed)|heartbeat|ECONNRESET|getUpdates|sendMessage|editMessageText|OOM|SIGTERM|SIGKILL|ERROR|WARN)\b/i;
-const lifecycle = /^(?:heartbeat|transport_warning|sessions_resumed|bot_|orchestrator_(?:started|stopped)|handler_|background_|getUpdates)/i;
+const categories = /\b(session_(?:terminal_observed|history_finalized|finalization_edit_failed|tracked|untracked|killed|completed|completion_notified|completion_unlatched|resumed|explicitly_resumed|launched|persistence_failed|delivery_failed|stop_requested|stop_failed|stop_delivered|oom_observed|kill_recovery_decision|kill_recovery_launched|kill_not_recovered|kill_report_skipped|recovery_lifecycle)|sessions_resumed|intake_received|queue_(?:added|pending|dispatched|started|completed|failed)|handler_(?:slow|stalled|failed)|background_(?:started|failed)|transport_warning|transport_reconciled|bot_(?:starting|launched|started|stopped|shutdown)|orchestrator_(?:started|stopped|queued|completed|failed)|heartbeat|ECONNRESET|getUpdates|sendMessage|editMessageText|OOM|SIGTERM|SIGKILL|ERROR|WARN)\b/i;
+const lifecycle = /^(?:heartbeat|transport_warning|transport_reconciled|sessions_resumed|bot_|orchestrator_(?:started|stopped)|handler_|background_|getUpdates)/i;
 const timePattern = /^\[?(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?Z)\]?(?:\s|$)/;
 const maxEvents = 32;
 const maxFiles = 6;
@@ -83,6 +83,7 @@ function describe(line, task, attempt) {
     if (Number.isSafeInteger(data?.handlers?.running)) observation.handlers = data.handlers.running;
     if (Number.isSafeInteger(data?.handlers?.background?.running)) observation.background = data.handlers.background.running;
   }
+  if (event === 'transport_reconciled' && data?.operation === 'editMessageText' && Number.isSafeInteger(data.delayMs) && data.delayMs >= 0 && data.delayMs <= 3600000) Object.assign(observation, { operation: data.operation, delayMs: data.delayMs });
   if (event === 'transport_warning') Object.assign(observation, transportFields(data));
   for (const key of ['exitCode', 'activeSessions', 'attempt', 'running', 'failed', 'queued', 'processingCount', 'oomKills', 'botStartTime']) {
     if (key === 'attempt' && recovery) continue;

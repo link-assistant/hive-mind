@@ -162,3 +162,48 @@ test('localize lookup failure, omit sensitive details in both error renderers an
   assert.ok(await runLookup(ctx, 'version', async () => 'Next result'));
   assert.equal(calls.at(-1).data.text, 'Next result');
 });
+
+test('05:55:25 socket hang-up has a later edit at 05:55:56 on that card, 10:03:52 pre-TLS has no receipt', async t => {
+  const { observeRootOutput } = await import('../src/lib/telegram/state/root-events.mjs');
+  const events = [],
+    lines = [];
+  const logger = { event: (name, fields) => events.push({ name, ...fields }) };
+  for (const level of ['log', 'error', 'warn'])
+    t.mock.method(console, level, line => {
+      lines.push(line);
+      observeRootOutput(logger, line);
+    });
+  let now = Date.parse('2026-12-31T05:55:25Z');
+  t.mock.method(Date, 'now', () => now);
+  const telegram = {
+    async callApi(method, payload) {
+      if (payload.text === 'fail') throw reset(payload.message_id === 18);
+      return { chat: { id: payload.chat_id }, message_id: payload.message_id, text: payload.text };
+    },
+    editMessageText(chatId, messageId, inline, text) {
+      return this.callApi('editMessageText', { chat_id: chatId, message_id: messageId, text });
+    },
+  };
+  installTelegramRateLimitTracker(telegram, {
+    maxRetries: 0,
+    tracker: new TelegramRateLimitTracker({ now: () => now }),
+    sleep: async ms => {
+      now += ms;
+    },
+  });
+  installTelegramFormattingFallback(telegram);
+  const edit = (chat, id, text) => telegram.editMessageText(chat, id, undefined, text);
+  await assert.rejects(edit(-123456789, 17, 'fail'));
+  await edit(-123456789, 18, 'ok');
+  await edit(-987654321, 17, 'ok');
+  now = Date.parse('2026-12-31T05:55:56Z');
+  await edit(-123456789, 17, 'ok');
+  now = Date.parse('2026-12-31T10:03:52Z');
+  await assert.rejects(edit(-123456789, 18, 'fail'));
+  assert.deepEqual(
+    events.map(e => e.name),
+    ['transport_warning', 'transport_reconciled', 'transport_warning']
+  );
+  assert.equal(events[1].delayMs, 31000);
+  assert.doesNotMatch(JSON.stringify(events) + lines.join(' '), /telegram\.org|987654321|123456789/);
+});

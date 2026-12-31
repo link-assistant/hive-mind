@@ -1895,7 +1895,7 @@
     "test": "tests/issue-4452-codex-agents.test.mjs"
   },
   "src/hive-manager/task/lib/correlated-events.mjs": {
-    "digest": "c1585f27210d153147a42c24",
+    "digest": "78a3dc53cc3c98c58d44975d",
     "reason": "Correlate attempts and destinations. Verify uncertain publications and preserve the warning receipt before announcing recovery.",
     "test": "tests/issue-4461-notices.test.mjs"
   },
@@ -5910,7 +5910,7 @@
     "test": "tests/issue-4452-recovery.test.mjs"
   },
   "src/lib/telegram/rate-limit.mjs": {
-    "digest": "e7bf510649a83bc8290a3c2d",
+    "digest": "735eda19a51f451e39004d59",
     "reason": "Observe admission after pacing with opt-in correlation and timestamps only. Continue applying retry ceilings to durable calls.",
     "test": "tests/issue-4452-recovery.test.mjs"
   },
@@ -6105,7 +6105,7 @@
     "test": "tests/issue-4452-recovery.test.mjs"
   },
   "src/lib/telegram/state/root-events.mjs": {
-    "digest": "97a58ea068c8ca27c085ec93",
+    "digest": "69cfa5881e93fd647f0e65f3",
     "reason": "The controller records allowlisted operations and transport failures. Incomplete structured messages, unchanged edits, successes and quoted previews cannot establish failures. Correlation IDs and payloads stay out of event fields. Delivery owners independently verify effects before retry.",
     "test": "tests/issue-4452-events.test.mjs"
   },

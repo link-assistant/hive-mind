@@ -440,15 +440,22 @@ it('rejects scope injection and never requests a Docker Hub cleanup token for GH
 });
 
 it('preflight checks Docker Hub cleanup scope before creating either upload and never exposes signed locations', async () => {
-  for (const exchange of [401, 403, 200]) {
+  for (const exchange of [401, 403, 'opaque', 'missing-scope', 'other-repository', 200]) {
     const env = { DOCKERHUB_USERNAME: 'fixture', DOCKERHUB_TOKEN: 'credential-canary', PREFLIGHT_NPM_OIDC: 'false' };
     const calls = [];
+    const tokens = new Set();
     const fetchImpl = async (url, init) => {
       calls.push([init.method, url, init.headers.Authorization]);
-      if (url.endsWith(':delete')) return response(exchange, '{"token":"cancel-only"}');
+      if (url.endsWith(':delete')) {
+        const name = exchange === 'other-repository' ? 'other/repo' : url.split(':').at(-2);
+        const access = [{ type: 'repository', name, actions: exchange === 'missing-scope' ? ['pull'] : ['delete'] }];
+        const token = exchange === 'opaque' ? 'opaque' : 'fixture.' + Buffer.from(JSON.stringify({ access })).toString('base64url') + '.canary';
+        tokens.add('Bearer ' + token);
+        return response(typeof exchange === 'number' ? exchange : 200, JSON.stringify({ token }));
+      }
       if (init.method === 'GET') return response(200, '{"token":"push-only"}');
       if (init.method === 'POST') return response(202, '', { location: url + 'opaque?state=private-canary' });
-      return response(init.headers.Authorization === 'Bearer cancel-only' ? 204 : 401);
+      return response(tokens.has(init.headers.Authorization) ? 204 : 401);
     };
     const result = await runPreflight({ mode: 'report', targets: buildTargets({ env }), env, fetchImpl });
     assert.equal(result.verified, exchange === 200 ? 2 : 0);

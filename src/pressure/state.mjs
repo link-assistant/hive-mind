@@ -21,9 +21,18 @@ export async function readState(name) {
 
 export const saveState = (name, value) => writeEvidence(directory(), name + '.json', value);
 
+let monitoringSince;
+export async function beginMonitoring() {
+  monitoringSince = Date.now();
+  // Failing to persist must never disable the local barrier or stop the
+  // administrator from receiving updates on an already full filesystem.
+  await saveState('managed', { at: monitoringSince }).catch(error => console.warn('[capacity] Startup marker unavailable', error.code || error.name));
+}
+
 export async function barrier({ recovery = false, extra = 0, execution, supervised = false } = {}) {
-  const [state, operator, allocation] = await Promise.all([readState('current'), readState('operator'), readState('allocation')]);
+  const [state, operator, allocation, managed] = await Promise.all([readState('current'), readState('operator'), readState('allocation'), readState('managed')]);
   if (operator?.hold) return 'Administrator hold. Check hive-manager pressure status.';
+  if ((managed || monitoringSince) && !(state?.at >= Math.max(monitoringSince ?? 0, managed ? managed.at : 0))) return 'Waiting for fresh capacity measurements.';
   if (!state && !process.env.HIVE_MIND_METRICS_CLIENT && !process.env.HIVE_MIND_PRESSURE_REQUIRED) return null;
   if (!state?.reports?.length || !(Date.now() >= state.at && Date.now() - state.at <= 15000)) return 'Waiting for fresh capacity measurements.';
   if (allocation && state.reports.some(row => row.at <= allocation.at)) return 'Waiting for a sample after the last allocation.';

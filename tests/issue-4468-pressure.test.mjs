@@ -430,3 +430,57 @@ test('bound audit attribution to private runs and reject links and incomplete di
   for (let i = 0; i < 66; i++) await writeFile(join(root, 'log', String(i)), 'a');
   assert.equal((await taskFiles([entry], home)).get('a'), undefined);
 });
+
+test('a managed root never admits from the previous generation or a missing checkpoint', async t => {
+  const previous = process.env.HIVE_MIND_STATE_DIR;
+  const dir = await mkdtemp(join(tmpdir(), 'managed-'));
+  process.env.HIVE_MIND_STATE_DIR = dir;
+  t.after(async () => {
+    if (previous) process.env.HIVE_MIND_STATE_DIR = previous;
+    else delete process.env.HIVE_MIND_STATE_DIR;
+    await rm(dir, { recursive: true, force: true });
+  });
+  const at = Date.now();
+  await saveState('managed', { at });
+  assert.match(await barrier({ recovery: true }), /fresh/);
+  const state = { reports: [{ ...row(30), peak: 0, at }], config: policy(), at: at - 1, ready: true, stable: true };
+  await saveState('current', state);
+  assert.match(await barrier(), /fresh/);
+  await saveState('current', { ...state, at });
+  assert.equal(await barrier(), null);
+  await rm(join(dir, 'pressure', 'current.json'));
+  await assert.rejects(
+    withCapacity({ recovery: true, supervised: true }, () => assert.fail('dispatched')),
+    /fresh/
+  );
+});
+
+test('pressure checkpoints release only their own anonymous reserve on full disk or quota', async t => {
+  const { checkpointStore } = await import('../src/pressure/checkpoint.mjs');
+  const { readdir, readFile, writeFile } = await import('node:fs/promises');
+  const dir = await mkdtemp(join(tmpdir(), 'checkpoints-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await writeFile(join(dir, 'unrelated'), 'safe');
+  for (const code of ['ENOSPC', 'EDQUOT']) {
+    let writes = 0;
+    const store = checkpointStore(dir, async name => {
+      writes++;
+      if (name === 'actions' && (writes === 2 || writes > 3)) throw Object.assign(new Error('full'), { code });
+    });
+    try {
+      await store.save('current', { ready: true });
+      assert.equal(store.reserved(), true);
+      assert.deepEqual(await readdir(dir), ['unrelated']);
+      await store.save('actions', []);
+      assert.equal(writes, 3);
+      assert.equal(store.reserved(), false);
+      await assert.rejects(store.save('actions', []), { code });
+      assert.equal(writes, 4);
+      await store.save('current', { ready: false });
+      assert.equal(store.reserved(), false);
+      assert.equal(await readFile(join(dir, 'unrelated'), 'utf8'), 'safe');
+    } finally {
+      await store.close();
+    }
+  }
+});

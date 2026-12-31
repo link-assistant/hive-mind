@@ -10,7 +10,8 @@ import { readBoundedFile } from '../hive-manager/lib/files.mjs';
 import { interval } from '../host-metrics/sample.mjs';
 import { remoteSample } from '../host-metrics/network.mjs';
 import { forecast, policy, trend } from './policy.mjs';
-import { readState, saveState, describe, withCapacity } from './state.mjs';
+import { checkpointStore } from './checkpoint.mjs';
+import { directory, readState, saveState, describe, withCapacity } from './state.mjs';
 import { change, workingSets } from './docker.mjs';
 
 export async function measure(sessions = []) {
@@ -253,17 +254,22 @@ export function controller({ sessions, pause, unpause, signal, collect = measure
 }
 
 export async function monitor(options) {
-  const tick = controller(options);
-  let failed = false;
-  while (!options.signal.aborted) {
-    const start = performance.now();
-    try {
-      await tick();
-      failed = false;
-    } catch (error) {
-      if (!failed) console.warn('[capacity] Measurement or control unavailable', error.code || error.name);
-      failed = true;
+  const checkpoint = checkpointStore(directory(), saveState);
+  const tick = controller({ save: checkpoint.save, ...options });
+  try {
+    let failed = false;
+    while (!options.signal.aborted) {
+      const start = performance.now();
+      try {
+        await tick();
+        failed = false;
+      } catch (error) {
+        if (!failed) console.warn('[capacity] Measurement or control unavailable', error.code || error.name);
+        failed = true;
+      }
+      await delay(Math.max(500, interval - (performance.now() - start)), undefined, { signal: options.signal, ref: false }).catch(() => {});
     }
-    await delay(Math.max(500, interval - (performance.now() - start)), undefined, { signal: options.signal, ref: false }).catch(() => {});
+  } finally {
+    await checkpoint.close();
   }
 }

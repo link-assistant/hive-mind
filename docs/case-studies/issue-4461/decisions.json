@@ -1442,9 +1442,9 @@
     "test": "tests/issue-4461-gate.test.mjs"
   },
   "src/cli/telegram-bot.mjs": {
-    "digest": "372896190e868bf5d9680d46",
-    "reason": "Acknowledge aliases before slow admission and retain Docker selection. On supervised shutdown report a failed final queue checkpoint to the controller. The checkpoint is exercised by test-issue-4143-state-recovery.test.mjs. Direct hive admission and queue conflicts must update the initial card without a continuation send. The organizer adapter forwards the business connection and topic options selected by progress delivery. The bound helper removes thread IDs only for Telegram edits. Only a current successful intake poll announces readiness. Unresolved launch credentials, discovery failures and Telegram endpoint errors are logged by category. #4468 Separate observation time from confirmed exits and receipt-backed completion. Reject synthetic signals and stale attempts.",
-    "test": "tests/issue-4468-terminal.test.mjs"
+    "digest": "9415b9272b74f67d0ea69bc9",
+    "reason": "Acknowledge aliases before slow admission and retain Docker selection. On supervised shutdown report a failed final queue checkpoint to the controller. The checkpoint is exercised by test-issue-4143-state-recovery.test.mjs. Direct hive admission and queue conflicts must update the initial card without a continuation send. The organizer adapter forwards the business connection and topic options selected by progress delivery. The bound helper removes thread IDs only for Telegram edits. Only a current successful intake poll announces readiness. Unresolved launch credentials, discovery failures and Telegram endpoint errors are logged by category. #4468 Require a fresh managed checkpoint before admitting restored work. Scope actions by device and retry ENOSPC or quota failure once after releasing only the anonymous reserve.",
+    "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/cli/telegram-intake.mjs": {
     "digest": "e4428015aef22d7f29f5ebf6",
@@ -6394,6 +6394,11 @@
     "reason": "Foreground solve workers retain signal and missing exit separately. Only solve accepts the no-change code. Worker environment removes parent credentials and nonmatching hosting variables.",
     "test": "tests/orchestrator.test.mjs"
   },
+  "src/pressure/checkpoint.mjs": {
+    "digest": "a9fe109c7d923d09e6a000e5",
+    "reason": " #4468 Require a fresh managed checkpoint before admitting restored work. Scope actions by device and retry ENOSPC or quota failure once after releasing only the anonymous reserve.",
+    "test": "tests/issue-4468-pressure.test.mjs"
+  },
   "src/pressure/command.mjs": {
     "digest": "2148e92f037fb36ceaed90b7",
     "reason": " #4468 Claim each verified Docker generation once across manager and monitor. Recheck identity and preserve unknown launch receipts.",
@@ -6410,8 +6415,8 @@
     "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/pressure/monitor.mjs": {
-    "digest": "86d65a1a4febeec8db642f84",
-    "reason": " #4468 Match launch projections without auth reads, deduplicate layer and private file counters, report missing mounts and omit incomplete audit totals. Scope emergency actions by device.",
+    "digest": "c47747df4d9ca58acd7b9e5e",
+    "reason": " #4468 Require a fresh managed checkpoint before admitting restored work. Scope actions by device and retry ENOSPC or quota failure once after releasing only the anonymous reserve.",
     "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/pressure/policy.mjs": {
@@ -6425,8 +6430,8 @@
     "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/pressure/state.mjs": {
-    "digest": "323be0c4f64ccbfc2f21a572",
-    "reason": " #4468 Share projected recovery disk and RAM reserves with queue arrivals and database copies until staged recovery clears.",
+    "digest": "09a590ed7f7836b0d0beb3e5",
+    "reason": " #4468 Require a fresh managed checkpoint before admitting restored work. Scope actions by device and retry ENOSPC or quota failure once after releasing only the anonymous reserve.",
     "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/protect-branch.mjs": {

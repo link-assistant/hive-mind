@@ -1021,6 +1021,7 @@
   "src/orchestrator/lib/sidecar.mjs": "5864b74aaa639978 bot=18 dependency=7 hosting=6 image=10 process=2",
   "src/orchestrator/lib/telegram.mjs": "035d3162a913fb24 bot=5 hosting=3 http=2 identity=3 manager=15",
   "src/orchestrator/lib/workers.mjs": "4b4626f05cf4b204 dependency=3 process=3",
+  "src/pressure/checkpoint.mjs": "e4c9dc118c7602ed dependency=5 identity=1",
   "src/pressure/command.mjs": "c9ea05e700058d66 dependency=2 process=2",
   "src/pressure/docker.mjs": "04bbc4f12eb303a3 agent=1 dependency=2 identity=5 image=4 process=3",
   "src/pressure/files.mjs": "e799efc9eb6f1a87 attachment=1 dependency=3 image=1 manager=3",

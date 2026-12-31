@@ -1,7 +1,9 @@
 // The baseline records the slower start-to-start interval (ms) for each
 // default file in jobs 163817100136 and 163801790416. Discovery owns selection.
 import { spawnSync } from 'node:child_process';
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { createReadStream, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { createGunzip } from 'node:zlib';
+import { pipeline } from 'node:stream/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { getSelectedTests } from './run-tests.mjs';
@@ -49,14 +51,33 @@ export function checkJobs(env, defaultBranch) {
   return integrate;
 }
 
+// The aggregate VM independently reads every synthetic byte, with a fixed
+// bound on decompressed data. No worker logs or credentials are transferred.
+export async function verifyArchive(path, size = 513 * 1024 * 1024) {
+  const sample = Buffer.alloc(65536, 97);
+  let bytes = 0;
+  await pipeline(createReadStream(path), createGunzip({ chunkSize: sample.length }), async function (source) {
+    for await (const chunk of source) {
+      bytes += chunk.length;
+      if (bytes > size || !chunk.equals(sample.subarray(0, chunk.length))) throw new Error('Invalid synthetic stream');
+    }
+  });
+  if (bytes !== size) throw new Error('Incomplete synthetic stream');
+  return bytes;
+}
+
 async function verify(env) {
   const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
   const integrated = checkJobs(env, event.repository.default_branch);
   console.log('GitHub integration: ' + (integrated ? 'passed' : 'skipped (requires enabled default branch)'));
   const parts = partition(await getSelectedTests({ suite: 'default' }));
   for (const name of ['link', 'network']) parts.push({ name, files: [name] });
-  const receipts = readdirSync(env.RESULTS).map(file => JSON.parse(readFileSync(join(env.RESULTS, file), 'utf8')));
+  const archive = 'synthetic-513MiB.gz';
+  const receipts = readdirSync(env.RESULTS)
+    .filter(file => file !== archive)
+    .map(file => JSON.parse(readFileSync(join(env.RESULTS, file), 'utf8')));
   verifyResults(parts, receipts, env.GITHUB_SHA);
+  console.log('Retrieved synthetic bytes: ' + (await verifyArchive(join(env.RESULTS, archive))));
   for (const part of parts) console.log(part.name + ': ' + part.files.length + ' verified exits');
 }
 

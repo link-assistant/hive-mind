@@ -6,7 +6,8 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getSelectedTests } from '../scripts/run-tests.mjs';
-import { checkJobs, partition, shards, verifyResults } from '../scripts/source-shards.mjs';
+import { gzipSync } from 'node:zlib';
+import { checkJobs, partition, shards, verifyArchive, verifyResults } from '../scripts/source-shards.mjs';
 
 const selected = await getSelectedTests({ suite: 'default' });
 const parts = partition(selected);
@@ -79,4 +80,17 @@ test('a failing dedicated suite records its real nonzero exit before failing the
   const receipt = JSON.parse(await readFile(env.RECEIPT, 'utf8'));
   assert.equal(receipt.results[0].code, 5);
   assert.equal(receipt.sha, sha);
+});
+
+test('another runner must retrieve the entire synthetic stream and reject short, oversized and corrupt transfers', async t => {
+  const cwd = await mkdtemp(join(tmpdir(), 'receipt-'));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const path = join(cwd, 'synthetic.gz');
+  await assert.rejects(verifyArchive(path, 4), /ENOENT/);
+  for (const data of ['aaa', 'aaaaa', 'abaa']) {
+    await writeFile(path, gzipSync(data));
+    await assert.rejects(verifyArchive(path, 4), /synthetic stream/);
+  }
+  await writeFile(path, gzipSync('aaaa'));
+  assert.equal(await verifyArchive(path, 4), 4);
 });

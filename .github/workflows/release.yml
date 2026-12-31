@@ -298,12 +298,15 @@ jobs:
         id: test-profile
         env:
           RECEIPT: ${{ runner.temp }}/${{ matrix.lane }}.json
+          SYNTHETIC_ARCHIVE: ${{ runner.temp }}/synthetic-513MiB.gz
         run: node scripts/source-test-profile.mjs
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: source-exits-${{ matrix.lane }}
-          path: ${{ runner.temp }}/${{ matrix.lane }}.json
+          path: |
+            ${{ runner.temp }}/${{ matrix.lane }}.json
+            ${{ runner.temp }}/synthetic-513MiB.gz
           if-no-files-found: error
           retention-days: 14
           overwrite: true
@@ -523,10 +526,7 @@ jobs:
           echo "Helm chart validation passed"
       - name: Verify Chart.yaml structure
         run: bash scripts/verify-chart-yaml.sh
-  # Issue #2221. A push to main exists to produce a release, so the credentials
-  # that release needs are proven before anything is built or published. The
-  # steps live in .github/workflows/release-preflight.yml; pull requests get a
-  # report; main publishing events fail fast.
+  # Issue #2221. Preflight reports on PRs and blocks confirmed failures on main.
   release-preflight:
     name: Release Preflight
     needs: [detect-changes]

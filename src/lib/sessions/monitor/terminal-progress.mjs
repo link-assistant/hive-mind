@@ -4,21 +4,23 @@ import { editTaskStatus } from '../../telegram/messages/task-status.mjs';
 import { buildSessionNotificationOptions, deliverProgress } from '../delivery.mjs';
 import { finishDescription } from '../finish-evidence.mjs';
 import { pendingCompletion } from './launch-state.mjs';
+import { verifiedRecoveryActivity } from '../worker-progress.mjs';
 
-export function sessionPhases(sessions) {
+export function sessionPhases(sessions, now = Date.now()) {
   const counts = { tracked: 0, running: 0, launching: 0, paused: 0, held: 0, waitingForDatabase: 0, finalizing: 0, recovering: 0, finished: 0, verifiedResumed: 0 };
   for (const info of sessions) {
     counts.tracked++;
     const recovery = info.recoveryLifecycle;
-    if (info.explicitResumePending || info.recoveryWait) counts.recovering++;
+    if (info.stopPending) counts.held++;
+    else if (info.explicitResumePending || (info.recoveryWait && !info.stopRequestedByUser)) counts.recovering++;
     else if (info.retainedForResume) counts.finished++;
     else if (info.terminalObservation?.database === 'waiting') counts.waitingForDatabase++;
     else if (info.terminalObservation || pendingCompletion(info)) counts.finalizing++;
     else if (info.paused) counts.paused++;
-    else if (info.stopPending || info.stopRequestedByUser) counts.held++;
+    else if (info.stopRequestedByUser) counts.held++;
     else if (info.launchPending || info.launchOwned) counts.launching++;
-    else if (recovery?.kind === 'container') {
-      if (info.observedContainerId && Date.parse(info.worker?.activity) >= Date.parse(recovery.startedAt)) {
+    else if (recovery?.kind === 'container' || info.capacityUnpausedAt) {
+      if (verifiedRecoveryActivity(info, now)) {
         counts.running++;
         counts.verifiedResumed++;
       } else counts.recovering++;

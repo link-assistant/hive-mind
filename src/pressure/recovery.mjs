@@ -1,3 +1,5 @@
+import { verifiedRecoveryActivity } from '../lib/sessions/worker-progress.mjs';
+
 // Only candidates already admitted by the recovery policy and backed by a
 // persisted attempt may enter this ranking. An exit code is never a ticket.
 export function recoveryOrder(sessions, plan, config, now, prior = [], journal = []) {
@@ -8,8 +10,7 @@ export function recoveryOrder(sessions, plan, config, now, prior = [], journal =
     const wait = i.recoveryWait;
     if (!wait) {
       const resumed = journal.findLast(row => row.action === 'unpause' && row.outcome === 'confirmed' && row.execution === i.executionUuid && row.containerId === i.observedContainerId);
-      const start = resumed?.at || Date.parse((i.recoveryLifecycle?.manager && i.recoveryLifecycle.startedAt) || i.killRecoveryStartedAt);
-      if (Number.isFinite(start) && !i.completionNotifiedAt && !i.recoveryLifecycle?.outerTerminal && !(i.observedContainerId && Date.parse(i.worker?.activity) >= start && Date.parse(i.worker?.activity) <= now)) waiting ||= i.executionUuid;
+      if ((resumed || i.capacityUnpausedAt || i.recoveryLifecycle?.manager || i.killRecoveryStartedAt) && !i.completionNotifiedAt && !i.recoveryLifecycle?.outerTerminal && !verifiedRecoveryActivity(i, now, resumed?.at)) waiting ||= i.executionUuid;
       continue;
     }
     const previous = prior.find(row => row.execution === i.executionUuid && row.containerId === i.observedContainerId);

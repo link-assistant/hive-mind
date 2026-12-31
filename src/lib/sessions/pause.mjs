@@ -92,6 +92,14 @@ export function reconcileDockerPause(info, state, metadata = {}, now = () => new
     return true;
   }
   if (!isSessionPaused(info)) return false;
+  if (state === 'running' && info.pausedBy === 'capacity' && !info.stopPending && !info.stopRequestedByUser) {
+    const unpausedAt = now().toISOString();
+    // Keep an existing attempt and its delivery receipts. A thaw alone
+    // neither starts a new attempt nor authorizes a new PR comment.
+    info.recoveryLifecycle ??= { kind: 'unpause', startedAt: unpausedAt };
+    info.capacityUnpausedAt = unpausedAt;
+    info.recoveryLifecycle.lastReportedMs = 0;
+  }
   // A frozen task that exits cannot do more work. Preserve its files and
   // require an explicit resume rather than automatically launching a solve.
   if (['removed', 'exited', 'dead'].includes(state)) {
@@ -373,7 +381,7 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
     const { sessionName, sessionInfo: info } = entry;
     const next = result.containerName || result.sessionId || sessionName;
     const updated = { ...info, args, sessionId: next, executionUuid: result.executionUuid || info.executionUuid, startTime: new Date(), rootSessionName: info.rootSessionName || sessionName, rootStartTime: info.rootStartTime || info.startTime };
-    for (const key of [...COMPLETION_STATE_FIELDS, 'terminalObservation', 'completionRecordedFor', 'observedContainerId', 'adoptedDocker', 'retainedForResume', 'stopOutcome', 'explicitResumePending', 'stopPending', 'stopDeliveredAt', 'pausedTaskExited', 'stopRequestedByUser', 'stopRequestedBy', 'lastKnownStatus', 'lastKnownExitCode', 'oomEventObservedAt', 'containerResourceLimitExceeded', 'dockerBackendGoneFirstSeenAt', 'containerFilesystemLastBytes', 'containerFilesystemLastObservedAt', 'pauseCardState', 'pauseState', 'pauseRequestedBy', 'killRecoverySessionId', 'killRecoveryContainerName', 'recoveryWait', 'recoveryLifecycle', 'worker', 'launchGate', 'launchPending', 'launchedAt', 'containerSeenAt', 'statusQueryErrorCount']) delete updated[key];
+    for (const key of [...COMPLETION_STATE_FIELDS, 'terminalObservation', 'completionRecordedFor', 'observedContainerId', 'adoptedDocker', 'retainedForResume', 'stopOutcome', 'explicitResumePending', 'stopPending', 'stopDeliveredAt', 'pausedTaskExited', 'stopRequestedByUser', 'stopRequestedBy', 'lastKnownStatus', 'lastKnownExitCode', 'oomEventObservedAt', 'containerResourceLimitExceeded', 'dockerBackendGoneFirstSeenAt', 'containerFilesystemLastBytes', 'containerFilesystemLastObservedAt', 'pauseCardState', 'capacityUnpausedAt', 'pauseState', 'pauseRequestedBy', 'killRecoverySessionId', 'killRecoveryContainerName', 'recoveryWait', 'recoveryLifecycle', 'worker', 'launchGate', 'launchPending', 'launchedAt', 'containerSeenAt', 'statusQueryErrorCount']) delete updated[key];
     updated.stopResumeCount = Math.max(info.stopResumeCount || 0, info.explicitResumePending?.resumeCount || 0) + 1;
     updated.dockerContainerName = next;
     updated.containerName = next;

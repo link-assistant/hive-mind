@@ -69,6 +69,8 @@ for (const command of ['fix', 'solve'])
       });
     }
     await report();
+    const { sessionToTask } = await import('../src/lib/telegram/state/instance-state.mjs');
+    assert.equal(sessionToTask(name, saved).status, 'resuming');
     assert.equal(saved.recoveryLifecycle.pendingPhase, 'running');
     await report();
     assert.equal(saved.recoveryLifecycle.lastEdit.messageId, 15);
@@ -80,6 +82,11 @@ for (const command of ['fix', 'solve'])
       assert.match(edit.text, /Recovering\.\.\./);
       assert.doesNotMatch(edit.text, /completed successfully/);
     }
+    const at = new Date().toISOString();
+    await writeFile(logPath, '[HIVE-MIND WORKER] ' + JSON.stringify({ id: randomUUID(), at, activity: at }) + '\n', { flag: 'a' });
+    await report();
+    assert.equal(sessionToTask(name, saved).status, 'running');
+    assert.match(edits.at(-1).text, /Executing/);
   });
 
 test('simultaneous CLI and monitor claims, lost acknowledgement and a later verified generation', async t => {
@@ -287,4 +294,43 @@ test('manager restart checks the saved Docker generation and concurrent stop bef
   await save({});
   await restart(async () => ({ ...identity, started: new Date(10000).toISOString() }));
   assert.equal(launches, 2);
+});
+
+test('automatic unpause edits the same card and waits for post-unpause activity, even after a bot restart', async t => {
+  const { reconcileDockerPause } = await import('../src/lib/sessions/pause.mjs');
+  const { sessionPhases } = await import('../src/lib/sessions/monitor/terminal-progress.mjs');
+  const root = await mkdtemp(join(tmpdir(), 'capacity-recovery-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const logPath = join(root, 'worker.log');
+  const now = Date.now();
+  const worker = { id: randomUUID(), at: new Date(now - 100).toISOString(), activity: new Date(now - 2000).toISOString() };
+  let sessionInfo = { sessionId: 'original', messageId: 42, chatId: 1, command: 'fix', isolationBackend: 'docker', observedContainerId: 'a'.repeat(64), executionUuid: randomUUID(), paused: true, pausedBy: 'capacity', logPath };
+  const edits = [];
+  const bot = {
+    telegram: {
+      editMessageText: withEditReceipt(async (chat, id, _, text) => {
+        edits.push({ chat, id, text });
+        return {};
+      }),
+    },
+  };
+  const tick = async () => {
+    await writeFile(logPath, 'verbose output\n'.repeat(4000) + '[HIVE-MIND WORKER] ' + JSON.stringify(worker) + '\n');
+    await reportRecoveryLifecycle({ bot, sessionName: 'original', sessionInfo, options: { recoveryNow: () => now } });
+    sessionInfo = JSON.parse(JSON.stringify(sessionInfo));
+  };
+  reconcileDockerPause(sessionInfo, 'running', {}, () => new Date(now - 1000));
+  await tick();
+  assert.equal(edits.length, 1);
+  assert.match(edits[0].text, /Recovering\.\.\./);
+  assert.equal(sessionPhases([sessionInfo]).verifiedResumed, 0);
+  worker.at = worker.activity = new Date(now).toISOString();
+  await tick();
+  await tick();
+  assert.equal(edits.length, 2);
+  assert.ok(edits.every(edit => edit.chat === 1 && edit.id === 42));
+  assert.match(edits[1].text, /Executing/);
+  assert.doesNotMatch(edits[1].text, /Recovering\.\.\./);
+  assert.equal(sessionPhases([sessionInfo]).verifiedResumed, 1);
+  assert.equal(sessionInfo.recoveryLifecycle, undefined);
 });

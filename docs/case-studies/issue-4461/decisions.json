@@ -5445,9 +5445,9 @@
     "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/current-progress.mjs": {
-    "digest": "20b11e2f1cd8bde3d61bec3f",
-    "reason": "Persisted worker waits must belong to this attempt. A missing wake time stays unknown on the queue card.",
-    "test": "tests/issue-4461-monitor.test.mjs"
+    "digest": "291deda30fb4977b0b536731",
+    "reason": "Persisted worker waits must belong to this attempt. A missing wake time stays unknown on the queue card. #4468 Wait for worker activity following the latest restart and unpause before reporting execution or allowing the next recovery. Preserve the Telegram card, avoid unpause PR comments and keep pending stops held.",
+    "test": "tests/issue-4468-manager.test.mjs"
   },
   "src/lib/sessions/delivery.mjs": {
     "digest": "aba02e70b88b1f38a4cc4acd",
@@ -5655,9 +5655,9 @@
     "test": "tests/issue-4466-stop.test.mjs"
   },
   "src/lib/sessions/monitor/terminal-progress.mjs": {
-    "digest": "6b2ccb07b65a866e0336c14f",
-    "reason": " #4468 Warn on verified interruptions before waiting. Do not attribute an earlier child OOM to the exit. Require matching edit receipts.",
-    "test": "tests/issue-4468-terminal.test.mjs"
+    "digest": "6a20999242af66f89b67f56f",
+    "reason": " #4468 Wait for worker activity following the latest restart and unpause before reporting execution or allowing the next recovery. Preserve the Telegram card, avoid unpause PR comments and keep pending stops held.",
+    "test": "tests/issue-4468-manager.test.mjs"
   },
   "src/lib/sessions/monitor/unobserved-exit.mjs": {
     "digest": "80ecd28a5b12cd39efdd6718",
@@ -5665,8 +5665,8 @@
     "test": "tests/unobserved-docker-exit-2303.test.mjs"
   },
   "src/lib/sessions/pause.mjs": {
-    "digest": "5d61fc0e1826c0529fd3b919",
-    "reason": "Surface persistence failure during launch as a sanitized restart warning. Keep pending intent distinct from stop delivery. Persist stop intent and attempt count before signalling. Reconcile execution, session and available container identity after a helper interruption. One retry only against the original live target, with observed exit separate from delivered stop. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. Keep signal authorization and dispatch receipts scoped to the requested resume attempt. #4468 Verify direct stop dispatch and adoption. Transfer a policy pause to an explicit owner and enforce capacity on manual unpause.",
+    "digest": "b309012bd21dc0fe7e38abbc",
+    "reason": "Surface persistence failure during launch as a sanitized restart warning. Keep pending intent distinct from stop delivery. Persist stop intent and attempt count before signalling. Reconcile execution, session and available container identity after a helper interruption. One retry only against the original live target, with observed exit separate from delivered stop. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. Keep signal authorization and dispatch receipts scoped to the requested resume attempt. #4468 Wait for worker activity following the latest restart and unpause before reporting execution or allowing the next recovery. Preserve the Telegram card, avoid unpause PR comments and keep pending stops held.",
     "test": "tests/issue-4468-manager.test.mjs"
   },
   "src/lib/sessions/progress.mjs": {
@@ -5680,8 +5680,8 @@
     "test": "tests/issue-4461-attempt-log.test.mjs"
   },
   "src/lib/sessions/recovery-lifecycle.mjs": {
-    "digest": "6652408db371f725d39cbbaf",
-    "reason": "Separate execution identity from launch attempt and show confirmed recovery once per attempt. Active recovery updates edit the same task reply and retry a failed publication on a later tick. A failed report remains pending. Keep prior samples on the PR under their own heading and only the prior exit summary on the current Telegram card. #4468 Match a manager restart to the recorded container generation and a newer launcher attempt before adopting it. Retry the original task card until confirmed.",
+    "digest": "eafdc1fbacb2b1acc304ea7e",
+    "reason": "Separate execution identity from launch attempt and show confirmed recovery once per attempt. Active recovery updates edit the same task reply and retry a failed publication on a later tick. A failed report remains pending. Keep prior samples on the PR under their own heading and only the prior exit summary on the current Telegram card. #4468 Wait for worker activity following the latest restart and unpause before reporting execution or allowing the next recovery. Preserve the Telegram card, avoid unpause PR comments and keep pending stops held.",
     "test": "tests/issue-4468-manager.test.mjs"
   },
   "src/lib/sessions/recovery-notice.mjs": {
@@ -5725,9 +5725,9 @@
     "test": "tests/issue-4466-stop.test.mjs"
   },
   "src/lib/sessions/store.mjs": {
-    "digest": "7b977d777002cc9e9c719758",
-    "reason": "Report malformed records and join late cleanup by session and execution. Treat unreadable or incompatible snapshots as uncertain, preserve corrupt bytes before recovery and confirm removal before completion (session-store-async-3278). The snapshot preserves terminal probe timing through restarts. A new launch cannot inherit the earlier observation. Persist the terminal receipt with its attempt identity and sanitized body digest. The reloaded state suppresses a duplicate write and a different launch can post independently. Retain queue and attempt identity on removal. A reused name or a cleanup exit cannot prove an attempt outcome without one matching snapshot. Record unsuccessful audit appends separately from session snapshots, with the operation phase, allowlisted filesystem code and unknown effect. Warn on exit without exposing private log data or replaying partial writes. See tests/issue-4461-audit-writes.test.mjs. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. Keep signal authorization and dispatch receipts scoped to the requested resume attempt. #4468 Keep retained outcomes generation-specific. Reject stale snapshot adoption before deleting the prior session or notifying listeners.",
-    "test": "tests/issue-4468-terminal.test.mjs"
+    "digest": "eaaff9af883edb58bff2803e",
+    "reason": "Report malformed records and join late cleanup by session and execution. Treat unreadable or incompatible snapshots as uncertain, preserve corrupt bytes before recovery and confirm removal before completion (session-store-async-3278). The snapshot preserves terminal probe timing through restarts. A new launch cannot inherit the earlier observation. Persist the terminal receipt with its attempt identity and sanitized body digest. The reloaded state suppresses a duplicate write and a different launch can post independently. Retain queue and attempt identity on removal. A reused name or a cleanup exit cannot prove an attempt outcome without one matching snapshot. Record unsuccessful audit appends separately from session snapshots, with the operation phase, allowlisted filesystem code and unknown effect. Warn on exit without exposing private log data or replaying partial writes. See tests/issue-4461-audit-writes.test.mjs. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. Keep signal authorization and dispatch receipts scoped to the requested resume attempt. #4468 Wait for worker activity following the latest restart and unpause before reporting execution or allowing the next recovery. Preserve the Telegram card, avoid unpause PR comments and keep pending stops held.",
+    "test": "tests/issue-4468-manager.test.mjs"
   },
   "src/lib/sessions/survivors.mjs": {
     "digest": "b5104ac19bd709812a3ff4da",
@@ -5755,9 +5755,9 @@
     "test": "tests/issue-4468-terminal.test.mjs"
   },
   "src/lib/sessions/worker-progress.mjs": {
-    "digest": "932b2868c8cb2afe9d37c719",
-    "reason": "Only current worker output can advance progress. Ignore malformed records, quotations and evidence outside this run. Keep CI unknown without a matching push.",
-    "test": "tests/issue-4452-worker.test.mjs"
+    "digest": "df59789b07b861c4d01ae4a6",
+    "reason": "Only current worker output can advance progress. Ignore malformed records, quotations and evidence outside this run. Keep CI unknown without a matching push. #4468 Wait for worker activity following the latest restart and unpause before reporting execution or allowing the next recovery. Preserve the Telegram card, avoid unpause PR comments and keep pending stops held.",
+    "test": "tests/issue-4468-manager.test.mjs"
   },
   "src/lib/sessions/working-session-summary.mjs": {
     "digest": "ed77efc13457103056813799",
@@ -6135,9 +6135,9 @@
     "test": "tests/issue-4452-traffic.test.mjs"
   },
   "src/lib/telegram/state/instance-state.mjs": {
-    "digest": "3156c590a97912aea7aca19f",
-    "reason": "Require the final queue write to succeed on a supervised transfer and retain best-effort shutdown for standalone bots. Restore a missing original command ID from the matched intake route and retain that ID independently of the status message in session snapshots. Test current and legacy records across solve, fix and task. Validate restored retry deadlines and project only known startup failures before enqueueing. The intake journal takes precedence over a stale queue snapshot. #4468 Keep confirmed pre-dispatch shutdown distinct from user cancellation and unknown launch outcomes.",
-    "test": "tests/issue-4468-reload.test.mjs"
+    "digest": "7330128fc72c0dc233cd6103",
+    "reason": "Require the final queue write to succeed on a supervised transfer and retain best-effort shutdown for standalone bots. Restore a missing original command ID from the matched intake route and retain that ID independently of the status message in session snapshots. Test current and legacy records across solve, fix and task. Validate restored retry deadlines and project only known startup failures before enqueueing. The intake journal takes precedence over a stale queue snapshot. #4468 Wait for worker activity following the latest restart and unpause before reporting execution or allowing the next recovery. Preserve the Telegram card, avoid unpause PR comments and keep pending stops held.",
+    "test": "tests/issue-4468-manager.test.mjs"
   },
   "src/lib/telegram/state/instance-status.mjs": {
     "digest": "5cc01cf06d54110561d0ba24",
@@ -6425,9 +6425,9 @@
     "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/pressure/recovery.mjs": {
-    "digest": "3ebbd69337b24f935a5ab147",
-    "reason": " #4468 Check projected disk and RAM against the recovery reserve after startup, exclude terminal records and avoid spending stale samples.",
-    "test": "tests/issue-4468-pressure.test.mjs"
+    "digest": "57d3fa7af0e8b75a5d59b998",
+    "reason": " #4468 Wait for worker activity following the latest restart and unpause before reporting execution or allowing the next recovery. Preserve the Telegram card, avoid unpause PR comments and keep pending stops held.",
+    "test": "tests/issue-4468-manager.test.mjs"
   },
   "src/pressure/state.mjs": {
     "digest": "09a590ed7f7836b0d0beb3e5",

@@ -1,6 +1,16 @@
 // Only accept the bounded, public fields emitted by the worker. A transcript
 // can also contain quoted logs, commands, arguments and provider responses.
 export const WORKER_MARKER = '[HIVE-MIND WORKER] ';
+
+// The launcher may reuse the execution and Docker ID across attempts.
+// Progress must follow every relevant start, including the last unpause.
+export function verifiedRecoveryActivity(info, now, unpausedAt) {
+  const activity = Date.parse(info.worker?.activity);
+  const lifecycle = info.recoveryLifecycle;
+  const starts = [info.killRecoveryStartedAt, info.capacityUnpausedAt, lifecycle?.kind === 'container' ? lifecycle.startedAt : undefined].filter(value => value != null).map(value => Date.parse(value));
+  if (unpausedAt != null) starts.push(unpausedAt);
+  return Boolean(info.observedContainerId && starts.length && activity <= now && activity >= Math.max(...starts));
+}
 const timestamp = value => typeof value === 'string' && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value;
 export const isHead = value => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value);
 const id = value => typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);

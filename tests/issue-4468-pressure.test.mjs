@@ -484,3 +484,31 @@ test('pressure checkpoints release only their own anonymous reserve on full disk
     }
   }
 });
+
+test('an earlier unpause never verifies a later manager recovery of the same container', async () => {
+  const { recoveryOrder } = await import('../src/pressure/recovery.mjs');
+  const { sessionPhases } = await import('../src/lib/sessions/monitor/terminal-progress.mjs');
+  const journal = [{ action: 'unpause', outcome: 'confirmed', at: now - 3000, execution: 'first', containerId: 'a' }];
+  const active = { executionUuid: 'first', isolationBackend: 'docker', observedContainerId: 'a', recoveryLifecycle: { kind: 'container', manager: true, startedAt: new Date(now - 1000).toISOString() }, worker: { activity: new Date(now - 2000).toISOString() } };
+  const next = { executionUuid: 'next', isolationBackend: 'docker', observedContainerId: 'b', recoveryWait: { notBefore: now, attempt: 1 } };
+  const order = () =>
+    recoveryOrder(
+      [active, next].map(sessionInfo => ({ sessionInfo })),
+      decide(row(30), [], { recovering: true, stable: true }),
+      policy(),
+      now,
+      [],
+      journal
+    );
+  assert.equal(order().waiting, 'first');
+  assert.equal(order().next, undefined);
+  active.worker.activity = new Date(now + 1000).toISOString();
+  assert.equal(order().next, undefined);
+  assert.equal(sessionPhases([active], now).verifiedResumed, 0);
+  active.worker.activity = new Date(now).toISOString();
+  assert.equal(order().next, 'next');
+  assert.equal(sessionPhases([active], now).verifiedResumed, 1);
+  next.stopPending = {};
+  assert.equal(sessionPhases([next], now).held, 1);
+  assert.equal(order().next, undefined);
+});

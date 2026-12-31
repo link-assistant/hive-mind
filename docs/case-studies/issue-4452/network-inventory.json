@@ -179,7 +179,7 @@
   "src/codex-state/migrate-rollout-paths.mjs": "1678c275e90117b9 dependency=4 image=4 process=2",
   "src/codex-state/mounts.mjs": "eb410dccb406d2d6 dependency=2 image=3 process=2",
   "src/codex-state/operator.mjs": "b96ba7e0d7c47911 dependency=2 identity=4",
-  "src/codex-state/reconcile.mjs": "f0c6b8328f141f52 dependency=3 image=2",
+  "src/codex-state/reconcile.mjs": "b893a52b75055d59 dependency=4 image=2",
   "src/codex-state/router-config.mjs": "f4346d1daf6bd7e8 dependency=6 hosting=5",
   "src/codex-state/schema.mjs": "7b30c684194c2659 dependency=1 identity=2 image=13",
   "src/codex-state/scope.mjs": "0ab17974782e62a4 dependency=2",

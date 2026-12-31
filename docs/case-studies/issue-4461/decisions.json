@@ -1547,8 +1547,8 @@
     "test": "tests/issue-4356-codex-sqlite.test.mjs"
   },
   "src/codex-state/reconcile.mjs": {
-    "digest": "1e182818480a2ef3a4a7dc85",
-    "reason": " #4468 Reserve staging and WAL space, recheck writers before retirement and retain uncertain or quarantined forks with receipts.",
+    "digest": "db9042df01312ca623f12e08",
+    "reason": " #4468 Keep incomplete pairs visible. Check the original fork identity and require a fresh generation receipt for each CLI settlement.",
     "test": "tests/issue-4468-settlement.test.mjs"
   },
   "src/codex-state/router-config.mjs": {
@@ -1567,8 +1567,8 @@
     "test": "tests/issue-4461-storage.test.mjs"
   },
   "src/codex-state/settlement.mjs": {
-    "digest": "66f6e5979dbaf83b4de1206d",
-    "reason": "Verify settlement before dropping forks. Preserve incompatible databases, bound transient recovery and avoid replaying already published changes. Unknown owners degrade health. Preserve immutable legacy ownership on locked retries independent of task success. #4468 Reserve staging and WAL space, recheck writers before retirement and retain uncertain or quarantined forks with receipts.",
+    "digest": "8e3525e11bd8e9a4c89aca76",
+    "reason": "Verify settlement before dropping forks. Preserve incompatible databases, bound transient recovery and avoid replaying already published changes. Unknown owners degrade health. Preserve immutable legacy ownership on locked retries independent of task success. #4468 Keep incomplete pairs visible. Check the original fork identity and require a fresh generation receipt for each CLI settlement.",
     "test": "tests/issue-4468-settlement.test.mjs"
   },
   "src/codex-state/shared.mjs": {
@@ -3362,8 +3362,8 @@
     "test": "tests/issue-4461-docker.test.mjs"
   },
   "src/lib/docker/isolation/failed-launch-cleanup.mjs": {
-    "digest": "4744d15c8472ff2eb0f73fd9",
-    "reason": "Include setup stage and safe error code while withholding private operands. Confirm cleanup before permitting a launch retry. Reconcile untracked legacy forks only after confirming Docker ownership, both removal probes and no live resume. Bind retries to the execution and full container ID. Missing live inventory leaves ownership unresolved, even when the original name disappeared. #4468 Reserve staging and WAL space, recheck writers before retirement and retain uncertain or quarantined forks with receipts.",
+    "digest": "4bfb96d10174d49e8e0fa514",
+    "reason": "Include setup stage and safe error code while withholding private operands. Confirm cleanup before permitting a launch retry. Reconcile untracked legacy forks only after confirming Docker ownership, both removal probes and no live resume. Bind retries to the execution and full container ID. Missing live inventory leaves ownership unresolved, even when the original name disappeared. #4468 Keep incomplete pairs visible. Check the original fork identity and require a fresh generation receipt for each CLI settlement.",
     "test": "tests/issue-4468-settlement.test.mjs"
   },
   "src/lib/docker/isolation/gate-control.mjs": {

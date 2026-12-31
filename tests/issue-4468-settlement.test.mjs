@@ -43,7 +43,10 @@ test('recheck final ownership after commit, merge late WAL rows once and persist
   const preview = await reconcile(['--dry-run', sessionId], options);
   assert.equal(preview.applied, false);
   assert.ok(preview.before[0].bytes > 0);
-  assert.deepEqual((await reconcile(['--apply', sessionId], options)).absentAfter, [sessionId]);
+  const result = await reconcile(['--apply', sessionId], options);
+  assert.deepEqual(result.absentAfter, [sessionId]);
+  assert.equal(result.applied, true);
+  assert.deepEqual(result.verified, [sessionId]);
   await assert.rejects(stat(work), { code: 'ENOENT' });
   assert.deepEqual((await reconcile(['--apply', '--all'], options)).after, []);
   const receipt = JSON.parse(await readFile(join(sqlite, '.maintenance', 'settled', sessionId + '.json'), 'utf8'));
@@ -64,6 +67,7 @@ test('successful return with quarantined history keeps originals for review', as
   assert.equal(await finishCodexTask({ homeDir, sessionId }), true);
   const result = await reconcile(['--apply', sessionId], { homeDir, runnerProvider: async () => assert.fail('must not retry quarantine') });
   assert.equal(result.after[0].status, 'quarantined');
+  assert.equal(result.applied, false);
 });
 
 test('a last write during the mount recheck invalidates retirement even if the writer disappeared', async t => {
@@ -124,4 +128,26 @@ test('unconfirmed or quarantined history blocks recovery and respects settlement
   await mkdir(join(work, '.quarantine-test'));
   assert.equal(await prepare(), false);
   assert.equal(sessionInfo.terminalObservation.database, 'quarantined');
+});
+
+test('a missing fork without a matching settlement receipt is not proof of success', async t => {
+  const { homeDir, work } = await setup(t);
+  const result = await reconcile(['--apply', sessionId], {
+    homeDir,
+    runnerProvider: async () => {
+      await rm(join(work, '..'), { recursive: true });
+      return {};
+    },
+  });
+  assert.deepEqual(result.absentAfter, [sessionId]);
+  assert.equal(result.applied, false);
+  assert.deepEqual(result.unverified, [sessionId]);
+});
+
+test('partial forks remain visible for operator review', async t => {
+  const { homeDir, work } = await setup(t);
+  await rm(work, { recursive: true });
+  const dry = await reconcile(['--dry-run', sessionId], { homeDir });
+  assert.deepEqual(dry.missing, []);
+  assert.equal(dry.before[0].status, 'unreadable');
 });

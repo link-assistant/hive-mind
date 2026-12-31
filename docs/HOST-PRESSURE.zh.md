@@ -79,4 +79,4 @@ GET /v1/current 返回当前样本。GET /v1/history 按时间顺序返回内存
 4. 用 `tasks list`、`tasks status EXECUTION`、`tasks report` 核对 UUID、容器 ID、启动时间、分支、本地和未推送更改、线程、SQLite、WAL 及远端效果。确认容量后使用 `tasks backup-container CONTAINER --execution UUID --output NEW_DIRECTORY` 备份已停止的容器。单独保存凭据，在隔离副本上验证恢复。
 5. 用 `tasks recover-queue --session SESSION` 预览。只有确认未派发并匹配预留记录时才用 `--apply`。不确定时先核对执行历史、Docker、远端和 Telegram 回执。
 6. 核实 `pressure plan` 后用 `pressure release`。重新连接存活的工作进程。获准后用 `tasks resume EXECUTION -- solve TARGET ORIGINAL_OPTIONS --working-directory EXISTING_CHECKOUT --resume ORIGINAL_THREAD`。检查父流程、评论、PR、总结和合并。超时后先复查，切勿直接启动容器。分隔符前的 `--supervised` 仅跳过稳定等待和额外恢复门槛。每次只恢复一个，核实新线程活动、历史、凭据、锁、网络、CI、工作副本、聊天和终态编辑。
-7. 用 `sqlite-reconcile --dry-run --all` 或指定会话，查看字节、年龄、原因和重试时间。用 `sqlite-reconcile --apply SESSION` 或 `--apply --all --limit 8`。比较共享行、前后状态和私有回执。保留未解决的副本、WAL、基线与映射。退出码或目录消失无法证明合并成功。
+7. 用 `sqlite-reconcile --dry-run --all` 或指定会话，查看字节、年龄、原因和重试时间。用 `sqlite-reconcile --apply SESSION` 或 `--apply --all --limit 8`。比较共享行、前后状态和私有回执。保留未解决的副本、WAL、基线与映射。退出码或目录消失无法证明合并成功。 未指定上限时，按初始快照每批处理八项。只要所选项中有跳过、隔离、缺失或未验证的副本，应用命令就返回非零退出码。逐一核对删除记录与对应版本的回执。

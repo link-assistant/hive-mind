@@ -73,7 +73,7 @@ async function reconcileLegacy({ homeDir, sessionId, root, runner, verbose, reco
 // mount's owner so a later poll (including after restart) can settle it.
 let polling = false;
 let cursor = '';
-export async function settleRemovedForks({ homeDir = os.homedir(), verbose, runnerProvider, tracked, selected, limit = 8, now = Date.now }) {
+export async function settleRemovedForks({ homeDir = os.homedir(), verbose, runnerProvider, tracked, selected, identities, limit = 8, now = Date.now }) {
   if (polling) return;
   polling = true;
   try {
@@ -87,6 +87,11 @@ export async function settleRemovedForks({ homeDir = os.homedir(), verbose, runn
       try {
         const root = path.dirname(file);
         if ((await fs.realpath(root)) !== root) continue;
+        if (identities) {
+          const identity = identities.get(entry.name);
+          const current = await fs.lstat(root);
+          if (!identity || identity.ino !== current.ino || identity.dev !== current.dev) continue;
+        }
         const record = await readSettlement(root);
         if (record && (['exhausted', 'quarantined'].includes(record.status) || record.retryAt > now())) continue;
         if (record?.kind === 'local') {

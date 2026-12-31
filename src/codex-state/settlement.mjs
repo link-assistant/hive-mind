@@ -63,7 +63,7 @@ export async function settle(root, owner, kind, operation, legacyIdentity) {
   }
 }
 
-export async function settlementHealth(homeDir = os.homedir(), active = new Set()) {
+export async function settlementHealth(homeDir = os.homedir(), active = new Set(), identities) {
   const directory = codexStatePaths(homeDir).sqlite + '-forks';
   const forks = [];
   try {
@@ -72,6 +72,8 @@ export async function settlementHealth(homeDir = os.homedir(), active = new Set(
       const root = path.join(directory, entry.name);
       try {
         if ((await fs.realpath(root)) !== root) throw new Error('Unsafe fork');
+        const { dev, ino } = await fs.lstat(root);
+        identities?.set(entry.name, { dev, ino });
         const record = await readSettlement(root);
         const started = record?.firstSeenAt ?? record?.startedAt ?? (await fs.stat(root)).mtimeMs;
         let bytes = 0;
@@ -84,7 +86,9 @@ export async function settlementHealth(homeDir = os.homedir(), active = new Set(
         }
         forks.push({ sessionId: entry.name, owner: record?.owner ?? entry.name, ageMs: Math.max(0, Date.now() - started), bytes, status: record?.status ?? (active.has(entry.name) ? 'active' : 'unconfirmed'), attempt: record?.attempt, cause: record?.cause, retryAt: record?.retryAt });
       } catch (error) {
-        if (error.code !== 'ENOENT') forks.push({ owner: entry.name, status: 'unreadable' });
+        // An incomplete pair is evidence of unresolved work too. A missing
+        // base, work or WAL does not prove the whole fork was retired.
+        if (error.code !== 'ENOENT' || (await fs.lstat(root).catch(e => e.code !== 'ENOENT'))) forks.push({ sessionId: entry.name, owner: entry.name, status: 'unreadable' });
       }
     }
   } catch (error) {

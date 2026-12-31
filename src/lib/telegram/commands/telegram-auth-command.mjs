@@ -1,4 +1,5 @@
 import { ghLogin, ghStatus } from '../../github/auth/commands.mjs';
+import { stopRuntimeProbe } from '../../agents/runtime-probe.mjs';
 import { spawn } from 'child_process';
 import { parseCommandArgs } from '../solve/command.mjs';
 import { sanitizeCredentialText } from '../../logging/sanitize/credential-sanitization-core.mjs';
@@ -119,7 +120,7 @@ export function extractAuthStartDetails(output) {
 
 export function formatAuthStatusMessage(provider, result) {
   const code = result?.code;
-  const ok = code === 0;
+  const ok = code === 0 && !result.signal && !result.error && !result.timedOut && !result.truncated && !result.cancelled;
   const output = trimOutput(collectAuthOutput(result)) || '(no output)';
   return `${ok ? 'OK' : 'ERROR'} *${provider} auth status*\n\nExit code: ${code ?? 'unknown'}\n\n\`\`\`\n${escapeCodeFence(output)}\n\`\`\``;
 }
@@ -127,7 +128,9 @@ export function formatAuthStatusMessage(provider, result) {
 export function formatAuthLoginMessage(provider, result) {
   const output = collectAuthOutput(result);
   const details = extractAuthStartDetails(output);
-  const lines = [`*${provider} auth login started*`, '', 'The local login command was cancelled locally after capturing the browser step, so this bot command did not replace existing credentials.'];
+  const captured = Boolean(details.urls.length || details.code);
+  const lines = [captured ? `*${provider} auth login started*` : `*${provider} auth login unconfirmed*`];
+  if (result?.error || result?.timedOut || result?.truncated) lines.push('The login command did not finish normally. Check provider status before retrying.');
 
   if (details.urls.length > 0) {
     lines.push('', 'Open this URL:');
@@ -140,7 +143,7 @@ export function formatAuthLoginMessage(provider, result) {
     const shownOutput = trimOutput(output) || '(no output captured)';
     lines.push('', 'Captured output:', '', '```', escapeCodeFence(shownOutput), '```');
   }
-  if (result?.cancelled) {
+  if (result?.cancelled && captured) {
     lines.push('', 'Status: cancelled locally after capture.');
   } else if (typeof result?.code === 'number') {
     lines.push('', `Status: login command exited with code ${result.code}.`);
@@ -165,7 +168,7 @@ export async function isAuthOperator({ telegram, userId, allowedChatIds }) {
     try {
       // eslint-disable-next-line no-await-in-loop -- stops at the first chat the user owns
       const member = await telegram.getChatMember(chatId, userId);
-      if (member?.status === 'creator') return true;
+      if (member?.status === 'creator' && String(member.user?.id) === String(userId)) return true;
     } catch {
       // Try the next configured chat. The bot may no longer be a member.
     }
@@ -173,59 +176,51 @@ export async function isAuthOperator({ telegram, userId, allowedChatIds }) {
   return false;
 }
 
-export function runAuthCommand(command, args, options = {}) {
-  const { mode = 'status', loginCaptureMs = 15000, outputLimit = 20000, env = process.env } = options;
-  return new Promise(resolve => {
-    const child = spawn(command, args, {
-      stdio: ['ignore', 'pipe', 'pipe'],
-      env,
-    });
-    let stdout = '';
-    let stderr = '';
-    let settled = false;
-    let captureTimer = null;
-
-    const settle = result => {
-      if (settled) return;
-      settled = true;
-      if (captureTimer) clearTimeout(captureTimer);
-      resolve({
-        stdout: stdout.slice(0, outputLimit),
-        stderr: stderr.slice(0, outputLimit),
-        ...result,
+export async function runAuthCommand(command, args, options = {}) {
+  const { mode = 'status', loginCaptureMs = 15000, statusTimeoutMs = 30000, outputLimit = 20000, env = process.env } = options;
+  const grouped = process.platform !== 'win32';
+  const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'], env, detached: grouped });
+  const closed = new Promise(resolve => child.once('close', (code, signal) => resolve({ code, signal })));
+  const output = { stdout: '', stderr: '' };
+  let error = null;
+  let captureTimer;
+  let truncated = false;
+  const reason = await new Promise(resolve => {
+    const failed = () => {
+      error = 'Auth command or stream failed';
+      resolve('failed');
+    };
+    child.on('error', failed);
+    child.once('exit', () => resolve('exit'));
+    for (const name of ['stdout', 'stderr']) {
+      const stream = child[name];
+      stream.on('error', failed);
+      stream.setEncoding('utf8');
+      stream.on('data', data => {
+        if (truncated) return;
+        const remaining = outputLimit - output[name].length;
+        output[name] += data.slice(0, remaining);
+        if (data.length > remaining) {
+          truncated = true;
+          resolve('overflow');
+          return;
+        }
+        if (mode === 'login') {
+          const details = extractAuthStartDetails(output.stdout + '\n' + output.stderr);
+          if (details.urls.length || details.code) resolve('captured');
+        }
       });
-    };
-
-    const maybeCancelLogin = () => {
-      if (mode !== 'login' || settled) return;
-      const details = extractAuthStartDetails(`${stdout}\n${stderr}`);
-      if (details.urls.length === 0 && !details.code) return;
-      child.kill('SIGTERM');
-      settle({ code: null, signal: 'SIGTERM', cancelled: true });
-    };
-
-    child.stdout.on('data', data => {
-      stdout += data.toString();
-      maybeCancelLogin();
-    });
-    child.stderr.on('data', data => {
-      stderr += data.toString();
-      maybeCancelLogin();
-    });
-    child.on('error', error => {
-      settle({ code: null, error: error.message });
-    });
-    child.on('close', (code, signal) => {
-      settle({ code, signal, cancelled: false });
-    });
-
-    if (mode === 'login') {
-      captureTimer = setTimeout(() => {
-        child.kill('SIGTERM');
-        settle({ code: null, signal: 'SIGTERM', cancelled: true });
-      }, loginCaptureMs);
     }
+    captureTimer = setTimeout(() => resolve('timeout'), mode === 'login' ? loginCaptureMs : statusTimeoutMs);
   });
+  clearTimeout(captureTimer);
+  try {
+    await stopRuntimeProbe(child, closed, grouped);
+  } catch {
+    return { ...output, code: null, cancelled: false, error: 'Auth command cleanup unconfirmed' };
+  }
+  const { code, signal } = await closed;
+  return { ...output, code, signal, error, truncated, timedOut: reason === 'timeout', cancelled: reason === 'captured' && Boolean(signal) };
 }
 
 export function registerAuthCommand(bot, options = {}) {
@@ -281,8 +276,8 @@ export function registerAuthCommand(bot, options = {}) {
     let result;
     try {
       result = await execute(command, args, { mode: request.action, provider: request.provider });
-    } catch (error) {
-      await reply(ctx, `Failed to run ${request.provider} auth ${request.action}: ${error.message || String(error)}`, { reply_to_message_id: ctx.message.message_id });
+    } catch {
+      await reply(ctx, `Failed to run ${request.provider} auth ${request.action}.`, { reply_to_message_id: ctx.message.message_id });
       return;
     }
 

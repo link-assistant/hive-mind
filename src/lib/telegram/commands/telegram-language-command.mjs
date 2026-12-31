@@ -21,6 +21,7 @@ export function registerLanguageCommand(bot, options = {}) {
     VERBOSE && console.log('[VERBOSE] /language command received');
     if (isOldMessage?.(ctx) || isForwardedOrReply?.(ctx)) return;
     const userId = ctx.from?.id;
+    if (userId == null) return;
     const locale = resolveLocaleFromTelegramCtx(ctx);
     const supported = getSupportedLocales();
     const supportedList = supported.join(', ');
@@ -39,7 +40,7 @@ export function registerLanguageCommand(bot, options = {}) {
     }
     const target = normalizeLocale(arg);
     if (!target) {
-      await ctx.reply(t('telegram.language_invalid', { supported: supportedList }, { locale }), { reply_to_message_id: ctx.message.message_id });
+      await safeReply(ctx, t('telegram.language_invalid', { supported: supportedList }, { locale }), { reply_to_message_id: ctx.message.message_id });
       return;
     }
     setUserLocale(userId, target);

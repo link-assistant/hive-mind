@@ -5023,6 +5023,11 @@
     "reason": "Bound waits and surface runner failures before merge or resumption. Do not classify capacity exhaustion as a source regression. Only a stop recorded within the current log range may schedule reconciliation. Unreadable logs cannot establish a stop.",
     "test": "tests/issue-4461-monitor.test.mjs"
   },
+  "src/lib/telegram/commands/telegram-auth-command.mjs": {
+    "digest": "0486fc8348e360524b77e63f",
+    "reason": "The auth handler requires an owner response for this user or an explicit operator ID. The CLI runs in a separate process group with bounded capture and status deadlines. Reap before reporting cancellation, reject partial or interrupted status and never infer credential changes from a login prompt. Recheck status before retrying.",
+    "test": "tests/issue-4461-telegram-commands.test.mjs"
+  },
   "src/lib/telegram/commands/telegram-fix-args.mjs": {
     "digest": "90027eba760023cd2b060d3e",
     "reason": "Intake and the command handler use one pure parser for implicit CI mode, explicit modes and repository position. Missing and ambiguous targets return null. Tests move one positional while leaving matching option values intact.",
@@ -5032,6 +5037,11 @@
     "digest": "135924eb39c335cc455ab9c3",
     "reason": "Parser rejection, option suggestions and model validation precede launch. Preserve argument order for admitted work and bound the initial status including the possible Markdown warning. Locale injection now shares the option boundary with command selection. Authorization, solve overrides and validation precede the delegate or local work submission.",
     "test": "tests/issue-4461-command-routing.test.mjs"
+  },
+  "src/lib/telegram/commands/telegram-language-command.mjs": {
+    "digest": "af3815f98d756e520a2a8769",
+    "reason": "Language overrides are in-memory per user. Ignore requests without an identity, refuse unknown locales and reply through the safe transport. A repeat sets the same override or clears it idempotently.",
+    "test": "tests/issue-4461-telegram-commands.test.mjs"
   },
   "src/lib/telegram/commands/telegram-limits-command.mjs": {
     "digest": "6e05cc513191958f4cc36864",
@@ -5043,10 +5053,20 @@
     "reason": "Match the returned session before sending any document, reject invalid path components and require a readable regular log. A missing path cannot justify sending another log.",
     "test": "tests/issue-4461-session-files.test.mjs"
   },
+  "src/lib/telegram/commands/telegram-models-command.mjs": {
+    "digest": "3e8de923d681ec4dcd36f2c9",
+    "reason": "Await authorization before refreshing. Freshness failures warn without losing the catalogue. A source rejection can produce a sanitized diagnostic but a rejected delivery must propagate without a second speculative send.",
+    "test": "tests/issue-4461-telegram-commands.test.mjs"
+  },
   "src/lib/telegram/commands/telegram-organize-command.mjs": {
     "digest": "6897acde6d09254f931e1da4",
     "reason": "The handler rejects missing or ambiguous repositories, empty selections and unauthorized commands. It releases the in-process repository reservation in finally and escapes sanitized failures. Both edit and overflow use the progress route. Delivery failures are recorded by updateProgress and do not repeat repository mutations.",
     "test": "tests/issue-4461-command-routing.test.mjs"
+  },
+  "src/lib/telegram/commands/telegram-pause-resume-command.mjs": {
+    "digest": "111b6a3f2de1e41d208f4aa0",
+    "reason": "Task control lists distinguish unverified reads from an empty set. Require original requester or matched owner identity. Resume holds the URL claim across checks, transition and reply, releasing in finally. The monitor verifies actual Docker state before retries.",
+    "test": "tests/issue-2530-pause-resume.test.mjs"
   },
   "src/lib/telegram/commands/telegram-start-stop-command.mjs": {
     "digest": "fcbd4a9093a73ee00ed7099b",
@@ -5057,6 +5077,21 @@
     "digest": "15446a4bacd3b9758faef0a5",
     "reason": "Repository issue creation errors update the creation notice. Invalid task options or models must return before admission. A task with a session gets a bounded initial card with its original route, separate from the repository issue result. The shared locale helper keeps option-like positional data separate from worker flags on both submission paths. Generated issue modes validate the same positional repository as fix before any Dependabot or issue write.",
     "test": "tests/issue-4461-fix-target.test.mjs"
+  },
+  "src/lib/telegram/commands/telegram-tokens-command.mjs": {
+    "digest": "a9b9473ff45dc14a1b42fc9d",
+    "reason": "Token enumeration is limited to private contexts and checks matching creator identity for configured chats. Denials are silent, CLI failures generic, and token values masked. Preserve the documented unrestricted private deployment when no allowlist is configured.",
+    "test": "tests/issue-4461-telegram-commands.test.mjs"
+  },
+  "src/lib/telegram/config.mjs": {
+    "digest": "57ddb5c15cc1133909b944d7",
+    "reason": "The parser reads current environment defaults only when built and delegates malformed values to option validation and startup checks. It has no remote writes. The orchestrator suite checks configuration flags before attaching a worker.",
+    "test": "tests/orchestrator.test.mjs"
+  },
+  "src/lib/telegram/container-resource-limits.mjs": {
+    "digest": "663e4cd93815fbe85395d136",
+    "reason": "Startup rejects invalid Docker limits and CPU penalties and exits explicitly. Empty limits do not confirm resource allocation. Correct the configuration before starting again, with actual runtime limits checked by the Docker layer.",
+    "test": "tests/issue-4461-telegram-commands.test.mjs"
   },
   "src/lib/telegram/delivery.mjs": {
     "digest": "ae04d3bbcf03f6257caec1ad",
@@ -5072,6 +5107,11 @@
     "digest": "187fb33b263508d56492f65b",
     "reason": "The Telegram launcher requires boolean success and a valid assigned ID or matching start-screen confirmation lines. A rejected call may already have started a worker. Retain the reservation and report uncertainty for reconciliation instead of replaying a dispatch. Cover mismatches, incomplete output and thrown execution.",
     "test": "tests/issue-4461-queue-evidence.test.mjs"
+  },
+  "src/lib/telegram/leak-notifier.mjs": {
+    "digest": "8849087c6e408fcd1efb4b73",
+    "reason": "Leak alerts pass only identifier and source to the registered notifier. A failed send adds a generic warning without logging its exception or retrying a potentially delivered message. Sanitization is independent.",
+    "test": "tests/issue-4461-telegram-commands.test.mjs"
   },
   "src/lib/telegram/limits-section.mjs": {
     "digest": "93bd25a1fae084d7a6e3405b",
@@ -5103,6 +5143,11 @@
     "reason": "Cap the sanitized task card before dispatch and retry a parse refusal once as a plain edit. No continuation or send fallback. Direct progress, pause and recovery edits verify the bounded rendered card and immutable target before latching. A stale, boolean or partial response cannot advance delivery. Require the saved topic on returned edits, without forwarding the send-only topic option to the API. Oversized task edits prioritize exit and observation facts within the single card. Verify the explicitly selected MarkdownV2 rendering on invitation edits and retain the plain edit fallback.",
     "test": "tests/issue-4461-invitations.test.mjs"
   },
+  "src/lib/telegram/messages/telegram-after-command.mjs": {
+    "digest": "772d87807934af012ecb98f9",
+    "reason": "Dependency parsing rejects ambiguous, absent and invalid targets. Unknown evidence requires a reply, active dependencies wait and failed outcomes block success-only requests. The queue owns later dispatch and duplicate suppression.",
+    "test": "tests/telegram-after-4069.test.mjs"
+  },
   "src/lib/telegram/messages/telegram-command-args.mjs": {
     "digest": "e4906f7048a2499cd7a04393",
     "reason": "The parser keeps tool and locale selection and model validation before the option terminator. Provider resolution failures propagate, known invalid models return diagnostics before submission and mapped defaults are inserted only after validation. Codex provider and Antigravity suites verify mapping.",
@@ -5127,6 +5172,11 @@
     "digest": "334e4c5e5b411aa5bb1553f4",
     "reason": "Telegraf creates a new Telegram client per update. The middleware installs idempotent formatting and rate-limit guards before calling downstream code, propagating installation failures. Wrapped edit and send tests exercise refusal without double fallback. Retire the per-update installer if Telegraf reuses the instrumented client.",
     "test": "tests/issue-4461-multipart.test.mjs"
+  },
+  "src/lib/telegram/messages/telegram-handler-watchdog.mjs": {
+    "digest": "ac5fdd8fa10b751565ab05da",
+    "reason": "The watchdog records slow handlers without re-executing them and pauses accounting during downstream work. Detached tasks route rejections to the reporter, contain reporter failures and let the serial lane continue.",
+    "test": "tests/telegram-handler-watchdog-3206.test.mjs"
   },
   "src/lib/telegram/messages/telegram-markdown-validator.mjs": {
     "digest": "afb5929fdfca8f7f63a90cbd",

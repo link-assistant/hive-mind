@@ -459,7 +459,7 @@ test('Telegram resolves the configured names, URLs and replies and protects the 
     handler({
       chat: { id: chat, type: chat > 0 ? 'private' : 'supergroup' },
       from: { id },
-      telegram: { getChatMember: async () => ({ status: owner ? 'creator' : 'member' }) },
+      telegram: { getChatMember: async () => ({ status: owner ? 'creator' : 'member', user: { id } }) },
       message: { text, reply_to_message: repliedTo },
     });
   await run(handlers.pause, `/pause@Hive ${NEXT} --reason CPU incident`);

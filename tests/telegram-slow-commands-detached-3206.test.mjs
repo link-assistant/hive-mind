@@ -44,7 +44,7 @@ function fakeBot() {
 }
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
-const message = (text, chat) => ({ message: { message_id: 7, text, date: Math.floor(Date.now() / 1000) }, chat, from: { id: 42, username: 'tester' }, telegram: { getChatMember: async () => ({ status: 'creator' }) }, reply: async () => ({}) });
+const message = (text, chat) => ({ message: { message_id: 7, text, date: Math.floor(Date.now() / 1000) }, chat, from: { id: 42, username: 'tester' }, telegram: { getChatMember: async () => ({ status: 'creator', user: { id: 42 } }) }, reply: async () => ({}) });
 
 test('/models returns before the CLI refresh finishes', async () => {
   const step = pendingStep();

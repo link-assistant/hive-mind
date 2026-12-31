@@ -1,3 +1,4 @@
+import { sanitizeCredentialText } from '../../logging/sanitize/credential-sanitization-core.mjs';
 /**
  * Telegram /models command implementation (issue #2202, R5).
  *
@@ -116,13 +117,13 @@ export function registerModelsCommand(bot, options = {}) {
       VERBOSE && console.log('[VERBOSE] /models ignored: forwarded or reply');
       return;
     }
-    if (isGroupChat && !isGroupChat(ctx)) {
+    if (isGroupChat && !(await isGroupChat(ctx))) {
       VERBOSE && console.log('[VERBOSE] /models ignored: not a group chat');
       await reply(GROUP_ONLY_MESSAGE);
       return;
     }
     const authorize = isTopicAuthorized || (isChatAuthorized ? context => isChatAuthorized(context.chat.id) : () => true);
-    if (!authorize(ctx)) {
+    if (!(await authorize(ctx))) {
       VERBOSE && console.log('[VERBOSE] /models ignored: not authorized');
       await reply(buildAuthErrorMessage ? buildAuthErrorMessage(ctx) : `❌ This chat (ID: ${ctx.chat.id}) is not authorized.`);
       return;
@@ -137,20 +138,26 @@ export function registerModelsCommand(bot, options = {}) {
     // R6: give the agentic CLIs a chance to update before we describe what they
     // can run. Best-effort — a failed refresh must not cost the operator their
     // answer, so the outcome is reported and then ignored.
-    const refreshed = await freshness({ tools: args.tools, env, enabled: args.update, verbose: VERBOSE, log: async message => VERBOSE && console.log(`[VERBOSE] /models ${message}`) });
-    const freshnessLine = describeFreshnessResult(refreshed);
+    let refreshed;
+    try {
+      refreshed = await freshness({ tools: args.tools, env, enabled: args.update, verbose: VERBOSE, log: async message => VERBOSE && console.log(`[VERBOSE] /models ${message}`) });
+    } catch {
+      refreshed = { status: 'error' };
+    }
+    const freshnessLine = describeFreshnessResult(refreshed) || (refreshed?.status === 'error' ? '⚠️ CLI refresh failed. Showing available models.' : null);
     if (freshnessLine) await reply(freshnessLine);
 
     for (const tool of args.tools) {
+      let message;
       try {
         // eslint-disable-next-line no-await-in-loop -- one catalogue reply per tool, in the order asked
         const merged = await loadCatalogue({ tool, env, refresh: args.refresh });
-        // eslint-disable-next-line no-await-in-loop -- one catalogue reply per tool, in the order asked
-        await reply(formatModelCatalogueTelegram(merged, { details: args.details }));
+        message = formatModelCatalogueTelegram(merged, { details: args.details });
       } catch (error) {
-        // eslint-disable-next-line no-await-in-loop -- one catalogue reply per tool, in the order asked
-        await reply(`⚠️ Could not build the ${tool} catalogue: ${error?.message ?? error}`);
+        message = `⚠️ Could not build the ${tool} catalogue: ${sanitizeCredentialText(String(error?.message ?? error))}`;
       }
+      // eslint-disable-next-line no-await-in-loop -- one catalogue reply per tool, in the order asked
+      await reply(message);
     }
   }
 

@@ -1,3 +1,4 @@
+import { sessionPhases, warnInterruption } from './terminal-progress.mjs';
 import { attemptKey } from '../terminal-ledger.mjs';
 import { createDockerInventory } from './docker-work.mjs';
 export function monitorDockerWork(runner, verbose) {
@@ -331,6 +332,7 @@ export function untrackSession(sessionName, verbose = false, details = {}) {
  * @param {boolean} verbose - Whether to log verbose output
  * @returns {number} Number of active sessions
  */
+export const getSessionPhases = () => sessionPhases(activeSessions.values());
 export function getActiveSessionCount(verbose = false) {
   const count = [...activeSessions.values()].filter(info => info.explicitResumePending || (!isSessionPaused(info) && !info.retainedForResume && !pendingCompletion(info))).length;
   if (verbose) console.log(`[VERBOSE] Active sessions: ${count}`);
@@ -760,6 +762,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       logEvent('session_terminal_observed', { sessionName, executionUuid: sessionInfo.executionUuid, launchAttempt: sessionInfo.launchAttempt, exitCode, endedAt, detectedAt, detectionDelayMs, backendPhase });
       persistSessionSnapshot(sessionName, sessionInfo);
     }
+    if (!launchUnobserved) await warnInterruption({ bot, sessionName, sessionInfo, statusResult, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo), logEvent });
   }
   if (sessionInfo.isolationBackend === 'docker' && (isSessionPaused(sessionInfo) || sessionInfo.pauseCardState === 'paused')) {
     await reportDockerPause({ bot, sessionName, sessionInfo, running: stillRunning, verbose, now: options.now, alertAfterMs: options.pauseAlertAfterMs, persist: () => persistSessionSnapshot(sessionName, sessionInfo) });

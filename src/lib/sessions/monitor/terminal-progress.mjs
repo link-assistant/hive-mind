@@ -1,0 +1,48 @@
+import { infrastructureCause, hasMainOom } from '../../../recovery/oom.mjs';
+import { stoppedAttempt } from '../../cli/tasks/failure-signature.mjs';
+import { editTaskStatus } from '../../telegram/messages/task-status.mjs';
+import { buildSessionNotificationOptions, deliverProgress } from '../delivery.mjs';
+import { finishDescription } from '../finish-evidence.mjs';
+import { pendingCompletion } from './launch-state.mjs';
+
+export function sessionPhases(sessions) {
+  const counts = { tracked: 0, running: 0, launching: 0, paused: 0, held: 0, waitingForDatabase: 0, finalizing: 0, recovering: 0, finished: 0, verifiedResumed: 0 };
+  for (const info of sessions) {
+    counts.tracked++;
+    const recovery = info.recoveryLifecycle;
+    if (info.explicitResumePending || info.recoveryWait) counts.recovering++;
+    else if (info.retainedForResume) counts.finished++;
+    else if (info.terminalObservation?.database === 'waiting') counts.waitingForDatabase++;
+    else if (info.terminalObservation || pendingCompletion(info)) counts.finalizing++;
+    else if (info.paused) counts.paused++;
+    else if (info.stopPending || info.stopRequestedByUser) counts.held++;
+    else if (info.launchPending || info.launchOwned) counts.launching++;
+    else if (recovery?.kind === 'container') {
+      if (info.observedContainerId && Date.parse(info.worker?.activity) >= Date.parse(recovery.startedAt)) {
+        counts.running++;
+        counts.verifiedResumed++;
+      } else counts.recovering++;
+    } else counts.running++;
+  }
+  return counts;
+}
+
+export async function warnInterruption({ bot, sessionName, sessionInfo: info, statusResult, verbose, persist, logEvent, now = Date.now }) {
+  const observed = info.terminalObservation;
+  if (!observed || observed.finalizationNotice || !info.messageId || info.isolationBackend !== 'docker' || info.stopPending || info.stopRequestedByUser || stoppedAttempt(statusResult) || info.completionDelivery || info.completionNotifiedAt || info.recoveryWait || info.retainedForResume) return;
+  const status = { ...statusResult, exitCode: observed.exitCode };
+  const cause = infrastructureCause(status) || (observed.exitCode === 137 && (hasMainOom(status) || status.oomKilled === true) ? 'out of memory' : null);
+  if (!cause) return;
+  const notice = (observed.warning ??= { cause, state: 'pending', requestedAt: now() });
+  if ((await persist()) === false) logEvent('session_interruption_persistence_failed', { sessionName });
+  const text = '⚠️ Worker interrupted (' + cause + ', exit ' + observed.exitCode + '). ' + finishDescription({ ...status, worker: info.worker }) + '. Checking history and recovery eligibility. No restart confirmed.';
+  const accepted = await deliverProgress(info, now(), () => editTaskStatus(bot.telegram, info.chatId, info.messageId, undefined, text, buildSessionNotificationOptions(info, verbose)));
+  if (accepted) {
+    notice.state = 'confirmed';
+    notice.confirmedAt = now();
+    notice.latencyMs = notice.confirmedAt - observed.detectedAtMs;
+    observed.finalizationNotice = true;
+  }
+  logEvent('session_interruption_edit', { sessionName, executionUuid: info.executionUuid, launchAttempt: info.launchAttempt, ...notice });
+  await persist();
+}

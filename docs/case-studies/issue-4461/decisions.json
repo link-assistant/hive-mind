@@ -1442,9 +1442,9 @@
     "test": "tests/issue-4461-gate.test.mjs"
   },
   "src/cli/telegram-bot.mjs": {
-    "digest": "d178e7811b8e9330b552a9a8",
-    "reason": "Acknowledge aliases before slow admission and retain Docker selection. On supervised shutdown report a failed final queue checkpoint to the controller. The checkpoint is exercised by test-issue-4143-state-recovery.test.mjs. Direct hive admission and queue conflicts must update the initial card without a continuation send. The organizer adapter forwards the business connection and topic options selected by progress delivery. The bound helper removes thread IDs only for Telegram edits. Only a current successful intake poll announces readiness. Unresolved launch credentials, discovery failures and Telegram endpoint errors are logged by category. #4468 Keep confirmed pre-dispatch shutdown distinct from user cancellation and unknown launch outcomes.",
-    "test": "tests/issue-4468-reload.test.mjs"
+    "digest": "372896190e868bf5d9680d46",
+    "reason": "Acknowledge aliases before slow admission and retain Docker selection. On supervised shutdown report a failed final queue checkpoint to the controller. The checkpoint is exercised by test-issue-4143-state-recovery.test.mjs. Direct hive admission and queue conflicts must update the initial card without a continuation send. The organizer adapter forwards the business connection and topic options selected by progress delivery. The bound helper removes thread IDs only for Telegram edits. Only a current successful intake poll announces readiness. Unresolved launch credentials, discovery failures and Telegram endpoint errors are logged by category. #4468 Separate observation time from confirmed exits and receipt-backed completion. Reject synthetic signals and stale attempts.",
+    "test": "tests/issue-4468-terminal.test.mjs"
   },
   "src/cli/telegram-intake.mjs": {
     "digest": "e4428015aef22d7f29f5ebf6",
@@ -5540,9 +5540,9 @@
     "test": "tests/issue-4461-memory-evidence.test.mjs"
   },
   "src/lib/sessions/monitor/codex-sqlite-cleanup.mjs": {
-    "digest": "d28b8eb43a7472bf0b52a82b",
-    "reason": "The monitor may merge stopped history for resume while retaining the fork. Reinspect the original container after delivery and check for resume writers before final disposal. On unavailable evidence persist the removal marker and retry from the monitor. Attach the original terminal attempt, launch and execution to both the retained and post-removal merge observations. #4468 Reserve staging and WAL space, recheck writers before retirement and retain uncertain or quarantined forks with receipts.",
-    "test": "tests/issue-4468-settlement.test.mjs"
+    "digest": "fbb38e5fb3a80a53c28874aa",
+    "reason": "The monitor may merge stopped history for resume while retaining the fork. Reinspect the original container after delivery and check for resume writers before final disposal. On unavailable evidence persist the removal marker and retry from the monitor. Attach the original terminal attempt, launch and execution to both the retained and post-removal merge observations. #4468 Separate observation time from confirmed exits and receipt-backed completion. Reject synthetic signals and stale attempts.",
+    "test": "tests/issue-4468-terminal.test.mjs"
   },
   "src/lib/sessions/monitor/delivery.mjs": {
     "digest": "c4020e35468ac56b4a747a17",
@@ -5590,7 +5590,7 @@
     "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/monitor/index.mjs": {
-    "digest": "f71afb74d369ea8371973983",
+    "digest": "1bc1663b9012875ff4d01eaa",
     "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification. Completion and stop corrections edit a known task card. A missing receipt cannot advance the delivery latch. Skip tracked launches during legacy reconciliation. Read immutable preservation evidence before offering automatic Docker cleanup. The terminal probe is timestamped before diagnostics, persisted by attempt and correlated with the notification latch. Pass the current log offset to all three diagnostic replays. Only link a confirmed memory comment for its recorded target. Quota checks discard measurements superseded by a new execution or container. An unverified sample cannot authorize a stop by mutable name and produces a retry warning. Delegate bounded filesystem sampling to the monitor filesystem module, passing the live session map and persistence hook to recheck ownership after asynchronous probes. The pre-launch log capture requires known resume bounds even when timestamp-based footer checks are available. Persist the terminal notice and retry uncertain comment effects on retained sessions even while the container remains stopped. Memory policy recovery requires a valid kill count or independent evidence. Retained tasks retry the outstanding range even after a confirmed warning. They never reopen an unfrozen log. Save the matched PR with the bounded terminal receipt before lookup. Only a confirmed interruption spends a restart. Retain the existing blocker notice. Report history finalization separately from terminal detection and notification. Include the observed execution, queue and attempt on launch failure and removal so history can reject ambiguous matches. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. #4468 Separate observation time from confirmed exits and receipt-backed completion. Reject synthetic signals and stale attempts.",
     "test": "tests/issue-4468-terminal.test.mjs"
   },
@@ -5600,9 +5600,9 @@
     "test": "tests/issue-2917-docker.test.mjs"
   },
   "src/lib/sessions/monitor/kill-sections.mjs": {
-    "digest": "5be533fc94fa8ee54e1557eb",
-    "reason": "Known infrastructure exits use the last heartbeat or exit time and keep survived OOMs separate. The detection clock is independent of the launcher and any earlier heartbeat. Missing or observational exit times never imply a measured lag. Require verified byte boundaries for direct notice uploads as well as monitor handoffs. Terminal kill notices use the durable lifecycle outbox so the same authored marker can reconcile a lost create response across restarts. Propagate child exit evidence separately from container memory observations so an ordinary failure alone never authorizes recovery.",
-    "test": "tests/issue-4461-memory-evidence.test.mjs"
+    "digest": "42f8c6c3dca4fc40e4003119",
+    "reason": "Known infrastructure exits use the last heartbeat or exit time and keep survived OOMs separate. The detection clock is independent of the launcher and any earlier heartbeat. Missing or observational exit times never imply a measured lag. Require verified byte boundaries for direct notice uploads as well as monitor handoffs. Terminal kill notices use the durable lifecycle outbox so the same authored marker can reconcile a lost create response across restarts. Propagate child exit evidence separately from container memory observations so an ordinary failure alone never authorizes recovery. #4468 Separate observation time from confirmed exits and receipt-backed completion. Reject synthetic signals and stale attempts.",
+    "test": "tests/issue-4468-terminal.test.mjs"
   },
   "src/lib/sessions/monitor/launch-state.mjs": {
     "digest": "2533027be5604757d9de0e32",
@@ -5649,6 +5649,11 @@
     "reason": "Reconcile persisted stop requests after restart and protect a replacement from an old stop acknowledgement. Allow monitor completion checks to run when the bounded helper retry budget is exhausted. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. Keep signal authorization and dispatch receipts scoped to the requested resume attempt.",
     "test": "tests/issue-4466-stop.test.mjs"
   },
+  "src/lib/sessions/monitor/terminal-progress.mjs": {
+    "digest": "2ac3aa35d3071e759d4b51ec",
+    "reason": " #4468 Separate observation time from confirmed exits and receipt-backed completion. Reject synthetic signals and stale attempts.",
+    "test": "tests/issue-4468-terminal.test.mjs"
+  },
   "src/lib/sessions/monitor/unobserved-exit.mjs": {
     "digest": "80ecd28a5b12cd39efdd6718",
     "reason": "The monitor demotes watcher loss or an observed-at success to an unknown code and retains the original status for investigation. Only terminal Docker events qualify. The following recovery policy checks ownership separately.",
@@ -5670,7 +5675,7 @@
     "test": "tests/issue-4461-attempt-log.test.mjs"
   },
   "src/lib/sessions/recovery-lifecycle.mjs": {
-    "digest": "06cd2a74fb2a845bdbdad632",
+    "digest": "6652408db371f725d39cbbaf",
     "reason": "Separate execution identity from launch attempt and show confirmed recovery once per attempt. Active recovery updates edit the same task reply and retry a failed publication on a later tick. A failed report remains pending. Keep prior samples on the PR under their own heading and only the prior exit summary on the current Telegram card. #4468 Match a manager restart to the recorded container generation and a newer launcher attempt before adopting it. Retry the original task card until confirmed.",
     "test": "tests/issue-4468-manager.test.mjs"
   },

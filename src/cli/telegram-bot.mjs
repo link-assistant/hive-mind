@@ -222,7 +222,7 @@ const { installTelegramCommandRouting, TELEGRAM_ROUTING_UPDATES } = await import
 const { registerTerminalWatchCommand, startAutoTerminalWatchForSession } = await import('../lib/telegram/commands/telegram-terminal-watch-command.mjs');
 const { deliveryCode } = await import('../lib/telegram/delivery.mjs');
 const { launchBotWithRetry, logPollingStartupDiagnostics } = await import('../lib/telegram/bot-launcher.mjs');
-const { pauseTrackedSession, unpauseTrackedSession, monitorDockerWork, monitoringBusy, addSessionCompletionListener, trackSession, untrackSession, startSessionMonitoring, hasActiveSessionForUrlAsync, findStoppableSessionByUrl, findTrackedSessionByIdentifier, stopTrackedDockerSession, setSessionStore, setSessionLogger, resumeTrackedSessions, getActiveSessionCount, getActiveSessions } = await import('../lib/sessions/monitor/index.mjs');
+const { pauseTrackedSession, unpauseTrackedSession, monitorDockerWork, monitoringBusy, addSessionCompletionListener, trackSession, untrackSession, startSessionMonitoring, hasActiveSessionForUrlAsync, findStoppableSessionByUrl, findTrackedSessionByIdentifier, stopTrackedDockerSession, setSessionStore, setSessionLogger, resumeTrackedSessions, getActiveSessionCount, getActiveSessions, getSessionPhases } = await import('../lib/sessions/monitor/index.mjs');
 const { createBotLogger } = await import('../lib/telegram/state/logger.mjs');
 const { createSessionStore, resolveBotStateDir } = await import('../lib/sessions/store.mjs');
 const { createHeartbeat, resumeSessionsOnLaunch, createShutdownHandler } = await import('../lib/telegram/state/lifecycle.mjs');
@@ -1203,7 +1203,7 @@ function startRouterMaintenanceOnce() {
 // Issue #1927 (requirements #3/#4): a periodic timestamped heartbeat so the "last
 // time the bot was alive" is always discoverable from the log. The heartbeat
 // logic lives in lib/telegram/state/lifecycle.mjs so it can be unit tested.
-const heartbeat = createHeartbeat({ logger: botLogger, traceLag: VERBOSE, getActiveSessionCount, getHandlerStats: () => ({ ...handlerWatchdog.getStats(), background: getBackgroundTaskStats(), launchingUrls: launchingUrls.size }) });
+const heartbeat = createHeartbeat({ logger: botLogger, traceLag: VERBOSE, getActiveSessionCount: () => getSessionPhases().running, getHandlerStats: () => ({ sessionPhases: getSessionPhases(), ...handlerWatchdog.getStats(), background: getBackgroundTaskStats(), launchingUrls: launchingUrls.size }) });
 async function onBotLaunched() {
   if (isShuttingDown || launchAnnouncementShown) return;
   launchAnnouncementShown = true;

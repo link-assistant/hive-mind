@@ -25,7 +25,7 @@ import { classifySessionOutcome } from '../../logging/work-session-formatting.mj
 import { buildKillDiagnosticsSection, formatKillDiagnosticsSection, formatKillRecoverySection, KILL_CAUSE_FORCED_KILL, KILL_CAUSE_OUT_OF_MEMORY } from '../kill/diagnostics.mjs';
 import { stoppedAttempt } from '../../cli/tasks/failure-signature.mjs';
 import { hasMainOom, hasCgroupOom, infrastructureCause } from '../../../recovery/oom.mjs';
-import { END_TIME_SOURCE_OBSERVED_AT } from './unobserved-exit.mjs';
+import { finishEvidence, finishDescription } from '../finish-evidence.mjs';
 import { getOomEventObservedAt } from './oom.mjs';
 import { resolveOnSessionKillPolicy } from '../kill/policy.mjs';
 import { describeObservedHostDisk } from './host-disk.mjs';
@@ -101,11 +101,10 @@ export function hasContainerOomEvidence({ sessionInfo = null, statusResult = nul
 }
 
 function terminalTiming(statusResult, detectedAtMs) {
-  const raw = statusResult?.endTimeSource === END_TIME_SOURCE_OBSERVED_AT ? statusResult?.finishedAt : (statusResult?.endTime ?? statusResult?.finishedAt);
-  const ended = typeof raw === 'number' ? new Date(raw).getTime() : Date.parse(raw);
-  const endedAt = Number.isFinite(ended) ? new Date(ended).toISOString() : null;
+  const { endedAt, source, confidence, recordedAt } = finishEvidence(statusResult || {});
+  const ended = Date.parse(endedAt);
   const detectionDelayMs = endedAt && detectedAtMs >= ended ? detectedAtMs - ended : null;
-  return { detectedAtMs, detectedAt: new Date(detectedAtMs).toISOString(), endedAt, detectionDelayMs };
+  return { source, confidence, recordedAt, detectedAtMs, detectedAt: new Date(detectedAtMs).toISOString(), endedAt, detectionDelayMs };
 }
 
 // Keep the first terminal probe across slow diagnostics, delivery retries and
@@ -117,7 +116,7 @@ export function recordTerminalObservation(info, statusResult, now) {
   let timing = terminalTiming(statusResult, same ? previous.detectedAtMs : now);
   if (same && !timing.endedAt && previous.endedAt) return previous;
   if (same && previous.endedAt && previous.endedAt !== timing.endedAt) timing = terminalTiming(statusResult, now);
-  info.terminalObservation = { identity, ...timing, ...(same && previous.finalizationNotice && { finalizationNotice: true }), ...(same && Number.isInteger(previous.exitCode) && { exitCode: previous.exitCode }) };
+  info.terminalObservation = { ...(same && previous), identity, ...timing };
   return info.terminalObservation;
 }
 
@@ -142,7 +141,7 @@ export async function buildKillCompletionSections({ detectedAtMs = Date.now(), s
   const empty = { sections: [], diagnosis: null, killed: false, survived: false, recovered: false, oomEventOnly: false, deliberateStop: null, policy: null, observedAt: null, skippedReason: null };
   try {
     const timing = terminalTiming(statusResult, detectedAtMs);
-    const timestamps = [timing.endedAt && 'Exited at: ' + timing.endedAt, 'Detected at: ' + timing.detectedAt + (timing.detectionDelayMs === null ? '' : ' (delay ' + timing.detectionDelayMs + ' ms)')].filter(Boolean);
+    const timestamps = [timing.endedAt ? 'Exited at: ' + timing.endedAt : finishDescription({ ...statusResult, worker: sessionInfo?.worker, stopRequestedByUser: sessionInfo?.stopRequestedByUser }), 'Detected at: ' + timing.detectedAt + (timing.detectionDelayMs === null ? '' : ' (delay ' + timing.detectionDelayMs + ' ms)')].filter(Boolean);
     const outcome = classifySessionOutcome({ exitCode, status });
     const observedAt = getOomEventObservedAt(sessionInfo);
     const infrastructure = infrastructureCause(statusResult);

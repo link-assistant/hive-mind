@@ -70,6 +70,7 @@ export async function reportRecoveryLifecycle({ bot, sessionName, sessionInfo, s
     const at = new Date(now).toISOString();
     const logPath = statusResult?.logPath || sessionInfo?.logPath || null;
     let state = sessionInfo.recoveryLifecycle;
+    if (attempt && state?.kind === 'container' && (state.attempt > attempt || (state.attempt === attempt && state.outerTerminal && running))) return null;
     if (phase && attempt && (state?.kind !== 'container' || state?.attempt !== attempt)) state = { kind: 'container', attempt, startedAt: at, lastReportedMs: 0 };
     // Nested tool retries have their own PR comments. Keep the enclosing
     // container's identity for its heartbeats and final result.

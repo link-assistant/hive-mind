@@ -5,7 +5,10 @@ import { awaitForkRemoval, dockerForkRoot, writerMayBeAlive } from '../../docker
 export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, logEvent, onFinalizing, persist, launchUnobserved = false, homeDir, verbose = false, runner = {} }) {
   if (!action?.applies || (sessionInfo?.tool && sessionInfo.tool !== 'codex')) return;
   const identity = { sessionName: action.containerName, executionUuid: sessionInfo?.executionUuid, launchAttempt: sessionInfo?.launchAttempt, endedAt: sessionInfo?.terminalObservation?.endedAt };
-  const onTiming = timing => logEvent?.('session_history_finalized', { ...identity, ...timing });
+  const onTiming = timing => {
+    if (sessionInfo?.terminalObservation) sessionInfo.terminalObservation.historyTiming = { queueMs: timing.queueMs, lockWaitMs: timing.lockWaitMs, holdMs: timing.holdMs, elapsedMs: timing.elapsedMs, outcome: timing.outcome };
+    logEvent?.('session_history_finalized', { ...identity, ...timing });
+  };
   const options = { homeDir, onTiming, sessionId: action.containerName, verbose: verbose || process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' };
   if (!(await dockerForkRoot(options))) return;
   const inspect = async () => runner.inspectDockerContainerState?.(action.containerName, verbose);
@@ -36,7 +39,24 @@ export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, l
   }
   // Merge for a potential recovery. Recheck the delta after removal, since
   // a kept container may have been started again during notification.
-  if (!(await finishCodexTask({ ...options, retain: true, verifyWriter: async () => (await inspect()) === state && !(await writerMayBeAlive(action.containerName, runner)) }))) {
+  if (observed) {
+    observed.database = 'waiting';
+    observed.waitStartedAt = Date.now();
+    await persist?.();
+  }
+  const verifyWriter = async () => {
+    if (observed && observed.database === 'waiting') {
+      observed.database = 'finalizing';
+      observed.waitMs = Date.now() - observed.waitStartedAt;
+    }
+    return (await inspect()) === state && !(await writerMayBeAlive(action.containerName, runner));
+  };
+  const ready = await finishCodexTask({ ...options, retain: true, verifyWriter });
+  if (observed) {
+    observed.database = ready ? 'settled' : 'unconfirmed';
+    await persist?.();
+  }
+  if (!ready) {
     delete action.removeCodexFork;
     delete action.deferCodexFork;
   }

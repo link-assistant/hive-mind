@@ -81,3 +81,36 @@ test('completed and removed attempts stay terminal through stale writes and star
   assert.equal((await restart.load())[0].sessionInfo.launchAttempt, 2);
   await restart.flush();
 });
+
+import { warnInterruption } from '../src/lib/sessions/monitor/terminal-progress.mjs';
+import { recordTerminalObservation } from '../src/lib/sessions/monitor/kill-sections.mjs';
+import { reportRecoveryLifecycle } from '../src/lib/sessions/recovery-lifecycle.mjs';
+
+test('wrong message receipts stay pending, stale retries cannot replace newer recovery', async () => {
+  const sessionInfo = { sessionId: 'oom', executionUuid: 'one', messageId: 22, chatId: 11, messageThreadId: 99, isolationBackend: 'docker' };
+  const statusResult = { exitCode: 137, oomKilled: true };
+  recordTerminalObservation(sessionInfo, statusResult, 10).exitCode = 137;
+  const edits = [];
+  const bot = {
+    telegram: {
+      editMessageText: async (chat, id, _, text) => {
+        edits.push(text);
+        return { message_id: edits.length === 1 ? 23 : id, chat: { id: chat }, message_thread_id: 99, text };
+      },
+    },
+  };
+  const receipts = [];
+  const send = () => warnInterruption({ bot, sessionName: 'oom', sessionInfo, statusResult, now: () => 35, persist: () => receipts.push(sessionInfo.terminalObservation.warning.state), logEvent: () => {} });
+  await send();
+  assert.equal(sessionInfo.terminalObservation.warning.state, 'pending');
+  await send();
+  assert.deepEqual(receipts, ['pending', 'pending', 'pending', 'confirmed']);
+  assert.equal(sessionInfo.terminalObservation.warning.latencyMs, 25);
+  recordTerminalObservation(sessionInfo, statusResult, 40);
+  await send();
+  sessionInfo.recoveryLifecycle = { kind: 'container', attempt: 2, phase: 'active' };
+  await reportRecoveryLifecycle({ bot, sessionInfo, attempt: 1, phase: 'waiting' });
+  assert.equal(edits.length, 2);
+  assert.equal(sessionInfo.recoveryLifecycle.attempt, 2);
+  assert.match(edits[0], /out of memory/);
+});

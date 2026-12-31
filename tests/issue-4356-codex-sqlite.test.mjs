@@ -731,3 +731,61 @@ test('unsupported launchers get actionable history guidance before opening stora
   assert.throws(() => checkHistoryPlatform('darwin'), { code: 'ENOTSUP', message: /Linux.*flock.*non-symlink/ });
   checkHistoryPlatform('linux');
 });
+
+test('an OOM warning reaches the original card before an unrelated successful merge releases history', { timeout: 15000 }, async t => {
+  const { homeDir, sqlite, task } = await fixture(t);
+  const { sessionPhases, warnInterruption } = await import('../src/lib/sessions/monitor/terminal-progress.mjs');
+  const { withCodexStorage } = await import('../src/codex-state/storage-lock.mjs');
+  const sessions = [0, 137].map((exitCode, i) => ({ tool: 'codex', isolationBackend: 'docker', executionUuid: 'task' + i, sessionId: 'task' + i, launchAttempt: 1, messageId: i + 1, chatId: 4, terminalObservation: { exitCode, detectedAtMs: Date.now() } }));
+  for (const info of sessions) {
+    const work = await prepareTaskDatabases(task(info.sessionId));
+    execute(work, state, "CREATE TABLE threads(id TEXT PRIMARY KEY); INSERT INTO threads VALUES ('" + info.executionUuid + "')");
+  }
+  const edits = [],
+    timings = [];
+  let release;
+  const hold = new Promise(resolve => {
+    release = resolve;
+  });
+  const locked = Promise.withResolvers();
+  const writer = withCodexStorage(sqlite, async () => {
+    locked.resolve();
+    await hold;
+  });
+  await Promise.race([locked.promise, writer]);
+  const waiting = sessions.map(() => Promise.withResolvers());
+  const jobs = sessions.map(async (sessionInfo, i) => {
+    const persist = () => {
+      if (sessionInfo.terminalObservation.database === 'waiting') waiting[i].resolve();
+    };
+    const logEvent = (event, fields) => {
+      if (event === 'session_history_finalized') timings.push(fields);
+    };
+    const bot = {
+      telegram: {
+        editMessageText: async (chat, id, _, text) => {
+          edits.push({ id, text });
+          return { chat: { id: chat }, message_id: id, text };
+        },
+      },
+    };
+    const { exitCode } = sessionInfo.terminalObservation;
+    await warnInterruption({ bot, sessionInfo, sessionName: sessionInfo.sessionId, persist, logEvent, statusResult: { exitCode, oomKilled: i === 1 } });
+    await prepareCodexForkCompletionCleanup({ sessionInfo, homeDir, action: { applies: true, containerName: sessionInfo.sessionId }, runner: { inspectDockerContainerState: async () => 'exited', listRunningDockerNames: async () => [] }, persist, logEvent, onFinalizing: text => edits.push({ id: i + 1, text }) });
+  });
+  try {
+    await Promise.all(waiting.map(({ promise }, i) => Promise.race([promise, jobs[i]])));
+    const counts = sessionPhases([...sessions, {}, {}, {}, {}, { recoveryWait: {} }, { terminalObservation: {} }]);
+    assert.deepEqual([counts.running, counts.waitingForDatabase, counts.recovering, counts.finalizing], [4, 2, 1, 1]);
+    assert.equal(edits.length, 2);
+    assert.match(edits.find(edit => edit.id === 2).text, /out of memory/);
+    assert.equal(sessions[1].terminalObservation.warning.state, 'confirmed');
+    assert.equal(timings.length, 0);
+  } finally {
+    release();
+    await Promise.all([writer, ...jobs]);
+  }
+  assert.equal(timings.length, 2);
+  assert.ok(timings.every(timing => timing.queueMs === timing.ticketMs + timing.lockWaitMs));
+  assert.ok(sessions.every(info => info.terminalObservation.database === 'settled'));
+});

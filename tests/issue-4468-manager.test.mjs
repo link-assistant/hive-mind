@@ -149,3 +149,80 @@ test('an explicit pause takes ownership from policy and manual unpause honors an
   assert.equal((await controls.unpauseTrackedSession('task')).success, true);
   assert.equal(calls, 1);
 });
+
+test('a manager thread resume keeps the draft check without a second start notice', async t => {
+  const { startWorkSession } = await import('../src/lib/cli/solve/session.mjs');
+  const original = process.env;
+  const parent = randomUUID();
+  process.env = { ...original, HIVE_MIND_PARENT_SESSION_ID: parent, START_SESSION_NAME: parent, START_EXECUTION_ID: randomUUID(), START_ATTEMPT: '2' };
+  delete process.env.HIVE_MIND_KILL_RECOVERY;
+  const { owner, repo } = global;
+  Object.assign(global, { owner: 'o', repo: 'r' });
+  t.after(() => Object.assign(global, { owner, repo }));
+  t.after(() => {
+    process.env = original;
+  });
+  let starts = 0,
+    reads = 0;
+  const $ = arg => {
+    if (!Array.isArray(arg))
+      return strings => {
+        if (arg.stdin && arg.stdin !== 'ignore') {
+          starts++;
+          return { code: 0, stdout: JSON.stringify({ id: 1, body: JSON.parse(arg.stdin).body }) };
+        }
+        return $(strings);
+      };
+    reads++;
+    return { code: 0, stdout: JSON.stringify({ isDraft: true, state: 'OPEN' }) };
+  };
+  const work = resume => startWorkSession({ isContinueMode: true, prNumber: 10, argv: { autoContinue: true, tool: 'codex', resume }, log: async () => {}, formatAligned: () => '', $ });
+  await work(randomUUID());
+  assert.equal(starts, 0);
+  assert.ok(reads > 0);
+  await work(null);
+  assert.equal(starts, 1);
+  process.env.START_ATTEMPT = '1';
+  await work(randomUUID());
+  assert.equal(starts, 2);
+});
+
+test('lost summary acknowledgements survive restart, preserving distinct /fix passes and targets', async t => {
+  const { postTrackedComment, WORKING_SESSION_SUMMARY_AUTOMATION_MARKER } = await import('../src/lib/github/comments/tool-comments.mjs');
+  const home = await mkdtemp(join(tmpdir(), 'comments-'));
+  const original = process.env;
+  const parent = randomUUID();
+  process.env = { ...original, HOME: home, HIVE_MIND_PARENT_SESSION_ID: parent, START_SESSION_NAME: parent, START_EXECUTION_ID: randomUUID(), START_ATTEMPT: '1', HIVE_MIND_FIX_RECEIPT: randomUUID() + '/' + randomUUID() };
+  t.after(async () => {
+    process.env = original;
+    await rm(home, { recursive: true, force: true });
+  });
+  const body = WORKING_SESSION_SUMMARY_AUTOMATION_MARKER + '\n## Working session summary\nsynthetic';
+  let writes = 0,
+    visible = false,
+    remoteId = 13;
+  const created = new Date().toISOString();
+  const $ = opts => strings => {
+    if (opts.stdin && opts.stdin !== 'ignore') {
+      writes++;
+      throw new Error('ECONNRESET');
+    }
+    if (strings.join('').includes('api user')) return { code: 0, stdout: 'me' };
+    return { code: 0, stdout: JSON.stringify([visible ? [{ id: remoteId, body, user: { login: 'me' }, created_at: created }] : []]) };
+  };
+  const publish = (targetNumber = 1) => postTrackedComment({ $, owner: 'o', repo: 'r', targetNumber, body });
+  assert.equal((await publish()).uncertain, true);
+  process.env.START_ATTEMPT = '2';
+  assert.equal((await publish()).uncertain, true);
+  assert.equal(writes, 1);
+  visible = true;
+  assert.deepEqual(await publish(), { ok: true, commentId: '13' });
+  remoteId = 14;
+  assert.equal((await publish()).uncertain, true);
+  assert.equal(writes, 1);
+  visible = false;
+  await Promise.all([publish(2), publish(2)]);
+  process.env.HIVE_MIND_FIX_RECEIPT = randomUUID() + '/' + randomUUID();
+  await publish();
+  assert.equal(writes, 3);
+});

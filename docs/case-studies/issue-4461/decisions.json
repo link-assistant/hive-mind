@@ -3182,9 +3182,9 @@
     "test": "tests/issue-4461-resume.test.mjs"
   },
   "src/lib/cli/solve/session.mjs": {
-    "digest": "b2b1cbad378bd23708f10314",
-    "reason": "Session runtime metadata is advisory. Start and end comments warn on failed publication and avoid duplicating attached logs. Separate draft and ready guards determine the PR transition.",
-    "test": "tests/pr-ready-on-session-end-2182.test.mjs"
+    "digest": "ac38c19fd5a1a134e2d9c13a",
+    "reason": "Session runtime metadata is advisory. Start and end comments warn on failed publication and avoid duplicating attached logs. Separate draft and ready guards determine the PR transition. #4468 Suppress duplicate starts on a retained thread, keep draft transitions, claim each managed summary before POST and reconcile lost receipts by target, account, body and time without a second send.",
+    "test": "tests/issue-4468-manager.test.mjs"
   },
   "src/lib/cli/solve/tool-kill-resume.mjs": {
     "digest": "38ced8649c42558894b5002b",
@@ -4043,9 +4043,9 @@
     "test": "tests/issue-3433-submodules.test.mjs"
   },
   "src/lib/github/comments/tool-comments.mjs": {
-    "digest": "b752103e1246dd28d30c622e",
-    "reason": "Compare only actionable feedback against the attempt boundary and ignore historical termination notices. Check every page and resolve the author before accepting one recent matching ID after a lost POST. Reject invalid bodies and ambiguous results. Reconcile a truncated PATCH against its exact target without creating a replacement. The issue-2571 suite covers that separate path. Readiness and merge callers request the same content and identity verification used for summaries. Inconclusive readback stops without a second write. If readback cannot verify the receipt after EOF, retain that diagnosis without reflecting the submitted body or CLI error in a preflight notice. See issue-4317-auto-merge-eof. Propagate receipt checks through file posting and explicitly flag unverified writes. Reject API error envelopes even with a matching comment body. Allow recovery of a progress comment ID only by a read matching the published body, author and time window. No mutation follows a missing or ambiguous receipt. Use the same body and ID checks in interactive mode.",
-    "test": "tests/issue-4461-attachment-coverage.test.mjs"
+    "digest": "858aabf62a9b1278640d6e05",
+    "reason": "Compare only actionable feedback against the attempt boundary and ignore historical termination notices. Check every page and resolve the author before accepting one recent matching ID after a lost POST. Reject invalid bodies and ambiguous results. Reconcile a truncated PATCH against its exact target without creating a replacement. The issue-2571 suite covers that separate path. Readiness and merge callers request the same content and identity verification used for summaries. Inconclusive readback stops without a second write. If readback cannot verify the receipt after EOF, retain that diagnosis without reflecting the submitted body or CLI error in a preflight notice. See issue-4317-auto-merge-eof. Propagate receipt checks through file posting and explicitly flag unverified writes. Reject API error envelopes even with a matching comment body. Allow recovery of a progress comment ID only by a read matching the published body, author and time window. No mutation follows a missing or ambiguous receipt. Use the same body and ID checks in interactive mode. #4468 Suppress duplicate starts on a retained thread, keep draft transitions, claim each managed summary before POST and reconcile lost receipts by target, account, body and time without a second send.",
+    "test": "tests/issue-4468-manager.test.mjs"
   },
   "src/lib/github/cost-info.mjs": {
     "digest": "4b49536a68eb346c11e35b02",
@@ -6448,6 +6448,11 @@
     "digest": "af56b382916f64c84aba78aa",
     "reason": "Recovery refuses missing or invalid ranges and symlinks. Check identity, size and bounded bytes before a single upload. A complete receipt line with a positive comment ID suppresses duplication. Local cleanup runs even on failure.",
     "test": "tests/issue-4461-attempt-log.test.mjs"
+  },
+  "src/recovery/comments.mjs": {
+    "digest": "c7f50997002f3efe641308b6",
+    "reason": " #4468 Suppress duplicate starts on a retained thread, keep draft transitions, claim each managed summary before POST and reconcile lost receipts by target, account, body and time without a second send.",
+    "test": "tests/issue-4468-manager.test.mjs"
   },
   "src/recovery/event-index.mjs": {
     "digest": "f75ec0b69681e3b9056a1656",

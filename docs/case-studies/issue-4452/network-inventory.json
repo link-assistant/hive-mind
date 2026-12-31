@@ -1030,6 +1030,7 @@
   "src/pressure/state.mjs": "2962dfd64a4b737a dependency=3 manager=3",
   "src/recovery/attach-log.mjs": "3833561fb07a47fc attachment=2 dependency=1",
   "src/recovery/attempt-log.mjs": "026ec4bcda9613a8 agent=4 attachment=3 dependency=5 http=1 identity=1",
+  "src/recovery/comments.mjs": "75b10fb31c1af3e3 dependency=3",
   "src/recovery/event-index.mjs": "662a508b7db87811 dependency=6",
   "src/recovery/evidence-file.mjs": "e2c9a84766fb5021 dependency=4",
   "src/recovery/identity.mjs": "95bb2d6ef1f6aaab dependency=4 process=2",

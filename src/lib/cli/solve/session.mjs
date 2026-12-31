@@ -8,6 +8,7 @@
 // in checkForAiCreatedComments() always matches what we actually posted.
 import { AI_WORK_SESSION_STARTED_MARKER, AI_WORK_SESSION_COMPLETED_MARKER, AI_WORK_SESSION_RESUMED_MARKER, AUTO_RESUME_ON_LIMIT_RESET_MARKER, AUTO_RESTART_ON_LIMIT_RESET_MARKER, postTrackedComment } from '../../github/comments/tool-comments.mjs';
 
+import { retainedThread } from '../../../recovery/comments.mjs';
 import { wrapDollarWithGhRetry as _wrapDollarWithGhRetry } from '../../github/rate-limit.mjs'; // rate-limit marker (#1726): gh API calls flow through $ wrapped by caller
 
 // Issue #2123: draft/ready transitions live in one shared module so every session
@@ -143,7 +144,7 @@ export async function startWorkSession({ isContinueMode, prNumber, argv, log, fo
     return workStartTime;
   }
   // The monitor publishes the restart and outcome on one card per attempt.
-  const shouldPostSessionComment = (argv.watch || argv.autoContinue) && !process.env.HIVE_MIND_KILL_RECOVERY;
+  const shouldPostSessionComment = (argv.watch || argv.autoContinue) && !process.env.HIVE_MIND_KILL_RECOVERY && !retainedThread(argv);
   if (isContinueMode && prNumber) {
     await log(`\n${formatAligned('🚀', 'Starting work session:', workStartTime.toISOString())}`);
 

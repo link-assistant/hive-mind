@@ -4047,6 +4047,16 @@
     "reason": "Only recover recognized path and text defects. Preserve codepoint diagnostics on rejection and limit verbose tracing to lengths, repair codes and escaped hidden characters. Trace serialization failure cannot change the selected target.",
     "test": "tests/issue-2326-input-diagnostics.test.mjs"
   },
+  "src/lib/i18n/auto-language.mjs": {
+    "digest": "67cbe33f24ac293c16cc471b",
+    "reason": "Language selection honors explicit settings. A detector exception falls back to script counting. Failed, interrupted or mismatched target reads retain the configured work language and report the real fallback without logging provider text.",
+    "test": "tests/issue-4461-language.test.mjs"
+  },
+  "src/lib/i18n/i18n.mjs": {
+    "digest": "488fa8c1db3e163ee728a86f",
+    "reason": "Catalogue reads are shared across locale tracks. A rejected read warns once and releases the promise for the next request, without caching empty translations. Untranslated keys fall back to English. Invalid user locale overrides leave the existing mapping intact.",
+    "test": "tests/issue-4461-language.test.mjs"
+  },
   "src/lib/i18n/locale-catalogs.mjs": {
     "digest": "9483e10c774fec3e0cca739f",
     "reason": "Only descend into real subdirectories. Merge identical translations deterministically and reject conflicting keys or unreadable directories before publishing a partial catalogue.",

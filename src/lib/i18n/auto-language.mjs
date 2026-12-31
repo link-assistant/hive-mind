@@ -1,3 +1,4 @@
+import { confirmedCommand } from '../runtime/exec-receipt.mjs';
 import { detect as detectLanguage } from 'tinyld';
 
 const WORD_PATTERN = /\p{L}[\p{L}\p{M}'-]*/gu;
@@ -67,7 +68,7 @@ export async function fetchTargetTextForAutoLanguage({ githubLib, owner, repo, n
     result = await githubLib.ghPrView({ prNumber: number, owner, repo, jsonFields });
   }
 
-  if (!result || result.code !== 0 || !result.data) return null;
+  if (!confirmedCommand(result) || result.data?.number !== Number(number) || typeof result.data.title !== 'string' || (result.data.body != null && typeof result.data.body !== 'string')) return null;
   return [result.data.title, result.data.body].filter(Boolean).join('\n\n');
 }
 
@@ -78,7 +79,7 @@ export async function applyAutoLanguageToArgv({ argv, githubLib, owner, repo, nu
     const text = await fetchTargetTextForAutoLanguage({ githubLib, owner, repo, number, isIssueUrl, isPrUrl });
     if (!text) {
       argv.workLanguage = argv.workLanguage || 'en';
-      await log('Auto language detection could not fetch target text; using English work language.', { verbose: true });
+      await log(`Auto language detection could not fetch target text. Using ${argv.workLanguage}.`, { verbose: true });
       return null;
     }
 
@@ -86,9 +87,9 @@ export async function applyAutoLanguageToArgv({ argv, githubLib, owner, repo, nu
     argv.workLanguage = result.language;
     await log(`Auto language detection selected work language: ${result.language} (en=${result.counts.en}, ru=${result.counts.ru}, detected=${result.counts.detected})`, { verbose: true });
     return result;
-  } catch (error) {
+  } catch {
     argv.workLanguage = argv.workLanguage || 'en';
-    await log(`Auto language detection failed: ${error?.message || error}; using English work language.`, { verbose: true });
+    await log(`Auto language detection failed. Using ${argv.workLanguage}.`, { verbose: true });
     return null;
   }
 }

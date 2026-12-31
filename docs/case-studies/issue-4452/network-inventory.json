@@ -788,6 +788,7 @@
   "src/lib/prompts/issue-completion.mjs": "0343e3857fe7cdb8 dependency=1 http=1",
   "src/lib/prompts/prompt-text.mjs": "f631d7ea640248fc attachment=1 hosting=2 identity=1 process=1",
   "src/lib/prompts/review-bots.mjs": "9ac6311d88daa73b http=1",
+  "src/lib/prompts/skill-workspace.mjs": "58f70831ad31f6da dependency=2",
   "src/lib/prompts/useless-tools.mjs": "1be9537a0a19f807 agent=8 dependency=4 manager=1",
   "src/lib/queue/config.mjs": "72f8ec99d2477e69 checks=1 hosting=2 package=4",
   "src/lib/queue/launch-retry.mjs": "6e6f57ff1afe153b identity=1 process=1",

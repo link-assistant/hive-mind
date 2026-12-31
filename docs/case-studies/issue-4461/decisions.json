@@ -4322,9 +4322,24 @@
     "reason": "Preflight checks exit status, leaves existing rows untouched and rechecks registration without a second add. Timeouts fall back to local availability per #1943. Disable probes redact command arguments and reject missing explicit config. Codex tries listing for five seconds then warns and reads the selected home. Project and managed registrations remain unverified on that fallback.",
     "test": "tests/issue-4461-claude-settings.test.mjs"
   },
+  "src/lib/playwright/skill.mjs": {
+    "digest": "20b0cdac1375f932148778e0",
+    "reason": "Probe npm, installed CLI and package fallback only on completed reads with an existing regular skill. Retry previously missing sources, preserve tracked or unresolved files and distinguish partial sharing from deployment. The Playwright installer tests exercise repeated deployment and disabled modes. Each discovery command has its own cancellation deadline.",
+    "test": "tests/issue-4461-skills.test.mjs"
+  },
   "src/lib/prompts/architecture-care.mjs": {
     "digest": "e3a80df4ba5f93b6b03ee80d",
     "reason": "Optional architecture instructions require the enabled flag. Omission is the normal default and missing enabled templates fail prompt construction.",
+    "test": "tests/issue-completion-prompts-2406.test.mjs"
+  },
+  "src/lib/prompts/claude.mjs": {
+    "digest": "e3a80df4ba5f93b6b03ee80d",
+    "reason": "Claude prompt assembly omits disabled context, preserving completion requirements on resume. It makes no external requests, and template errors propagate to the caller before launch.",
+    "test": "tests/issue-completion-prompts-2406.test.mjs"
+  },
+  "src/lib/prompts/codex.mjs": {
+    "digest": "74be82822bb7fd7a76e4dcb5",
+    "reason": "Codex preserves goal and handoff instructions across initial and continuation prompts and leaves optional sections out when absent. Construction failures propagate before agent execution and require no effect reconciliation.",
     "test": "tests/issue-completion-prompts-2406.test.mjs"
   },
   "src/lib/prompts/context-fill.mjs": {
@@ -4347,6 +4362,16 @@
     "reason": "Only a literal true opts in. Otherwise clear every supported Codex search location field and set UTC. Keep the directive idempotent for standard and custom prompts, including refreshed task memory.",
     "test": "tests/test-geolocation-policy.mjs"
   },
+  "src/lib/prompts/handoff-skill.mjs": {
+    "digest": "c173c263ac48b28d14a688cb",
+    "reason": "Handoff is optional. Require an unambiguous tracking check before writes and preserve local or linked files. A failed primary install prevents linking, secondary failures exclude that path from the deployment receipt.",
+    "test": "tests/issue-4461-skills.test.mjs"
+  },
+  "src/lib/prompts/handoff.mjs": {
+    "digest": "e3a80df4ba5f93b6b03ee80d",
+    "reason": "Handoff text builders generate canonical content only for enabled requests. Missing options omit the nudge, and template errors stop the build before workspace deployment. The handoff suite also verifies the shared directory contents.",
+    "test": "tests/issue-4461-skills.test.mjs"
+  },
   "src/lib/prompts/issue-completion.mjs": {
     "digest": "4d2a8d6c4569e3aff2aa2fe2",
     "reason": "The goal remains present without a requirements report. Explicit booleans override environment opt-in. Quote executable, snapshot and repository arguments. Use placeholders for missing or nonpositive or malformed issue and PR references.",
@@ -4356,6 +4381,11 @@
     "digest": "e6f29c102a93f1aee948d2e5",
     "reason": "Use inherited capacity and sibling pressure in the refreshed instruction. Do not infer capacity from a percentage applied to another group.",
     "test": "tests/issue-2838-container-budget.test.mjs"
+  },
+  "src/lib/prompts/organize.mjs": {
+    "digest": "f674ffb2dabcbc20e605f2c8",
+    "reason": "Organization rejects malformed lists or nonpositive bounds before producing prompts. Chunking retains each issue, including indivisible oversized inputs. These pure transformations cannot authorize remote updates.",
+    "test": "tests/issue-4461-skills.test.mjs"
   },
   "src/lib/prompts/prompt-text.mjs": {
     "digest": "c1f8117c5046151c5203e3ac",
@@ -4371,6 +4401,11 @@
     "digest": "5b680e59b5bd5dc71e3bada4",
     "reason": "Omit the prompt only for an empty reviewer list. Missing wait uses the CLI default. Zero still instructs the solver to address findings without delaying the task.",
     "test": "tests/issue-4081-review-bots.test.mjs"
+  },
+  "src/lib/prompts/skill-workspace.mjs": {
+    "digest": "9e24e683f76cba1ee91d4da0",
+    "reason": "Shared deployment owns Git path checks, append-only exclude entries and content readback. It refuses uncertain tracking, symlinked workspace parents and conflicting content. Retry reuses identical files and relative links. Copy fallback is limited to unsupported or denied link creation. Git path and tracking probes are time bounded.",
+    "test": "tests/issue-4461-skills.test.mjs"
   },
   "src/lib/prompts/solve-option-contract.mjs": {
     "digest": "7e0e317777d8c02af501b303",
@@ -4873,6 +4908,11 @@
     "reason": "Surface persistence failure during launch as a sanitized restart warning. Keep pending intent distinct from stop delivery. Persist stop intent and attempt count before signalling. Reconcile execution, session and available container identity after a helper interruption. One retry only against the original live target, with observed exit separate from delivered stop.",
     "test": "tests/issue-2530-pause-resume.test.mjs"
   },
+  "src/lib/sessions/progress.mjs": {
+    "digest": "314fa17f0f0623b09422fd41",
+    "reason": "Progress capture must confirm both Git probes and a readable revision before comparing sessions. A signalled, missing or failed read leaves the history untouched and can be retried. Only verified repetitions are stall evidence. Each Git read has a separate cancellation deadline.",
+    "test": "tests/issue-4461-skills.test.mjs"
+  },
   "src/lib/sessions/recovery-footer.mjs": {
     "digest": "9e111d918c215213c5fafdf2",
     "reason": "Restrict exit evidence to the current attempt by log offset or launch time so a paused or resumed worker cannot inherit the last exit. Distinguish a legacy footer read from an attachment boundary. Unknown resumed offsets prohibit uploading across attempts.",
@@ -4952,6 +4992,11 @@
     "digest": "a4a53563bbf867f012963dc3",
     "reason": "Only current worker output can advance progress. Ignore malformed records, quotations and evidence outside this run. Keep CI unknown without a matching push.",
     "test": "tests/issue-4452-worker.test.mjs"
+  },
+  "src/lib/sessions/working-session-summary.mjs": {
+    "digest": "ee3609dd533a98b18ee0e7c0",
+    "reason": "Formatting does not infer a clean tree without measured change stats. Absent summary evidence stays absent and oversized bodies point to session logs. The size suite exercises truncation and exact-fit behavior.",
+    "test": "tests/issue-4461-skills.test.mjs"
   },
   "src/lib/sessions/working-session.mjs": {
     "digest": "d4d37fd0b61ff4f209306590",

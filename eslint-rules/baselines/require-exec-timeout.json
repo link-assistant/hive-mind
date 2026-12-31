@@ -11,19 +11,11 @@
     "count": 7,
     "reason": "checkFileInBranch, checkGitHubPermissions, checkRepositoryWritePermission, checkMaintainerCanModifyPR, attachLogToGitHubOnce and fetchProjectIssues run only in solve/hive; the bot imports this module for parseGitHubUrl, validateGitHubEntityExistence (ghPrView, ghIssueView) and detectRepositoryVisibility, whose calls carry a signal (issue #4221)."
   },
-  "src/lib/prompts/handoff-skill.mjs": {
-    "count": 2,
-    "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
-  },
   "src/lib/github/hive/search.mjs": {
     "count": 1,
     "reason": "Runs only in the hive CLI process, never inside a Telegram bot handler."
   },
   "src/lib/github/logs/log-upload.mjs": {
-    "count": 2,
-    "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
-  },
-  "src/lib/playwright/skill.mjs": {
     "count": 2,
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },

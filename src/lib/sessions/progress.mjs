@@ -203,6 +203,9 @@ export const takeRepeatedSessionFeedback = () => {
   return verdict ? buildRepeatedSessionFeedback(verdict) : [];
 };
 
+const readableProbe = result => result?.code === 0 && !result.signal && !result.error && !result.killed && !result.timedOut && result.stdout != null;
+const probeHead = result => (readableProbe(result) && /^[a-f0-9]{7,64}$/iu.test(result.stdout.toString().trim()) ? result.stdout.toString().trim() : null);
+
 /**
  * Read the working tree and record this session's outcome. Never throws: a
  * progress check that fails must not take the session down with it.
@@ -220,15 +223,17 @@ export const takeRepeatedSessionFeedback = () => {
 export const captureSessionOutcome = async ({ tempDir, toolResult = null, $: command, log = noopLog, logFile = null, label = null, stallEvidence = true } = {}) => {
   if (!tempDir || typeof command !== 'function') return null;
   const finalMessage = toolResult?.resultSummary || toolResult?.errorInfo?.message || toolResult?.lastMessage || '';
-  let gitStatus = '';
-  let head = '';
+  let gitStatus;
+  let head;
   try {
     // Issue #3922: internal probes; mirrored, a bare `<sha>` line reached the log and masking it
     // hid the same SHA in every commit link of the log.
-    const statusResult = await command({ cwd: tempDir, mirror: false })`git status --porcelain 2>&1`;
-    if (statusResult?.code === 0) gitStatus = filterAiToolScratchFromStatus(statusResult.stdout.toString().trim());
-    const headResult = await command({ cwd: tempDir, mirror: false })`git rev-parse HEAD 2>&1`;
-    if (headResult?.code === 0) head = headResult.stdout.toString().trim();
+    const statusResult = await command({ cwd: tempDir, mirror: false, signal: AbortSignal.timeout(30_000) })`git status --porcelain 2>&1`;
+    if (!readableProbe(statusResult)) throw new Error('git status unavailable');
+    gitStatus = filterAiToolScratchFromStatus(statusResult.stdout.toString().trim());
+    const headResult = await command({ cwd: tempDir, mirror: false, signal: AbortSignal.timeout(30_000) })`git rev-parse HEAD 2>&1`;
+    head = probeHead(headResult);
+    if (!head) throw new Error('git HEAD unavailable');
   } catch (error) {
     // An unreadable working tree means an unusable fingerprint. Recording one
     // anyway would compare two unknowns and could stop a healthy run.
@@ -249,8 +254,8 @@ export const describeVerdict = verdict => {
 const readHead = async ({ tempDir, command }) => {
   if (!tempDir || typeof command !== 'function') return null;
   try {
-    const result = await command({ cwd: tempDir, mirror: false })`git rev-parse HEAD 2>&1`;
-    return result?.code === 0 ? result.stdout.toString().trim() || null : null;
+    const result = await command({ cwd: tempDir, mirror: false, signal: AbortSignal.timeout(30_000) })`git rev-parse HEAD 2>&1`;
+    return probeHead(result);
   } catch {
     return null;
   }

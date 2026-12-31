@@ -1,3 +1,4 @@
+import { excludeSkill, installSkill, isTracked, linkOrCopySkill } from '../prompts/skill-workspace.mjs';
 import { ensureUseM } from '../runtime/modules/use-m-bootstrap.mjs';
 /**
  * Playwright CLI Agent Skill deployment (issue #2190)
@@ -85,8 +86,7 @@ export const parsePlaywrightSkillPathFromHelp = (output, cwd = process.cwd()) =>
 
 const dirHasSkill = async dir => {
   try {
-    await fs.access(path.join(dir, 'SKILL.md'));
-    return true;
+    return (await fs.lstat(path.join(dir, 'SKILL.md'))).isFile();
   } catch {
     return false;
   }
@@ -103,10 +103,10 @@ const dirHasSkill = async dir => {
  */
 let cachedSource;
 export const resolvePlaywrightSkillSource = async ({ $, log = noopLog, cwd = process.cwd(), force = false } = {}) => {
-  if (cachedSource !== undefined && !force) return cachedSource;
+  if (cachedSource && !force && (await dirHasSkill(cachedSource))) return cachedSource;
   cachedSource = null;
   if (!$) return null;
-  const quiet = $({ mirror: false, capture: true });
+  const quiet = (...args) => $({ mirror: false, capture: true, signal: AbortSignal.timeout(30_000) })(...args);
   const stdoutOf = result => result?.stdout?.toString() || '';
   const probes = [
     { label: 'npm root -g', run: () => quiet`npm root -g 2>/dev/null`, dirs: out => (out.trim() ? playwrightSkillDirsUnderNpmRoot(out.trim()) : []) },
@@ -115,7 +115,9 @@ export const resolvePlaywrightSkillSource = async ({ $, log = noopLog, cwd = pro
   ];
   for (const probe of probes) {
     try {
-      const candidates = probe.dirs(stdoutOf(await probe.run())).filter(Boolean);
+      const result = await probe.run();
+      if (result?.code !== 0 || result.signal || result.error || result.killed || result.timedOut) continue;
+      const candidates = probe.dirs(stdoutOf(result)).filter(Boolean);
       for (const dir of candidates) {
         if (await dirHasSkill(dir)) {
           await log(`   Playwright skill: found via ${probe.label} at ${dir}`, { verbose: true });
@@ -129,79 +131,6 @@ export const resolvePlaywrightSkillSource = async ({ $, log = noopLog, cwd = pro
     }
   }
   return null;
-};
-
-const isTracked = async ({ $, tempDir, relPath }) => {
-  if (!$) return false;
-  try {
-    const result = await $({ cwd: tempDir })`git ls-files --error-unmatch ${relPath} 2>/dev/null`;
-    return result.code === 0;
-  } catch {
-    return false;
-  }
-};
-
-const resolveExcludePath = async ({ $, tempDir }) => {
-  if ($) {
-    try {
-      const result = await $({ cwd: tempDir })`git rev-parse --git-path info/exclude 2>/dev/null`;
-      const rel = (result.stdout?.toString() || '').trim();
-      if (result.code === 0 && rel) return path.isAbsolute(rel) ? rel : path.join(tempDir, rel);
-    } catch {
-      // fall through
-    }
-  }
-  return path.join(tempDir, '.git', 'info', 'exclude');
-};
-
-const updateGitExclude = async ({ $, tempDir, log }) => {
-  const excludePath = await resolveExcludePath({ $, tempDir });
-  try {
-    await fs.access(path.dirname(excludePath));
-  } catch {
-    await log('   Playwright skill: no .git/info directory; skipping git-exclude update', { verbose: true });
-    return false;
-  }
-  let existing = '';
-  try {
-    existing = await fs.readFile(excludePath, 'utf8');
-  } catch {
-    // no exclude file yet
-  }
-  const entries = PLAYWRIGHT_SKILL_DIRS.map(dir => `/${dir.split(path.sep).join('/')}`);
-  const lines = existing.split(/\r?\n/);
-  const missing = entries.filter(entry => !lines.includes(entry));
-  if (missing.length === 0) return true;
-  const prefix = existing.length > 0 && !existing.endsWith('\n') ? '\n' : '';
-  await fs.writeFile(excludePath, `${existing}${prefix}${existing.includes(GIT_EXCLUDE_HEADER) ? '' : GIT_EXCLUDE_HEADER + '\n'}${missing.join('\n')}\n`, 'utf8');
-  return true;
-};
-
-const copySkill = async ({ sourceDir, targetDir }) => {
-  await fs.rm(targetDir, { recursive: true, force: true });
-  await fs.mkdir(path.dirname(targetDir), { recursive: true });
-  await fs.cp(sourceDir, targetDir, { recursive: true });
-};
-
-const linkOrCopySkill = async ({ tempDir, relLinkDir, primaryAbsDir, sourceDir }) => {
-  const absLinkDir = path.join(tempDir, relLinkDir);
-  const parent = path.dirname(absLinkDir);
-  await fs.mkdir(parent, { recursive: true });
-  const relTarget = path.relative(parent, primaryAbsDir);
-  try {
-    const st = await fs.lstat(absLinkDir);
-    if (st.isSymbolicLink() && (await fs.readlink(absLinkDir)) === relTarget) return 'symlink';
-    await fs.rm(absLinkDir, { recursive: true, force: true });
-  } catch {
-    // nothing there yet
-  }
-  try {
-    await fs.symlink(relTarget, absLinkDir, 'dir');
-    return 'symlink';
-  } catch {
-    await copySkill({ sourceDir, targetDir: absLinkDir });
-    return 'copy';
-  }
 };
 
 /**
@@ -228,21 +157,27 @@ export const deployPlaywrightSkill = async ({ tempDir, argv, log = noopLog, $ = 
 
   const written = [];
   let allShared = true;
-  let primaryAbsDir = path.join(tempDir, PLAYWRIGHT_SKILL_PRIMARY_DIR);
-  if (await isTracked({ $, tempDir, relPath: path.join(PLAYWRIGHT_SKILL_PRIMARY_DIR, 'SKILL.md') })) {
-    await log(`   Playwright skill: ${PLAYWRIGHT_SKILL_PRIMARY_DIR} is tracked by the repo; leaving it untouched`, { verbose: true });
-  } else {
-    try {
-      await copySkill({ sourceDir: source, targetDir: primaryAbsDir });
+  const primaryAbsDir = path.join(tempDir, PLAYWRIGHT_SKILL_PRIMARY_DIR);
+  const tracked = await isTracked({ $, tempDir, relPath: path.join(PLAYWRIGHT_SKILL_PRIMARY_DIR, 'SKILL.md') });
+  if (tracked === null) {
+    return { deployed: false, reason: 'tracked-or-unverified', paths: [], shared: false, mode, source };
+  }
+  try {
+    await excludeSkill({ $, tempDir, dirs: PLAYWRIGHT_SKILL_DIRS, header: GIT_EXCLUDE_HEADER });
+    if (tracked) {
+      await log(`   Playwright skill: ${PLAYWRIGHT_SKILL_PRIMARY_DIR} is tracked by the repo; leaving it untouched`, { verbose: true });
+    } else {
+      await installSkill({ tempDir, relDir: PLAYWRIGHT_SKILL_PRIMARY_DIR, sourceDir: source });
       written.push(PLAYWRIGHT_SKILL_PRIMARY_DIR);
-    } catch (error) {
-      await log(`   Playwright skill: failed to deploy ${PLAYWRIGHT_SKILL_PRIMARY_DIR}: ${error.message}`, { verbose: true });
-      return { deployed: false, reason: 'write-failed', mode, paths: [], shared: false, source };
     }
+  } catch (error) {
+    await log(`   Playwright skill: failed to deploy ${PLAYWRIGHT_SKILL_PRIMARY_DIR}: ${error.message}`, { verbose: true });
+    return { deployed: false, reason: 'write-failed', mode, paths: [], shared: false, source };
   }
   for (const relLinkDir of PLAYWRIGHT_SKILL_LINKED_DIRS) {
-    if (await isTracked({ $, tempDir, relPath: path.join(relLinkDir, 'SKILL.md') })) {
+    if ((await isTracked({ $, tempDir, relPath: path.join(relLinkDir, 'SKILL.md') })) !== false) {
       await log(`   Playwright skill: ${relLinkDir} is tracked by the repo; leaving it untouched`, { verbose: true });
+      allShared = false;
       continue;
     }
     try {
@@ -250,11 +185,11 @@ export const deployPlaywrightSkill = async ({ tempDir, argv, log = noopLog, $ = 
       if (how !== 'symlink') allShared = false;
       written.push(relLinkDir);
     } catch (error) {
+      allShared = false;
       await log(`   Playwright skill: failed to link ${relLinkDir}: ${error.message}`, { verbose: true });
     }
   }
   if (written.length > 0) {
-    await updateGitExclude({ $, tempDir, log });
     await log(`🎭 Playwright skill deployed (${mode}): ${written.join(', ')}`, { verbose: true });
   }
   return { deployed: written.length > 0, mode, paths: written, shared: allShared, source };

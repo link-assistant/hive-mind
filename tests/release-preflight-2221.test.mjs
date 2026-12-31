@@ -387,3 +387,54 @@ it('accepted registry probes do not copy credentials into result rows', async ()
   assert.ok(result.verified > 0);
   assert.ok(!JSON.stringify(result).includes('canary-secret-token'));
 });
+
+it('uses a separate Docker Hub cancellation token only after explicit refusal of the upload token', async () => {
+  const repository = 'konard/hive-mind';
+  const location = '/v2/' + repository + '/blobs/uploads/session-1?signature=private';
+  for (const [first, exchange, last, expected] of [
+    [401, 200, 204, 'ok'],
+    [401, 200, 401, 'unknown'],
+    [401, 403, null, 'unknown'],
+    [401, 200, 403, 'unknown'],
+    [403, null, null, 'unknown'],
+  ]) {
+    let deletes = 0;
+    const fetchImpl = fakeFetch([
+      ['scope=repository:' + repository + ':delete', response(exchange, '{"token":"cancel-only"}')],
+      ['GET ' + DOCKER_TOKEN_URL, response(200, '{"token":"push-only"}')],
+      ['POST ' + DOCKER_API, response(202, '', { location })],
+      ['DELETE ' + DOCKER_API, () => response(++deletes === 1 ? first : last, 'private')],
+    ]);
+    const result = await probeRegistryWrite({ registry: 'docker.io', repository, username: 'fixture', secret: 'canary', fetchImpl });
+    assert.equal(result.state, expected);
+    assert.doesNotMatch(result.detail, /private|canary|cancel-only|push-only/);
+    const { calls } = fetchImpl;
+    assert.deepEqual(
+      calls.map(c => c.method),
+      ['GET', 'POST', 'DELETE', ...(exchange ? ['GET'] : []), ...(last ? ['DELETE'] : [])]
+    );
+    assert.equal(calls[1].headers.Authorization, 'Bearer push-only');
+    if (exchange) assert.equal(calls[3].url, DOCKER_TOKEN_URL + '?service=registry.docker.io&scope=repository:' + repository + ':delete');
+    if (last) {
+      assert.equal(calls[4].url, DOCKER_API + location);
+      assert.equal(calls[4].headers.Authorization, 'Bearer cancel-only');
+    }
+  }
+});
+
+it('rejects scope injection and never requests a Docker Hub cleanup token for GHCR', async () => {
+  const fetchImpl = fakeFetch([
+    ['GET ' + GHCR_TOKEN_URL, response(200, '{"token":"push-only"}')],
+    ['POST https://ghcr.io', response(202, '', { location: '/v2/fixture/repo/blobs/uploads/session' })],
+    ['DELETE https://ghcr.io', response(401)],
+  ]);
+  const options = { username: 'fixture', secret: 'canary', fetchImpl };
+  for (const repository of ['fixture/../repo', 'fixture/repo&scope=extra', 'fixture/repo:delete']) {
+    assert.equal((await probeRegistryWrite({ ...options, registry: 'docker.io', repository })).state, 'unknown');
+  }
+  assert.equal(fetchImpl.calls.length, 0);
+  const refused = await probeRegistryWrite({ ...options, registry: 'ghcr.io', repository: 'fixture/repo' });
+  assert.equal(refused.state, 'unknown');
+  assert.match(refused.detail, /HTTP 401/);
+  assert.equal(fetchImpl.calls.length, 3);
+});

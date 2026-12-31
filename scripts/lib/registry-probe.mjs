@@ -125,7 +125,7 @@ export function parseImageReference(reference) {
  */
 export async function request({ url, method = 'GET', headers = {}, fetchImpl = fetch, timeoutMs = DEFAULT_TIMEOUT_MS }) {
   try {
-    const init = { method, headers, ...(method === 'DELETE' && { redirect: 'error' }) };
+    const init = { method, headers, ...((method === 'DELETE' || method === 'POST' || headers.Authorization?.startsWith('Basic ')) && { redirect: 'error' }) };
     // AbortSignal.timeout is Node 18+; a fake fetch in a test simply ignores it.
     if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
       init.signal = AbortSignal.timeout(timeoutMs);
@@ -194,6 +194,10 @@ export async function probeRegistryWrite({ registry, repository, username, secre
     return { state: 'unknown', detail: `unsupported registry '${registry}'; lib/registry-probe.mjs knows ghcr.io and docker.io` };
   }
 
+  if (typeof repository !== 'string' || !repository.split('/').every(part => /^[a-z0-9]+(?:[._-]+[a-z0-9]+)*$/i.test(part))) {
+    return { state: 'unknown', detail: 'Invalid registry repository name' };
+  }
+
   // Step 1 — exchange the credential for a push-scoped token. A rejected
   // credential is answered here, and only here, in the registry's own words
   // ("incorrect username or password", "personal access token is expired").
@@ -240,7 +244,21 @@ export async function probeRegistryWrite({ registry, repository, username, secre
       if (!upload.location) return unconfirmed('missing upload location');
       const location = globalThis.URL.parse(upload.location, endpoints.api + path);
       if (!location || location.origin !== endpoints.api || location.username || location.password || !location.pathname.startsWith(path) || !/^[a-zA-Z0-9._-]+$/.test(location.pathname.slice(path.length))) return unconfirmed('unexpected upload location');
-      const cleanup = await request({ url: location.href, method: 'DELETE', headers: { Authorization: `Bearer ${token}` }, fetchImpl, timeoutMs });
+      const cancel = bearer => request({ url: location.href, method: 'DELETE', headers: { Authorization: `Bearer ${bearer}` }, fetchImpl, timeoutMs });
+      let cleanup = await cancel(token);
+      // Distribution authorizes DELETE separately even on an empty upload.
+      // A 401 refused the request. Never replay an ambiguous write or POST.
+      if (cleanup.status === 401 && endpoints.api === 'https://registry-1.docker.io') {
+        const exchange = await request({
+          url: `${endpoints.token}&scope=repository:${repository}:delete`,
+          headers: { Authorization: basicAuth(username, secret) },
+          fetchImpl,
+          timeoutMs,
+        });
+        const cancellationToken = exchange.status === 200 && readToken(exchange.body);
+        if (!cancellationToken || cancellationToken === token) return unconfirmed(`DELETE HTTP 401, no separate cancellation token (HTTP ${exchange.status})`);
+        cleanup = await cancel(cancellationToken);
+      }
       if (cleanup.status !== 204) return unconfirmed(cleanup.status ? `DELETE HTTP ${cleanup.status}` : 'DELETE transport failure');
       return { state: 'ok', detail: `${registry}/${repository} accepted and released a blob upload session (HTTP ${upload.status})` };
     }

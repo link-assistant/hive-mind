@@ -604,8 +604,8 @@
     "test": "tests/release-preflight-2221.test.mjs"
   },
   "scripts/lib/registry-probe.mjs": {
-    "digest": "b7bfdb79d11e4d5927e330f4",
-    "reason": "Release probes preserve denial and throttling separately. Validate nonempty issued credentials and manifest structure on HTTP 200. Only a same-registry upload cancellation receipt can confirm cleanup. Unknown cleanup stays a warning and an ambiguous upload acceptance cannot authorize another POST. After opening a probe report missing or rejected cleanup locations separately from DELETE transport and HTTP failures. Keep the outcome unknown and never log signed addresses.",
+    "digest": "6466ad88a563e7fca6c13dec",
+    "reason": "Release probes preserve denial and throttling separately. Validate nonempty issued credentials and manifest structure on HTTP 200. Only a same-registry upload cancellation receipt can confirm cleanup. Unknown cleanup stays a warning and an ambiguous upload acceptance cannot authorize another POST. After opening a probe report missing or rejected cleanup locations separately from DELETE transport and HTTP failures. Keep the outcome unknown and never log signed addresses. Docker Hub refused cancellation using push authorization. Only after an explicit 401, exchange for a separate delete token on the same repository and verify the original session returns 204. Never replay creation or retry ambiguous cleanup.",
     "test": "tests/release-preflight-2221.test.mjs"
   },
   "scripts/lib/sales-script-diagram.mjs": {

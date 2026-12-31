@@ -151,7 +151,8 @@ test('image builds never publish an unverified opam after a denied release looku
   await put(
     'curl',
     `#!/bin/bash
-echo "$*" >> "$HOME/requests"
+printf '%s\\0' "$@" >> "$HOME/requests"
+printf '\\n' >> "$HOME/requests"
 case "$*" in
   *releases/latest*|*releases/download/2.6.1/*) exit 22 ;;
   *releases/assets/*) [[ -z "$DENY_API" ]] || exit 22 ;;
@@ -175,11 +176,13 @@ printf '#!/bin/sh\\ntouch "$HOME/ran"\\necho 2.6.1\\n' > "$2"`
     await assert.rejects(invoke('build'), /opam checksum verification failed/);
     assert.equal(await readFile(join(root, '.local/bin/opam'), 'utf8'), 'previous');
     await assert.rejects(stat(join(root, 'ran')), { code: 'ENOENT' });
-    const requests = (await readFile(join(root, 'requests'), 'utf8')).trim().split('\n');
+    const requests = (await readFile(join(root, 'requests'), 'utf8'))
+      .trim()
+      .split('\n')
+      .map(line => line.split('\0').slice(0, -1));
     assert.equal(requests.length, 2);
-    assert.ok(requests[0].includes('https://github.com/ocaml/opam/releases/download/2.6.1/opam-2.6.1-x86_64-linux'));
-    assert.ok(requests[1].includes('https://api.github.com/repos/ocaml/opam/releases/assets/618596372'));
-    assert.ok(requests[1].includes('Accept: application/octet-stream'));
+    assert.equal(requests[0].at(-1), 'https://github.com/ocaml/opam/releases/download/2.6.1/opam-2.6.1-x86_64-linux');
+    assert.deepEqual(requests[1].slice(-3), ['-H', 'Accept: application/octet-stream', 'https://api.github.com/repos/ocaml/opam/releases/assets/618596372']);
   }
   await assert.rejects(invoke('build', { DENY_API: '1' }), { code: 22 });
   assert.equal(await readFile(join(root, '.local/bin/opam'), 'utf8'), 'previous');

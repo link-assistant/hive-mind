@@ -785,3 +785,7 @@ The [Coolify build](https://github.com/link-assistant/hive-mind/actions/runs/528
 Run the unverified opam case in tests/issue-4461-workspace.test.mjs with a denied redirect and a second endpoint returning executable test bytes. The old build succeeded. All three definitions now reject mismatched bytes without execution or replacement. The synthetic API fallback, rejection and success cases passed. An independent Linux x86_64 public download passed the real digest and reported 2.6.1. Other architectures have published digests but were not executed locally. All 47 focused checks passed and the freshness gate accepted 253 of 254 declarations with the router exception in #3395.
 
 The [registry preflight](https://github.com/link-assistant/hive-mind/actions/runs/52885299384/job/163724843662) again reported authorization failures at lines 277–278. Success of an image build cannot establish removal of an earlier upload.
+
+### Release URL assertions on 1fb26ec24
+
+[CodeQL](https://github.com/link-assistant/hive-mind/actions/runs/52888049902/job/163733078361) rejected the URL substring check at tests/issue-4461-workspace.test.mjs line 181. The downloaded log shows the finding and failure at 7205–7207. A different endpoint containing the expected URL in a parameter could pass that assertion. Preserve argument boundaries in the mock and compare the complete release URL and the asset request including its header. All seven workspace checks passed locally. The previous source run on 3a903b978 was cancelled at line 61763 after the push.

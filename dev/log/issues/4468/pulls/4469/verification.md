@@ -70,3 +70,31 @@ The [earlier image probe](https://github.com/link-assistant/hive-mind/actions/ru
 ## Handoff
 
 Keep the PR unmerged while acceptance remains open. Only after a verified release provides both host monitoring and pressure control should the control-center maintainer update the existing hive-control-center deployment script alone, use hive-manager and verify access from the root. No change to that repository is part of this implementation.
+
+## Concurrent admission follow-up
+
+At 4df94da34d2fa54e90fe422e8ab743b67e5c993e the focused command above passed 124 tests with zero skips in 29.962 seconds. A separate run of issue-4468-manager, issue-4468-pressure and issue-2530-pause-resume passed 45 tests. Before these changes an ordinary start at 21.1 GB was accepted during a recovery batch. An explicit pause on an automatically frozen worker also left ownership with the policy. During staged recovery ordinary arrivals and SQLite copies now share the stable window and projected exit reserves. An explicit Telegram pause takes ownership while preserving the original freeze timestamp and count. Telegram unpause checks the admission hold. These are controlled Linux tests with simulated Docker operations.
+
+## December 31 artifact checks
+
+The last published version observed is [2.66.0](https://github.com/link-assistant/hive-mind/releases/tag/v2.66.0). The [successful workflow](https://github.com/link-assistant/hive-mind/actions/runs/52453673304) ran on 123db9750e1fcbb667f358cbcac39f26c94c7164. The version commit listed above is its child. GitHub's chart archive SHA-256 matched the downloaded bytes, ccebe8c624c9d63eae396736ada37d77e712e313d05c8e605284b418dbf40635, with version and appVersion 2.66.0. The [Sentry upload](https://github.com/link-assistant/hive-mind/actions/runs/52453673304/job/162285562458) reports success at line 6435. There were 1,904 “no sourcemap found” lines. Successful submission alone cannot prove coverage or symbolication.
+
+Each Docker Hub tag 2.66.0 and latest matched the manifest digest logged at publication. Values below are SHA-256. This was a read-only metadata comparison. No pull, deployment or registry session mutation was performed.
+
+| Repository and push | Manifest | linux/amd64 | linux/arm64 |
+| --- | --- | --- | --- |
+| [konard/hive-mind](https://github.com/link-assistant/hive-mind/actions/runs/52453673304/job/162294536845) | d3e078d2a74da75adeb84450e905bc24fafeb693bb3b797c61016a8c5bc81b9b | 5b93b06f5eb3b4e6b617c4533964e3a00a61bbc80f02fc20f48dde4cb079dd0f | 180d82bff01c9bdb072879d69a608ce2d7ba5a0c2d9c3126970f5c2399296977 |
+| [konard/hive-mind-dind](https://github.com/link-assistant/hive-mind/actions/runs/52453673304/job/162293135993) | ebc03d34dda9968f2005fccf77c8c9b12a66fac03bce4b09515f835f8ed47504 | 1e80780600c2e7f4675b5e7f7e7676d2cd14c072c1c8a6b687c625b822fd2505 | a8a93f48a2b27fe57890b9538bd47708da089a42d5b4bacf8e0e9ef7d91a7d55 |
+
+For each upstream merge below, the GitHub compare API reported zero commits behind at the published npm gitHead. The last column gives commits ahead. Version and integrity matched the project lock for command-stream, use-m, agent-commander, Teleproto 1.238.0 and @dotenvx/providers 0.3.13. The launcher and Agent 0.32.1 are separate image pins. These checks establish source ancestry and declared adoption. Operational verification requires the installed image and real providers.
+
+| Reports and merge | Release | gitHead | Ahead |
+| --- | --- | --- | --- |
+| [start 307 and 308](https://github.com/link-foundation/start/pull/310) | start-command 1.2.5 | 0acef30f906cd650dc29b737c53b257e05e1c0a0 | 57 |
+| [start 321](https://github.com/link-foundation/start/pull/322) | start-command 1.2.5 | 0acef30f906cd650dc29b737c53b257e05e1c0a0 | 1 |
+| [command-stream 276](https://github.com/link-foundation/command-stream/pull/278) | 4.1.0 | d30b05496a2bbd08fe59887e48a1a130d4cce9f6 | 1 |
+| [use-m 78](https://github.com/link-foundation/use-m/pull/87) | 8.20.0 | 43c104d0f091b22206bc59c0bf423c789f3d1c59 | 30 |
+| [use-m 80](https://github.com/link-foundation/use-m/pull/86) | 8.20.0 | 43c104d0f091b22206bc59c0bf423c789f3d1c59 | 7 |
+| [agent-commander 142](https://github.com/link-assistant/agent-commander/pull/145) | 0.31.0 | cf6040b2f2d05baa561b4380c31643d4655269f9 | 32 |
+
+[dotenvx 1091](https://github.com/dotenvx/dotenvx/issues/1091) remains open. The npm record still lacks the repository URL. The separate Anygram rehearsal lock matched 0.6.1 at 1302785ac9ce4f880ac8deefe9af1a87f2b288fa. At df100b52b the offline cutover script passed status replay, import, retry, fenced handoff and rollback. [Anygram 12](https://github.com/link-foundation/anygram/issues/12) and [14](https://github.com/link-foundation/anygram/issues/14) remain open. The rehearsal provides no live migration or chat evidence.

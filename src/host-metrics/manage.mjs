@@ -74,7 +74,13 @@ export async function manage(action) {
     return;
   }
   if (['stop', 'remove'].includes(action)) {
-    if (active || (!mac && action === 'remove')) await control('stop');
+    // Disable an inactive enabled unit too, but make repeated removals safe.
+    const installed =
+      !mac &&
+      (await lstat(unit).catch(error => {
+        if (error.code !== 'ENOENT') throw error;
+      }));
+    if (active || installed) await control('stop');
     if (action === 'remove') {
       await rm(unit, { force: true });
       await rm(unit + '.previous', { force: true });
@@ -97,11 +103,13 @@ export async function manage(action) {
         }
       );
     });
-    if (!current?.equals(next)) {
-      if (current) await replace(current, unit + '.previous');
+    if (current?.equals(next)) {
+      if (action !== 'upgrade' || !active) return;
+    } else {
+      if (current && action !== 'rollback') await replace(current, unit + '.previous');
       await replace(next);
+      if (!active) return;
     }
-    if (!active) return;
   }
   if (active && action !== 'start') await control('stop');
   if (!active || action !== 'start') await control('start');

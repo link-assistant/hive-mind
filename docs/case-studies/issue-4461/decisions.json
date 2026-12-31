@@ -2149,7 +2149,7 @@
     "test": "tests/issue-4468-metrics.test.mjs"
   },
   "src/host-metrics/manage.mjs": {
-    "digest": "ce3ef36788897e0e5456a829",
+    "digest": "5ed165a0f95d2f826ef19903",
     "reason": " #4468 Reject stale, public or untrusted host readings. Preserve independent capacity and report missing counters.",
     "test": "tests/issue-4468-metrics.test.mjs"
   },

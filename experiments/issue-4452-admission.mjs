@@ -59,10 +59,15 @@ export async function runAdmissionProbe(root, args, binary = process.env.HIVE_MI
 // terminal message. Inspect the scheduler's actual replies on the next turn.
 // Hold child responses until the admission decision. Returning immediately
 // releases capacity and can admit a fourth worker under a three-child cap.
-export async function verifyAdmission(home, { admitted, reject = false, resume = false, docker = false }) {
+export async function verifyAdmission(home, { admitted, reject = false, resume = false, docker = false, legacy = false }) {
   let attempts = admitted + Number(reject);
   assert.ok(Number.isSafeInteger(admitted) && admitted > 0 && attempts <= 5);
   const source = parse(await readFile(join(home, 'config.toml'), 'utf8'));
+  if (legacy) {
+    assert.ok(docker);
+    assert.equal(source.agents, undefined);
+  }
+  const expected = legacy ? 3 : source.agents[key];
   const lower = source.features?.multi_agent_v2?.[key];
   const root = await mkdtemp(join(tmpdir(), 'admission-'));
   const route = '/' + randomUUID();
@@ -113,7 +118,7 @@ export async function verifyAdmission(home, { admitted, reject = false, resume =
       check_for_update_on_startup: false,
       sandbox_mode: 'read-only',
       model_providers: { fixture: { name: 'fixture', base_url: 'http://127.0.0.1:' + server.address().port + route, wire_api: 'responses', request_max_retries: 0, stream_max_retries: 0 } },
-      agents: { [key]: source.agents[key] },
+      agents: { [key]: expected },
       features: { apps: false, plugins: false, remote_plugin: false, multi_agent_v2: lower == null ? true : { enabled: true, [key]: lower } },
     };
     // In the disposable launch fixture leave the worker's agents and V2
@@ -157,11 +162,15 @@ export async function verifyAdmission(home, { admitted, reject = false, resume =
         });
       }
     }
-    const [summary] = await inspectCodexParents([id], { limit: source.agents[key], v2SpawnLimit: lower == null ? undefined : lower - 1 }, { home: docker ? env.HOME : root });
+    const [summary] = await inspectCodexParents([id], { limit: legacy ? 256 : expected, v2SpawnLimit: lower == null ? undefined : lower - 1 }, { home: docker ? env.HOME : root });
+    if (legacy) {
+      assert.equal(summary.slots, 4, JSON.stringify(summary));
+      assert.match(summary.conflicts.join(' '), /restart required/);
+    }
     assert.equal(summary.attempts, attempts, JSON.stringify(summary));
     if (!v1) assert.equal(summary.refusals, Number(reject));
     assert.equal(summary.accepted, attempts - Number(reject));
-    assert.equal(summary.observedSpawnLimit, v1 ? null : Math.min(source.agents[key], lower == null ? Infinity : lower - 1), JSON.stringify(summary));
+    assert.equal(summary.observedSpawnLimit, v1 ? null : Math.min(expected, lower == null ? Infinity : lower - 1), JSON.stringify(summary));
   } finally {
     release.resolve();
     server.close();

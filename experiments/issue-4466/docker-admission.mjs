@@ -1,8 +1,10 @@
 // Disposable worker entrypoint. Use only synthetic operator configuration.
+import process from 'node:process';
+import console from 'node:console';
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { parse } from 'smol-toml';
+import { parse, stringify } from 'smol-toml';
 import { runCodexCapabilityPreflight } from '../../src/lib/agents/codex/capability-preflight.mjs';
 import { verifyAdmission } from '../issue-4452-admission.mjs';
 import { inspectRuntime } from '../issue-4452-codex-runtime.mjs';
@@ -42,6 +44,16 @@ for (const recovery of [false, true]) {
     assert.deepEqual({ ...parse(text).agents }, { [key]: 256 });
     assert.deepEqual(await inspectRuntime(task.codexHome, process.env.HIVE_MIND_CODEX_BINARY), { limit: 256, v2: undefined });
     await verifyAdmission(task.codexHome, { admitted: 5, resume: recovery, docker: true });
+    if (!recovery) {
+      // Reproduce the deployed projection in this disposable execution home.
+      // The historical parent only made three calls. A fourth is a control.
+      const stale = parse(text);
+      assert.equal(stale.features.multi_agent_v2, true);
+      delete stale.agents;
+      await writeFile(join(task.codexHome, 'config.toml'), stringify(stale));
+      await verifyAdmission(task.codexHome, { admitted: 3, reject: true, docker: true, legacy: true });
+      console.log('Stock V2 advertised four slots without agents. Three children admitted, fourth refused, released slot reused.');
+    }
   } finally {
     await task.dispose();
   }

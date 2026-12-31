@@ -1571,6 +1571,11 @@
     "reason": "Remove bundle reconstruction and repair of modified Gemini installations. Verify original Gemini package and external adapter.",
     "test": "tests/upstream-agents.mjs"
   },
+  "src/instrument.mjs": {
+    "digest": "7756e3a2c387fec90214eb76",
+    "reason": "Opt-in instrumentation fails open without SDK details in debug output. Disabled tracing leaves task results and exceptions unchanged and structured logs use the shared sanitizer.",
+    "test": "tests/issue-4461-diagnostics.test.mjs"
+  },
   "src/issue-requirements-snapshot.mjs": {
     "digest": "6536edbc1f4f999ba5f52c37",
     "reason": "Validate both safe decimal identifiers before provider reads. Report link warnings independently of the generated template and return nonzero for a rejected read. A template is not completion evidence.",
@@ -5477,6 +5482,41 @@
     "digest": "a47689af4480b2364c6a4246",
     "reason": "Telegram rejects missing or unsupported targets and malformed numbers before dispatch with localized diagnostics. Only allow listed target types after host validation, and escape suggestions for the recipient. User correction is required.",
     "test": "tests/issue-2326-input-diagnostics.test.mjs"
+  },
+  "src/lib/telemetry/instrument.sanitize.mjs": {
+    "digest": "e8a6577a6d3c22137843b544",
+    "reason": "Walk cyclic payloads once and mask secret keys as well as recognizable values, preserving typed log envelopes and ordinary fields.",
+    "test": "tests/issue-4461-diagnostics.test.mjs"
+  },
+  "src/lib/telemetry/sentry.mjs": {
+    "digest": "e0cbc93bf102e3728991e827",
+    "reason": "Capture original task failure without replacing it on disabled runs. Flush and close have independent deadlines and return false for incomplete SDK delivery. Debug output omits raw exceptions.",
+    "test": "tests/issue-4461-diagnostics.test.mjs"
+  },
+  "src/lib/telemetry/telemetry-identity-redaction.mjs": {
+    "digest": "0f17f12409059b013ea4c9c0",
+    "reason": "Mask telemetry account keys at publication with ANSI and quoting support. Keep resume IDs and count only new replacements.",
+    "test": "tests/codex-stderr-identity-4079.test.mjs"
+  },
+  "src/lib/version/command.mjs": {
+    "digest": "afab537c8d87ef2219f60aea",
+    "reason": "Probe concurrency, bytes and deadlines are bounded. A nonzero or signalled exit discards stdout and marks the diagnostic failed without printing command arguments. Cleanup drains descriptors even if the diagnostic sink rejects.",
+    "test": "tests/issue-2613-regressions.test.mjs"
+  },
+  "src/lib/version/index.mjs": {
+    "digest": "3e3ccd641ecb5e0ae7fe1f30",
+    "reason": "A missing checkout uses the package version. Unreadable metadata is reported as unknown and cached for process consistency. No external mutation depends on this optional diagnostic.",
+    "test": "tests/issue-4461-diagnostics.test.mjs"
+  },
+  "src/lib/version/info.mjs": {
+    "digest": "c7965fa9b1abb39da18f2c99",
+    "reason": "Sanitize tool output before logging and normalize unexpected probe errors before returning the failed report. Absent individual optional tools use configured fallbacks.",
+    "test": "tests/issue-4461-diagnostics.test.mjs"
+  },
+  "src/lib/version/parsers.mjs": {
+    "digest": "2fd1348c4e85c6c9e3108bf8",
+    "reason": "Pure per-tool version parsing preserves unfamiliar raw values from already sanitized probe output instead of inventing a version. Missing probes remain absent.",
+    "test": "tests/issue-4461-diagnostics.test.mjs"
   },
   "src/lib/workspace/removal.mjs": {
     "digest": "b1a45e067cc7c6ac88701fa1",

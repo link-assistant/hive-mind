@@ -34,7 +34,11 @@ export const sanitizeSentryValue = (value, seen = new WeakSet()) => {
   if (seen.has(value)) return value;
   seen.add(value);
   for (const [key, item] of Object.entries(value)) {
-    value[key] = sanitizeSentryValue(item, seen);
+    // Arbitrary secrets in structured attributes need their key for context.
+    // Preserve Sentry's typed log envelope when replacing the value.
+    if (/(?:^|[._-])(?:authorization|cookie|password|secret|token|api[_-]?key|accessToken|refreshToken)$/i.test(key) && item != null) {
+      value[key] = item?.type && Object.hasOwn(item, 'value') ? { type: 'string', value: '[REDACTED]' } : '[REDACTED]';
+    } else value[key] = sanitizeSentryValue(item, seen);
   }
   return value;
 };

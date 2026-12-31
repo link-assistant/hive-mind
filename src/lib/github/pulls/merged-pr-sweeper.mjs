@@ -118,7 +118,7 @@ const dictionary = value => value && typeof value === 'object' && !Array.isArray
 export async function loadSweeperState(path, now = Date.now()) {
   try {
     const state = JSON.parse(await fs.readFile(path, 'utf8'));
-    if (!validTime(state?.enabledAt) || !dictionary(state.checked) || ['reported', 'attempts', 'deleted', 'windows'].some(key => state[key] !== undefined && !dictionary(state[key])) || Object.values(state.windows || {}).some(window => !dictionary(window) || !validTime(window.nextFrom) || (window.verifiedThrough !== undefined && !validTime(window.verifiedThrough)))) throw new Error('Invalid merged-PR sweeper state. Restore the last verified window before resuming.');
+    if (!validTime(state?.enabledAt) || !dictionary(state.checked) || ['reported', 'attempts', 'deleted', 'windows', 'delivery'].some(key => state[key] !== undefined && !dictionary(state[key])) || Object.values(state.windows || {}).some(window => !dictionary(window) || !validTime(window.nextFrom) || (window.verifiedThrough !== undefined && !validTime(window.verifiedThrough)))) throw new Error('Invalid merged-PR sweeper state. Restore the last verified window before resuming.');
     return { ...state, reported: state.reported || {}, attempts: state.attempts || {} };
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
@@ -139,7 +139,7 @@ export async function saveSweeperState(path, state) {
  * window). Mutates and returns `state`, with `results: [{ key, result }]`
  * and `errors: [{ scope|key, error }]`. Never throws.
  */
-export async function sweepMergedPullRequests({ scopes, state, since = null, now = Date.now(), windowMs = SWEEP_WINDOW_MS, graceMs = SWEEP_GRACE_MS, options = {}, run = runLinkGh, logger = async () => {} }) {
+export async function sweepMergedPullRequests({ scopes, state, since = null, now = Date.now(), windowMs = SWEEP_WINDOW_MS, graceMs = SWEEP_GRACE_MS, options = {}, delivery, run = runLinkGh, logger = async () => {} }) {
   const { autoCloseLinkedIssues, allowCrossRepositoryClosing, closeCompletedParents } = issueClosingOptions(options);
   const enabled = Date.parse(state.enabledAt);
   state.windows ||= {};
@@ -184,6 +184,11 @@ export async function sweepMergedPullRequests({ scopes, state, since = null, now
       try {
         const snapshot = await fetchMergedPullRequestSnapshot({ owner: pr.owner, repo: pr.repo, prNumber: pr.number, deleted: (state.deleted[prefix] ??= {}), mergedAt: pr.mergedAt, run, allowCrossRepositoryClosing });
         const result = await closeIntendedIssuesAfterMerge(snapshot, { deleted: (state.deleted[prefix] ??= {}), mode, run, logger, wait: false, closeParents: closeCompletedParents });
+        if (delivery && currentHost().name === 'github' && snapshot.pr.merged && snapshot.pr.number === pr.number && /^[0-9a-f]{40}$/u.test(snapshot.pr.merge_commit_sha) && snapshot.pr.base?.ref) {
+          const closure = result.failed.length || result.parents?.failed?.length ? 'unverified' : result.stillOpen.length ? 'still open' : result.closedNotCompleted.length ? 'closed without completion' : result.intended.length ? 'closed' : '— no closing targets';
+          state.delivery ||= {};
+          state.delivery[key] = { ...state.delivery[key], scope, owner: pr.owner, repo: pr.repo, number: pr.number, mergedAt: pr.mergedAt, sha: snapshot.pr.merge_commit_sha, branch: snapshot.pr.base.ref, closure };
+        }
         results.push({ key, result });
         for (const line of formatIssueClosingReport(result)) if (result.closed.length || result.failed.length || result.stillOpen.length || result.parents?.closed?.length) await logger(`Merged-PR sweeper, ${key}: ${line}`);
         if (result.failed.length || result.parents?.failed?.length) await failedAttempt(key, pr.mergedAt);
@@ -210,6 +215,23 @@ export async function sweepMergedPullRequests({ scopes, state, since = null, now
   for (const window of Object.values(state.windows)) retainFrom = Math.min(retainFrom, Date.parse(window.nextFrom));
   for (const entries of [state.checked, state.reported, ...Object.values(state.deleted)]) for (const [key, mergedAt] of Object.entries(entries)) if (Date.parse(mergedAt) < retainFrom - 60 * 60_000) delete entries[key];
 
+  // Issue closure and delivery have independent cursors. Keep checking for
+  // late registrations and reruns through the overlap, including after restart.
+  if (delivery && currentHost().name === 'github') {
+    for (const [key, record] of Object.entries(state.delivery || {})) {
+      if (!scopes.includes(record.scope)) continue;
+      try {
+        const receipt = await delivery(record, run);
+        if (!receipt && !record.commentId) delete state.delivery[key];
+        else if (!receipt?.ok) throw new Error('Unconfirmed delivery status');
+        else if (record.ci !== 'pending' && record.ci !== 'unverified' && Date.parse(record.mergedAt) < now - windowMs) delete state.delivery[key];
+      } catch {
+        const error = 'Could not verify the post-merge notice. Check the original comment and Actions runs.';
+        errors.push({ key, error });
+        await logger('Merged-PR sweeper, ' + key + ': ' + error, { level: 'warning' });
+      }
+    }
+  }
   return Object.assign(state, { results, errors });
 }
 
@@ -228,7 +250,14 @@ export function startMergedPullRequestSweeper({ scopes, options = {}, intervalMs
           'merged-pr-sweeper',
           async () => {
             const state = await loadSweeperState(statePath);
-            const swept = await sweepMergedPullRequests({ scopes, state, options, run, logger });
+            const delivery = async record => {
+              const { reconcileDelivery } = await import('../merge/delivery-status.mjs');
+              const { ensureUseM } = await import('../../runtime/modules/use-m-bootstrap.mjs');
+              if (!globalThis.use) await ensureUseM();
+              const { $ } = await globalThis.use('command-stream');
+              return reconcileDelivery(record, run, $);
+            };
+            const swept = await sweepMergedPullRequests({ scopes, state, options, run, logger, delivery: run === runLinkGh ? delivery : undefined });
             const { results: _results, errors: _errors, ...persisted } = swept;
             await saveSweeperState(statePath, persisted);
             return swept;

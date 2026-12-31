@@ -4188,9 +4188,9 @@
     "test": "tests/incident-recovery-4358.test.mjs"
   },
   "src/lib/github/merge/auto-merge-attempt.mjs": {
-    "digest": "56eb147e81d95ff82d6b3c3b",
-    "reason": "A CI stop or unverified revision blocks the attempt. Restore a rejected draft once only after a definite refusal. Check the same revision again, stop on uncertain results and warn if the merge notice fails. Merge notice verification is shared with the watch loop. Use post-CI issue state and propagate the prerequisite option through draft recovery. Check all pages before attaching a new held notice. A prior matching status is reconciled by ID. On ambiguity log a warning and stop without another write. A one-shot closure may only permit manual merge after checking for simultaneous prerequisites. Respect the explicit opt-out and propagate any unverifiable reads.",
-    "test": "tests/issue-4420-closed-issue-auto-merge.test.mjs"
+    "digest": "2aa228b7ad0a85fd8630bd81",
+    "reason": "A CI stop or unverified revision blocks the attempt. Restore a rejected draft once only after a definite refusal. Check the same revision again, stop on uncertain results and warn if the merge notice fails. Merge notice verification is shared with the watch loop. Use post-CI issue state and propagate the prerequisite option through draft recovery. Check all pages before attaching a new held notice. A prior matching status is reconciled by ID. On ambiguity log a warning and stop without another write. A one-shot closure may only permit manual merge after checking for simultaneous prerequisites. Respect the explicit opt-out and propagate any unverifiable reads. Separate PR checks and closure from subsequent push and release job observations. Reconcile only the existing author and comment after a fresh read. Keep missing publication receipts unverified.",
+    "test": "tests/issue-4461-merge-notice.test.mjs"
   },
   "src/lib/github/merge/auto-merge-guards.mjs": {
     "digest": "773c0b6419090fc9dd2574f8",
@@ -4228,9 +4228,9 @@
     "test": "tests/issue-4258-merge-blockers.test.mjs"
   },
   "src/lib/github/merge/auto-merge.mjs": {
-    "digest": "1a289c8af6cc5815bb4ded98",
-    "reason": "Preserve the feedback cutoff across incomplete polls. Stop with unknown readiness after three attempts. Continue bounding CI waits and surfacing runner errors as covered by issue-4258-merge-blockers. Preserve an unreadable pre-iteration log boundary as unknown so a killed iteration cannot publish earlier work. Carry the checked revision to the write. Unverified merges stop the watch. Unconfirmed status comments warn without retrying a confirmed merge. Use the shared merge notice to distinguish notification failure from merge failure. Separate provider readiness from policy. Use the current issue lookup and propagate the prerequisite option. On a detected merge reconcile stale notices without claiming ownership. Manual mode checks the current head and linked issue again before publishing readiness.",
-    "test": "tests/issue-4420-closed-issue-auto-merge.test.mjs"
+    "digest": "0de47cd327a9480cc3aba34c",
+    "reason": "Preserve the feedback cutoff across incomplete polls. Stop with unknown readiness after three attempts. Continue bounding CI waits and surfacing runner errors as covered by issue-4258-merge-blockers. Preserve an unreadable pre-iteration log boundary as unknown so a killed iteration cannot publish earlier work. Carry the checked revision to the write. Unverified merges stop the watch. Unconfirmed status comments warn without retrying a confirmed merge. Use the shared merge notice to distinguish notification failure from merge failure. Separate provider readiness from policy. Use the current issue lookup and propagate the prerequisite option. On a detected merge reconcile stale notices without claiming ownership. Manual mode checks the current head and linked issue again before publishing readiness. Separate PR checks and closure from subsequent push and release job observations. Reconcile only the existing author and comment after a fresh read. Keep missing publication receipts unverified.",
+    "test": "tests/issue-4461-merge-notice.test.mjs"
   },
   "src/lib/github/merge/ci-signals.mjs": {
     "digest": "afcf4172879c98c3eacc2614",
@@ -4246,6 +4246,11 @@
     "digest": "6ec5220517b122071d0ef464",
     "reason": "Require the same branch head before and after collecting first-parent workflow evidence. Treat missing heads, denied reads, inconsistent or stale runs as unverified. Retry temporary read failures within the polling budget, observe cancellation after reads, and avoid a final unbounded request on timeout. Parse only valid PR states and merge commit IDs. Preserve the no-runs policy after ten complete observations.",
     "test": "tests/issue-4461-merge-verification.test.mjs"
+  },
+  "src/lib/github/merge/delivery-status.mjs": {
+    "digest": "69b83f127529797e436a1e65",
+    "reason": "Separate PR checks and closure from subsequent push and release job observations. Reconcile only the existing author and comment after a fresh read. Keep missing publication receipts unverified.",
+    "test": "tests/issue-4461-merge-notice.test.mjs"
   },
   "src/lib/github/merge/merge-error-classification.mjs": {
     "digest": "51413420a06c6682aec8c6bc",
@@ -4268,8 +4273,8 @@
     "test": "tests/issue-4461-ready.test.mjs"
   },
   "src/lib/github/merge/reconcile-notice.mjs": {
-    "digest": "74e9e8802f027711699665ee",
-    "reason": "Merge reporting owns the scoped paginated read, identity check and bounded reread. Unknown authors, moved targets, changed bodies or lost edit receipts stop the write path. Keep the attached log and never fall back to a second send after an uncertain update. A restart only updates an existing notice for a matching merged PR with a valid head, without claiming automatic merge or issue closure. Recognize the generated preflight prefix so the next verified decision replaces stale permissions or base-branch advice under the same identity safeguards.",
+    "digest": "28392f97c8885eb00dd4fe0f",
+    "reason": "Merge reporting owns the scoped paginated read, identity check and bounded reread. Unknown authors, moved targets, changed bodies or lost edit receipts stop the write path. Keep the attached log and never fall back to a second send after an uncertain update. A restart only updates an existing notice for a matching merged PR with a valid head, without claiming automatic merge or issue closure. Recognize the generated preflight prefix so the next verified decision replaces stale permissions or base-branch advice under the same identity safeguards. Separate PR checks and closure from subsequent push and release job observations. Reconcile only the existing author and comment after a fresh read. Keep missing publication receipts unverified.",
     "test": "tests/issue-4461-merge-notice.test.mjs"
   },
   "src/lib/github/merge/repo-actions.mjs": {
@@ -4343,9 +4348,9 @@
     "test": "tests/issue-4461-pull-state.test.mjs"
   },
   "src/lib/github/pulls/merged-pr-sweeper.mjs": {
-    "digest": "4b8da4fce2a8e77e387ef41e",
-    "reason": "Stop on confirmed deletion. Retry only transient lookups and avoid generating an inapplicable follow-up on missing evidence. Retain each scope's last verified interval through incomplete searches, restart and denied checks. Validate all pages before acting, split oversized intervals within a request budget and preserve unreadable state for repair.",
-    "test": "tests/issue-4461-merged-window.test.mjs"
+    "digest": "af9ea2cfa42f345bae9834de",
+    "reason": "Stop on confirmed deletion. Retry only transient lookups and avoid generating an inapplicable follow-up on missing evidence. Retain each scope's last verified interval through incomplete searches, restart and denied checks. Validate all pages before acting, split oversized intervals within a request budget and preserve unreadable state for repair. Separate PR checks and closure from subsequent push and release job observations. Reconcile only the existing author and comment after a fresh read. Keep missing publication receipts unverified.",
+    "test": "tests/merged-pr-sweeper-3356.test.mjs"
   },
   "src/lib/github/pulls/open-for-issue.mjs": {
     "digest": "ed0fa3134900e91d963cbb88",

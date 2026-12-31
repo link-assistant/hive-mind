@@ -180,3 +180,26 @@ test('a deleted link stays retired across restart while an inaccessible sibling 
   assert.deepEqual(fake.closeCalls(), ['o/r#2']);
   assert.ok(restarted.checked['o/r#3']);
 });
+
+test('post-merge checks resume independently of a completed issue closure', async () => {
+  const fake = formalAi();
+  const state = freshState();
+  const seen = [];
+  const options = {
+    scopes: ['repo:link-assistant/formal-ai'],
+    now: NOW,
+    run: fake.run,
+    delivery: async record => {
+      seen.push(record.sha);
+      assert.equal(record.closure, 'closed');
+      record.ci = seen.length === 1 ? 'pending' : 'failed';
+      return { ok: true };
+    },
+  };
+  await sweepMergedPullRequests({ ...options, state });
+  const restarted = JSON.parse(JSON.stringify(state));
+  await sweepMergedPullRequests({ ...options, state: restarted });
+  assert.deepEqual(seen, ['b'.repeat(40), 'b'.repeat(40)]);
+  assert.equal(restarted.delivery['link-assistant/formal-ai#1103'].ci, 'failed');
+  assert.equal(fake.closeCalls().length, 1);
+});

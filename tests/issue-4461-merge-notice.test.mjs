@@ -120,3 +120,55 @@ test('the next decision replaces a preflight stop instead of leaving stale instr
   assert.match(api.row.body, /Dependency #12 is open/);
   assert.ok(api.row.body.endsWith(log));
 });
+
+import { pendingDelivery } from '../src/lib/github/merge/reconcile-notice.mjs';
+import { readDelivery, reconcileDelivery } from '../src/lib/github/merge/delivery-status.mjs';
+
+test('reconcile a later push failure by merge SHA after restart, without losing the log or conflating closure and delivery', async () => {
+  const api = fixture();
+  api.row.body = '## 🎉 Auto-merged\n\nPR checks passed.' + pendingDelivery + log;
+  const record = { ...target, number: 85, sha: 'b'.repeat(40), branch: 'main', closure: 'closed' };
+  const workflow = { id: 52913145287, path: '.github/workflows/release.yml', repository: { full_name: 'example/r' }, head_sha: record.sha, head_branch: 'main', event: 'push', status: 'completed', conclusion: 'failure', run_attempt: 1 };
+  const job = { id: 123, run_id: workflow.id, run_attempt: 1, head_sha: record.sha, name: 'Release', status: 'completed', conclusion: 'skipped' };
+  let pages = [{ total_count: 0, workflow_runs: [] }];
+  const jobs = [job];
+  const run = async args => {
+    assert.deepEqual(args.slice(2), ['--paginate', '--slurp']);
+    if (args[1].endsWith('/jobs?per_page=100')) return { stdout: JSON.stringify([{ total_count: jobs.length, jobs }]) };
+    assert.equal(args[1], 'repos/example/r/actions/runs?event=push&head_sha=' + record.sha + '&branch=main&per_page=100');
+    return { stdout: JSON.stringify(pages) };
+  };
+  assert.ok((await reconcileDelivery(record, run, api.$)).ok);
+  assert.match(api.row.body, /Post-merge CI pending/);
+  const restarted = JSON.parse(JSON.stringify(record));
+  pages = [{ total_count: 1, workflow_runs: [workflow] }];
+  assert.ok((await reconcileDelivery(restarted, run, api.$)).ok);
+  assert.match(api.row.body, /Linked issues closed/);
+  assert.match(api.row.body, /Post-merge CI failed/);
+  assert.match(api.row.body, /example\/r\/actions\/runs\/52913145287/);
+  assert.match(api.row.body, /Release skipped/);
+  for (const key of ['Requirements', 'Publication', 'Deployment']) assert.ok(api.row.body.includes(key + ' unverified'));
+  assert.ok(api.row.body.endsWith(log));
+  assert.equal((await reconcileDelivery(restarted, run, api.$)).skipped, 'duplicate');
+  assert.equal(api.writes.length, 2);
+  for (const [conclusion, expected] of [
+    ['cancelled', 'cancelled'],
+    ['success', 'passed'],
+    ['skipped', 'skipped'],
+    [null, 'unverified'],
+  ]) {
+    workflow.conclusion = conclusion;
+    assert.equal((await readDelivery(record, run)).ci, expected);
+  }
+  workflow.conclusion = 'cancelled';
+  jobs.push({ ...job, id: 124, name: 'Pipeline Status', conclusion: 'failure' });
+  assert.equal((await readDelivery(record, run)).ci, 'failed');
+  for (const change of [{ head_sha: 'a'.repeat(40) }, { head_branch: 'other' }, { event: 'pull_request' }, { repository: {} }]) {
+    pages[0].workflow_runs = [{ ...workflow, ...change }];
+    assert.equal((await reconcileDelivery(restarted, run, api.$)).ok, false);
+  }
+  pages[0].total_count = 2;
+  pages[0].workflow_runs = [workflow];
+  await assert.rejects(readDelivery(record, run), /Incomplete/);
+  assert.equal(api.writes.length, 2);
+});

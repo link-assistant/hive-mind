@@ -185,3 +185,24 @@ test('structured delivery failures retain the transport reason without recording
     ['transport_warning', { operation: 'sendMessage', reason: '429' }],
   ]);
 });
+
+test('C# 155 correlates the exact exit through history settlement and delivery 16m58s later', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'settlement-'));
+  t.after(() => rm(dir, { force: true, recursive: true }));
+  const task = { uuid: '5cc16c2f-30bf-4a83-8e8e-4dae4dbad7dc', sessionName: '82f7ff51-4f03-4a77-9ca4-7cd9fca49cce' };
+  const at = time => '2026-12-31T' + time + '.000Z';
+  const endedAt = at('09:52:13');
+  const attempt = { number: 1, startedAt: at('09:00:00'), finishedAt: endedAt };
+  const event = (time, name, fields) => at(time) + ' INFO EVENT session_' + name + ' ' + JSON.stringify({ executionUuid: task.uuid, endedAt, ...fields });
+  const databases = ['state_5.sqlite', 'thread_history_1.sqlite', 'turn_metadata_1.sqlite', 'private'].map((name, i) => ({ name, durationMs: 12, finishedAt: at(['10:04:12', '10:05:06', '10:09:08', '10:09:08'][i]) }));
+  await writeFile(join(dir, 'telegram-bot-20261231.log'), [event('09:52:14', 'terminal_observed', { exitCode: 1, detectedAt: at('09:52:14') }), event('10:09:08', 'history_finalized', { queueMs: 430, ticketMs: 400, lockWaitMs: 30, holdMs: 800000, outcome: 'merged', databases }), event('10:09:09', 'history_finalized', { endedAt: at('09:52:12') }), event('10:09:10', 'completion_notified', { executionUuid: 'other', sessionName: task.sessionName }), event('10:09:11', 'completion_notified', { notifiedAt: at('10:09:11'), deliveryMs: 44 })].join('\n'));
+  const result = await correlatedEvents(task, attempt, { dir });
+  const events = result.sources[0].events;
+  assert.equal(events.length, 3);
+  assert.equal(events[0].exitCode, 1);
+  assert.deepEqual([events[1].ticketMs, events[1].lockWaitMs, events[1].holdMs], [400, 30, 800000]);
+  assert.equal(events[1].thread_historyFinishedAt, at('10:05:06'));
+  assert.equal(events[2].notificationDelayMs, 1018000);
+  assert.equal(events[2].deliveryMs, 44);
+  assert.doesNotMatch(eventLines(result).join(' '), /private/);
+});

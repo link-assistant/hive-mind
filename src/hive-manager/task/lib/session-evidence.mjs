@@ -9,6 +9,10 @@ import { taskUuidPattern } from '../../../lib/cli/tasks/launch-failure.mjs';
 // journal entry by execution UUID, never by repository or reusable name.
 export function sessionEvidence(info) {
   const record = {};
+  const terminal = info.terminalObservation;
+  if (Number.isFinite(Date.parse(terminal?.detectedAt))) {
+    record.terminalObservation = { detectedAt: new Date(terminal.detectedAt).toISOString(), exitCode: Number.isInteger(terminal.exitCode) ? terminal.exitCode : null, endedAt: Number.isFinite(Date.parse(terminal.endedAt)) ? new Date(terminal.endedAt).toISOString() : null };
+  }
   const worker = workerEvidence(info.worker);
   if (worker) record.worker = worker;
   if (['ready', 'verify', 'blocked', 'confirmed'].includes(info.completionDelivery)) record.completionDelivery = info.completionDelivery;

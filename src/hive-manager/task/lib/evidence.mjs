@@ -174,6 +174,7 @@ export function summarizeTaskEvidence({ available, bounded, text = '', initialLi
   }
   const worker = latestWorker(text || '', attempt, Date.now());
   if (worker) launch.worker = worker;
+  if (attempt.terminalObservation) launch.terminalObservation = sessionEvidence(attempt).terminalObservation;
   if (attempt.memoryReports) launch.memoryReports = sessionEvidence(attempt).memoryReports;
   if (attempt.stopOutcome) launch.stopOutcome = attempt.stopOutcome;
   if (!available) return { available, signature, ...launch };

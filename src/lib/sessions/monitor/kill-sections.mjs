@@ -117,7 +117,7 @@ export function recordTerminalObservation(info, statusResult, now) {
   let timing = terminalTiming(statusResult, same ? previous.detectedAtMs : now);
   if (same && !timing.endedAt && previous.endedAt) return previous;
   if (same && previous.endedAt && previous.endedAt !== timing.endedAt) timing = terminalTiming(statusResult, now);
-  info.terminalObservation = { identity, ...timing };
+  info.terminalObservation = { identity, ...timing, ...(same && previous.finalizationNotice && { finalizationNotice: true }), ...(same && Number.isInteger(previous.exitCode) && { exitCode: previous.exitCode }) };
   return info.terminalObservation;
 }
 

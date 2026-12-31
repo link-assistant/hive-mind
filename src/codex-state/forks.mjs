@@ -48,6 +48,7 @@ export async function mergeTaskDatabases({ sqlite, sessionId, retain = false, de
   const original = await exists();
   if (!original) return false;
   let outcome = 'absent';
+  let databases;
   return withCodexStorage(
     sqlite,
     async ({ lockFd, assertCurrent }) => {
@@ -61,9 +62,9 @@ export async function mergeTaskDatabases({ sqlite, sessionId, retain = false, de
       // ownership under the lock before opening either database for a merge.
       if (verifyWriter && !(await verifyWriter(fork))) throw new Error('Codex fork ownership changed while waiting for the history lock.');
       outcome = 'unchanged';
-      await mergeGeneration({ root, baseline, work, sqlite }, () => {
+      await mergeGeneration({ root, baseline, work, sqlite }, async () => {
         outcome = 'merged';
-        return runMaintenance({ operation: 'merge', sqlite, root, baseline, work, sessionId, verbose }, lockFd, warn, { signal });
+        databases = await runMaintenance({ operation: 'merge', sqlite, root, baseline, work, sessionId, verbose }, lockFd, warn, { signal });
       });
       await assertCurrent();
       if ((await fs.readdir(work)).some(name => name.startsWith('.quarantine-'))) warn(`Retaining ${root} for recovery of quarantined history.`);
@@ -84,7 +85,7 @@ export async function mergeTaskDatabases({ sqlite, sessionId, retain = false, de
       }
       return true;
     },
-    { signal, onTiming: timing => onTiming?.({ ...timing, sessionId, outcome: timing.outcome === 'completed' ? outcome : timing.outcome }) }
+    { signal, onTiming: timing => onTiming?.({ ...timing, sessionId, ...(databases && { databases }), outcome: timing.outcome === 'completed' ? outcome : timing.outcome }) }
   );
 }
 

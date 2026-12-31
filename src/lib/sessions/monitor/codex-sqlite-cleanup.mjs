@@ -2,9 +2,9 @@
 import { finishCodexTask } from '../../../codex-state/forks.mjs';
 import { awaitForkRemoval, dockerForkRoot, writerMayBeAlive } from '../../docker/isolation/failed-launch-cleanup.mjs';
 
-export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, logEvent, launchUnobserved = false, homeDir, verbose = false, runner = {} }) {
+export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, logEvent, onFinalizing, persist, launchUnobserved = false, homeDir, verbose = false, runner = {} }) {
   if (!action?.applies || (sessionInfo?.tool && sessionInfo.tool !== 'codex')) return;
-  const identity = { sessionName: action.containerName, executionUuid: sessionInfo?.executionUuid, launchAttempt: sessionInfo?.launchAttempt, attempt: sessionInfo?.terminalObservation?.identity };
+  const identity = { sessionName: action.containerName, executionUuid: sessionInfo?.executionUuid, launchAttempt: sessionInfo?.launchAttempt, endedAt: sessionInfo?.terminalObservation?.endedAt };
   const onTiming = timing => logEvent?.('session_history_finalized', { ...identity, ...timing });
   const options = { homeDir, onTiming, sessionId: action.containerName, verbose: verbose || process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' };
   if (!(await dockerForkRoot(options))) return;
@@ -21,6 +21,19 @@ export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, l
   };
   if (launchUnobserved || action.containerRemoved || !['created', 'exited', 'dead'].includes(state)) return;
   if (await writerMayBeAlive(action.containerName, runner)) return;
+  // Only edit the original task card. A monitor restart may repeat the
+  // merge, but must never send another message or overwrite a final receipt.
+  const observed = sessionInfo?.terminalObservation;
+  if (observed && !observed.finalizationNotice && sessionInfo.messageId && !sessionInfo.completionNotifiedAt && !sessionInfo.completionDelivery && onFinalizing) {
+    try {
+      await onFinalizing('Task exited' + (Number.isInteger(observed.exitCode) ? ' with code ' + observed.exitCode : '') + (observed.endedAt ? ' at ' + observed.endedAt : '') + '. Finalizing Codex history.');
+      observed.finalizationNotice = true;
+      await persist?.();
+    } catch {
+      logEvent?.('session_finalization_edit_failed', identity);
+    }
+    if (await writerMayBeAlive(action.containerName, runner)) return;
+  }
   // Merge for a potential recovery. Recheck the delta after removal, since
   // a kept container may have been started again during notification.
   if (!(await finishCodexTask({ ...options, retain: true }))) {

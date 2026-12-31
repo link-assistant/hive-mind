@@ -14,7 +14,7 @@ const unsafe = () => Object.assign(new Error('Unsafe history queue entry'), { co
 // the kernel on its immediate predecessor, never on a PID or wall clock.
 // history.lock remains the authority, including for older binaries and
 // maintenance workers that outlive the parent holding a queue ticket.
-export async function withHistoryQueue(directory, { waitMs, signal }, operation) {
+export async function withHistoryQueue(directory, { waitMs, signal, onLockWait }, operation) {
   if (!Number.isSafeInteger(waitMs) || waitMs < 1 || waitMs > historyWaitMs) throw new RangeError('Invalid history wait');
   const end = performance.now() + waitMs;
   const remaining = () => {
@@ -53,6 +53,7 @@ export async function withHistoryQueue(directory, { waitMs, signal }, operation)
         await older.close();
       }
     }
+    onLockWait?.();
     return await withSharedAuthRefreshLock({ directory, lockName: 'history.lock', waitMs: remaining(), signal }, operation);
   } finally {
     if (handle) {

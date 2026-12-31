@@ -1457,7 +1457,7 @@
     "test": "tests/issue-4356-codex-failure.test.mjs"
   },
   "src/codex-state/forks.mjs": {
-    "digest": "ea4eac209ae9fe74c9117187",
+    "digest": "10ac8e02f4ab93c25803875a",
     "reason": "Verify settlement before dropping forks. Preserve incompatible databases, bound transient recovery and avoid replaying already published changes. Revalidate the last writer and directory under the history lock before a legacy merge. Refusal retains work. Check task generation under the lock even for deferred cleanup, accept only a completed worker generation and leave ambiguous changes recoverable. Identify the fork and distinguish reused generations from real merges, absent roots and failures in post-lock observations.",
     "test": "tests/issue-4461-history-queue.test.mjs"
   },
@@ -1482,7 +1482,7 @@
     "test": "tests/issue-4461-index.test.mjs"
   },
   "src/codex-state/maintenance/queue.mjs": {
-    "digest": "fcffb10040f760f45a73cda6",
+    "digest": "1b833e6597c9cbebab69b768",
     "reason": "Order live waiters under a short admission flock. Wait on older descriptors including after predecessor cancellation, then take the persistent history lock within one deadline. Release only owned tickets.",
     "test": "tests/issue-4461-history-queue.test.mjs"
   },
@@ -1497,7 +1497,7 @@
     "test": "tests/issue-4461-index.test.mjs"
   },
   "src/codex-state/maintenance/worker.mjs": {
-    "digest": "fc9283f518f52f296a49eabd",
+    "digest": "53c023bb2d9af04d0d9b4c09",
     "reason": "Retry proven index damage once per copy and retain incompatible forks (issue-4461-index). Cap debug IPC timing samples at 64 per database.",
     "test": "tests/issue-4461-storage.test.mjs"
   },
@@ -1547,7 +1547,7 @@
     "test": "tests/issue-4461-storage.test.mjs"
   },
   "src/codex-state/storage-lock.mjs": {
-    "digest": "d7544041edb6cc15d62646f3",
+    "digest": "2fbf671f6259e9826991060f",
     "reason": "Verify settlement before dropping forks. Preserve incompatible databases, bound transient recovery and avoid replaying already published changes. Track queue and elapsed time separately. Label admission, cancellation, contention, storage and worker faults with safe history details. Measure admission, hold and total time independently. Report failures after release without allowing a broken sink to change the operation result.",
     "test": "tests/issue-4461-history-queue.test.mjs"
   },
@@ -1895,12 +1895,12 @@
     "test": "tests/issue-4452-codex-agents.test.mjs"
   },
   "src/hive-manager/task/lib/correlated-events.mjs": {
-    "digest": "b9fd425a1e3c7e9bbea87fe9",
+    "digest": "c1585f27210d153147a42c24",
     "reason": "Correlate attempts and destinations. Verify uncertain publications and preserve the warning receipt before announcing recovery.",
     "test": "tests/issue-4461-notices.test.mjs"
   },
   "src/hive-manager/task/lib/evidence.mjs": {
-    "digest": "4b8af2dcec310dc741144a1c",
+    "digest": "85eacc0244f4025ab27d576d",
     "reason": "Treat a terminal solver log as an observation. Missing independent proof stays incomplete even on exit zero. An executing or truncated solve marker on zero exit leaves missing decision evidence even alongside a no-change warning. Collect only structured worker limits and local native observations. Missing or inconsistent history cannot prove zero activity.",
     "test": "tests/issue-4461-terminal.test.mjs"
   },
@@ -1960,7 +1960,7 @@
     "test": "tests/hive-manager-4110.test.mjs"
   },
   "src/hive-manager/task/lib/session-evidence.mjs": {
-    "digest": "cc37fc370715431c5e630ed4",
+    "digest": "c4e315e88c81cf77f62d9ef2",
     "reason": "Restrict the evidence join to scalar execution IDs. A different delivery session cannot replace the completion receipt. Preserve typed counters, reviewed outcomes and links on their own target. Label contradictory zero-exit memory hints separately.",
     "test": "tests/hive-manager-launch-4433.test.mjs"
   },
@@ -3192,7 +3192,7 @@
     "test": "tests/issue-4461-task-controls.test.mjs"
   },
   "src/lib/cli/tasks/launch-failure.mjs": {
-    "digest": "44e9a39ab41dc734cf3bc18d",
+    "digest": "7f5906bd6a0f89d80d9d3ba9",
     "reason": "Include setup stage and safe error code while withholding private operands. Confirm cleanup before permitting a launch retry. Allow the historical copy stage through the same bounded evidence projection as current preparation stages. Do not surface unrecognized stage text from persisted launch history. Reconstruct only allowlisted Codex wait diagnostics and safe nonnegative timings from manager records and legacy reasons.",
     "test": "tests/issue-4461-history-queue.test.mjs"
   },
@@ -5460,7 +5460,7 @@
     "test": "tests/issue-4461-memory-evidence.test.mjs"
   },
   "src/lib/sessions/monitor/codex-sqlite-cleanup.mjs": {
-    "digest": "9848bb58347775b51c57d971",
+    "digest": "4429dba47f2d7729b9889afb",
     "reason": "The monitor may merge stopped history for resume while retaining the fork. Reinspect the original container after delivery and check for resume writers before final disposal. On unavailable evidence persist the removal marker and retry from the monitor. Attach the original terminal attempt, launch and execution to both the retained and post-removal merge observations.",
     "test": "tests/issue-4461-history-queue.test.mjs"
   },
@@ -5510,7 +5510,7 @@
     "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/monitor/index.mjs": {
-    "digest": "c71b20462ceba331f97e277d",
+    "digest": "0ff649d4edcdb5b4e8b59f11",
     "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification. Completion and stop corrections edit a known task card. A missing receipt cannot advance the delivery latch. Skip tracked launches during legacy reconciliation. Read immutable preservation evidence before offering automatic Docker cleanup. The terminal probe is timestamped before diagnostics, persisted by attempt and correlated with the notification latch. Pass the current log offset to all three diagnostic replays. Only link a confirmed memory comment for its recorded target. Quota checks discard measurements superseded by a new execution or container. An unverified sample cannot authorize a stop by mutable name and produces a retry warning. Delegate bounded filesystem sampling to the monitor filesystem module, passing the live session map and persistence hook to recheck ownership after asynchronous probes. The pre-launch log capture requires known resume bounds even when timestamp-based footer checks are available. Persist the terminal notice and retry uncertain comment effects on retained sessions even while the container remains stopped. Memory policy recovery requires a valid kill count or independent evidence. Retained tasks retry the outstanding range even after a confirmed warning. They never reopen an unfrozen log. Save the matched PR with the bounded terminal receipt before lookup. Only a confirmed interruption spends a restart. Retain the existing blocker notice. Report history finalization separately from terminal detection and notification. Include the observed execution, queue and attempt on launch failure and removal so history can reject ambiguous matches.",
     "test": "tests/startup-4446.test.mjs"
   },
@@ -5520,7 +5520,7 @@
     "test": "tests/issue-2917-docker.test.mjs"
   },
   "src/lib/sessions/monitor/kill-sections.mjs": {
-    "digest": "bc24de39ac7391601bef8ac7",
+    "digest": "5be533fc94fa8ee54e1557eb",
     "reason": "Known infrastructure exits use the last heartbeat or exit time and keep survived OOMs separate. The detection clock is independent of the launcher and any earlier heartbeat. Missing or observational exit times never imply a measured lag. Require verified byte boundaries for direct notice uploads as well as monitor handoffs. Terminal kill notices use the durable lifecycle outbox so the same authored marker can reconcile a lost create response across restarts. Propagate child exit evidence separately from container memory observations so an ordinary failure alone never authorizes recovery.",
     "test": "tests/issue-4461-memory-evidence.test.mjs"
   },

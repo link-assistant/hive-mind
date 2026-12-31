@@ -691,3 +691,43 @@ test('retain an orphaned journal for a newly created database', async t => {
   await assert.rejects(mergeTaskDatabases(task('orphaned')), /orphaned/i);
   await fs.stat(work);
 });
+
+test('exit card precedes history merge and survives replay without duplicate delivery or lost rows', async t => {
+  const { homeDir, sqlite, task } = await fixture(t);
+  const work = await prepareTaskDatabases(task('replay'));
+  execute(work, state, "CREATE TABLE threads(id TEXT PRIMARY KEY); INSERT INTO threads VALUES ('retained')");
+  const reports = [],
+    cards = [];
+  let snapshot;
+  const prepare = async sessionInfo =>
+    prepareCodexForkCompletionCleanup({
+      sessionInfo,
+      homeDir,
+      action: { applies: true, containerName: 'replay' },
+      runner: { inspectDockerContainerState: async () => 'exited', listRunningDockerNames: async () => [] },
+      onFinalizing: async text => {
+        cards.push(text);
+        await assert.rejects(fs.stat(path.join(sqlite, state)), { code: 'ENOENT' });
+      },
+      persist: () => {
+        snapshot = globalThis.structuredClone(sessionInfo);
+      },
+      logEvent: (event, fields) => reports.push({ event, ...fields }),
+    });
+  await prepare({ tool: 'codex', messageId: 17, terminalObservation: { endedAt: '2026-12-31T09:52:13.000Z', exitCode: 1 } });
+  assert.match(cards[0], /code 1.*09:52:13/);
+  assert.equal(reports[0].databases[0].name, state);
+  assert.equal(reports[0].queueMs, reports[0].ticketMs + reports[0].lockWaitMs);
+  await prepare(snapshot);
+  assert.equal(cards.length, 1);
+  assert.equal(reports[1].outcome, 'unchanged');
+  const db = new DatabaseSync(path.join(sqlite, state));
+  t.after(() => db.close());
+  assert.equal(db.prepare('SELECT id FROM threads').get().id, 'retained');
+});
+
+test('unsupported launchers get actionable history guidance before opening storage', async () => {
+  const { checkHistoryPlatform } = await import('../src/codex-state/storage-lock.mjs');
+  assert.throws(() => checkHistoryPlatform('darwin'), { code: 'ENOTSUP', message: /Linux.*flock.*non-symlink/ });
+  checkHistoryPlatform('linux');
+});

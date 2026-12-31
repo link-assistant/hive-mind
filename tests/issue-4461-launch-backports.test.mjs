@@ -9,6 +9,9 @@ import { reconcilePendingLaunch, recordStoppedLaunch } from '../src/hive-manager
 import { mirrorRecords, persistObservations } from '../src/hive-manager/task/lib/store-observations.mjs';
 
 class LockManager {
+  tryAcquire() {
+    return true;
+  }
   acquire() {
     return true;
   }
@@ -88,6 +91,30 @@ test('legacy observations and pending repairs cannot select one of two matching 
   }
   persistObservations(store, [exited], [removed], LockManager, pause);
   assert.deepEqual(store.records, [removed]);
+});
+
+test('a writer racing the observation batch cannot cause a wait, write or foreign unlock', async t => {
+  const { store } = await fixture(t);
+  const exited = { uuid: 'run', status: 'executed' };
+  const removed = { ...exited, containerState: 'removed', containerRemovedObservedAt: finished };
+  store.records = [exited];
+  const calls = [];
+  class Contended {
+    tryAcquire() {
+      calls.push('try');
+      return false;
+    }
+    acquire() {
+      calls.push('wait');
+      return true;
+    }
+    release() {
+      calls.push('release');
+    }
+  }
+  persistObservations(store, [exited], [removed], Contended, { persistPauseReconciliation() {} });
+  assert.deepEqual(calls, ['try']);
+  assert.deepEqual(store.records, [exited]);
 });
 
 test('optional legacy mirror never releases another lock or propagates a release failure', () => {

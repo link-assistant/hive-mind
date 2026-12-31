@@ -30,6 +30,9 @@ apply_once() {
   fi
 }
 apply_once "$patch"
+if [[ $version == 0.48.0 || $version == 1.0.0 || $version == 1.0.4 ]]; then
+  apply_once "${patch%/*}/start-command-observation-lock.patch"
+fi
 if [[ $version == 0.48.0 ]]; then
   apply_once "${patch%.patch}-store.patch"
 elif [[ $version == 1.0.0 || $version == 1.0.4 ]]; then

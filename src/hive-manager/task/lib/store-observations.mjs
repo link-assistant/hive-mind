@@ -73,7 +73,10 @@ export function persistObservations(store, originals, results, LockManager, paus
     const observations = results.filter(result => result.pauseReconciled || (result.containerState === 'removed' && previous.get(result.uuid)?.containerState !== 'removed'));
     if (!observations.length || existsSync(store.lockFilePath)) return;
     const lock = new LockManager(store.lockFilePath);
-    if (!lock.acquire(1)) return;
+    if (!lock.tryAcquire()) {
+      debug('Execution store became busy before observation persistence');
+      return;
+    }
     try {
       const records = store.readLinoRecords();
       const indexed = indexUnique(records);

@@ -79,10 +79,25 @@ try {
       assert.match(queryStatus(store, observations[0].uuid, 'json').output, /removed/);
       assert.equal(writes, 0);
       if (journaled) assert.equal(store.get(observations[0].uuid).containerState, 'removed');
+      else {
+        // Simulate a writer winning after the observation's existence check.
+        const contender = new LockManager(store.lockFilePath);
+        contender.sleep = () => assert.fail('observation lock must never sleep');
+        assert.equal(contender.tryAcquire(), false);
+      }
     } finally {
       busy.release();
     }
-    assert.ok(listExecutions(store, 'json').success);
+    // A millisecond can elapse between entering acquire() and checking its
+    // deadline. The legacy backport must still try the free lock exactly once.
+    const now = Date.now;
+    let tick = now();
+    try {
+      if (!journaled) Date.now = () => ++tick;
+      assert.ok(listExecutions(store, 'json').success);
+    } finally {
+      Date.now = now;
+    }
     // 1.1.0 appends observations without touching executions.lock. The
     // next writer folds them into the canonical execution records.
     assert.equal(writes, journaled ? 0 : 1);

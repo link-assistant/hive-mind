@@ -1,0 +1,26 @@
+--- a/src/lib/store-lock.js
++++ b/src/lib/store-lock.js
+@@ -20,5 +20,9 @@
+   }
+
+-  acquire(timeout = LOCK_TIMEOUT_MS) {
++  tryAcquire() {
++    return this.acquire(0, true);
++  }
++
++  acquire(timeout = LOCK_TIMEOUT_MS, singleAttempt = false) {
+     const started = Date.now();
+     const debug = (message) => {
+@@ -27,5 +31,5 @@
+       }
+     };
+-    while (Date.now() - started < timeout) {
++    while (singleAttempt || Date.now() - started < timeout) {
+       const token = crypto.randomUUID();
+       const temp = `${this.lockFilePath}.${process.pid}.${token}`;
+@@ -74,4 +78,5 @@
+           throw error;
+         }
++        if (singleAttempt) return false;
+         this.sleep(100);
+       } finally {

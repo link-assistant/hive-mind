@@ -476,9 +476,12 @@
     "test": "tests/issue-4271-tool-unification.test.mjs"
   },
   "experiments/issue-4271/start-command-list.mjs": {
-    "digest": "b701535932ccdade8a240e7f",
-    "reason": "Check list and repair behavior with the installed launcher and every supported fallback. Require positive identity before reattachment.",
-    "test": "experiments/issue-4461/start-compat.sh"
+    "digest": "5d7c9edb03f3a4e577fb735d",
+    "reason": "Check list and repair behavior with the installed launcher and every supported fallback. Require positive identity before reattachment. Advance the clock between reads and reject sleeps on lock contention.",
+    "test": "experiments/issue-4461/start-compat.sh",
+    "upstream": "https://github.com/link-foundation/start/issues/300",
+    "affected": "0.48.0, 1.0.0–1.0.2, 1.0.4",
+    "removeWhen": "Remove when all supported releases journal observations without taking the launch lock."
   },
   "experiments/issue-4289/start-command-terminal-evidence.mjs": {
     "digest": "e84ea3043797f6799d8ccbca",
@@ -1839,10 +1842,10 @@
     "test": "tests/hive-manager-storage-4109.test.mjs"
   },
   "src/hive-manager/task/apply-start-command-fixes.sh": {
-    "digest": "ed6a13fe98c4afa4b00d95fe",
+    "digest": "c1b2e605b5d99692477bc1ee",
     "upstream": "https://github.com/link-foundation/start/issues/313",
     "affected": "0.48.0, 1.0.0–1.0.2, 1.0.4, 1.1.0–1.1.2, 1.2.1",
-    "reason": "Only apply the listed backports on recognized launcher versions. Stock 1.2.2 passes the recovered timestamp probe without patching. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry.",
+    "reason": "Only apply the listed backports on recognized launcher versions. Stock 1.2.2 passes the recovered timestamp probe without patching. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. Apply the observation lock change only to pre-journal releases.",
     "test": "experiments/issue-4461/start-compat.sh",
     "removeWhen": "Retire each version when no longer supported or the stock launcher passes ownership, persistence, cleanup and timestamp probes."
   },
@@ -1947,8 +1950,8 @@
     "test": "tests/hive-manager-4110.test.mjs"
   },
   "src/hive-manager/task/lib/store-observations.mjs": {
-    "digest": "16483812de14d292c4fa0201",
-    "reason": "Legacy Start observation saves run once under lock against unique, unchanged rows. Conflicts wait for a fresh query. Mirror errors including lock release and worker initialization remain diagnostic only because .lino is authoritative and syncToLinks can rebuild the projection. Retire when no supported launcher needs this compatibility script.",
+    "digest": "2e5336d667debf799b8fcc0b",
+    "reason": "Legacy Start observation saves run once under lock against unique, unchanged rows. Conflicts wait for a fresh query. Mirror errors including lock release and worker initialization remain diagnostic only because .lino is authoritative and syncToLinks can rebuild the projection. Retire when no supported launcher needs this compatibility script. Attempt a free lock once without a timed wait.",
     "test": "tests/issue-4461-launch-backports.test.mjs"
   },
   "src/hive-manager/task/lib/targets.mjs": {
@@ -2056,6 +2059,14 @@
     "reason": "Propagate verified Docker start time through status and list.",
     "test": "experiments/issue-4271/start-command-list.mjs",
     "removeWhen": "Retire each version when no longer supported or the stock launcher passes ownership, persistence, cleanup and timestamp probes."
+  },
+  "src/hive-manager/task/start-command-observation-lock.patch": {
+    "digest": "7fb0069c9efffc77b4b1a00d",
+    "upstream": "https://github.com/link-foundation/start/issues/300",
+    "affected": "0.48.0, 1.0.0–1.0.2, 1.0.4",
+    "reason": "A one millisecond deadline can skip the first attempt or sleep after contention. Give the legacy observation writer one immediate attempt under the existing ownership checks.",
+    "test": "experiments/issue-4271/start-command-list.mjs",
+    "removeWhen": "Remove when all supported releases journal observations without taking the launch lock."
   },
   "src/hive-models.mjs": {
     "digest": "14f492febdf1ab6fe00b7109",

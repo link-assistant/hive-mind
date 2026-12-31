@@ -133,7 +133,7 @@ export async function verifyBranchOnGitHub({ argv, tempDir, branchName, forkedRe
     // A concealed branch and an absent branch can both return HTTP 404.
     const probe = await $({ cwd: tempDir, mirror: false })`git ls-remote --exit-code --heads origin refs/heads/${branchName}`;
     if (confirmedExit(probe, 2) && !probe.stdout?.toString() && !probe.stderr?.toString()) {
-      const pushed = await $({ cwd: tempDir })`git push origin ${expectedSha}:refs/heads/${branchName}`;
+      const pushed = await $({ cwd: tempDir })`git push origin ${expectedSha}:refs/heads/${branchName} 2>&1`;
       if (!confirmedCommand(pushed)) throw new Error('Explicit branch push unconfirmed');
     }
     await interruptibleDelay(3000);

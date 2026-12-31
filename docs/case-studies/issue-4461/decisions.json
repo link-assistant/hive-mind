@@ -3718,7 +3718,7 @@
   },
   "src/lib/github/pulls/auto-pr-push-sync.mjs": {
     "digest": "95fcefa2f2defb5c6fd3a88a",
-    "reason": "Positive numeric compare counts require complete output. A 404 permits an explicit non-forced push only after Git independently confirms absence. Read back the branch and exact local commit on the selected source before publication.",
+    "reason": "Positive numeric compare counts require complete output. A 404 permits an explicit non-forced push only after Git independently confirms absence. Read back the branch and exact local commit on the selected source before publication. Capture stderr on the explicit branch push and still require remote readback.",
     "test": "tests/issue-4461-auto-pr.test.mjs"
   },
   "src/lib/github/pulls/auto-pr.mjs": {
@@ -3902,10 +3902,25 @@
     "reason": "Require thread identity, resolution state, first comment and complete pagination. Stop on malformed data, GraphQL errors, repeated cursors or the page cap without certifying an empty list.",
     "test": "tests/issue-4461-review-reads.test.mjs"
   },
+  "src/lib/github/solve/auto-continue.mjs": {
+    "digest": "0dd292823968d7ebdd83de89",
+    "reason": "Resume only when issue discovery, branch enumeration and the selected branch lookup finish with readable identity and state. Abort on an ambiguous branch PR lookup. Preserve signal-derived child exit status and the existing usage reset behavior.",
+    "test": "tests/solve-auto-continue-active-pr-4071.test.mjs"
+  },
+  "src/lib/github/solve/auto-ensure.mjs": {
+    "digest": "d3345c970025d0bb3c624ede",
+    "reason": "Finalize sync and restart must succeed before reporting completion. Merge status is optional context and link repair errors warn before the independent merge gate. Disable recursive finalization and retain the configured iteration count.",
+    "test": "tests/solve-auto-continue-active-pr-4071.test.mjs"
+  },
   "src/lib/github/solve/closed-issue.mjs": {
     "digest": "5f92a074b2da7fed8889c1e1",
     "reason": "Closed targets require an explicitly allowed reason. Unknown or disabled reasons hold the merge and preserve the branch. Only a sole closed-issue blocker can produce the dedicated hold status.",
     "test": "tests/issue-4420-closed-issue-auto-merge.test.mjs"
+  },
+  "src/lib/github/solve/ensure-sub-issues.detect.mjs": {
+    "digest": "7c95cfdbc9aad4cc7f4ed01a",
+    "reason": "Reference detection and limit parsing are pure. Keep missing work as a merge blocker and qualify cross-project references, including combined repository issues even when restarts are disabled.",
+    "test": "tests/issue-link-verification-2335.test.mjs"
   },
   "src/lib/github/solve/ensure-sub-issues.mjs": {
     "digest": "719c0f8d98142bade44f8f42",
@@ -3926,6 +3941,21 @@
     "digest": "129397abec6aa9ac3c6f1bbd",
     "reason": "Compare only actionable feedback against the attempt boundary and ignore historical termination notices.",
     "test": "tests/issue-4031-feedback.test.mjs"
+  },
+  "src/lib/github/solve/keep-working.detect.mjs": {
+    "digest": "d260976670265654893190c6",
+    "reason": "Pure deferral detection takes added Markdown and agent summaries as hints. Ignore removed and header lines, distinguish disabled and unlimited flags and preserve the restart limit.",
+    "test": "tests/test-keep-working-until-done-1883.mjs"
+  },
+  "src/lib/github/solve/keep-working.mjs": {
+    "digest": "9420adf33c0ad226d5087d9f",
+    "reason": "Collect all changed file pages with an explicit cap warning, require Markdown patches when additions exist and never claim a clean scan on failed reads. Reject failed sync and unconfirmed tool outcomes. Stop on usage limits and cap consecutive API failures.",
+    "test": "tests/solve-auto-continue-active-pr-4071.test.mjs"
+  },
+  "src/lib/github/solve/preparation.mjs": {
+    "digest": "bd60002d8eaf631fc517602d",
+    "reason": "Reject failed timestamp reads before using the logged current-time fallback, warn on interrupted status, and only offer optional fork links from a completed lookup.",
+    "test": "tests/solve-auto-continue-active-pr-4071.test.mjs"
   },
   "src/lib/github/solve/progress-monitoring.mjs": {
     "digest": "9a4da8d91fa0fbcc20149964",

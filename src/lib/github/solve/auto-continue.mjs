@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { confirmedCommand } from '../../runtime/exec-receipt.mjs';
 import { randomInt } from 'node:crypto';
 import { forkDestination, forkRepositoryName } from '../repositories/repository-names.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
@@ -337,10 +338,10 @@ export const processPRMode = async (isPrUrl, urlNumber, owner, repo, argv) => {
         jsonFields: 'headRefName,body,number,mergeStateStatus,headRepositoryOwner',
       });
 
-      if (prResult.code !== 0 || !prResult.data) {
+      if (!confirmedCommand(prResult) || prResult.data?.number !== Number(prNumber) || !prResult.data.headRefName) {
         await log('Error: Failed to get PR details', { level: 'error' });
 
-        if (prResult.output.includes('Could not resolve to a PullRequest')) {
+        if (prResult.output?.includes('Could not resolve to a PullRequest')) {
           await githubLib.handlePRNotFoundError({
             prNumber,
             owner,
@@ -415,7 +416,7 @@ export const processAutoContinueForIssue = async (argv, isIssueUrl, urlNumber, o
     try {
       // Get current user to determine fork name
       const userResult = await $(QUIET_PROBE)`gh api user --jq .login`;
-      if (userResult.code === 0) {
+      if (confirmedCommand(userResult)) {
         const currentUser = forkDestination(userResult.stdout.toString().trim());
         // Determine fork name based on --prefix-fork-name-with-owner-name option
         const forkRepoName = forkRepositoryName(owner, repo, argv?.prefixForkNameWithOwnerName);
@@ -423,7 +424,7 @@ export const processAutoContinueForIssue = async (argv, isIssueUrl, urlNumber, o
 
         // Check if fork exists
         const forkCheckResult = await quietProbe($)`gh repo view ${forkRepo} --json name 2>/dev/null`;
-        if (forkCheckResult.code === 0) {
+        if (confirmedCommand(forkCheckResult)) {
           await log(`🔍 Fork mode: Checking for existing branches in ${forkRepo}...`);
 
           // List all branches in the fork matching the exact issue branch or a suffixed variant
@@ -432,19 +433,18 @@ export const processAutoContinueForIssue = async (argv, isIssueUrl, urlNumber, o
           // issue - and only the matching ones are reported below.
           const branchListResult = await $(QUIET_PROBE)`gh api --paginate repos/${forkRepo}/branches --jq '.[].name'`;
 
-          if (branchListResult.code === 0) {
-            const allBranches = branchListResult.stdout
-              .toString()
-              .trim()
-              .split('\n')
-              .filter(b => b);
-            existingBranches = allBranches.filter(branch => matchesIssuePattern(branch, issueNumber));
+          if (!confirmedCommand(branchListResult)) throw new Error('Branch listing failed');
+          const allBranches = branchListResult.stdout
+            .toString()
+            .trim()
+            .split('\n')
+            .filter(b => b);
+          existingBranches = allBranches.filter(branch => matchesIssuePattern(branch, issueNumber));
 
-            if (existingBranches.length > 0) {
-              await log(`📋 Found ${existingBranches.length} existing branch(es) in fork for issue #${issueNumber}:`);
-              for (const branch of existingBranches) {
-                await log(`  • ${branch}`);
-              }
+          if (existingBranches.length > 0) {
+            await log(`📋 Found ${existingBranches.length} existing branch(es) in fork for issue #${issueNumber}:`);
+            for (const branch of existingBranches) {
+              await log(`  • ${branch}`);
             }
           }
         }
@@ -460,6 +460,7 @@ export const processAutoContinueForIssue = async (argv, isIssueUrl, urlNumber, o
       await log(`⚠️  Warning: Could not check for existing branches in fork: ${forkBranchError.message}`, {
         level: 'warning',
       });
+      throw new Error('Could not verify existing issue branches', { cause: forkBranchError });
     }
   } else {
     // NOT in fork mode - check for existing branches in the main repository
@@ -470,19 +471,18 @@ export const processAutoContinueForIssue = async (argv, isIssueUrl, urlNumber, o
       // Issue #2135: `mirror: false` - see the fork branch listing above.
       const branchListResult = await $(QUIET_PROBE)`gh api --paginate repos/${owner}/${repo}/branches --jq '.[].name'`;
 
-      if (branchListResult.code === 0) {
-        const allBranches = branchListResult.stdout
-          .toString()
-          .trim()
-          .split('\n')
-          .filter(b => b);
-        existingBranches = allBranches.filter(branch => matchesIssuePattern(branch, issueNumber));
+      if (!confirmedCommand(branchListResult)) throw new Error('Branch listing failed');
+      const allBranches = branchListResult.stdout
+        .toString()
+        .trim()
+        .split('\n')
+        .filter(b => b);
+      existingBranches = allBranches.filter(branch => matchesIssuePattern(branch, issueNumber));
 
-        if (existingBranches.length > 0) {
-          await log(`📋 Found ${existingBranches.length} existing branch(es) in main repo for issue #${issueNumber}:`);
-          for (const branch of existingBranches) {
-            await log(`  • ${branch}`);
-          }
+      if (existingBranches.length > 0) {
+        await log(`📋 Found ${existingBranches.length} existing branch(es) in main repo for issue #${issueNumber}:`);
+        for (const branch of existingBranches) {
+          await log(`  • ${branch}`);
         }
       }
     } catch (mainBranchError) {
@@ -496,6 +496,7 @@ export const processAutoContinueForIssue = async (argv, isIssueUrl, urlNumber, o
       await log(`⚠️  Warning: Could not check for existing branches in main repo: ${mainBranchError.message}`, {
         level: 'warning',
       });
+      throw new Error('Could not verify existing issue branches', { cause: mainBranchError });
     }
   }
 
@@ -509,27 +510,27 @@ export const processAutoContinueForIssue = async (argv, isIssueUrl, urlNumber, o
     // Check if there's a PR for this branch (including merged/closed PRs)
     try {
       const prForBranchResult = await quietProbe($)`gh pr list --repo ${owner}/${repo} --head ${selectedBranch} --state all --json number,state --limit 10`;
-      if (prForBranchResult.code === 0) {
-        const prsForBranch = JSON.parse(prForBranchResult.stdout.toString().trim() || '[]');
-        if (prsForBranch.length > 0) {
-          // A PR may have opened since the initial repository-wide lookup.
-          const openPr = prsForBranch.filter(pr => pr.state === 'OPEN').sort((a, b) => a.number - b.number)[0];
-          if (openPr) {
-            await log(`   Existing open PR found: #${openPr.number}`);
-            return {
-              isContinueMode: true,
-              prNumber: openPr.number,
-              prBranch: selectedBranch,
-              issueNumber,
-            };
-          }
-          // Check if any PR is MERGED or CLOSED
-          const mergedOrClosedPr = prsForBranch.find(pr => pr.state === 'MERGED' || pr.state === 'CLOSED');
-          if (mergedOrClosedPr) {
-            await log(`   Branch ${selectedBranch} has a ${mergedOrClosedPr.state} PR #${mergedOrClosedPr.number} - cannot reuse`);
-            if (!isPrepareOnly(argv)) await log(`   Will create a new branch for issue #${issueNumber}`);
-            return { isContinueMode: false, issueNumber };
-          }
+      if (!confirmedCommand(prForBranchResult)) throw new Error('Could not verify branch pull requests');
+      const prsForBranch = JSON.parse(prForBranchResult.stdout.toString());
+      if (!Array.isArray(prsForBranch) || prsForBranch.some(pr => !Number.isSafeInteger(pr?.number) || pr.number < 1 || !['OPEN', 'CLOSED', 'MERGED'].includes(pr.state))) throw new Error('Invalid branch pull requests');
+      if (prsForBranch.length > 0) {
+        // A PR may have opened since the initial repository-wide lookup.
+        const openPr = prsForBranch.filter(pr => pr.state === 'OPEN').sort((a, b) => a.number - b.number)[0];
+        if (openPr) {
+          await log(`   Existing open PR found: #${openPr.number}`);
+          return {
+            isContinueMode: true,
+            prNumber: openPr.number,
+            prBranch: selectedBranch,
+            issueNumber,
+          };
+        }
+        // Check if any PR is MERGED or CLOSED
+        const mergedOrClosedPr = prsForBranch.find(pr => pr.state === 'MERGED' || pr.state === 'CLOSED');
+        if (mergedOrClosedPr) {
+          await log(`   Branch ${selectedBranch} has a ${mergedOrClosedPr.state} PR #${mergedOrClosedPr.number} - cannot reuse`);
+          if (!isPrepareOnly(argv)) await log(`   Will create a new branch for issue #${issueNumber}`);
+          return { isContinueMode: false, issueNumber };
         }
       }
     } catch (prCheckError) {
@@ -540,10 +541,7 @@ export const processAutoContinueForIssue = async (argv, isIssueUrl, urlNumber, o
         selectedBranch,
         operation: 'search_pr_for_branch',
       });
-      // If we can't check for PR, still continue with the branch
-      await log(`⚠️  Warning: Could not check for existing PR for branch: ${prCheckError.message}`, {
-        level: 'warning',
-      });
+      throw new Error('Could not verify branch pull requests before reuse', { cause: prCheckError });
     }
 
     // No PR exists yet for this branch, but we can still use the branch

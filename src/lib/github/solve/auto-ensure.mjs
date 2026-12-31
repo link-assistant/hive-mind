@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { confirmedCommand } from '../../runtime/exec-receipt.mjs';
 import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
 import { promptText } from '../../prompts/prompt-text.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
@@ -71,9 +72,9 @@ export const runAutoEnsureRequirements = async ({ issueUrl, owner, repo, issueNu
   // Get PR merge state status for the iterations
   let currentMergeStateStatus = null;
   try {
-    const prStateResult = await quietProbe($)`gh api repos/${owner}/${repo}/pulls/${prNumber} --jq '.mergeStateStatus'`;
-    if (prStateResult.code === 0) {
-      currentMergeStateStatus = prStateResult.stdout.toString().trim();
+    const prStateResult = await quietProbe($)`gh pr view ${prNumber} --repo ${owner}/${repo} --json mergeStateStatus --jq .mergeStateStatus`;
+    if (confirmedCommand(prStateResult)) {
+      currentMergeStateStatus = prStateResult.stdout.toString().trim() || null;
     }
   } catch {
     // Ignore errors getting merge state
@@ -92,7 +93,7 @@ export const runAutoEnsureRequirements = async ({ issueUrl, owner, repo, issueNu
 
     // Issue #1572: Sync local branch with remote before each finalize iteration
     const pullResult = await $({ cwd: tempDir })`git pull origin ${branchName} 2>&1`;
-    if (pullResult.code === 0) {
+    if (confirmedCommand(pullResult)) {
       await log(`   Synced local branch ${branchName} from remote`, { verbose: true });
     } else {
       throw new Error(`git pull failed (code ${pullResult.code}): ${commandOutput(pullResult) || 'no output'}`);
@@ -157,6 +158,7 @@ export const runAutoEnsureRequirements = async ({ issueUrl, owner, repo, issueNu
       }
     }
 
+    if (ensureResult?.success !== true || ensureResult.errorDuringExecution || ensureResult.limitReached) throw new Error(`FINALIZE iteration ${ensureIteration} did not complete successfully`);
     await log(`✅ FINALIZE iteration ${ensureIteration}/${finalizeCount} complete`);
     await log('');
   }

@@ -1,3 +1,4 @@
+import { confirmedCommand } from '../../runtime/exec-receipt.mjs';
 import { currentHost, repositoryUrl as hostingRepositoryUrl } from '../../git-hosting/context.mjs';
 /**
  * Pre-execution preparation functionality for solve.mjs
@@ -38,7 +39,7 @@ export async function prepareFeedbackAndTimestamps({ tempDir = null, prNumber, b
     // Get the issue's last update time
     const issueResult = await quietProbe($)`gh api repos/${owner}/${repo}/issues/${issueNumber} --jq .updated_at`;
 
-    if (issueResult.code !== 0) {
+    if (!confirmedCommand(issueResult)) {
       throw new Error(`Failed to get issue details: ${issueResult.stderr?.toString() ? issueResult.stderr.toString() : 'Unknown error'}`);
     }
 
@@ -50,14 +51,13 @@ export async function prepareFeedbackAndTimestamps({ tempDir = null, prNumber, b
     // Issue #2135: `mirror: false`. Only the last comment's timestamp is read
     // from this answer, but the answer itself is every comment body on the
     // issue - tens of kilobytes echoed into the log on every run.
-    const commentsResult = await quietProbe($)`gh api repos/${owner}/${repo}/issues/${issueNumber}/comments --paginate`;
+    const commentsResult = await quietProbe($)`gh api repos/${owner}/${repo}/issues/${issueNumber}/comments --paginate --slurp`;
 
-    if (commentsResult.code !== 0) {
-      await log(`Warning: Failed to get comments: ${commentsResult.stderr?.toString() ? commentsResult.stderr.toString() : 'Unknown error'}`, { level: 'warning' });
-      // Continue anyway, comments are optional
-    }
-
-    const comments = JSON.parse(commentsResult.stdout.toString().trim() || '[]');
+    if (!confirmedCommand(commentsResult)) throw new Error('Could not read comment timestamps');
+    const commentsPages = JSON.parse(commentsResult.stdout.toString());
+    if (!Array.isArray(commentsPages) || !commentsPages.length || !commentsPages.every(Array.isArray)) throw new Error('Incomplete timestamp response');
+    const comments = commentsPages.flat();
+    if (comments.some(row => !Number.isFinite(Date.parse(row?.created_at)))) throw new Error('Invalid timestamp');
     const lastCommentTime = comments.length > 0 ? new Date(comments[comments.length - 1].created_at) : null;
     if (lastCommentTime) {
       await log(formatAligned('💬', 'Last comment:', lastCommentTime.toISOString(), 2));
@@ -68,14 +68,11 @@ export async function prepareFeedbackAndTimestamps({ tempDir = null, prNumber, b
     // Get the most recent pull request's timestamp
     const prsResult = await quietProbe($)`gh pr list --repo ${owner}/${repo} --limit 1 --json createdAt`;
 
-    if (prsResult.code !== 0) {
-      await log(`Warning: Failed to get PRs: ${prsResult.stderr?.toString() ? prsResult.stderr.toString() : 'Unknown error'}`, {
-        level: 'warning',
-      });
-      // Continue anyway, PRs are optional for timestamp calculation
-    }
-
-    const prs = JSON.parse(prsResult.stdout.toString().trim() || '[]');
+    if (!confirmedCommand(prsResult)) throw new Error('Could not read PR timestamps');
+    const prsPages = JSON.parse(prsResult.stdout.toString());
+    if (!Array.isArray(prsPages)) throw new Error('Incomplete timestamp response');
+    const prs = prsPages;
+    if (prs.some(row => !Number.isFinite(Date.parse(row?.createdAt)))) throw new Error('Invalid timestamp');
     const lastPrTime = prs.length > 0 ? new Date(prs[0].createdAt) : null;
     if (lastPrTime) {
       await log(formatAligned('🔀', 'Recent PR:', lastPrTime.toISOString(), 2));
@@ -125,19 +122,18 @@ export async function checkUncommittedChanges({ tempDir, argv, log, $, afterClon
     await log('\n🔍 Checking for uncommitted changes to include as feedback...');
     try {
       const gitStatusResult = await $({ cwd: tempDir })`git status --porcelain 2>&1`;
-      if (gitStatusResult.code === 0) {
-        const statusOutput = gitStatusResult.stdout.toString().trim();
-        if (statusOutput && afterCloneStatus && statusOutput === afterCloneStatus.trim()) {
-          await log('ℹ️  The uncommitted changes are the ones already present right after the clone (see --uncommitted-changes-after-clone); not reported again', { verbose: true });
-        } else if (statusOutput) {
-          await log('📝 Found uncommitted changes - adding to feedback');
+      if (!confirmedCommand(gitStatusResult)) throw new Error('Git status did not complete');
+      const statusOutput = gitStatusResult.stdout.toString().trim();
+      if (statusOutput && afterCloneStatus && statusOutput === afterCloneStatus.trim()) {
+        await log('ℹ️  The uncommitted changes are the ones already present right after the clone (see --uncommitted-changes-after-clone); not reported again', { verbose: true });
+      } else if (statusOutput) {
+        await log('📝 Found uncommitted changes - adding to feedback');
 
-          // Issue #2313: the same restart feedback every other uncommitted-changes path uses.
-          const { buildUncommittedChangesFeedback } = await import('../../git/uncommitted-changes-feedback.mjs');
-          return buildUncommittedChangesFeedback(statusOutput.split('\n'));
-        } else {
-          await log('✅ No uncommitted changes found');
-        }
+        // Issue #2313: the same restart feedback every other uncommitted-changes path uses.
+        const { buildUncommittedChangesFeedback } = await import('../../git/uncommitted-changes-feedback.mjs');
+        return buildUncommittedChangesFeedback(statusOutput.split('\n'));
+      } else {
+        await log('✅ No uncommitted changes found');
       }
     } catch (gitError) {
       const sentryLib = await import('../../telemetry/sentry.mjs');
@@ -160,7 +156,7 @@ export async function checkForkActions({ argv, forkedRepo, branchName, log, form
     try {
       if (currentHost().name !== 'github') {
         const latest = await $({ ...QUIET_PROBE, signal: AbortSignal.timeout(60_000) })`gh run list --repo ${forkedRepo} --branch ${branchName} --limit 1 --json url`;
-        const url = latest.code === 0 && JSON.parse(latest.stdout.toString())[0]?.url;
+        const url = confirmedCommand(latest) && JSON.parse(latest.stdout.toString())[0]?.url;
         if (!url || !url.startsWith(hostingRepositoryUrl(forkedRepo) + '/')) return null;
         await log(formatAligned('📦', 'Fork pipeline detected:', url));
         return url;
@@ -172,7 +168,7 @@ export async function checkForkActions({ argv, forkedRepo, branchName, log, form
       // Check if workflows directory exists in the fork
       const workflowsResult = await quietProbe($)`gh api repos/${forkOwner}/${forkRepo}/contents/.github/workflows --paginate --jq '.[].name' 2>/dev/null`;
 
-      if (workflowsResult.code === 0) {
+      if (confirmedCommand(workflowsResult)) {
         const workflows = workflowsResult.stdout.toString().trim();
         if (workflows) {
           // Workflows exist, construct the actions URL for the branch

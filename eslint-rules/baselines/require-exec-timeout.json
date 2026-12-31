@@ -75,16 +75,12 @@
     "count": 5,
     "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure. Issue #4221: `$(QUIET_PROBE)` calls were invisible to the rule until then and are counted too."
   },
-  "src/lib/github/solve/error-handlers.mjs": {
-    "count": 1,
-    "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure."
-  },
   "src/lib/github/solve/escalate.mjs": {
     "count": 2,
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
   "src/lib/github/solve/execution.mjs": {
-    "count": 6,
+    "count": 5,
     "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure. Issue #4221: `$(QUIET_PROBE)` calls were invisible to the rule until then and are counted too."
   },
   "src/lib/github/solve/feedback.mjs": {
@@ -128,7 +124,7 @@
     "reason": "git/gh work of the per-task solve process; the bot reaches this module only through imports and never runs these calls from a handler."
   },
   "src/lib/github/solve/results.mjs": {
-    "count": 37,
+    "count": 36,
     "reason": "git/gh work of the per-task solve process; this module is not in the Telegram bot's import closure. Issue #4221: `$(QUIET_PROBE)` calls were invisible to the rule until then and are counted too."
   },
   "src/lib/github/solve/watch.mjs": {

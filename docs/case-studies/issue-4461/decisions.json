@@ -3726,6 +3726,11 @@
     "reason": "An initial commit, remote branch, local count and open request on the same target, source, base and SHA gate creation. Uncertain writes reconcile before retry, and an existing PR is not attributed to this run. Optional assignment, issue link diagnostics and temporary file cleanup cannot certify creation.",
     "test": "tests/issue-4461-auto-pr.test.mjs"
   },
+  "src/lib/github/pulls/close-on-failure.mjs": {
+    "digest": "72b80e3a080ecf8a33f5a096",
+    "reason": "Solver failure handling never infers closure from exit status or retries an ambiguous comment. Independently check the requested pull number and CLOSED state, warn separately if the write or state remained uncertain.",
+    "test": "tests/issue-4461-github-state.test.mjs"
+  },
   "src/lib/github/pulls/list-solution-drafts.mjs": {
     "digest": "bb7a88641bb99cc305b7e330",
     "reason": "Batch each repository under its own host. Absent and errored rows remain visibly unavailable and independent hosts continue. Only an observed empty list justifies reporting no PR.",
@@ -3927,6 +3932,11 @@
     "reason": "Report reference presence without claiming that the issue has closed.",
     "test": "tests/issue-4461-merge.test.mjs"
   },
+  "src/lib/github/solve/error-handlers.mjs": {
+    "digest": "eb056fde4a105dabf0fec099",
+    "reason": "Failure handling preserves draft restoration, critical error commits and log attachment before optional closure. Warn on failed preservation even in quiet mode. The shared closer verifies state without replaying comments.",
+    "test": "tests/issue-4461-github-state.test.mjs"
+  },
   "src/lib/github/solve/escalate.mjs": {
     "digest": "883d0146279d6cb665f2b13d",
     "reason": "Separate escalation policy from side-effecting solve imports so that bot option resolution stays nonblocking.",
@@ -3936,6 +3946,11 @@
     "digest": "6672ec72ef354fadb39e1e2f",
     "reason": "Separate escalation policy from side-effecting solve imports so that bot option resolution stays nonblocking.",
     "test": "tests/bot-import-closure-3206.test.mjs"
+  },
+  "src/lib/github/solve/execution.mjs": {
+    "digest": "fd023920bcb59104a00a2ea7",
+    "reason": "The legacy solve entry point throws before execution. Its exported cleanup retains work when evidence is pending and its optional failure closure uses a fresh state check before reporting success.",
+    "test": "tests/issue-4461-github-state.test.mjs"
   },
   "src/lib/github/solve/feedback.mjs": {
     "digest": "129397abec6aa9ac3c6f1bbd",
@@ -3968,8 +3983,8 @@
     "test": "tests/issue-4461-agent-work.test.mjs"
   },
   "src/lib/github/solve/results.mjs": {
-    "digest": "e2373d333340f1a10cad5d25",
-    "reason": "Require confirmed absence through the final page before auto attachment. Retain uncertain outcomes on failed reads or lost receipts. Require a resolved login and complete issue pages before attributing a reply, excluding tracked IDs and automation. Unknown authorship stays inconclusive and cannot authorize an upload. The solve verifier reads the explicit PR by number, checks host, project, branch and state, and requires a single recent match plus source readback when discovering by branch. Empty or truncated output, incomplete timestamps and contradictory identities stop selection before editing, transitioning or uploading. Only read commands use transient retries. Preserve the EOF class without publishing raw stderr.",
+    "digest": "88fa896815b7415bc3647bc2",
+    "reason": "Require confirmed absence through the final page before auto attachment. Retain uncertain outcomes on failed reads or lost receipts. Require a resolved login and complete issue pages before attributing a reply, excluding tracked IDs and automation. Unknown authorship stays inconclusive and cannot authorize an upload. The solve verifier reads the explicit PR by number, checks host, project, branch and state, and requires a single recent match plus source readback when discovering by branch. Empty or truncated output, incomplete timestamps and contradictory identities stop selection before editing, transitioning or uploading. Only read commands use transient retries. Preserve the EOF class without publishing raw stderr. Optional failure closure delegates to a single bounded attempt with readback.",
     "test": "tests/issue-4461-result-target.test.mjs"
   },
   "src/lib/github/solve/session-comments.mjs": {

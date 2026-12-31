@@ -6,13 +6,12 @@
 import { RepositorySetupError } from '../../runtime/errors/repository-setup-failure.mjs';
 import { safeExit } from '../../runtime/exit-handler.mjs';
 
-import { wrapDollarWithGhRetry as _wrapDollarWithGhRetry } from '../rate-limit.mjs'; // rate-limit marker (#1726): gh API calls flow through $ wrapped by caller
 // Import Sentry integration
 import { reportError } from '../../telemetry/sentry.mjs';
 
 // Import GitHub error reporter
 import { handleErrorWithIssueCreation } from '../error-reporter.mjs';
-import { sanitizeForPublication } from '../../logging/sanitize/token-sanitization.mjs';
+import { closeOnFailure } from '../pulls/close-on-failure.mjs';
 import { EXIT_CODE_ROUTER_AUTH_VIOLATION, formatRouterAuthViolation } from '../../router/auth-guard.mjs';
 import { emptyRepositoryFailure } from '../../cli/tasks/failure-signature.mjs';
 import { isPrepareOnly } from '../../formal-ai/index.mjs';
@@ -43,7 +42,7 @@ export const handleFailure = async options => {
       const { ensurePullRequestStaysDraftAfterFailure } = await import('../pulls/pr-draft-state.mjs');
       await ensurePullRequestStaysDraftAfterFailure({ owner: global.owner || owner, repo: global.repo || repo, prNumber: failurePrNumber, $, log, reason: `${errorType || 'execution'} error` });
     } catch (draftError) {
-      await log(`  ⚠️  Could not restore draft state after failure: ${draftError.message}`, { verbose: true });
+      await log(`  ⚠️  Could not restore draft state after failure (${draftError?.code || 'unconfirmed'})`, { level: 'warning' });
     }
   }
 
@@ -66,7 +65,7 @@ export const handleFailure = async options => {
       global.failurePreservationNote = preservationNote(preserved);
     }
   } catch (preserveError) {
-    await log(`  ⚠️  Could not auto-commit changes before failure exit: ${preserveError.message}`, { verbose: true });
+    await log(`  ⚠️  Could not auto-commit changes before failure exit (${preserveError?.code || 'unconfirmed'})`, { level: 'warning' });
   }
 
   // Offer to create GitHub issue for the error
@@ -143,24 +142,7 @@ export const handleFailure = async options => {
   // Issue #2492: the close comment no longer says "Logs have been attached" -
   // that was posted even without --attach-logs or after a failed upload.
   if (argv.autoClosePullRequestOnFail && global.createdPR && global.createdPR.number) {
-    await log('\n🔒 Auto-closing pull request due to failure...');
-    try {
-      const closeMessage = await sanitizeForPublication(errorType === 'uncaughtException' ? 'Auto-closed due to uncaught exception.' : errorType === 'unhandledRejection' ? 'Auto-closed due to unhandled rejection.' : 'Auto-closed due to execution failure.');
-
-      const result = await $`gh pr close ${global.createdPR.number} --repo ${global.owner || owner}/${global.repo || repo} --comment ${closeMessage}`;
-      if (result.exitCode === 0) {
-        await log('✅ Pull request closed successfully');
-      }
-    } catch (closeError) {
-      reportError(closeError, {
-        context: 'close_pr_on_failure',
-        prNumber: global.createdPR?.number,
-        owner,
-        repo,
-        operation: 'close_pull_request',
-      });
-      await log(`⚠️  Could not close pull request: ${closeError.message}`, { level: 'warning' });
-    }
+    await closeOnFailure({ $, owner: global.owner || owner, repo: global.repo || repo, errorType, prNumber: global.createdPR.number, log });
   }
 };
 

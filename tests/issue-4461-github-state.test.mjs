@@ -32,3 +32,38 @@ test('repository and branch mismatches remain nonterminal and keep auto-merge bl
     ['repository_unverified', 'branch_unverified']
   );
 });
+test('failure closure requires matching readback and never replays a write with a lost response', async () => {
+  const { closeOnFailure } = await import('../src/lib/github/pulls/close-on-failure.mjs');
+  const closed = ok({ number: 7, state: 'CLOSED' });
+  for (const [write, read, verified, warning] of [
+    [{ code: 0 }, closed, true, false],
+    [{ code: 0 }, ok({ number: 7, state: 'OPEN' }), false, true],
+    [{ code: 0 }, ok({ number: 9, state: 'CLOSED' }), false, true],
+    [{ code: 0 }, { ...closed, signal: 'SIGTERM' }, false, true],
+    [{ code: 0 }, ok({ number: 7, state: 'MERGED' }), false, true],
+    [new Error('private details'), closed, true, true],
+    [{ code: 1 }, new Error('private details'), false, true],
+  ]) {
+    const calls = [],
+      messages = [];
+    const $ =
+      ({ signal }) =>
+      async (strings, ...values) => {
+        assert.ok(signal);
+        const command = String.raw(strings, ...values);
+        calls.push(command);
+        const response = command.includes('pr close') ? write : read;
+        if (response instanceof Error) throw response;
+        return response;
+      };
+    assert.equal(await closeOnFailure({ ...args, $, log: (message, options) => messages.push({ message, ...options }) }), verified);
+    assert.equal(calls.length, 2);
+    assert.match(calls[0], /^gh pr close 7 --repo o\/r --comment Auto-closed/);
+    assert.match(calls[1], /^gh pr view 7 --repo o\/r /);
+    assert.equal(
+      messages.some(m => m.level === 'warning'),
+      warning
+    );
+    assert.doesNotMatch(JSON.stringify(messages), /private details/);
+  }
+});

@@ -232,14 +232,16 @@ export async function probeRegistryWrite({ registry, repository, username, secre
     case 200:
     case 201:
     case 202: {
-      const unconfirmed = { state: 'unknown', detail: `${registry}/${repository} accepted an upload session but cleanup is unconfirmed. Check for an unfinished registry upload.` };
+      const unconfirmed = reason => ({ state: 'unknown', detail: `${registry}/${repository} accepted an upload session but cleanup is unconfirmed (${reason}). Check for an unfinished registry upload.` });
       // Only the selected registry and this repository's upload session may
       // receive the scoped token. Do not follow a cleanup redirect.
       const path = `/v2/${repository}/blobs/uploads/`;
+      // Never include a signed Location, token or response body in CI.
+      if (!upload.location) return unconfirmed('missing upload location');
       const location = globalThis.URL.parse(upload.location, endpoints.api + path);
-      if (!location || location.origin !== endpoints.api || location.username || location.password || !location.pathname.startsWith(path) || !/^[a-zA-Z0-9._-]+$/.test(location.pathname.slice(path.length))) return unconfirmed;
+      if (!location || location.origin !== endpoints.api || location.username || location.password || !location.pathname.startsWith(path) || !/^[a-zA-Z0-9._-]+$/.test(location.pathname.slice(path.length))) return unconfirmed('unexpected upload location');
       const cleanup = await request({ url: location.href, method: 'DELETE', headers: { Authorization: `Bearer ${token}` }, fetchImpl, timeoutMs });
-      if (cleanup.status !== 204) return unconfirmed;
+      if (cleanup.status !== 204) return unconfirmed(cleanup.status ? `DELETE HTTP ${cleanup.status}` : 'DELETE transport failure');
       return { state: 'ok', detail: `${registry}/${repository} accepted and released a blob upload session (HTTP ${upload.status})` };
     }
     case 401:

@@ -375,6 +375,8 @@ it('a registry upload session requires a verified cancellation before claiming r
     const result = await probeRegistryWrite({ registry: 'docker.io', repository: 'konard/hive-mind', username: 'fixture', secret: 'canary', fetchImpl });
     assert.equal(result.state, 'unknown');
     assert.match(result.detail, /cleanup/);
+    assert.match(result.detail, location === path ? /HTTP 403/ : location ? /unexpected upload location/ : /missing upload location/);
+    assert.doesNotMatch(result.detail, /other.example|session\b.*push-token|canary|blobs\/uploads/);
     assert.equal(fetchImpl.calls.length, location === path ? 3 : 2);
   }
 });

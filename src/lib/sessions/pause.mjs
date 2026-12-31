@@ -196,7 +196,7 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
         const previous = info.stopPending;
         const escalate = options.force && !previous?.force;
         if (direct && info.stopDeliveredAt && !previous) return { success: true, delivered: true, backend: 'docker', stage: 'dispatch' };
-        const intent = { requestedBy: options.requestedBy || null, force: Boolean(options.force), timeoutSeconds: options.timeoutSeconds, executionUuid: options.executionUuid || info.executionUuid, container: options.container || container, containerId: options.containerId || info.observedContainerId, stopAttempts: options.stopAttempts || 0, ...(direct && options.dispatchedAt && { dispatchedAt: options.dispatchedAt }), ...(direct && options.startedAt && { startedAt: options.startedAt }) };
+        const intent = { resumeCount: info.stopResumeCount ?? options.resumeCount ?? 0, requestedBy: options.requestedBy || null, force: Boolean(options.force), timeoutSeconds: options.timeoutSeconds, executionUuid: options.executionUuid || info.executionUuid, container: options.container || container, containerId: options.containerId || info.observedContainerId, stopAttempts: options.stopAttempts || 0, ...(direct && options.dispatchedAt && { dispatchedAt: options.dispatchedAt }), ...(direct && options.startedAt && { startedAt: options.startedAt }) };
         if (direct && previous) {
           Object.assign(intent, previous);
           intent.executionUuid ||= info.executionUuid;
@@ -356,6 +356,7 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
     const next = result.containerName || result.sessionId || sessionName;
     const updated = { ...info, args, sessionId: next, executionUuid: result.executionUuid || info.executionUuid, startTime: new Date(), rootSessionName: info.rootSessionName || sessionName, rootStartTime: info.rootStartTime || info.startTime };
     for (const key of [...COMPLETION_STATE_FIELDS, 'observedContainerId', 'adoptedDocker', 'retainedForResume', 'stopOutcome', 'explicitResumePending', 'stopPending', 'stopDeliveredAt', 'pausedTaskExited', 'stopRequestedByUser', 'stopRequestedBy', 'lastKnownStatus', 'lastKnownExitCode', 'oomEventObservedAt', 'containerResourceLimitExceeded', 'dockerBackendGoneFirstSeenAt', 'containerFilesystemLastBytes', 'containerFilesystemLastObservedAt', 'pauseCardState', 'pauseState', 'pauseRequestedBy', 'killRecoverySessionId', 'killRecoveryContainerName', 'recoveryWait', 'recoveryLifecycle', 'worker', 'launchGate', 'launchPending', 'launchedAt', 'containerSeenAt', 'statusQueryErrorCount']) delete updated[key];
+    updated.stopResumeCount = Math.max(info.stopResumeCount || 0, info.explicitResumePending?.resumeCount || 0) + 1;
     updated.dockerContainerName = next;
     updated.containerName = next;
     updated.containerFilesystemInheritedBytes = result.containerFilesystemInheritedBytes ?? info.containerFilesystemInheritedBytes;

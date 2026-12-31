@@ -265,6 +265,15 @@ test('a second force stop survives acknowledgement of a slower graceful stop', a
   await createStopWatch(options)();
   assert.deepEqual(calls, [false, true]);
   assert.equal(await pendingLaunchStop(id(0)), null);
+  options.sessions.get(id(0)).stopResumeCount = 1;
+  const identity = { executionUuid: id(1), container: id(0) };
+  await requestLaunchStop(id(0), true, 0, { ...identity, resumeCount: 0 });
+  await createStopWatch(options)();
+  assert.equal(await pendingLaunchStop(id(0)), null);
+  assert.deepEqual(calls, [false, true]);
+  await requestLaunchStop(id(0), true, 0, { ...identity, resumeCount: 1 });
+  await createStopWatch(options)();
+  assert.deepEqual(calls, [false, true, true]);
   // Old files are still accepted, but malformed values cannot request a kill.
   const path = join(dir, 'stop-' + id(0) + '.json');
   await writeFile(path, JSON.stringify({ force: false, timeoutSeconds: 2 }));

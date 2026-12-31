@@ -16,12 +16,18 @@ export async function coordinatedDockerStop(intent, options) {
   const file = uuid + '.json';
   const started = globalThis.performance.now();
   const deliver = async () => {
-    const previous = await readRecord(join(directory, file)).catch(error => {
+    let previous = await readRecord(join(directory, file)).catch(error => {
       if (error.code !== 'ENOENT') throw error;
       return null;
     });
+    const resumeCount = intent.resumeCount ?? 0;
+    const recorded = previous?.resumeCount ?? 0;
+    if (!Number.isSafeInteger(resumeCount) || !Number.isSafeInteger(recorded) || recorded < 0 || resumeCount < recorded || (previous && previous.executionUuid !== uuid)) throw new Error('Invalid or stale Docker attempt');
+    // Explicit resume retains the UUID and may even reuse the container.
+    // A newer attempt must not inherit a receipt or authorization for force.
+    if (resumeCount > recorded) previous = null;
     if (previous !== null) {
-      if (!previous || previous.executionUuid !== uuid || previous.container !== intent.container || (intent.containerId && previous.containerId && intent.containerId !== previous.containerId) || (intent.startedAt && previous.startedAt && intent.startedAt !== previous.startedAt)) throw new Error('Stop receipt belongs to a different container or attempt');
+      if (!previous || previous.container !== intent.container || (intent.containerId && previous.containerId && intent.containerId !== previous.containerId) || (intent.startedAt && previous.startedAt && intent.startedAt !== previous.startedAt)) throw new Error('Stop receipt belongs to a different container or attempt');
       intent.containerId ||= previous.containerId;
       intent.startedAt ||= previous.startedAt;
       if (!intent.force || previous.force) {
@@ -33,7 +39,7 @@ export async function coordinatedDockerStop(intent, options) {
     }
     const persist = async () => {
       const { executionUuid, container, containerId, startedAt, force, stopAttempts, dispatchedAt } = intent;
-      await writeEvidence(directory, file, { executionUuid, container, containerId, startedAt, force, stopAttempts, dispatchedAt });
+      await writeEvidence(directory, file, { resumeCount, executionUuid, container, containerId, startedAt, force, stopAttempts, dispatchedAt });
     };
     if (!previous) await persist();
     const coordination = Math.ceil(globalThis.performance.now() - started);
@@ -60,7 +66,7 @@ export async function coordinatedDockerStop(intent, options) {
 
 export async function stopByIdentity(status, { force = false, timeoutSeconds, signal, sessionId } = {}) {
   const { uuid: executionUuid, sessionName: container } = status;
-  const intent = { executionUuid, container, containerId: status.processIds?.containerId || status.options?.containerId, stopAttempts: 0, force, timeoutSeconds };
+  const intent = { resumeCount: status.resumeCount ?? status.options?.resumeCount ?? 0, executionUuid, container, containerId: status.processIds?.containerId || status.options?.containerId, stopAttempts: 0, force, timeoutSeconds };
   if (!taskUuidPattern.test(executionUuid || '') || !container) throw new Error('Missing Docker execution identity');
   await requestLaunchStop(sessionId || container, force, timeoutSeconds, intent);
   return coordinatedDockerStop(intent, { current: () => true, signal });

@@ -341,7 +341,7 @@
     "test": "tests/orchestrator.test.mjs"
   },
   "experiments/issue-2530-pause-resume.mjs": {
-    "digest": "a26ed2bc925dfe5bb4525fda",
+    "digest": "02cb6126e560398036a72ae6",
     "reason": "A stale target cannot satisfy pause or resume. Verify the observed process transition in the Docker task job. The disposable paused worker must prove the TERM grace, retained workspace and verified exit.",
     "test": "tests/issue-2530-pause-resume.test.mjs"
   },
@@ -1995,8 +1995,8 @@
     "test": "tests/issue-4461-launch-backports.test.mjs"
   },
   "src/hive-manager/task/lib/targets.mjs": {
-    "digest": "307aff32be10637300081e21",
-    "reason": "Read the bot snapshot strictly before target resolution. Only join live sessions by unique identity and keep routing fields private. Duplicate execution claims and conflicting name bindings block action. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061.",
+    "digest": "954f1d3c4a8c128968d060a8",
+    "reason": "Read the bot snapshot strictly before target resolution. Only join live sessions by unique identity and keep routing fields private. Duplicate execution claims and conflicting name bindings block action. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. Keep signal authorization and dispatch receipts scoped to the requested resume attempt.",
     "test": "tests/issue-4466-stop.test.mjs"
   },
   "src/hive-manager/task/lib/watchers.mjs": {
@@ -3382,8 +3382,8 @@
     "test": "tests/issue-4461-history-queue.test.mjs"
   },
   "src/lib/docker/isolation/stop-intent.mjs": {
-    "digest": "6fb5c96d5e1457486976b6ed",
-    "reason": "Verify execution identity and replay the same durable stop intent across Docker controllers.",
+    "digest": "ceca2e99469d07a8eca7c6f1",
+    "reason": "Verify execution identity and replay the same durable stop intent across Docker controllers. Keep signal authorization and dispatch receipts scoped to the requested resume attempt.",
     "test": "tests/issue-4466-stop.test.mjs"
   },
   "src/lib/docker/isolation/stop.mjs": {
@@ -5595,8 +5595,8 @@
     "test": "tests/issue-4461-docker.test.mjs"
   },
   "src/lib/sessions/monitor/stop-watch.mjs": {
-    "digest": "1d54fa31568b96642a6ffc3a",
-    "reason": "Reconcile persisted stop requests after restart and protect a replacement from an old stop acknowledgement. Allow monitor completion checks to run when the bounded helper retry budget is exhausted. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061.",
+    "digest": "607e3e0642554a12d949ffdf",
+    "reason": "Reconcile persisted stop requests after restart and protect a replacement from an old stop acknowledgement. Allow monitor completion checks to run when the bounded helper retry budget is exhausted. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. Keep signal authorization and dispatch receipts scoped to the requested resume attempt.",
     "test": "tests/issue-4466-stop.test.mjs"
   },
   "src/lib/sessions/monitor/unobserved-exit.mjs": {
@@ -5605,8 +5605,8 @@
     "test": "tests/unobserved-docker-exit-2303.test.mjs"
   },
   "src/lib/sessions/pause.mjs": {
-    "digest": "4de3bc8f15d4d39a3d74feae",
-    "reason": "Surface persistence failure during launch as a sanitized restart warning. Keep pending intent distinct from stop delivery. Persist stop intent and attempt count before signalling. Reconcile execution, session and available container identity after a helper interruption. One retry only against the original live target, with observed exit separate from delivered stop. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061.",
+    "digest": "6d3754305ef8905aa8633d1e",
+    "reason": "Surface persistence failure during launch as a sanitized restart warning. Keep pending intent distinct from stop delivery. Persist stop intent and attempt count before signalling. Reconcile execution, session and available container identity after a helper interruption. One retry only against the original live target, with observed exit separate from delivered stop. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. Keep signal authorization and dispatch receipts scoped to the requested resume attempt.",
     "test": "tests/issue-4466-stop.test.mjs"
   },
   "src/lib/sessions/progress.mjs": {
@@ -5660,13 +5660,13 @@
     "test": "tests/issue-4452-merge.test.mjs"
   },
   "src/lib/sessions/stop-request.mjs": {
-    "digest": "5bd79f6944691ca7e03005e9",
-    "reason": "Commit a validated stop atomically and acknowledge only the claimed delivery. Interrupted requests must remain visible to the manager and recoverable by the bot. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061.",
+    "digest": "2e663a97a04f6073b45e1652",
+    "reason": "Commit a validated stop atomically and acknowledge only the claimed delivery. Interrupted requests must remain visible to the manager and recoverable by the bot. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. Keep signal authorization and dispatch receipts scoped to the requested resume attempt.",
     "test": "tests/issue-4466-stop.test.mjs"
   },
   "src/lib/sessions/store.mjs": {
-    "digest": "8871b07fb3c517de2b7102d3",
-    "reason": "Report malformed records and join late cleanup by session and execution. Treat unreadable or incompatible snapshots as uncertain, preserve corrupt bytes before recovery and confirm removal before completion (session-store-async-3278). The snapshot preserves terminal probe timing through restarts. A new launch cannot inherit the earlier observation. Persist the terminal receipt with its attempt identity and sanitized body digest. The reloaded state suppresses a duplicate write and a different launch can post independently. Retain queue and attempt identity on removal. A reused name or a cleanup exit cannot prove an attempt outcome without one matching snapshot. Record unsuccessful audit appends separately from session snapshots, with the operation phase, allowlisted filesystem code and unknown effect. Warn on exit without exposing private log data or replaying partial writes. See tests/issue-4461-audit-writes.test.mjs. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061.",
+    "digest": "47994a9f2418500540c0913f",
+    "reason": "Report malformed records and join late cleanup by session and execution. Treat unreadable or incompatible snapshots as uncertain, preserve corrupt bytes before recovery and confirm removal before completion (session-store-async-3278). The snapshot preserves terminal probe timing through restarts. A new launch cannot inherit the earlier observation. Persist the terminal receipt with its attempt identity and sanitized body digest. The reloaded state suppresses a duplicate write and a different launch can post independently. Retain queue and attempt identity on removal. A reused name or a cleanup exit cannot prove an attempt outcome without one matching snapshot. Record unsuccessful audit appends separately from session snapshots, with the operation phase, allowlisted filesystem code and unknown effect. Warn on exit without exposing private log data or replaying partial writes. See tests/issue-4461-audit-writes.test.mjs. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. Keep signal authorization and dispatch receipts scoped to the requested resume attempt.",
     "test": "tests/issue-4466-stop.test.mjs"
   },
   "src/lib/sessions/survivors.mjs": {

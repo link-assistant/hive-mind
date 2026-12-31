@@ -97,6 +97,10 @@ try {
   const limits = JSON.parse(await docker(['inspect', '--format', '{{json .HostConfig}}', next]));
   assert.equal(limits.Memory, 64 * 1024 * 1024);
   assert.equal(limits.NanoCpus, 200000000);
+  const again = checked(await controls.stopTrackedDockerSession(next, { requestedBy: 'ci', force: true }));
+  assert.ok(again.exited && again.delivered, JSON.stringify(again));
+  assert.equal(await docker(['inspect', '--format', '{{.State.ExitCode}}', next]), '137');
+  console.log('Explicit force on the resumed attempt verified.');
   console.log('Stop while frozen, cleanup beyond 10 seconds, retained filesystem resume, and CPU/RAM limits verified.');
 } finally {
   for (const container of containers) await docker(['rm', '-f', container]).catch(() => {});

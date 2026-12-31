@@ -120,6 +120,7 @@ const PERSISTABLE_FIELDS = [
   'recoveryLifecycle',
   'recoveryNotices',
   'terminalNotice',
+  'stopResumeCount',
   'stopPending',
   'stopDeliveredAt',
   'pausedTaskExited',

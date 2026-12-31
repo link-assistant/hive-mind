@@ -139,4 +139,15 @@ test('concurrent Docker controllers share one dispatch receipt and reject a repl
   const stale = await go();
   assert.equal(stale.state, 'unknown');
   assert.equal(f.calls.filter(s => s.startsWith('kill')).length, 1);
+
+  // docker start can retain both the execution UUID and the container ID.
+  f.control.id = id;
+  f.control.started = 'resumed';
+  const second = await coordinatedDockerStop({ ...f.intent, resumeCount: 1 }, f.options);
+  assert.ok(second.exited && second.delivered, JSON.stringify(second));
+  assert.equal(f.calls.filter(s => s.startsWith('kill')).length, 2);
+  const delayed = await coordinatedDockerStop({ ...f.intent, force: true }, f.options);
+  assert.equal(delayed.state, 'unknown');
+  assert.ok(!delayed.delivered);
+  assert.equal(f.calls.filter(s => s.startsWith('kill')).length, 2);
 });

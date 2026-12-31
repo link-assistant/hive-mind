@@ -44,6 +44,7 @@ export async function trackedRecords({ report = false } = {}) {
     Object.defineProperty(task, 'stopRequester', { value: info.requesterUserId });
     // For matching only. Keep private routing data out of serialized reports.
     if (report) onTracked({ ...info, executionUuid: task.uuid }, sessionName);
+    if (info.stopResumeCount !== undefined) task.resumeCount ??= info.stopResumeCount;
     task.sessionName ??= sessionName;
     task.launchPending = Boolean(info.launchPending && !info.executionUuid);
     task.stopPending = Boolean(info.stopPending || (await pendingLaunchStop(id)));

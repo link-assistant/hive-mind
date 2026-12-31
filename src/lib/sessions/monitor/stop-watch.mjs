@@ -14,6 +14,11 @@ export function createStopWatch({ sessions, getRunner, stop, check, busy, onErro
       const session = info.sessionId || name;
       const request = await claimLaunchStop(session);
       if (signal?.aborted || sessions.get(name) !== info) return;
+      if (request && (request.resumeCount ?? 0) < (info.stopResumeCount ?? 0)) {
+        // The bot adopted an explicit resume before this old request arrived.
+        await clearLaunchStop(session);
+        return;
+      }
       const intent = request?.force ? { ...info.stopPending, ...request } : info.stopPending || request;
       const container = info.dockerContainerName || session;
       if (request?.executionUuid && info.executionUuid !== request.executionUuid) return;

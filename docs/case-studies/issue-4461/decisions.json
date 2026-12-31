@@ -1174,8 +1174,8 @@
     "test": "tests/issue-4461-ci-gates.test.mjs"
   },
   "scripts/test-docker-task-pause.sh": {
-    "digest": "6a6bc8bc675d479d1ed34c78",
-    "reason": "Check installed launcher compatibility during the Docker pause exercise and propagate probe failure. Run the published watcher plan and negative receipt controls against the installed pin and each supported backport before Docker scenarios. Render dependency notices with the pinned Bun GFM implementation. Structural assertion failures stop the job.",
+    "digest": "74fcd72b94d9874702c77f70",
+    "reason": "Check installed launcher compatibility during the Docker pause exercise and propagate probe failure. Run the published watcher plan and negative receipt controls against the installed pin and each supported backport before Docker scenarios. Render dependency notices with the pinned Bun GFM implementation. Structural assertion failures stop the job. Require real Bun installation with the image pin and fail on missing tooling, shared cache bytes, changed commands or an executed agent fixture in tests/issue-3785-bun-native-install.test.mjs.",
     "test": "tests/issue-4461-merge.test.mjs"
   },
   "scripts/test-global-commands.sh": {

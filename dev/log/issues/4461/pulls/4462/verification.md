@@ -789,3 +789,11 @@ The [registry preflight](https://github.com/link-assistant/hive-mind/actions/run
 ### Release URL assertions on 1fb26ec24
 
 [CodeQL](https://github.com/link-assistant/hive-mind/actions/runs/52888049902/job/163733078361) rejected the URL substring check at tests/issue-4461-workspace.test.mjs line 181. The downloaded log shows the finding and failure at 7205–7207. A different endpoint containing the expected URL in a parameter could pass that assertion. Preserve argument boundaries in the mock and compare the complete release URL and the asset request including its header. All seven workspace checks passed locally. The previous source run on 3a903b978 was cancelled at line 61763 after the push.
+
+### Source suite skips on 57c4c1977
+
+The [selected suite](https://github.com/link-assistant/hive-mind/actions/runs/52888948258/job/163738131543) reached 1,141 files. At line 29042 the optional Link CLI case skipped after passing at line 627 with the required pin. The Bun skip at line 6868 hid a regression. With Bun 1.5.0 on PATH, running tests/issue-3785-bun-native-install.test.mjs failed with MODULE_NOT_FOUND. Removing patched native activation in 89fc768ef had removed the probe it invoked.
+
+Exercise the current production source installer and each image's global install arguments against disposable local archives. Verify single-link payloads and metadata, both Hive commands and unchanged stock command bytes without launching the agent. The Docker task step already installs the pinned Bun, so require the same case there. All 38 focused checks passed on Linux with no skips. [All three image builds](https://github.com/link-assistant/hive-mind/actions/runs/52888942278) also verified opam 2.6.1 on 57c4c1977 at job log lines 2762 (standard), 2756 (Coolify) and 2827 (DinD).
+
+The two source cases interrupted on 1fb26ec24 were cancelled after the next push, lines 49748 and 50267 of the [combined log](https://github.com/link-assistant/hive-mind/actions/runs/52888050012). Both jobs passed on 57c4c1977. Its [registry preflight](https://github.com/link-assistant/hive-mind/actions/runs/52888948258/job/163736872228) still warned about the two Docker Hub cleanup denials at 277–278.

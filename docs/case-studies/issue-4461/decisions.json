@@ -1617,9 +1617,9 @@
     "test": "tests/hive-manager-archive-4108.test.mjs"
   },
   "src/hive-manager/audit-config.mjs": {
-    "digest": "f3d2fddec0c43470886fb7d7",
-    "reason": "A version lookup or staged Codex verification failure cannot substitute an empty or mismatched manifest. Warn with sanitized detail and let requireClean validate the installed baseline. Quarantine is opt-in and failed verification exits nonzero.",
-    "test": "tests/issue-3785-stock-skills.test.mjs"
+    "digest": "a06f2da09a6069da7d2821a5",
+    "reason": "A version lookup or staged Codex verification failure cannot substitute an empty or mismatched manifest. Warn with sanitized detail and let requireClean validate the installed baseline. Quarantine is opt-in and failed verification exits nonzero. After a refused global audit, independent read-only tool checks explain the refusal with safe diagnostics. They never authorize repairs or admission.",
+    "test": "tests/issue-4461-preflight.test.mjs"
   },
   "src/hive-manager/auto-fix/index.mjs": {
     "digest": "be58ad7da78c4118dbf727c3",

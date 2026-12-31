@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { runAgentConfigAudit } from '../lib/agents/config/audit.mjs';
+import { AUDITABLE_TOOLS, runAgentConfigAudit } from '../lib/agents/config/audit.mjs';
 import { probePublishedCodex } from '../lib/agents/cli/agentic-cli-install.mjs';
 import { AGENTIC_CLI_TARGETS, readInstalledCliVersion, readLatestPublishedVersion } from '../lib/agents/cli/agentic-cli-updater.mjs';
 import { readCodexStockManifest } from '../lib/agents/codex/runtime-probe.mjs';
@@ -46,7 +46,25 @@ export async function auditConfig(args = process.argv.slice(2), { env = process.
     return 1;
   }
   const publishedCodexStockManifest = await probe({ env, log, warn });
-  const result = await audit({ env, autoRepair: args[0] === '--repair', requireClean: true, log, publishedCodexStockManifest });
+  const options = { env, requireClean: true, publishedCodexStockManifest };
+  let result;
+  try {
+    result = await audit({ ...options, autoRepair: args[0] === '--repair', log });
+  } catch (error) {
+    // The global snapshot is the only repair/admission gate. Independent
+    // read-only observations can explain a refusal but cannot overturn it.
+    for (const tool of AUDITABLE_TOOLS) {
+      try {
+        const { findings } = await audit({ ...options, tool, autoRepair: false, requireClean: false });
+        log(tool + (findings.length ? ' configuration has ' + findings.length + ' findings' : ' configuration clean'));
+      } catch (failure) {
+        warn(tool + ' configuration blocked. ' + (failure.configDiagnostic || 'Inspect this tool’s settings and managed policy.'));
+      }
+    }
+    warn('Global configuration audit blocked. Check ownership, permissions and link targets. Back up the input and verify a known-good configuration before running hive-manager audit-config again.');
+    throw error;
+  }
+  for (const tool of AUDITABLE_TOOLS) log(tool + ' configuration clean');
   if (result.findings.length === 0) {
     log('✅ Global agent configuration is clean across all audited tools (0 findings).');
   } else if (result.repaired.length > 0 && result.failed.length === 0) {

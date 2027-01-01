@@ -336,20 +336,20 @@ tests/issue-2498-merged-pr-recovery.test.mjs	the merge state is looked up for a 
 tests/issue-2498-merged-pr-recovery.test.mjs	the survived notice keeps the forced-kill wording and drops the --attach-logs hint	1	pass@182	pass@182	pass@192	Same named test passes
 tests/issue-2498-merged-pr-recovery.test.mjs	with the pull request still open, a survived OOM event is described without claiming a recovery	1	pass@121	fail@121	pass@122	Distinguish survived OOM and stop from kill. Verify edits and avoid duplicate diagnostics
 tests/issue-2498-recovery-lifecycle.test.mjs	a launch notice says restart accepted and points to the lifecycle, without promising recovery or future progress	1	pass@97	pass@97	pass@98	Same named test passes
-tests/issue-2498-recovery-lifecycle.test.mjs	a recovery whose terminal exit is unavailable is reported as unknown, never successful	1	pass@326	fail@326	pass@334	Check edit receipts, reconcile uncertain publication and consume completion once
+tests/issue-2498-recovery-lifecycle.test.mjs	a recovery whose terminal exit is unavailable is reported as unknown, never successful	1	pass@326	fail@326	pass@336	Verify edit receipts and terminal outcomes, suppress duplicate GitHub heartbeats
 tests/issue-2498-recovery-lifecycle.test.mjs	a resumed executing record with OOM=false cannot reuse the original run's footer	1	pass@47	pass@47	pass@48	Same named test passes
 tests/issue-2498-recovery-lifecycle.test.mjs	a resumed executing record with OOM=true cannot reuse the original run's footer	1	pass@47	pass@47	pass@48	Same named test passes
 tests/issue-2498-recovery-lifecycle.test.mjs	a resumed failed record with OOM=false cannot reuse the original run's footer	1	pass@47	pass@47	pass@48	Same named test passes
 tests/issue-2498-recovery-lifecycle.test.mjs	a same-log resume reads only the current footer and current stop evidence	1	pass@125	pass@125	pass@126	Same named test passes
-tests/issue-2498-recovery-lifecycle.test.mjs	a tool outcome and its enclosing run outcome are both reported, even when their phase matches	1	pass@195	pass@195	pass@196	Same named test passes
-tests/issue-2498-recovery-lifecycle.test.mjs	failed publications retry next tick instead of silencing recovery status	1	pass@247	fail@247	pass@248	Check edit receipts, reconcile uncertain publication and consume completion once
-tests/issue-2498-recovery-lifecycle.test.mjs	fresh recovery clears completion caches, preserves limits and cannot inherit a dead log	1	pass@296	pass@296	pass@304	Same named test passes
-tests/issue-2498-recovery-lifecycle.test.mjs	in-process heartbeat is bounded and drained when retry succeeds	1	pass@260	pass@260	pass@268	Same named test passes
-tests/issue-2498-recovery-lifecycle.test.mjs	in-process heartbeat is bounded and drained when retry throws	1	pass@260	pass@260	pass@268	Same named test passes
+tests/issue-2498-recovery-lifecycle.test.mjs	a tool outcome and its enclosing run outcome are both reported, even when their phase matches	1	pass@195	fail@195	pass@197	Verify edit receipts and terminal outcomes, suppress duplicate GitHub heartbeats
+tests/issue-2498-recovery-lifecycle.test.mjs	failed publications retry next tick instead of silencing recovery status	1	pass@247	fail@247	pass@250	Verify edit receipts and terminal outcomes, suppress duplicate GitHub heartbeats
+tests/issue-2498-recovery-lifecycle.test.mjs	fresh recovery clears completion caches, preserves limits and cannot inherit a dead log	1	pass@296	pass@296	pass@306	Same named test passes
+tests/issue-2498-recovery-lifecycle.test.mjs	in-process heartbeat is bounded and drained when retry succeeds	1	pass@260	pass@260	pass@270	Same named test passes
+tests/issue-2498-recovery-lifecycle.test.mjs	in-process heartbeat is bounded and drained when retry throws	1	pass@260	pass@260	pass@270	Same named test passes
 tests/issue-2498-recovery-lifecycle.test.mjs	in-process recovery posts the eventual failure and logs the entire attempt	1	pass@104	pass@104	pass@105	Same named test passes
-tests/issue-2498-recovery-lifecycle.test.mjs	in-process status edits use the tracked comment and remain recognized as automation	1	pass@225	pass@225	pass@226	Same named test passes
+tests/issue-2498-recovery-lifecycle.test.mjs	in-process status edits use the tracked comment and remain recognized as automation	1	pass@225	pass@225	pass@228	Same named test passes
 tests/issue-2498-recovery-lifecycle.test.mjs	launch acceptance and terminal failure share the replacement identity on Telegram and the PR	1	pass@69	pass@69	pass@70	Same named test passes
-tests/issue-2498-recovery-lifecycle.test.mjs	recovery heartbeats distinguish real output from quiet runs and edit one durable comment	1	pass@148	fail@148	pass@149	Check edit receipts, reconcile uncertain publication and consume completion once
+tests/issue-2498-recovery-lifecycle.test.mjs	recovery heartbeats distinguish real output from quiet runs and edit one durable comment	1	pass@148	fail@148	pass@149	Verify edit receipts and terminal outcomes, suppress duplicate GitHub heartbeats
 tests/issue-2498-start-status.test.mjs	a prior container OOM does not explain SIGTERM or a runtime self-abort	1	pass@95	pass@95	pass@95	Same named test passes
 tests/issue-2498-start-status.test.mjs	a watcher sample missing the final increment does not erase a solve OOM observation	1	pass@86	pass@86	pass@86	Same named test passes
 tests/issue-2498-start-status.test.mjs	links-notation counters come from the cgroupMemory block, not recoveryHistory	1	pass@28	pass@28	pass@28	Same named test passes

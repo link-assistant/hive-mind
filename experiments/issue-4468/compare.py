@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import sys
 
-# The interpretations below are specific to e77820aea against f8f471f30.
+# The interpretations below are specific to e77820aea against d589a9c8e.
 # Verify the source and assertion changes again before using a different pair.
 reasons = {
     "antigravity-models-4274": "Stock CLI takes base model plus separate effort",
@@ -18,7 +18,7 @@ reasons = {
     "hive-manager-4110": "Check resume target and paged incident evidence",
     "issue-2408-oom-recovery-reporting": "Match warnings, receipts and logs to each attempt",
     "issue-2498-merged-pr-recovery": "Distinguish survived OOM and stop from kill. Verify edits and avoid duplicate diagnostics",
-    "issue-2498-recovery-lifecycle": "Check edit receipts, reconcile uncertain publication and consume completion once",
+    "issue-2498-recovery-lifecycle": "Verify edit receipts and terminal outcomes, suppress duplicate GitHub heartbeats",
     "issue-2530-pause-resume": "Use identified tasks, authenticated controls and original edit receipts",
     "issue-2571-queue-telegram-edits": "Boolean edit success cannot verify chat, card and topic",
     "issue-2630-resume-startup": "Inspect immutable container identity before startup and cleanup",

@@ -58,7 +58,7 @@ function makeSessionInfo(sessionName, logPath) {
     logPath,
     locale: 'en',
     url: PR_URL,
-    urlContext: pullContext,
+    urlContext: { ...pullContext },
     args: [PR_URL, '--on-session-kill', 'resume'],
     oomEventObservedAt: '2026-10-02T10:02:24.000Z',
   };
@@ -81,6 +81,7 @@ function makeHarness(statusProvider) {
     backendAlive: async () => false,
     dockerContainerSizeProvider: async () => null,
     readFile: async file => await fs.readFile(file, 'utf8'),
+    lookupIssue: async () => null,
     lookupLinkedPullRequest: async () => null,
     lookupPullRequestState: async () => null, // #2498: offline — the real pull request may have merged since
     env: { HIVE_MIND_SESSION_KILL_RESUME_DELAY: '0' },
@@ -505,6 +506,7 @@ test('a surviving kill first discovered after Ready to merge stays in Telegram w
   });
   const { beginDecision, persistDecision } = await import('../src/recovery/terminal.mjs');
   const { bot, edits, comments, launches, options } = makeHarness(async () => ({ exists: true, status: 'executed', exitCode: 0, oomKilled: true, isolation: 'docker', cgroupMemory: { oomKills: 2 }, logPath }));
+  options.lookupIssue = async () => 'https://github.com/link-foundation/meta-language/issues/195';
   const info = makeSessionInfo(name, logPath);
   beginDecision({ provider: 'github', session: name, owner: pullContext.owner, repo: pullContext.repo, prNumber: 196 });
   await persistDecision({ success: true, reason: 'mergeable', checkedHeadSha: 'a'.repeat(40) });

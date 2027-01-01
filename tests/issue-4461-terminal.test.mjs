@@ -192,3 +192,14 @@ test('an earlier no-change warning survives a verified short merged decision wit
   assert.equal(report.solveDecision.logCommentId, undefined);
   assert.equal(report.turns, 0);
 });
+
+test('a navigation link discovered after a PR decision never replaces a submitted target', async t => {
+  const { target, task } = await fixture(t);
+  beginDecision({ ...target, issueNumber: undefined });
+  await persistDecision(result);
+  const attempt = { ...task, url: prUrl, urlContext: { normalized: prUrl, resolvedIssueUrl: task.url }, resolvedIssueUrl: task.url };
+  assert.equal((await readDecision(attempt))?.reason, 'mergeable');
+  for (const conflict of [{ url: task.url }, { url: prUrl + '0' }, { resolvedPullRequestUrl: prUrl + '0' }, { issueUrl: task.url }, { fixProgress: { issueUrl: task.url } }]) {
+    assert.equal(await readDecision({ ...attempt, ...conflict }), undefined);
+  }
+});

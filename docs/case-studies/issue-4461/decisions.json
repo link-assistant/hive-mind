@@ -6500,9 +6500,9 @@
     "test": "tests/issue-4439-run-evidence.test.mjs"
   },
   "src/recovery/terminal.mjs": {
-    "digest": "abb357a3c90e419e1f91d0ca",
-    "reason": "Missing or ambiguous evidence stays unknown. Serialize writes per run, save acknowledged uploads after a decision without waiting for final cleanup, and record handoff even when the follower fails. Failed persistence warns and cannot confirm success. Persist publication failure independently from code success and discard stale log coverage. Keep development-log failure separate from the PR attachment and merge receipts.",
-    "test": "tests/issue-4461-attachment-coverage.test.mjs"
+    "digest": "db71e2340f9ad655a269de64",
+    "reason": "Missing or ambiguous evidence stays unknown. Serialize writes per run, save acknowledged uploads after a decision without waiting for final cleanup, and record handoff even when the follower fails. Failed persistence warns and cannot confirm success. Persist publication failure independently from code success and discard stale log coverage. Keep development-log failure separate from the PR attachment and merge receipts. #4468 Correlate original PR, explicit issue, coordinator and attempt identities without allowing a discovered navigation link to invalidate successful terminal evidence.",
+    "test": "tests/issue-4461-terminal.test.mjs"
   },
   "src/recovery/tool-start.mjs": {
     "digest": "5b870aa2af9987bc5efbe001",

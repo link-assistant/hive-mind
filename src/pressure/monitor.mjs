@@ -14,7 +14,13 @@ import { checkpointStore } from './checkpoint.mjs';
 import { directory, readState, saveState, describe, withCapacity } from './state.mjs';
 import { change, scopeMounts, workingSets } from './docker.mjs';
 
-export async function measure(sessions = []) {
+async function hostSource() {
+  const remote = process.env.HIVE_MIND_METRICS_CLIENT && (await settings(process.env.HIVE_MIND_METRICS_CLIENT, 'client'));
+  const snapshot = remote ? await requestMetrics(remote) : JSON.parse(await readBoundedFile(snapshotPath, 16384, 'host snapshot', { noFollow: true }));
+  return { remote, snapshot };
+}
+
+export async function measure(sessions = [], readHost = hostSource) {
   const local = inContainer ? 'vm' : 'native';
   const paths = { root: '/', temporary: tmpdir(), home: homedir(), state: dirname(snapshotPath) };
   const { volumes, gaps } = await localFilesystems(sessions, paths);
@@ -22,38 +28,46 @@ export async function measure(sessions = []) {
   const add = (id, kind, data, at = Date.now()) => rows.push({ id, kind, at, writers: data.writers, roles: data.roles, free: data.availableBytes, total: data.totalBytes, files: data.files, freeFiles: data.freeFiles });
   for (const row of volumes) add(local + '-' + row.id, 'disk', row);
   const io = probes(local, false);
-  try {
-    add(local + '-ram', 'memory', await memoryProbe(io));
-    if (inContainer) {
-      const bound = await memoryProbe(io, true);
-      if (bound.source === 'cgroup') add('cgroup-ram', 'memory', bound);
+  for (const bound of inContainer ? [false, true] : [false]) {
+    try {
+      const memory = await memoryProbe(io, bound);
+      if (!bound || memory.source === 'cgroup') add(bound ? 'cgroup-ram' : local + '-ram', 'memory', memory);
+    } catch {
+      gaps.push(bound ? 'cgroup.memory' : 'memory');
     }
-  } catch {
-    gaps.push('memory');
   }
   let host = local;
-  let incomplete = gaps.some(name => !name.endsWith('.inodes'));
   let busy = false;
-  if (process.env.HIVE_MIND_METRICS_CLIENT || inContainer) {
+  if (readHost !== hostSource || process.env.HIVE_MIND_METRICS_CLIENT || inContainer) {
     try {
-      const remote = process.env.HIVE_MIND_METRICS_CLIENT && (await settings(process.env.HIVE_MIND_METRICS_CLIENT, 'client'));
-      const snapshot = remote ? await requestMetrics(remote) : JSON.parse(await readBoundedFile(snapshotPath, 16384, 'host snapshot', { noFollow: true }));
-      const disk = snapshotMetric(snapshot, 'disk');
-      const memory = snapshotMetric(snapshot, 'memory');
+      const { remote, snapshot } = await readHost();
       host = remote ? snapshot.host : 'host';
-      if (remote && (!snapshot.volumes.length || snapshot.gaps.some(key => !key.endsWith('.inodes') && !['gpu', 'cpu', 'io', 'network', 'memoryPressure', 'memoryPressureLevel', 'ioPressure', 'swap'].includes(key)))) incomplete = true;
-      if (remote && !(await scopeMounts(snapshot.volumes, sessions, remote.mounts))) {
-        incomplete = true;
-        gaps.push('mounts');
+      // A missing counter cannot veto an independent emergency reading.
+      for (const key of ['disk', 'memory']) {
+        try {
+          const data = snapshotMetric(snapshot, key);
+          if (key === 'memory') add('host-ram', key, data, snapshot.timestamp);
+          else if (!remote) add('host-disk', key, data, snapshot.timestamp);
+          else {
+            if (!snapshot.volumes.length) throw new Error('Missing host volumes');
+            if (!(await scopeMounts(snapshot.volumes, sessions, remote.mounts))) gaps.push('mounts');
+            for (const volume of snapshot.volumes) add('host-' + volume.id, key, volume, snapshot.timestamp);
+          }
+        } catch {
+          gaps.push('host.' + key);
+        }
       }
-      for (const volume of snapshot.volumes || [{ ...disk, id: 'disk' }]) add('host-' + volume.id, 'disk', volume, snapshot.timestamp);
-      add('host-ram', 'memory', memory, snapshot.timestamp);
+      if (remote) {
+        for (const key of snapshot.gaps) {
+          if (!['gpu', 'cpu', 'io', 'network', 'memoryPressure', 'memoryPressureLevel', 'ioPressure', 'swap'].includes(key) && !gaps.includes('host.' + key)) gaps.push('host.' + key);
+        }
+      }
       busy = snapshot.memoryPressureLevel > 1 || snapshot.memoryPressure > 10 || snapshot.ioPressure > 25 || snapshot.cpu?.psi > 50;
     } catch {
       gaps.push('physical host');
-      incomplete ||= Boolean(process.env.HIVE_MIND_METRICS_CLIENT || process.env.HIVE_MIND_PRESSURE_REQUIRED);
     }
   }
+  const incomplete = gaps.some(name => !name.endsWith('.inodes'));
   return { rows, gaps, host, incomplete, busy };
 }
 
@@ -138,8 +152,9 @@ export function controller({ sessions, pause, unpause, signal, collect = measure
     const priorState = previous === undefined ? await read('current') : null;
     demand ??= priorState?.demand || [];
     const all = sessions();
-    const tracked = all.filter(({ sessionInfo: i }) => i.isolationBackend === 'docker' && i.executionUuid && !i.retainedForResume && !i.stopDeliveredAt && !i.recoveryWait && !i.terminalObservation && !i.completionNotifiedAt);
-    const { rows, gaps, host, incomplete, busy } = await collect(tracked);
+    const scoped = all.filter(({ sessionInfo: i }) => i.isolationBackend === 'docker' && i.executionUuid && !i.retainedForResume && !i.stopDeliveredAt && (i.recoveryWait || (!i.terminalObservation && !i.completionNotifiedAt)));
+    const { rows, gaps, host, incomplete, busy } = await collect(scoped);
+    const tracked = scoped.filter(({ sessionInfo }) => !sessionInfo.recoveryWait);
     const usage = await stats(tracked.map(({ sessionInfo: i }) => i.observedContainerId).filter(id => /^[a-f0-9]{64}$/.test(id))).catch(() => new Map());
     const allocated = await taskFiles(tracked);
     const time = clock(),
@@ -177,10 +192,10 @@ export function controller({ sessions, pause, unpause, signal, collect = measure
     });
     history.prune();
     const operator = await read('operator');
-    const stable = time - stableSince >= 30000 && !gaps.includes('physical host') && !busy;
+    const stable = time - stableSince >= 30000 && rows.every(row => row.confidence === 'sustained') && !gaps.includes('physical host') && !busy;
     const recovering = all.some(({ sessionInfo: i }) => i.recoveryWait && !i.stopRequestedByUser && !i.stopPending);
     const plan = forecast(rows, tasks, { recovering, now: at, config, stable, hold: operator?.hold, incomplete: incomplete || busy });
-    if (incomplete || gaps.includes('physical host')) plan.alerts.push('Host coverage incomplete. Check host-metrics probe.');
+    if (incomplete || gaps.includes('physical host')) plan.alerts.push('Incomplete coverage (' + gaps.join(', ') + '). Check host-metrics probe.');
     if (busy) plan.alerts.push('Host pressure above admission limits.');
     if (!plan.ready) stableSince = undefined;
     else stableSince ??= time;
@@ -213,6 +228,7 @@ export function controller({ sessions, pause, unpause, signal, collect = measure
       journal.filter(item => item.host === host)
     );
     if (!stable) delete recovery.next;
+    if (recovery.next) delete plan.resume;
     if (recovery.waiting) {
       plan.alerts.push('Waiting for verified worker activity on ' + recovery.waiting);
       delete plan.resume;

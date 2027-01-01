@@ -1,3 +1,4 @@
+import { recoveryCost, compareDemand } from './recovery.mjs';
 export const GB = 1_000_000_000;
 const known = n => Number.isSafeInteger(n) && n >= 0;
 
@@ -125,7 +126,6 @@ export function forecast(rows, tasks, { now = Date.now(), config = policy(), hol
   // Ordinary starts and history allocations compete for the same pool
   // until the recovery batch has cleared.
   const staged = recovering || candidates.length > 0;
-  const rank = new Map(candidates.map(task => [task.id, 0]));
   for (const row of rows) {
     const { id, free, total, at, rate, peak = 0, freeFiles, files, kind = 'disk' } = row;
     if (scopes.has(id) || !id || !known(total) || total === 0 || !known(free) || free > total || !known(at) || at > now || now - at > 15000 || !Number.isFinite(rate) || rate < 0 || !known(peak) || (files != null && (!known(files) || !known(freeFiles) || freeFiles > files))) {
@@ -143,21 +143,23 @@ export function forecast(rows, tasks, { now = Date.now(), config = policy(), hol
     const minutes = rate > 0 ? Math.max(0, free - threshold) / rate : null;
     const emergency = !memory && (free < floor || (rate > 0 && free - rate / 4 <= floor) || (peak > 0 && free - peak <= floor) || (files > 0 && freeFiles <= Math.max(1, files * 0.001)));
     const predicted = free < warning || (rate > 0 && free - rate * config.horizon <= warning) || free - peak < warning || (files > 0 && freeFiles < files * 0.01);
-    const growth = task => Math.max(0, task.growth?.[id] || 0);
     const projected = free - startup - Math.max(peak, rate * config.horizon);
     if (emergency || predicted || projected <= (staged ? exit : warning)) ready = false;
     if (emergency || predicted || projected <= exit) canResume = false;
-    for (const task of candidates.filter(task => task.scopes.includes(id))) {
-      const cost = (growth(task) * config.horizon + (task.peak?.[id] || 0)) / Math.max(1, projected - exit);
-      rank.set(task.id, Math.max(rank.get(task.id), cost));
-    }
-    reports.push({ id, roles: row.roles, ...(row.writers && { writerCount: row.writers.size }), kind, free, at, rate, short: row.short, long: row.long, peak, minutes, threshold, freeFiles, confidence: row.confidence, emergency, predicted, remaining: rate, selected: [] });
+    reports.push({ id, roles: row.roles, ...(row.writers && { writerCount: row.writers.size, writers: [...row.writers] }), kind, free, at, rate, short: row.short, long: row.long, peak, minutes, threshold, freeFiles, confidence: row.confidence, emergency, predicted, remaining: rate, selected: [] });
   }
   const pause = choosePauses(reports, tasks, config, alerts);
   for (const { id, kind, emergency, predicted, selected, free, remaining, threshold, peak } of reports) {
     const memory = kind === 'memory';
     if (emergency || (predicted && (memory || !selected.length || free - remaining * config.horizon - peak <= threshold))) alerts.push(id + (memory ? ' RAM reserve threatened. Frozen processes retain RAM.' : ' Verify external writes and capacity.'));
   }
-  const resume = canResume && ready && !pause.length ? candidates.filter(task => task.scopes.length && task.scopes.every(key => scopes.has(key)) && rank.get(task.id) < 1).sort((a, b) => rank.get(a.id) - rank.get(b.id) || a.since - b.since || a.id.localeCompare(b.id))[0]?.id : undefined;
-  return { ready, staged, hold, reports, alerts, pause, resume };
+  const thaw =
+    canResume && ready && !pause.length
+      ? candidates
+          .filter(task => task.scopes.length && task.scopes.every(key => scopes.has(key)))
+          .map(task => ({ id: task.id, execution: task.execution || task.id, footprint: task.footprint || 0, ...recoveryCost(reports, config, task, now) }))
+          .filter(task => task.ratio < 1)
+          .sort(compareDemand)[0]
+      : undefined;
+  return { ready, staged, hold, reports, alerts, pause, resume: thaw?.id, thaw };
 }

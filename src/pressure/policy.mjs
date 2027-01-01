@@ -65,7 +65,7 @@ export function forecast(rows, tasks, { now = Date.now(), config = policy(), hol
     const predicted = free < warning || (rate > 0 && free - rate * config.horizon <= warning) || free - peak < warning || (files > 0 && freeFiles < files * 0.01);
     const affected = tasks.filter(task => task.scopes.includes(id));
     const growth = task => Math.max(0, task.growth?.[id] || 0);
-    const active = affected.filter(task => !task.paused && !task.stopped);
+    const active = affected.filter(task => !task.paused && !task.stopped && !task.held);
     const selected = [];
     let remaining = rate;
     if (emergency) selected.push(...active);
@@ -86,7 +86,7 @@ export function forecast(rows, tasks, { now = Date.now(), config = policy(), hol
       const cost = (growth(task) * config.horizon + (task.peak?.[id] || 0)) / Math.max(1, projected - exit);
       rank.set(task.id, Math.max(rank.get(task.id), cost));
     }
-    reports.push({ id, roles: row.roles, kind, free, at, rate, short: row.short, long: row.long, peak, minutes, threshold, freeFiles, confidence: row.confidence, emergency, predicted, remaining, selected: selected.map(task => task.id) });
+    reports.push({ id, roles: row.roles, ...(row.writers && { writerCount: row.writers.size }), kind, free, at, rate, short: row.short, long: row.long, peak, minutes, threshold, freeFiles, confidence: row.confidence, emergency, predicted, remaining, selected: selected.map(task => task.id) });
   }
   const resume = canResume && ready && !pauses.size ? candidates.filter(task => task.scopes.length && task.scopes.every(key => scopes.has(key)) && rank.get(task.id) < 1).sort((a, b) => rank.get(a.id) - rank.get(b.id) || a.since - b.since || a.id.localeCompare(b.id))[0]?.id : undefined;
   return { ready, staged, hold, reports, alerts, pause: [...pauses], resume };

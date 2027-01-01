@@ -341,7 +341,7 @@
     "test": "tests/orchestrator.test.mjs"
   },
   "experiments/issue-2530-pause-resume.mjs": {
-    "digest": "3d54eb802a116d4fb52aa6c7",
+    "digest": "a2b6613cc88c7635dd545762",
     "reason": "A stale target cannot satisfy pause or resume. Verify the observed process transition in the Docker task job. The disposable paused worker must prove the TERM grace, retained workspace and verified exit. #4468 Defer new allocations when readings expire. Check the task generation before control and preserve manual pauses and holds.",
     "test": "tests/issue-4468-pressure.test.mjs"
   },
@@ -2164,9 +2164,9 @@
     "test": "tests/issue-4468-metrics.test.mjs"
   },
   "src/host-metrics/network.mjs": {
-    "digest": "a0e7d2d6f0353b1302794648",
-    "reason": " #4468 Reject stale, public or untrusted host readings. Preserve independent capacity and report missing counters.",
-    "test": "tests/issue-4468-metrics.test.mjs"
+    "digest": "56297d13cff5c3751f71647a",
+    "reason": " #4468 Map explicitly dedicated physical pools to verified writable Docker mounts. Retain broad emergency coverage on ambiguous identity or mapping and defer admissions.",
+    "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/host-metrics/sample.mjs": {
     "digest": "3cea346d2bdce44c6450dc14",
@@ -6410,8 +6410,8 @@
     "test": "tests/issue-4468-manager.test.mjs"
   },
   "src/pressure/docker.mjs": {
-    "digest": "c4e3ce4fdb66e8c15ed28ab1",
-    "reason": " #4468 Defer new allocations when readings expire. Check the task generation before control and preserve manual pauses and holds.",
+    "digest": "f385c63c18ee733bb265267f",
+    "reason": " #4468 Map explicitly dedicated physical pools to verified writable Docker mounts. Retain broad emergency coverage on ambiguous identity or mapping and defer admissions.",
     "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/pressure/files.mjs": {
@@ -6420,13 +6420,13 @@
     "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/pressure/monitor.mjs": {
-    "digest": "c47747df4d9ca58acd7b9e5e",
-    "reason": " #4468 Require a fresh managed checkpoint before admitting restored work. Scope actions by device and retry ENOSPC or quota failure once after releasing only the anonymous reserve.",
+    "digest": "afea12281ac13db640b21c31",
+    "reason": " #4468 Map explicitly dedicated physical pools to verified writable Docker mounts. Retain broad emergency coverage on ambiguous identity or mapping and defer admissions.",
     "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/pressure/policy.mjs": {
-    "digest": "5b2bc35421c211fffb3b9bb2",
-    "reason": " #4468 Share projected recovery disk and RAM reserves with queue arrivals and database copies until staged recovery clears.",
+    "digest": "aaab0bf06ab1cb02638d30c7",
+    "reason": " #4468 Map explicitly dedicated physical pools to verified writable Docker mounts. Retain broad emergency coverage on ambiguous identity or mapping and defer admissions.",
     "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/pressure/recovery.mjs": {
@@ -6435,8 +6435,8 @@
     "test": "tests/issue-4468-manager.test.mjs"
   },
   "src/pressure/state.mjs": {
-    "digest": "09a590ed7f7836b0d0beb3e5",
-    "reason": " #4468 Require a fresh managed checkpoint before admitting restored work. Scope actions by device and retry ENOSPC or quota failure once after releasing only the anonymous reserve.",
+    "digest": "6595917821d4a528a54534b4",
+    "reason": " #4468 Map explicitly dedicated physical pools to verified writable Docker mounts. Retain broad emergency coverage on ambiguous identity or mapping and defer admissions.",
     "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/protect-branch.mjs": {

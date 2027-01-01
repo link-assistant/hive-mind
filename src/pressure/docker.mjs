@@ -44,3 +44,58 @@ export async function workingSets(ids, read = docker) {
   }
   return usage;
 }
+
+const validPath = value =>
+  typeof value === 'string' &&
+  value.length <= 4096 &&
+  value.startsWith('/') &&
+  !value.includes('\0') &&
+  value
+    .slice(1)
+    .split('/')
+    .every(part => part && part !== '.' && part !== '..');
+const validSource = value => validPath(value) || (typeof value === 'string' && /^volume:[a-zA-Z0-9][a-zA-Z0-9_.-]{0,254}$/.test(value));
+
+function intersects(mount, sources) {
+  if (!mount.RW || mount.Type === 'tmpfs') return false;
+  return sources.some(source => (source.startsWith('volume:') ? mount.Type === 'volume' && mount.Name === source.slice(7) : mount.Source === '/' || mount.Source === source || mount.Source.startsWith(source + '/') || source.startsWith(mount.Source + '/')));
+}
+
+// Only the local Docker client can establish task ownership. The host
+// service reports device roles, never paths, Docker IDs or pause targets.
+export async function scopeMounts(volumes, sessions, mapping, read = docker) {
+  for (const volume of volumes) delete volume.writers;
+  if (mapping === undefined) return true;
+  if (!mapping || typeof mapping !== 'object' || Array.isArray(mapping)) return false;
+  const roles = new Set(volumes.flatMap(volume => volume.roles));
+  const entries = Object.entries(mapping);
+  if (!entries.length || entries.length > 16 || entries.some(([role, sources]) => !role.startsWith('mount.') || !roles.has(role) || !Array.isArray(sources) || !sources.length || sources.length > 32 || !sources.every(validSource))) return false;
+  const dedicated = volumes.filter(volume => volume.roles.every(role => Object.hasOwn(mapping, role)));
+  if (!dedicated.length) return true;
+  const tasks = new Map(sessions.map(({ sessionName, sessionInfo: info }) => [info.observedContainerId, { name: info.dockerContainerName || info.containerName || sessionName, execution: info.executionUuid }]));
+  if (tasks.size > 128 || tasks.size !== sessions.length || [...tasks.keys()].some(id => !/^[a-f0-9]{64}$/.test(id))) return false;
+  const writers = new Map(dedicated.map(volume => [volume, new Set()]));
+  try {
+    if (tasks.size) {
+      const template = '[{{json .Id}},{{json .Name}},{{json (index .Config.Labels "start-command.uuid")}},{{json .Mounts}}]';
+      const result = await read(['inspect', '--type', 'container', '--format', template, '--', ...tasks.keys()]);
+      for (const line of result.split('\n')) {
+        const [id, name, execution, mounts] = JSON.parse(line);
+        const task = tasks.get(id);
+        if (!task || name !== '/' + task.name || !execution || execution !== task.execution || !Array.isArray(mounts)) return false;
+        tasks.delete(id);
+        if (mounts.some(m => typeof m.RW !== 'boolean' || (m.RW && m.Type !== 'tmpfs' && (!['bind', 'volume'].includes(m.Type) || (m.Source !== '/' && !validPath(m.Source)) || (m.Type === 'volume' && !m.Name))))) return false;
+        for (const [volume, owners] of writers) {
+          const sources = volume.roles.flatMap(role => mapping[role]);
+          if (mounts.some(mount => intersects(mount, sources))) owners.add(execution);
+        }
+      }
+    }
+  } catch {
+    return false;
+  }
+  // Publish only a complete snapshot. A partial inspect must never exempt a writer.
+  if (tasks.size) return false;
+  for (const [volume, owners] of writers) volume.writers = owners;
+  return true;
+}

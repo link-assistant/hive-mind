@@ -83,7 +83,7 @@ export async function withCapacity(options, operation) {
 export function describe(state, detailed = false, now = Date.now()) {
   if (!state) return '';
   const rows = state.reports.filter(row => detailed || row.predicted || row.emergency);
-  const text = rows.slice(0, 8).map(row => row.id + ' ' + (row.free / GB).toFixed(2) + ' GB free · ' + (row.rate / GB).toFixed(3) + ' GB/min · ' + (row.minutes == null ? 'flat' : row.minutes.toFixed(1) + ' min to ' + row.threshold / GB + ' GB') + ' · ' + Math.ceil((now - row.at) / 1000) + 's old · ' + row.confidence);
+  const text = rows.slice(0, 8).map(row => row.id + ' ' + (row.free / GB).toFixed(2) + ' GB free · ' + (row.rate / GB).toFixed(3) + ' GB/min · ' + (row.minutes == null ? 'flat' : row.minutes.toFixed(1) + ' min to ' + row.threshold / GB + ' GB') + ' · ' + Math.ceil((now - row.at) / 1000) + 's old · ' + row.confidence + (row.writerCount == null ? '' : ' · writable by ' + row.writerCount));
   if (!state.ready || detailed) text.push(state.hold ? 'Administrator hold' : state.ready ? 'Capacity available' : 'Waiting for capacity. Check hive-manager pressure status.');
   if (detailed && state.recovery?.candidates?.length) text.push('Interrupted ' + state.recovery.candidates.length + ' · next ' + (state.recovery.next || 'waiting'));
   if (state.pause.length)

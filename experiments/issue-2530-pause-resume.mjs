@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import console from 'node:console';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import process from 'node:process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, URL } from 'node:url';
 import { promisify } from 'node:util';
-import { change } from '../src/pressure/docker.mjs';
+import { change, scopeMounts } from '../src/pressure/docker.mjs';
 import { checkDockerLauncher } from '../src/lib/docker/daemon-preflight.mjs';
 import * as runner from '../src/lib/docker/isolation/index.mjs';
 import { createSessionPauseControls } from '../src/lib/sessions/pause.mjs';
@@ -46,6 +46,17 @@ function checked(result) {
 
 try {
   await docker(['pull', 'alpine:3.23']);
+  const fixture = randomUUID();
+  await mkdir(join(root, 'cache'));
+  await mkdir(join(root, 'readonly'));
+  const fixtureId = await docker(['create', '--name', fixture, '--label', 'start-command.uuid=' + fixture, '--mount', 'type=bind,source=' + join(root, 'cache') + ',target=/cache', '--mount', 'type=bind,source=' + join(root, 'readonly') + ',target=/readonly,readonly', 'alpine:3.23', 'true']);
+  containers.add(fixtureId);
+  const pools = [{ roles: ['mount.cache'] }, { roles: ['mount.readonly'] }];
+  const sessions = [{ sessionName: fixture, sessionInfo: { executionUuid: fixture, observedContainerId: fixtureId } }];
+  assert.ok(await scopeMounts(pools, sessions, { 'mount.cache': [join(root, 'cache')], 'mount.readonly': [join(root, 'readonly')] }));
+  assert.deepEqual([...pools[0].writers], [fixture]);
+  assert.equal(pools[1].writers.size, 0);
+  console.log('Dedicated Docker mount ownership verified.');
   const preflight = await checkDockerLauncher(process.env);
   assert.equal(preflight, null, preflight ?? 'Docker launcher readiness');
   console.log(await cli(['--isolated', 'docker', '--image', 'alpine:3.23', '--shell', 'sh', '--detached', '--keep-container', '--memory', '64m', '--memory-swap', '64m', '--cpus', '0.2', '--session-id', name, '--session', name, '--', 'sh', '-c', script]));

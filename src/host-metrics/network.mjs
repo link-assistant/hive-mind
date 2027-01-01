@@ -20,7 +20,7 @@ export async function settings(directory, role) {
   if (keyInfo.mode & 0o077 || keyInfo.nlink !== 1 || keyInfo.uid !== process.getuid()) throw new Error('Use a private, owner-only metrics key');
   const tls = { ca: await read('ca.crt'), key: await read(path), cert: await read(role + '.crt'), minVersion: 'TLSv1.3', rejectUnauthorized: true };
   const fingerprint = new X509Certificate(await read((role === 'server' ? 'client' : 'server') + '.crt')).fingerprint256;
-  return { host, address, peer, port, paths, minutes, gpu: config.gpu === true, tls, fingerprint };
+  return { host, address, peer, port, paths, minutes, mounts: role === 'client' ? config.mounts : undefined, gpu: config.gpu === true, tls, fingerprint };
 }
 
 export function metricsServer(config, collect = sample) {

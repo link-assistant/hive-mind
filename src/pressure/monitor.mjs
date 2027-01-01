@@ -8,11 +8,11 @@ import { inContainer, memoryProbe, probes, snapshotPath } from '../lib/resources
 import { snapshotMetric } from '../lib/resources/resource-scope.mjs';
 import { readBoundedFile } from '../hive-manager/lib/files.mjs';
 import { interval } from '../host-metrics/sample.mjs';
-import { remoteSample } from '../host-metrics/network.mjs';
+import { settings, requestMetrics } from '../host-metrics/network.mjs';
 import { forecast, policy, trend } from './policy.mjs';
 import { checkpointStore } from './checkpoint.mjs';
 import { directory, readState, saveState, describe, withCapacity } from './state.mjs';
-import { change, workingSets } from './docker.mjs';
+import { change, scopeMounts, workingSets } from './docker.mjs';
 
 export async function measure(sessions = []) {
   const local = inContainer ? 'vm' : 'native';
@@ -36,12 +36,16 @@ export async function measure(sessions = []) {
   let busy = false;
   if (process.env.HIVE_MIND_METRICS_CLIENT || inContainer) {
     try {
-      const remote = Boolean(process.env.HIVE_MIND_METRICS_CLIENT);
-      const snapshot = remote ? await remoteSample() : JSON.parse(await readBoundedFile(snapshotPath, 16384, 'host snapshot', { noFollow: true }));
+      const remote = process.env.HIVE_MIND_METRICS_CLIENT && (await settings(process.env.HIVE_MIND_METRICS_CLIENT, 'client'));
+      const snapshot = remote ? await requestMetrics(remote) : JSON.parse(await readBoundedFile(snapshotPath, 16384, 'host snapshot', { noFollow: true }));
       const disk = snapshotMetric(snapshot, 'disk');
       const memory = snapshotMetric(snapshot, 'memory');
       host = remote ? snapshot.host : 'host';
       if (remote && (!snapshot.volumes.length || snapshot.gaps.some(key => !key.endsWith('.inodes') && !['gpu', 'cpu', 'io', 'network', 'memoryPressure', 'memoryPressureLevel', 'ioPressure', 'swap'].includes(key)))) incomplete = true;
+      if (remote && !(await scopeMounts(snapshot.volumes, sessions, remote.mounts))) {
+        incomplete = true;
+        gaps.push('mounts');
+      }
       for (const volume of snapshot.volumes || [{ ...disk, id: 'disk' }]) add('host-' + volume.id, 'disk', volume, snapshot.timestamp);
       add('host-ram', 'memory', memory, snapshot.timestamp);
       busy = snapshot.memoryPressureLevel > 1 || snapshot.memoryPressure > 10 || snapshot.ioPressure > 25 || snapshot.cpu?.psi > 50;

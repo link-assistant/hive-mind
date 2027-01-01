@@ -5,7 +5,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { forecast, GB, policy, trend } from '../src/pressure/policy.mjs';
-import { change } from '../src/pressure/docker.mjs';
+import { change, scopeMounts } from '../src/pressure/docker.mjs';
 import { controller } from '../src/pressure/monitor.mjs';
 import { barrier, saveState, withCapacity } from '../src/pressure/state.mjs';
 
@@ -511,4 +511,68 @@ test('an earlier unpause never verifies a later manager recovery of the same con
   next.stopPending = {};
   assert.equal(sessionPhases([next], now).held, 1);
   assert.equal(order().next, undefined);
+});
+
+test('a dedicated host pool at 4 GB pauses writable Docker mounts only', async () => {
+  const sessions = ['bind', 'reader', 'sibling', 'volume', 'parent'].map((sessionName, index) => ({ sessionName, sessionInfo: { executionUuid: 'job-' + sessionName, isolationBackend: 'docker', observedContainerId: String(index).repeat(64) } }));
+  const mounts = [
+    { Type: 'bind', Source: '/srv/cache/sub', RW: true },
+    { Type: 'bind', Source: '/srv/cache', RW: false },
+    { Type: 'bind', Source: '/srv/cache-other', RW: true },
+    { Type: 'volume', Name: 'cache-data', Source: '/var/lib/docker/volumes/cache-data/_data', RW: true },
+    { Type: 'bind', Source: '/srv', RW: true },
+  ];
+  const records = sessions.map(({ sessionName, sessionInfo }, i) => [sessionInfo.observedContainerId, '/' + sessionName, sessionInfo.executionUuid, [mounts[i]]]);
+  const read = async () =>
+    records
+      .map(r => JSON.stringify(r))
+      .reverse()
+      .join('\n');
+  const mapping = { 'mount.cache': ['/srv/cache'], 'mount.data': ['volume:cache-data'] };
+  const pool = { ...row(4), roles: Object.keys(mapping) };
+  const calls = [];
+  const tick = controller({
+    signal: new AbortController().signal,
+    clock: () => now,
+    now: () => now,
+    sessions: () => sessions,
+    stats: async () => new Map(),
+    collect: async tracked => {
+      assert.ok(await scopeMounts([pool], tracked, mapping, read));
+      return { host: 'node-a', gaps: [], rows: [pool] };
+    },
+    read: async () => null,
+    save: async (_key, value) => assert.ok(!JSON.stringify(value).includes('/srv/')),
+    pause: async id => {
+      calls.push(id);
+      return { success: true };
+    },
+  });
+  await tick();
+  assert.deepEqual(calls.sort(), ['bind', 'parent', 'volume']);
+});
+
+test('never exclude unknown writers on partial inspect, wrong identity, invalid mapping or shared system pool', async () => {
+  const id = 'a'.repeat(64);
+  const sessions = [{ sessionName: 'worker', sessionInfo: { observedContainerId: id, executionUuid: 'job' } }];
+  const pool = { roles: ['mount.cache'], writers: new Set() };
+  const mapping = { 'mount.cache': ['/data'] };
+  const valid = JSON.stringify([id, '/worker', 'job', []]);
+  for (const output of ['', valid + '\n' + valid, valid.replace('job', 'other'), valid.replace('worker', 'another'), valid.replace(id, 'b'.repeat(64)), JSON.stringify([id, '/worker', 'job', [{ Type: 'bind', Source: '/data' }]])]) {
+    assert.equal(await scopeMounts([pool], sessions, mapping, async () => output), false);
+    assert.equal(pool.writers, undefined);
+  }
+  for (const bad of [null, {}, { 'mount.cache': ['/'] }, { 'mount.cache': ['/a/../b'] }, { 'mount.cache': [] }, { 'mount.other': ['/data'] }]) {
+    assert.equal(await scopeMounts([pool], sessions, bad, async () => valid), false);
+  }
+  assert.ok(await scopeMounts([pool], sessions, mapping, async () => valid));
+  assert.equal(pool.writers.size, 0);
+  pool.roles.push('system');
+  assert.ok(await scopeMounts([pool], sessions, mapping));
+  assert.equal(pool.writers, undefined);
+  assert.equal(await scopeMounts([pool], sessions, { ...mapping, system: ['/x'] }), false);
+});
+
+test('an unconfirmed action in cooldown cannot contribute forecast relief', () => {
+  assert.deepEqual(decide(row(16, 1.6), [{ ...task('held', 1), held: true }, task('next', 0.6)]).pause, ['next']);
 });

@@ -1934,6 +1934,11 @@
     "reason": "Correlate failed actions with matching thread, workspace and arguments. Cancelled commands cannot clear failures. Expose hook bypass requests without raw data.",
     "test": "tests/issue-4461-actions.test.mjs"
   },
+  "src/hive-manager/task/lib/attempts.mjs": {
+    "digest": "09a287ffb8c7d0f9bdc0759e",
+    "reason": "#4468 Validate current and historical attempt numbers before binding a retained worker or selecting report evidence. Reject duplicate or contradictory records without loading SQLite on the polling path.",
+    "test": "tests/issue-4468-upgrade.test.mjs"
+  },
   "src/hive-manager/task/lib/codex-agents.mjs": {
     "digest": "a632d16e5acc11943b35d882",
     "reason": "Collect only structured worker limits and local native observations. Missing or inconsistent history cannot prove zero activity.",
@@ -1970,7 +1975,7 @@
     "test": "tests/hive-manager-4132.test.mjs"
   },
   "src/hive-manager/task/lib/inspection.mjs": {
-    "digest": "c2efd4a5b3fa050f86ea67d6",
+    "digest": "3c9dbb50f83a39e6c5887975",
     "reason": "Only promote an observed success after a matching decision receipt. Unreadable or mismatched evidence stays incomplete. Refuse contradictory current and historical attempt identities before selecting log offsets, grouping or publishing. Missing attempt numbers require repair of the input evidence. Consult the matching attempt receipt during grouping as well as inspection so a prior child failure cannot displace a merge decision. An incomplete log receipt cannot confirm full success. Do not confirm overall success from the watcher when the development log failed. Keep a no-change warning and require a matching merged decision with a checked head to clear it. A later provider state or mergeable decision cannot clear it. Collect only structured worker limits and local native observations. Missing or inconsistent history cannot prove zero activity. #4468 Separate observation time from confirmed exits and receipt-backed completion. Reject synthetic signals and stale attempts. Distinguish earlier failures from the latest execution outcome.",
     "test": "tests/issue-4468-terminal.test.mjs"
   },
@@ -2767,8 +2772,8 @@
     "test": "tests/claude-result-close-background-3015.test.mjs"
   },
   "src/lib/agents/tools/codex.mjs": {
-    "digest": "935d674994b65c2ca0a2259c",
-    "reason": "Forward every stderr chunk, publish only nonzero exits and remove private trace files in finally. The CLI replay includes a clean exit. Every retry allocates private prompt and response paths. Exclusive creation fails on collision, setup exceptions reach cleanup and linked or partial response artifacts carry read errors. Use CODEX_PATH consistently for connection validation and version detection. Invalid probe output falls back to legacy arguments without logging arbitrary wrapper content. Route codex workspace checks through the shared verified Git status, staging and push path. Incomplete evidence raises WORKSPACE_UNVERIFIED. MCP discovery uses the same executable, working directory and task environment before creating overrides. Failed listing warns and consults the selected home. Optional Agent Commander guidance checks the executable before advertising availability. Keep malformed usage out of the input and output availability flags. The telemetry and worker controls isolate stdout and preserve incomplete command evidence. Retain the parsed stream reset without repeating raw provider error text in verbose logs. All in-turn stop paths share a single SIGTERM and wait for the native runner exit before resuming. Missing stream exit or interrupted child evidence fails the attempt. The guard and Linux abort tests exercise concurrent requests and descendant cleanup. Empty stream errors and failed turns retain a fixed diagnostic for the health evaluation even after an earlier completion. Flush parsed stdout events to independent interactive and progress handlers, including the last line. Issue one safe warning per failed handler without replay. See tests/issue-4461-codex-events.test.mjs. Report only numeric scope policy and let native resume inherit its tier.",
+    "digest": "8c9dcf028ab9fb5385250694",
+    "reason": "Forward every stderr chunk, publish only nonzero exits and remove private trace files in finally. The CLI replay includes a clean exit. Every retry allocates private prompt and response paths. Exclusive creation fails on collision, setup exceptions reach cleanup and linked or partial response artifacts carry read errors. Use CODEX_PATH consistently for connection validation and version detection. Invalid probe output falls back to legacy arguments without logging arbitrary wrapper content. Route codex workspace checks through the shared verified Git status, staging and push path. Incomplete evidence raises WORKSPACE_UNVERIFIED. MCP discovery uses the same executable, working directory and task environment before creating overrides. Failed listing warns and consults the selected home. Optional Agent Commander guidance checks the executable before advertising availability. Keep malformed usage out of the input and output availability flags. The telemetry and worker controls isolate stdout and preserve incomplete command evidence. Retain the parsed stream reset without repeating raw provider error text in verbose logs. All in-turn stop paths share a single SIGTERM and wait for the native runner exit before resuming. Missing stream exit or interrupted child evidence fails the attempt. The guard and Linux abort tests exercise concurrent requests and descendant cleanup. Empty stream errors and failed turns retain a fixed diagnostic for the health evaluation even after an earlier completion. Flush parsed stdout events to independent interactive and progress handlers, including the last line. Issue one safe warning per failed handler without replay. See tests/issue-4461-codex-events.test.mjs. Report only numeric scope policy and let native resume inherit its tier. Preserve the exact resume command when no tier flags apply, exercised by tests/provider-transient-recovery-3831.test.mjs.",
     "test": "tests/issue-4461-agent-work.test.mjs"
   },
   "src/lib/agents/tools/gemini.mjs": {
@@ -6485,8 +6490,8 @@
     "test": "tests/issue-3530-identity.test.mjs"
   },
   "src/recovery/legacy-binding.mjs": {
-    "digest": "609bf87fb4c4e0089f071554",
-    "reason": "#4468 Require one compatible launcher attempt, labels, generation, workspace and exit evidence. Bind exclusively without overwriting bot state.",
+    "digest": "c87d3d541cd5234032d990c0",
+    "reason": "#4468 Require one compatible launcher attempt, labels, generation, workspace and exit evidence. Bind exclusively without overwriting bot state. Import only the shared attempt validator to keep synchronous reporting off the bot event loop.",
     "test": "tests/issue-4468-upgrade.test.mjs"
   },
   "src/recovery/manager-resume.mjs": {

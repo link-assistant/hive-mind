@@ -1,3 +1,4 @@
+import { latestAttempt, taskAttempts } from '../hive-manager/task/lib/attempts.mjs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { readExecutionStore } from '../hive-manager/task/lib/read-execution-store.mjs';
@@ -26,7 +27,6 @@ export async function bindLegacy(root, entry, observed, { preview, explicit, rep
   if (records.length !== 1 || record.uuid !== execution || session !== name || !Number.isInteger(exitCode) || record.exitCode !== exitCode || (info.completionExitCode != null && info.completionExitCode !== exitCode)) throw uncertain();
   const options = record.options;
   if (record.status !== 'executed' || record.paused || options?.isolated !== 'docker' || options.isolationMode !== 'detached' || options.launchPending || (!explicit && options.stopRequestedAt) || options.containerId !== containerId || options.sessionName !== name) throw uncertain();
-  const { taskAttempts, latestAttempt } = await import('../hive-manager/task/lib/inspection.mjs');
   const number = latestAttempt(record);
   const attempts = taskAttempts(record);
   const start = Date.parse(record.attempt?.startedAt ?? options.resumedAt ?? record.startTime);

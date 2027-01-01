@@ -210,3 +210,42 @@ test('January 1 inventory shape separates historical failures from current outco
   assert.equal(first.length, 4);
   assert.ok(first.every(row => row.latestOutcome === 'failed' && row.id === 'record-187'));
 });
+
+test('an unconfirmed terminal edit backs off on the same card until a matching receipt', { timeout: 15000 }, async t => {
+  const { watchTerminalLogSession } = await import('../src/lib/telegram/commands/telegram-terminal-watch-command.mjs');
+  const edits = [];
+  const pending = [];
+  const telegram = {
+    async editMessageText(chat, id, inline, text) {
+      edits.push([chat, id, text]);
+      if (edits.length === 1) return true;
+      return { message_id: id, chat: { id: edits.length < 5 ? 987 : chat }, text };
+    },
+  };
+  const watch = watchTerminalLogSession({
+    bot: { telegram },
+    chatId: 123,
+    messageId: 456,
+    sessionId: 'fixture',
+    logPath: new URL('./missing-terminal-4468.log', import.meta.url),
+    options: { intervalMs: 5000 },
+    querySessionStatus: async () => ({ status: 'executed', exitCode: 0 }),
+    isTerminalSessionStatus: () => true,
+    schedule: (tick, ms) => {
+      const timer = { tick, ms, unref: () => (timer.detached = true) };
+      pending.push(timer);
+      return timer;
+    },
+  });
+  t.after(watch.stop);
+  for (const expected of [0, 10000, 20000, 40000, 60000]) {
+    const timer = pending.shift();
+    assert.equal(timer?.ms, expected);
+    if (expected) assert.equal(timer.detached, true);
+    await timer.tick();
+  }
+  assert.equal(pending.length, 0);
+  assert.equal(edits.length, 5);
+  assert.match(edits[0][2], /Terminal watch complete/);
+  for (const edit of edits) assert.deepEqual(edit, [123, 456, edits[0][2]]);
+});

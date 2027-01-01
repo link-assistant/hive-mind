@@ -5855,8 +5855,8 @@
     "test": "tests/issue-4461-fix-target.test.mjs"
   },
   "src/lib/telegram/commands/telegram-terminal-watch-command.mjs": {
-    "digest": "3f6924289566f600afd1b402",
-    "reason": "Watchers keep missing exit evidence distinct from success, reconcile a late failure footer, verify edit targets and stop only their own polling generation. Unchanged responses acknowledge an edit. Ambiguous forward errors do not authorize a duplicate copy. Recheck permissions and chat identity before exposing output.",
+    "digest": "bb74a9f7ec26132c19166597",
+    "reason": "Watchers keep missing exit evidence distinct from success, reconcile a late failure footer, verify edit targets and stop only their own polling generation. Unchanged responses acknowledge an edit. Ambiguous forward errors do not authorize a duplicate copy. Recheck permissions and chat identity before exposing output. Back off on unconfirmed edits and keep retrying only while the bot runs. tests/issue-4468-terminal.test.mjs verifies the original target, capped delay and matching receipt.",
     "test": "tests/issue-4461-monitor-commands.test.mjs"
   },
   "src/lib/telegram/commands/telegram-tokens-command.mjs": {

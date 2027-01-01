@@ -228,7 +228,7 @@ export function reconcileWatchCompletion(statusResult, logText, isTerminalSessio
   return { completed: false, statusResult };
 }
 
-export function watchTerminalLogSession({ bot, chatId, messageId, sessionId, logPath, querySessionStatus, isTerminalSessionStatus, options = {}, repoDescription = null, verbose = false, initialStatusResult = null, initialLogText = null, initialMessage = '' }) {
+export function watchTerminalLogSession({ bot, chatId, messageId, sessionId, logPath, querySessionStatus, isTerminalSessionStatus, options = {}, repoDescription = null, verbose = false, initialStatusResult = null, initialLogText = null, initialMessage = '', schedule = setTimeout }) {
   const key = `${chatId}:${messageId}:${sessionId}`;
   activeWatches.get(key)?.stop();
 
@@ -240,9 +240,11 @@ export function watchTerminalLogSession({ bot, chatId, messageId, sessionId, log
   let updateCount = 0;
   let timer = null;
   const intervalMs = options.intervalMs || DEFAULT_INTERVAL_MS;
+  let retryMs = 0;
 
   const tick = async () => {
     if (stopped) return;
+    let terminal = false;
     try {
       const rawStatus = await querySessionStatus(sessionId, verbose);
       const logText = await readLogFile(logPath);
@@ -251,10 +253,11 @@ export function watchTerminalLogSession({ bot, chatId, messageId, sessionId, log
       // while `$ --status` still reports `executing` is detected as finished
       // instead of being polled forever with a misleading "running" snapshot.
       const { completed, statusResult } = reconcileWatchCompletion(rawStatus, logText, isTerminalSessionStatus);
+      terminal = completed;
       const snapshot = getDisplayedTerminalSnapshot(logText, options);
       const snapshotChanged = snapshot !== lastSnapshot;
-      if (snapshotChanged) updateCount++;
-      const message = formatTerminalWatchMessage({ sessionId, statusResult, logText, options, updateCount, completed, repoDescription });
+      const nextCount = snapshotChanged ? updateCount + 1 : updateCount;
+      const message = formatTerminalWatchMessage({ sessionId, statusResult, logText, options, updateCount: nextCount, completed, repoDescription });
       const shouldEdit = !lastMessage || snapshotChanged || (completed && message !== lastMessage);
       if (shouldEdit && message !== lastMessage) {
         try {
@@ -266,16 +269,24 @@ export function watchTerminalLogSession({ bot, chatId, messageId, sessionId, log
         if (stopped) return;
         lastMessage = message;
       }
+      updateCount = nextCount;
       lastSnapshot = snapshot;
+      retryMs = 0;
       if (completed) {
         stopped = true;
         if (activeWatches.get(key) === control) activeWatches.delete(key);
         return;
       }
     } catch {
-      console.error(`[terminal-watch] Error while watching ${sessionId}.`);
+      if (!retryMs) console.error(`[terminal-watch] Error while watching ${sessionId}. Retrying with backoff.`);
+      retryMs = Math.min(60000, 2 * (retryMs || intervalMs));
     }
-    if (!stopped) timer = setTimeout(tick, intervalMs);
+    if (!stopped) {
+      timer = schedule(tick, retryMs || intervalMs);
+      // Keep retrying the original card while the bot runs. A lost final
+      // receipt must not keep an otherwise finished process alive.
+      if (terminal) timer.unref();
+    }
   };
 
   const control = {
@@ -286,7 +297,7 @@ export function watchTerminalLogSession({ bot, chatId, messageId, sessionId, log
     },
   };
   activeWatches.set(key, control);
-  timer = setTimeout(tick, 0);
+  timer = schedule(tick, 0);
   return control;
 }
 

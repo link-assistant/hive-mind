@@ -217,6 +217,28 @@ All six source artifacts matched the test merge, with 1,156 unique default files
 
 Run `node --test --test-name-pattern='Secretlint can emit' tests/issue-4461-dependencies.test.mjs` with the new test. A 3 MiB synthetic rule ID in Secretlint TAP triggered RangeError at js-yaml 5.6.2 dist/js-yaml.mjs line 3067 under a 768 KiB JS stack and 64 MiB heap. See [nodeca/js-yaml#824](https://github.com/nodeca/js-yaml/issues/824). With 5.7.0 the complete diagnostic survived. Check the installed version after a lock-only update. The local hidden npm lock initially recorded the new version alongside the previous installed files. Rebuilding that cache installed the one changed package. All 61 dependency, inventory, release, stop and pin cases passed.
 
+### Telegram replay on [fcd720a26](https://github.com/link-assistant/hive-mind/commit/fcd720a26bb5325264a3c75b76bfed10a819ffcd)
+
+The [network job](https://github.com/link-assistant/hive-mind/actions/runs/53175740827/job/164669605744) lines 328–342 shows a timeout at 4,505 ms. The first progress send was still pending. Lines 2030–2039 show 246 passes and one cancellation. The replacement bot had not started. The log cannot attribute every millisecond on the runner. A local child-process trace found that the offline fixture still invoked the host's GitHub CLI via the publication sanitizer. Its credential lookup alone can wait 5,000 ms.
+
+Run from the checkout root on Linux with Node 26.15.1 and a disposable home. This stub sleeps once without reading credentials.
+
+```sh
+(
+  set -e
+  dir=$(mktemp -d)
+  trap 'rm -rf "$dir"' EXIT
+  printf '%s\n' '#!/bin/sh' 'echo called >> "$HOME/calls"' 'exec /bin/sleep 4.6' > "$dir/gh"
+  chmod 700 "$dir/gh"
+  env -i HOME="$dir" PATH="$dir:$PATH" node --max-old-space-size=128 --test --test-reporter=tap experiments/issue-4452-telegraf-replay.mjs
+  test ! -e "$dir/calls"
+)
+```
+
+Before isolation the replay issued one lookup and timed out at 4,511 ms. With a private PATH and GH_CONFIG_DIR it made zero calls and passed in 414 ms. The 4,500 ms deadline, five-second periodic tick, real sanitizer and delivery assertions are unchanged. All 110 focused cases passed with no skips via `node --test --test-concurrency=1 tests/issue-44{52-inventory,61-inventory,52-adapters,52-progress,52-recovery}.test.mjs experiments/issue-4452-telegraf-replay.mjs`.
+
+The [case table](release-cases.tsv) matched byte for byte with js-yaml 5.7.0 and the new lockfile. The 112-file replay used a clean environment, restored the missing Dependabot and Codacy fixtures, reran those three files (42 passes) and ran Router 503 separately on loopback in both checkouts. Candidate 1,067/1,067. Original assertions on this candidate 885 passes and 80 failures. The recorded release baseline remains 982/982.
+
 ## December 31 retained containers and delayed recovery
 
 - At 20:47 UTC a read of the three open PRs returned [test-anywhere 155](https://github.com/link-foundation/test-anywhere/pull/155) at 1d29ffc4e83a98df66b38e7301bbe0fc1257937b, [JavaScript 427](https://github.com/link-foundation/js-ai-driven-development-pipeline-template/pull/427) at afe2d08c7215eb7881275c3209dafb0e59285d88 and [C# 157](https://github.com/link-foundation/csharp-ai-driven-development-pipeline-template/pull/157) at 186a1908486645cb2a49fd16ca0dba9065b400c3. These observations establish remote state only. The checkout, daemon outage records, original edit receipts and wrapper checkpoints are unavailable here. No live cleanup or replay was attempted.

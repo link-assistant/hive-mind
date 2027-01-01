@@ -17,12 +17,16 @@ import { setImmediate } from 'node:timers/promises';
 test('a recovered poll delivers a saved limits response without repeating its command', { timeout: 4500 }, async t => {
   const dir = await mkdtemp(join(tmpdir(), 'bot-replay-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
-  const previous = process.env.HIVE_MIND_LOG_DIR;
-  process.env.HIVE_MIND_LOG_DIR = dir;
-  t.after(() => {
-    if (previous === undefined) delete process.env.HIVE_MIND_LOG_DIR;
-    else process.env.HIVE_MIND_LOG_DIR = previous;
-  });
+  // The real publication sanitizer also looks for local GitHub credentials.
+  // A host gh auth token lookup can outlast the entire poll recovery deadline.
+  for (const key of ['HIVE_MIND_LOG_DIR', 'GH_CONFIG_DIR', 'PATH']) {
+    const previous = process.env[key];
+    process.env[key] = dir;
+    t.after(() => {
+      if (previous === undefined) delete process.env[key];
+      else process.env[key] = previous;
+    });
+  }
   const logs = [];
   t.mock.method(console, 'log', line => {
     if (line.startsWith('[telegram-delivery] ')) logs.push(JSON.parse(line.slice(line.indexOf('{'))));

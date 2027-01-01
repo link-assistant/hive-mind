@@ -28,7 +28,7 @@
 
 两端安装 `ca.crt`、`server.crt` 和 `client.crt`，分别只安装自己的 `server.key` 或 `client.key`，权限 0600。使用独立的签发机构、不同的叶证书和覆盖服务器地址的 IP SAN，离线保管 CA 密钥。TLS 1.3 验证双方证书链与对端指纹，更新时须协调两端。不要将密钥放入任务挂载、环境或映像。
 
-桥接网络、Desktop 和远程守护进程需使用可路由的私有 IPv4 地址。将 peer 设为监听端看到的根容器源地址，防火墙只允许专用路径，拒绝任务网络。共享 NAT 地址不足以标识客户端。无法隔离时不要启用。通过私密配置提供机器人目录路径 `HIVE_MIND_METRICS_CLIENT`。远程模式始终要求新鲜数据。旧快照可设置 `HIVE_MIND_PRESSURE_REQUIRED=1`。未配置时缺少宿主机数据会告警，准入仅检查本地资源，自动恢复仍需宿主机数据。
+桥接网络、Desktop 和远程守护进程需使用可路由的私有 IPv4 地址。将 peer 设为监听端看到的根容器源地址，防火墙只允许专用路径，拒绝任务网络。共享 NAT 地址不足以标识客户端。无法隔离时不要启用。通过私密配置提供机器人目录路径 `HIVE_MIND_METRICS_CLIENT`。远程模式始终要求新鲜数据。旧快照可设置 `HIVE_MIND_PRESSURE_REQUIRED=1`。容器缺少宿主机数据时阻止启动和恢复。内存探测失败时仍保留本地告警和紧急暂停。
 
 前三条在宿主机执行，可在子命令前加 `--host SSH_ALIAS`。从根容器验证主机标识、角色和独立计数器，并测试重连和拒绝非可信请求。
 
@@ -69,11 +69,11 @@ GET /v1/current 返回当前样本。GET /v1/history 按时间顺序返回内存
 
 变量前缀为 `HIVE_MIND_PRESSURE_`。1 GB 等于十亿字节。默认 MODE 为 predictive，emergency 仅执行紧急暂停，仍检查准入。EMERGENCY_GB 默认 5，接近耗尽 inode 或即将越界也会暂停。WARN_GB 为 10，RESUME_GB 为 20，自动恢复需超过 20 GB 且稳定 30 秒。MINUTES 默认 10，范围 1 至 60。START_GB 为 3，SQLite 另检查四代数据库加 16 MiB。RAM_GB 为 1，在 1.5 倍预警，2 倍以上才自动恢复。START_RAM_GB 为 0.5。
 
-自动恢复时，扣除启动开销和预计增长后，每个磁盘和内存范围都必须高于恢复阈值。默认设置且用量持平时，磁盘可用空间必须大于 23 GB，可用内存必须大于 2.5 GB。
+自动恢复时，扣除启动开销和预计增长后，每个磁盘和内存范围都必须高于恢复阈值。默认设置且用量持平时，磁盘可用空间必须大于 23 GB，可用内存必须大于 2.5 GB。 增长率未知时额外预留一半启动预算。既有层大小仅用于同等条件下排序。测量值十分钟后失效。
 
 剩余分钟数等于阈值以上空间除以每分钟净消耗。16 GB 时每分钟消耗 0.83 GB，约 7.23 分钟到 10 GB。先暂停每分钟写 0.80 GB 的任务，重新测量后再决定是否暂停 0.03 GB 的任务。净变化已含其他写入。若风险仍在，检查其他消费者。不要清理、删除或强制重启。
 
-1. 用 `/limits --detailed` 和 `hive-manager pressure status` 查看预测。`pressure inspect`、`plan`、`dry-run` 和 `verify` 读取已保存的决定、日志与积压。核实时间并检查本地告警。`pressure hold` 阻止新分配和自动恢复，紧急保护继续。`tasks pause EXECUTION` 手动暂停，确认安全后用 `tasks unpause EXECUTION`。在根容器执行时在子命令前加 `deploy`。
+1. 用 `/limits --detailed` 和 `hive-manager pressure status` 查看预测。`pressure inspect` 读取已保存的数据。`pressure plan` 和 `pressure dry-run` 重新测量且不写入。采样过期、容器替换或回执不符时，`pressure verify` 返回非零状态，请查看 `discrepancies`。`pressure hold [EXECUTION]` 和 `pressure release [EXECUTION]` 分别管理全局或单个任务，紧急保护继续。手动操作使用 `tasks pause EXECUTION`、`tasks unpause EXECUTION`、`tasks stop EXECUTION`。根容器加前缀 `deploy`，远程加 `--host SSH_ALIAS deploy`。从 2.63.3 升级前停止接收新任务，一并备份状态、容器层和 WAL。用 `tasks resume EXECUTION --dry-run` 核实身份。如有冲突，保持锁定并检查 `tasks status EXECUTION`。回滚时隔离新数据，恢复旧版本及配套快照，核对投递、停止和存活进程后再恢复轮询。
 2. 核查 Desktop、引擎、启动与中断时间、停止意图、保留状态和工作进程。退出码 255 不能单独证明中断。不得挂载运行中的虚拟机磁盘。离线备份须另行授权。
 3. 启动失败时以机器人用户运行 `hive-manager audit-config`。对本人所有的空文件使用 `audit-config empty-gemini inspect config`、`save config` 并保留备份 ID，再次审计。原路径不存在时可用 `restore config BACKUP_UUID`。另支持 antigravity-cli。单独排查格式、链接和权限错误。
 4. 用 `tasks list`、`tasks status EXECUTION`、`tasks report` 核对 UUID、容器 ID、启动时间、分支、本地和未推送更改、线程、SQLite、WAL 及远端效果。确认容量后使用 `tasks backup-container CONTAINER --execution UUID --output NEW_DIRECTORY` 备份已停止的容器。单独保存凭据，在隔离副本上验证恢复。

@@ -21,7 +21,7 @@ function fixture(sessions, overrides = {}) {
     collect: async () => ({ host: 'test', rows: [pool(4, time)], gaps: [] }),
     read: async key => saved[key],
     save: async (key, value) => {
-      saved[key] = structuredClone(value);
+      saved[key] = globalThis.structuredClone(value);
     },
     pause: async id => {
       calls.push(id);
@@ -90,4 +90,96 @@ test('interrupted and paused workers compete for one slot with expiring prior me
   const plan = forecast([pool()], [{ id: 'paused', paused: true, automatic: true, growth: { pool: GB / 10 }, scopes: ['pool'] }], { now: 60000, stable: true });
   assert.equal(recoveryOrder([item], plan, policy(), 60000, [previous]).next, 'exec-2');
   assert.equal(recoveryOrder([item], plan, policy(), 60000, [{ ...previous, measured: { pool: -600000 } }]).next, undefined);
+});
+
+function dockerFixture(count = 1) {
+  const sessions = Array.from({ length: count }, (_, n) => worker(n + 1));
+  const states = new Map(sessions.map(({ sessionInfo }) => [sessionInfo.observedContainerId, 'running']));
+  const transitions = [];
+  const readDocker = async args => {
+    const id = args.at(-1);
+    const { sessionName, sessionInfo } = sessions.find(item => item.sessionInfo.observedContainerId === id);
+    if (args[0] === 'inspect') return JSON.stringify([id, '/' + sessionName, sessionInfo.executionUuid, new Date(1000).toISOString(), states.get(id)]);
+    transitions.push(args[0]);
+    states.set(id, args[0] === 'pause' ? 'paused' : 'running');
+    return id;
+  };
+  const pause = async (id, { transition }) => {
+    const result = await transition();
+    Object.assign(sessions.find(item => item.sessionName === id).sessionInfo, { paused: true, pausedBy: 'capacity' });
+    return result;
+  };
+  return { ...fixture(sessions, { readDocker, pause }), sessions, states, transitions };
+}
+
+test('65 live owners survive rotating pending and confirmed events and controller restart', async () => {
+  const f = dockerFixture(65);
+  await f.start()();
+  assert.equal(f.saved.actions.length, 128);
+  assert.equal(f.saved.owners.length, 65);
+  assert.equal(f.transitions.length, 65);
+  let t = f.advance();
+  f.options.collect = async () => ({ host: 'test', rows: [pool(40, t)], gaps: [] });
+  const tick = f.start();
+  let plan;
+  for (let i = 0; i < 7; i++) {
+    plan = await tick();
+    t = f.advance();
+  }
+  assert.equal(plan.resume, 'task-1');
+});
+
+test('emergency retries verified running tasks inside cooldown but never replays an ambiguous pause', async () => {
+  const f = dockerFixture();
+  const read = f.options.readDocker;
+  let fail = true;
+  f.options.readDocker = async args => {
+    if (args[0] === 'pause' && fail) throw new Error('daemon lost');
+    return read(args);
+  };
+  const tick = f.start();
+  await tick();
+  assert.equal(f.saved.actions.at(-1).outcome, 'unknown');
+  fail = false;
+  f.advance();
+  await tick();
+  assert.deepEqual(f.transitions, ['pause']);
+  f.saved.owners[0].outcome = 'pending';
+  f.saved.actions = [];
+  delete f.sessions[0].sessionInfo.paused;
+  delete f.sessions[0].sessionInfo.pausedBy;
+  f.advance();
+  const plan = await f.start()();
+  assert.match(plan.alerts.join(), /ownership/i);
+  assert.deepEqual(f.transitions, ['pause']);
+  assert.equal(plan.resume, undefined);
+});
+
+test('history ENOSPC preserves live owners and an unwritable intent prevents only that dispatch', async () => {
+  const f = dockerFixture(2);
+  const save = f.options.save;
+  f.options.save = async (key, value) => {
+    if (key === 'actions' || (key === 'owners' && value.at(-1).id === 'task-1')) throw Object.assign(new Error('full'), { code: 'ENOSPC' });
+    await save(key, value);
+  };
+  await f.start()();
+  assert.deepEqual(f.transitions, ['pause']);
+  assert.equal(f.saved.owners[0].id, 'task-2');
+  assert.equal(f.saved.owners[0].outcome, 'confirmed');
+});
+
+test('stop or replacement during checkpoint prevents the Docker send', async () => {
+  for (const action of ['stop', 'replace']) {
+    const f = dockerFixture();
+    const save = f.options.save;
+    f.options.save = async (key, value) => {
+      await save(key, value);
+      if (key !== 'owners') return;
+      const info = f.sessions[0].sessionInfo;
+      if (action === 'stop') info.stopPending = true;
+      else info.observedContainerId = 'b'.repeat(64);
+    };
+    await f.start()();
+    assert.deepEqual(f.transitions, []);
+  }
 });

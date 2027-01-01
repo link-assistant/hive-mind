@@ -29,15 +29,16 @@ export async function beginMonitoring() {
   await saveState('managed', { at: monitoringSince }).catch(error => console.warn('[capacity] Startup marker unavailable', error.code || error.name));
 }
 
-export async function barrier({ recovery = false, extra = 0, execution, supervised = false } = {}) {
+export async function barrier({ recovery = false, extra = 0, execution, unpause = false, supervised = false } = {}) {
   const [state, operator, allocation, managed] = await Promise.all([readState('current'), readState('operator'), readState('allocation'), readState('managed')]);
-  if (operator?.hold) return 'Administrator hold. Check hive-manager pressure status.';
+  if (operator?.hold || (execution && operator?.executions?.includes(execution))) return 'Administrator hold. Check hive-manager pressure status.';
   if ((managed || monitoringSince) && !(state?.at >= Math.max(monitoringSince ?? 0, managed ? managed.at : 0))) return 'Waiting for fresh capacity measurements.';
   if (!state && !process.env.HIVE_MIND_METRICS_CLIENT && !process.env.HIVE_MIND_PRESSURE_REQUIRED) return null;
   if (!state?.reports?.length || !(Date.now() >= state.at && Date.now() - state.at <= 15000)) return 'Waiting for fresh capacity measurements.';
   if (allocation && state.reports.some(row => row.at <= allocation.at)) return 'Waiting for a sample after the last allocation.';
   if (recovery && state.recovery?.waiting) return 'Waiting for verified worker activity before another recovery.';
-  if (execution && state.recovery?.candidates?.length && execution !== state.recovery.next) return 'Waiting for the selected recovery attempt.';
+  if (unpause && (state.recovery?.next || execution !== state.thaw?.execution)) return 'Waiting for the selected unpause.';
+  if (execution && !unpause && state.recovery?.candidates?.length && execution !== state.recovery.next) return 'Waiting for the selected recovery attempt.';
   const automatic = !supervised && (recovery || state.staged || Boolean(state.recovery?.waiting));
   if (!state.ready || (automatic && !state.stable)) return 'Waiting for stable disk and RAM headroom.';
   for (const report of state.reports) {

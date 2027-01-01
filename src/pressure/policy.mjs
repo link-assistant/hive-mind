@@ -39,10 +39,10 @@ export function trend(samples, key = 'bytes', direction = 1) {
 // remaining resource. The largest single-resource minimum is a lower
 // bound, and the union of fastest-first selections is a safe upper bound.
 function choosePauses(reports, tasks, config, alerts) {
-  const active = tasks.filter(task => !task.paused && !task.stopped && !task.held);
+  const active = tasks.filter(task => !task.paused && !task.stopped && !task.held && !task.cooldown);
   const mandatory = new Set();
   for (const report of reports.filter(row => row.emergency)) {
-    report.selected = active.filter(task => task.scopes.includes(report.id)).map(task => task.id);
+    report.selected = tasks.filter(task => !task.paused && !task.stopped && task.scopes.includes(report.id)).map(task => task.id);
     for (const id of report.selected) mandatory.add(id);
   }
   const limits = [];

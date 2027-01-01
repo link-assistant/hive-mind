@@ -1,3 +1,4 @@
+import { ownership, reconcileIntent, sameOwner } from './ownership.mjs';
 import { taskFiles, diskActivity, localFilesystems } from './files.mjs';
 import { recoveryOrder } from './recovery.mjs';
 import { performance } from 'node:perf_hooks';
@@ -144,11 +145,11 @@ export function historyWindow() {
   };
 }
 
-export function controller({ sessions, pause, unpause, signal, collect = measure, read = readState, save = saveState, stats = workingSets, clock = () => performance.now(), now = Date.now, config = policy() }) {
+export function controller({ sessions, pause, unpause, signal, readDocker, preview = false, collect = measure, read = readState, save = saveState, stats = workingSets, clock = () => performance.now(), now = Date.now, config = policy() }) {
   let history = historyWindow();
-  let journal, demand, stableSince, previous, previousHost, lastAlert;
+  let ledger, demand, stableSince, previous, previousHost, lastAlert;
   return async function tick() {
-    journal ??= (await read('actions')) || [];
+    ledger ??= await ownership(read, save);
     const priorState = previous === undefined ? await read('current') : null;
     demand ??= priorState?.demand || [];
     const all = sessions();
@@ -171,7 +172,7 @@ export function controller({ sessions, pause, unpause, signal, collect = measure
     const tasks = tracked.map(({ sessionName: id, sessionInfo: info }) => {
       const containerId = info.observedContainerId;
       const execution = info.executionUuid;
-      const prior = journal.findLast(item => item.execution === execution && item.containerId === containerId && item.host === host);
+      const prior = ledger.records.find(item => sameOwner(item, { execution, containerId, host }));
       const automatic = info.paused && info.pausedBy === 'capacity' && prior?.action === 'pause' && prior.outcome === 'confirmed';
       const layerAt = Date.parse(info.containerFilesystemLastObservedAt);
       const last = priorState?.host === host ? priorState.demand?.find(item => item.execution === execution && item.containerId === containerId && item.host === host) : null;
@@ -185,16 +186,28 @@ export function controller({ sessions, pause, unpause, signal, collect = measure
       const affected = rows.filter(row => !row.writers || row.writers.has(execution));
       for (const row of affected) {
         const resource = row.kind === 'memory' ? memory : diskActivity(row, disk, files, rows);
-        growth[row.id] = automatic ? prior.growth[row.id] : resource.rate;
-        peak[row.id] = automatic ? prior.peak[row.id] : resource.peak;
+        growth[row.id] = automatic ? prior.growth?.[row.id] : resource.rate;
+        peak[row.id] = automatic ? prior.peak?.[row.id] : resource.peak;
       }
-      return { id, execution, containerId, name: info.dockerContainerName || info.containerName || id, scopes: affected.map(row => row.id), growth, peak, automatic, started: automatic ? prior.started : undefined, paused: info.paused, stopped: info.stopRequestedByUser || info.stopPending, held: prior?.outcome === 'unknown' && at - prior.at < 60000, since: prior?.at };
+      return { id, execution, containerId, host, name: info.dockerContainerName || info.containerName || id, scopes: affected.map(row => row.id), growth, peak, automatic, started: automatic ? prior.started : undefined, paused: info.paused, stopped: info.stopRequestedByUser || info.stopPending, cooldown: prior?.outcome === 'unknown' && at - prior.at < 60000, since: prior?.at, footprint: info.containerFilesystemLastBytes };
     });
     history.prune();
     const operator = await read('operator');
+    const discrepancies = [];
+    for (const task of tasks) {
+      task.held = operator?.executions?.includes(task.execution);
+      const problem = await reconcileIntent(
+        task,
+        ledger.records.find(row => sameOwner(row, task)),
+        readDocker
+      );
+      if (problem) discrepancies.push(problem);
+    }
+    if (preview && priorState?.stable && priorState.host === host && at >= priorState.at && at - priorState.at <= 15000) stableSince = time - 30000;
     const stable = time - stableSince >= 30000 && rows.every(row => row.confidence === 'sustained') && !gaps.includes('physical host') && !busy;
     const recovering = all.some(({ sessionInfo: i }) => i.recoveryWait && !i.stopRequestedByUser && !i.stopPending);
-    const plan = forecast(rows, tasks, { recovering, now: at, config, stable, hold: operator?.hold, incomplete: incomplete || busy });
+    const plan = forecast(rows, tasks, { recovering, now: at, config, stable, hold: operator?.hold, incomplete: incomplete || busy || discrepancies.length > 0 });
+    plan.alerts.push(...discrepancies);
     if (incomplete || gaps.includes('physical host')) plan.alerts.push('Incomplete coverage (' + gaps.join(', ') + '). Check host-metrics probe.');
     if (busy) plan.alerts.push('Host pressure above admission limits.');
     if (!plan.ready) stableSince = undefined;
@@ -220,20 +233,23 @@ export function controller({ sessions, pause, unpause, signal, collect = measure
     }
     demand = demand.slice(-128);
     const recovery = recoveryOrder(
-      all,
+      all.filter(({ sessionInfo: i }) => !i.recoveryWait || !operator?.executions?.includes(i.executionUuid)),
       plan,
       config,
       at,
       demand.filter(item => item.host === host),
-      journal.filter(item => item.host === host)
+      ledger.records.filter(item => item.host === host)
     );
     if (!stable) delete recovery.next;
-    if (recovery.next) delete plan.resume;
+    if (recovery.next || recovery.waiting) {
+      delete plan.resume;
+      delete plan.thaw;
+    }
     if (recovery.waiting) {
       plan.alerts.push('Waiting for verified worker activity on ' + recovery.waiting);
-      delete plan.resume;
     }
     const state = { at, config, host, stable, gaps, recovery, demand, history: history.snapshot(rows, host, time), ...plan };
+    if (preview) return state;
     await save('current', state);
     const alert = JSON.stringify([plan.pause, plan.alerts, plan.ready, host]);
     if (alert !== lastAlert && (!plan.ready || plan.alerts.length)) console.warn('[capacity]', describe(state, false, at));
@@ -242,7 +258,7 @@ export function controller({ sessions, pause, unpause, signal, collect = measure
     const actions = urgent.size ? [...urgent] : plan.pause.length ? plan.pause.slice(0, 1) : [plan.resume].filter(Boolean);
     for (const id of actions) {
       const task = tasks.find(t => t.id === id);
-      if (task.held || !task.containerId || signal.aborted) continue;
+      if (!task.containerId || signal.aborted) continue;
       const freeze = plan.pause.length > 0;
       const reason = freeze
         ? plan.reports
@@ -250,21 +266,21 @@ export function controller({ sessions, pause, unpause, signal, collect = measure
             .map(row => row.id + ' ' + (row.emergency ? 'emergency' : 'forecast'))
             .join(', ')
         : 'Stable capacity';
+      let confirmed = false;
       const persist = async outcome => {
-        journal.push({ ...task, host, reason, action: freeze ? 'pause' : 'unpause', outcome, at: now() });
-        journal = journal.slice(-128);
-        await save('actions', journal);
+        await ledger.record({ ...task, host, reason, action: freeze ? 'pause' : 'unpause', outcome, at: now() }, sessions());
+        confirmed = outcome === 'confirmed';
       };
-      const current = () => !signal.aborted && sessions().some(({ sessionName, sessionInfo: i }) => sessionName === id && i.executionUuid === task.execution && i.observedContainerId === task.containerId && !i.terminalObservation && !i.stopRequestedByUser && !i.stopPending && (freeze ? !i.paused : i.pausedBy === 'capacity'));
-      const control = () => (freeze ? pause : unpause)(id, { requestedBy: 'capacity', reason, transition: () => change(task, freeze, { current, persist }) });
-      const result = await (freeze ? control() : withCapacity({ recovery: true }, control)).catch(() => null);
+      const current = () => !signal.aborted && sessions().some(({ sessionName, sessionInfo: i }) => sessionName === id && i.executionUuid === task.execution && i.observedContainerId === task.containerId && !i.terminalObservation && !i.stopRequestedByUser && !i.stopPending && !i.stopDeliveredAt && (freeze ? !i.paused : i.paused && i.pausedBy === 'capacity'));
+      const control = () => (freeze ? pause : unpause)(id, { requestedBy: 'capacity', reason, transition: () => change(task, freeze, { current, persist, read: readDocker }) });
+      const result = await (freeze ? control() : withCapacity({ recovery: true, execution: task.execution, unpause: true }, control)).catch(() => null);
       stableSince = undefined;
       if (result?.success) {
         // A changed writer set invalidates the aggregate slope. Keep the
         // individual histories and wait for the next net measurement.
         for (const scope of task.scopes) history.reset(host + ':' + scope);
       } else {
-        await persist('unknown');
+        if (!confirmed) await persist('unknown').catch(() => console.warn('[capacity] Cannot checkpoint outcome', id));
         console.warn('[capacity] Unverified action', id);
       }
     }

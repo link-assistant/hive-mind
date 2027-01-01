@@ -57,12 +57,17 @@ export async function livePlan({ sessions, read = readState, readDocker, now = D
       const observed = await inspect({ ...task, started: owner?.started }, readDocker);
       const expected = i.recoveryWait ? 'exited' : i.paused ? 'paused' : 'running';
       if (observed.state !== expected) issue('expected ' + expected + ', observed ' + observed.state + '. Check tasks status.');
-      if (owner && (owner.name !== task.name || (owner.action === 'pause' && !i.paused) || (owner.action === 'unpause' && i.pausedBy === 'capacity'))) issue('receipt does not match the session.');
+      // The manager changes Docker directly. Only the bot observes that
+      // transition into the session, without rewriting the policy journal.
+      const resumedAt = Date.parse(i.capacityUnpausedAt);
+      const reconciled = observed.state === 'running' && owner?.started && owner.at < resumedAt && resumedAt <= at;
+      if (owner && (owner.name !== task.name || (owner.action === 'pause' && !i.paused && !reconciled) || (owner.action === 'unpause' && i.pausedBy === 'capacity'))) issue('receipt does not match the session.');
     } catch {
       issue('Docker identity or generation unavailable. Check tasks status.');
     }
   }
   for (const row of owners) if (!checked.has(row) && row.action === 'pause' && sessions.some(({ sessionInfo: i }) => i.executionUuid === row.execution && !i.retainedForResume && !i.stopDeliveredAt)) discrepancies.push(row.execution + ' unmatched pause receipt. Verify the host and container.');
+  if (!state.reports.length) discrepancies.push('No live measurements. Check the monitor and host-metrics service.');
   if (state.reports.some(row => stale(row.at, now()))) discrepancies.push('Measurement expired during verification. Retry.');
   return { state, discrepancies, verified: discrepancies.length === 0 };
 }

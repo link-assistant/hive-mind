@@ -6445,8 +6445,8 @@
     "test": "tests/issue-4468-upgrade.test.mjs"
   },
   "src/pressure/verification.mjs": {
-    "digest": "7125301e4b713d29a69576d2",
-    "reason": "#4468 Report stale samples, mismatched receipts and failed effects without saving a plan. Guard dispatch with current stop intent, owner, generation and capacity.",
+    "digest": "476bdf4d9bec0aa90a0f07d8",
+    "reason": "#4468 Compare the reconciled unpause time against the confirmed pause and live generation. Reject missing samples and failed effects. Guard dispatch with current stop intent, owner, generation and capacity.",
     "test": "tests/issue-4468-upgrade.test.mjs"
   },
   "src/protect-branch.mjs": {

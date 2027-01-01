@@ -206,3 +206,26 @@ test('live verification checks freshness, receipts, effect and generation withou
   assert.match((await verify()).discrepancies.join(), /unmatched pause receipt/);
   assert.deepEqual(f.transitions, ['pause']);
 });
+
+test('a reconciled manager unpause supersedes only an earlier pause on the same running generation', async () => {
+  const { livePlan } = await import('../src/pressure/verification.mjs');
+  const { reconcileDockerPause } = await import('../src/lib/sessions/pause.mjs');
+  const f = dockerFixture();
+  await f.start()();
+  const verify = () => livePlan({ ...f.options, sessions: f.sessions });
+  const owner = f.saved.owners[0];
+  const info = f.sessions[0].sessionInfo;
+  const at = f.advance();
+  f.states.set(owner.containerId, 'running');
+  reconcileDockerPause(info, 'running', {}, () => new Date(at));
+  const plan = await verify();
+  assert.deepEqual(plan.discrepancies, []);
+  assert.equal(plan.state.recovery.waiting, info.executionUuid);
+  for (const timestamp of [owner.at - 1, at + 1]) {
+    info.capacityUnpausedAt = new Date(timestamp).toISOString();
+    assert.equal((await verify()).verified, false);
+  }
+  info.capacityUnpausedAt = new Date(at).toISOString();
+  owner.started = new Date(2000).toISOString();
+  assert.match((await verify()).discrepancies.join(), /generation/);
+});

@@ -87,3 +87,46 @@ test('legacy identity verification refuses ambiguous, missing and stale ownershi
   assert.equal(probes, 2);
   assert.equal(sent, 0);
 });
+
+test('manager and policy share one unpause allocation, honor independent holds and check generation ownership', async t => {
+  const { guardedUnpause, setHold } = await import('../src/pressure/verification.mjs');
+  const { readState, saveState, withCapacity } = await import('../src/pressure/state.mjs');
+  const { policy } = await import('../src/pressure/policy.mjs');
+  const { save, observed } = await legacy(t);
+  const { execution, containerId, started, name } = observed;
+  const pause = pausedBy => save({ retainedForResume: false, paused: true, pausedBy, observedContainerId: containerId });
+  await pause('capacity');
+  const at = Date.now();
+  const state = { at, host: 'server', reports: [{ at, kind: 'disk', free: 5e10, peak: 0, rate: 0 }], config: policy(), ready: true, stable: true, thaw: { execution }, recovery: {} };
+  const owner = { execution, containerId, name, host: state.host, started, action: 'pause', outcome: 'confirmed' };
+  let sends = 0;
+  const send = async () => {
+    sends++;
+    return { success: true };
+  };
+  const readDocker = async () => JSON.stringify([containerId, '/' + name, execution, started, sends ? 'running' : 'paused']);
+  const manual = () => guardedUnpause(execution, send, { readDocker });
+  await saveState('current', state);
+  await setHold(true, execution);
+  await setHold(true);
+  await setHold(false);
+  assert.deepEqual((await readState('operator')).executions, [execution]);
+  await assert.rejects(manual(), /hold/);
+  await setHold(false, execution);
+  await assert.rejects(manual(), /ownership/);
+  await saveState('owners', [owner]);
+  await saveState('current', { ...state, thaw: { execution: randomUUID() } });
+  await assert.rejects(manual(), /selected unpause/);
+  await saveState('current', state);
+  assert.equal(sends, 0);
+  const results = await Promise.allSettled([manual(), withCapacity({ execution, recovery: true, unpause: true }, send)]);
+  assert.equal(results.filter(x => x.status === 'fulfilled').length, 1);
+  assert.equal(sends, 1);
+  await pause('operator');
+  sends = 0;
+  await rm(join(process.env.HIVE_MIND_STATE_DIR, 'pressure', 'allocation.json'));
+  await saveState('current', { ...state, thaw: null });
+  await assert.rejects(withCapacity({ execution, recovery: true, unpause: true }, send), /selected unpause/);
+  assert.equal((await manual()).success, true);
+  assert.equal(sends, 1);
+});

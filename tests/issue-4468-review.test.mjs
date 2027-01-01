@@ -183,3 +183,26 @@ test('stop or replacement during checkpoint prevents the Docker send', async () 
     assert.deepEqual(f.transitions, []);
   }
 });
+
+test('live verification checks freshness, receipts, effect and generation without publishing a new decision', async () => {
+  const { livePlan } = await import('../src/pressure/verification.mjs');
+  const f = dockerFixture();
+  await f.start()();
+  const verify = () => livePlan({ ...f.options, sessions: f.sessions });
+  const snapshot = JSON.stringify(f.saved);
+  const plan = await verify();
+  assert.deepEqual(plan.discrepancies, []);
+  assert.deepEqual(plan.state.pause, []);
+  assert.equal(JSON.stringify(f.saved), snapshot);
+  f.saved.current.at = 1;
+  f.saved.owners[0].outcome = 'unknown';
+  f.states.set(f.saved.owners[0].containerId, 'running');
+  const { discrepancies, verified } = await verify();
+  assert.equal(verified, false);
+  assert.match(discrepancies.join(), /Stale/);
+  assert.match(discrepancies.join(), /unconfirmed/);
+  assert.match(discrepancies.join(), /observed running/);
+  f.sessions[0].sessionInfo.observedContainerId = 'b'.repeat(64);
+  assert.match((await verify()).discrepancies.join(), /unmatched pause receipt/);
+  assert.deepEqual(f.transitions, ['pause']);
+});

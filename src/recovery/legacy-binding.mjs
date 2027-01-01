@@ -32,7 +32,7 @@ export async function bindLegacy(root, entry, observed, { preview, explicit, rep
   const start = Date.parse(record.attempt?.startedAt ?? options.resumedAt ?? record.startTime);
   const end = Date.parse(record.endTime);
   if (!(attempts.size === number && new Date(info.startTime).getTime() <= Date.parse(started) && start <= Date.parse(started) && Date.parse(started) <= Date.parse(finished) && Date.parse(finished) <= end)) throw uncertain();
-  for (const [index, prior] of attempts) if (index < number && !(Date.parse(prior.endedAt ?? prior.endTime) <= start)) throw uncertain();
+  for (const [index, prior] of attempts) if (index < number && !(Date.parse(prior.finishedAt ?? prior.endedAt ?? prior.endTime) <= start)) throw uncertain();
   const args = [...(info.args || []), ...replacement];
   const workspaces = args.flatMap((arg, i) => (arg === '--working-directory' ? [args[i + 1]] : arg.startsWith('--working-directory=') ? [arg.slice(20)] : []));
   if (info.pauseWorkingDirectory) workspaces.push(info.pauseWorkingDirectory);

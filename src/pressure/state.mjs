@@ -37,7 +37,7 @@ export async function barrier({ recovery = false, extra = 0, execution, unpause 
   if (!state?.reports?.length || !(Date.now() >= state.at && Date.now() - state.at <= 15000)) return 'Waiting for fresh capacity measurements.';
   if (allocation && state.reports.some(row => row.at <= allocation.at)) return 'Waiting for a sample after the last allocation.';
   if (recovery && state.recovery?.waiting) return 'Waiting for verified worker activity before another recovery.';
-  if (unpause && (state.recovery?.next || execution !== state.thaw?.execution)) return 'Waiting for the selected unpause.';
+  if (unpause && (state.recovery?.next || ((unpause === true || state.thaw) && execution !== state.thaw?.execution))) return 'Waiting for the selected unpause.';
   if (execution && !unpause && state.recovery?.candidates?.length && execution !== state.recovery.next) return 'Waiting for the selected recovery attempt.';
   const automatic = !supervised && (recovery || state.staged || Boolean(state.recovery?.waiting));
   if (!state.ready || (automatic && !state.stable)) return 'Waiting for stable disk and RAM headroom.';

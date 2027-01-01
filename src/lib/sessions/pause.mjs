@@ -185,7 +185,7 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
       const pause = action === 'pause';
       const run = pause ? runner.pauseDockerSession : runner.unpauseDockerSession;
       const dispatch = () => run(current.identifier, options);
-      const result = pause ? await dispatch() : await (await import('../../pressure/state.mjs')).withCapacity({ recovery: true }, dispatch);
+      const result = pause ? await dispatch() : await (await import('../../pressure/state.mjs')).withCapacity({ recovery: true, execution: info.executionUuid, unpause: info.pausedBy === 'capacity' || 'manual' }, dispatch);
       if (!result.success) {
         // The CLI may have lost its reply after Docker already changed state.
         await inspect(entry, runner, options.verbose);

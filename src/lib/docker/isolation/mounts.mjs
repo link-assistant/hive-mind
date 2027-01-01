@@ -27,7 +27,7 @@ function claudeHistoryRoot(env, homeDir) {
   if (!path.isAbsolute(configuration) || path.normalize(configuration) !== configuration || /[\0\r\n,:]/u.test(configuration)) throw historyUnavailable('claude');
   return configuration;
 }
-function toolMountSource(entry, tool, env, homeDir) {
+export function toolMountSource(entry, tool, env, homeDir) {
   if (tool === 'codex') return path.join(env.CODEX_HOME || path.join(homeDir, '.codex'), path.basename(entry.relativePath));
   if (tool === 'antigravity' && env.ANTIGRAVITY_CLI_HOME) return path.join(env.ANTIGRAVITY_CLI_HOME, path.basename(entry.relativePath));
   if (tool !== 'claude' || entry.role !== 'sessions') return path.join(homeDir, entry.relativePath);

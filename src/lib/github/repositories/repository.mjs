@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { forkWithInitialCommit, repositoryEmpty, tryCommentOnIssueAboutEmptyRepo } from './empty-fork.mjs';
 import { completeGitOutput } from '../../git/verified-output.mjs';
 import { validPath } from '../../git-hosting/hosts.mjs';
 import { checkoutProgress } from '../../cli/solve/checkout-progress.mjs';
@@ -46,8 +47,6 @@ import { GIT_AUTH_TRANSPORT_DISABLE, ensureAuthenticatedGitTransport } from './g
 // Import GitHub utilities for permission checks
 import * as githubLib from '../index.mjs';
 const { checkRepositoryWritePermission } = githubLib;
-// Issue #1625: centralized markers + tracked posting.
-const { REPOSITORY_INITIALIZATION_REQUIRED_MARKER, findCommentWithMarker, postTrackedComment } = await import('../comments/tool-comments.mjs');
 // Get root repository (fork source or self), or null if inaccessible
 export const getRootRepository = async (owner, repo) => {
   try {
@@ -244,6 +243,12 @@ export const setupTempDirectory = async (argv, workspaceInfo = null) => {
 
   return { tempDir, workspaceTmpDir, isResuming, needsClone };
 };
+async function inspectEmpty(owner, repo) {
+  if (currentHost().name !== 'github') return null;
+  const result = await quietProbe($, { signal: AbortSignal.timeout(60000) })`gh repo view ${owner}/${repo} --json isEmpty`.catch(() => null);
+  return repositoryEmpty(result);
+}
+
 // Try to initialize an empty repository by creating a simple README.md
 // This makes the repository forkable and allows branch creation
 // Exported for use in lib/github/repositories/repo-setup.mjs (direct access path for empty repos)
@@ -255,7 +260,7 @@ export const tryInitializeEmptyRepository = async (owner, repo) => {
     await log(`${formatAligned('', '', 'Checking repository write access...')}`);
     const hasWriteAccess = await checkRepositoryWritePermission(owner, repo, { initializingEmptyRepository: true });
     if (!hasWriteAccess) {
-      await log(`${formatAligned('❌', 'No access:', 'You do not have write access to this repository')}`);
+      await log(`${formatAligned('❌', 'No access:', 'Write access to this repository was denied or could not be confirmed')}`);
       await log(`${formatAligned('', '', 'Cannot initialize empty repository without write access')}`);
       return false;
     }
@@ -284,6 +289,10 @@ export const tryInitializeEmptyRepository = async (owner, repo) => {
     // into the field value as soon as command-stream decides the value needs
     // quoting, so the whole `key=value` token is built in JS instead.
     const contentField = `content=${base64Content}`;
+    if (currentHost().name === 'github') {
+      const empty = await inspectEmpty(owner, repo);
+      if (empty !== true) return empty === false;
+    }
     const createResult = await $`gh api repos/${owner}/${repo}/contents/README.md --method PUT --silent \
       --field message=${'Initialize repository with README'} \
       --field ${contentField} 2>&1`;
@@ -610,13 +619,23 @@ export const setupRepository = async (argv, owner, repo, forkOwner = null, issue
       const defaultForkName = forkRepositoryName(owner, repo, argv.prefixForkNameWithOwnerName);
       let actualForkName = `${currentUser}/${defaultForkName}`;
       for (let attempt = 1; attempt <= maxForkRetries; attempt++) {
-        let forkResult;
-        // Issue #1518: Log the exact fork command for debugging non-fork creation scenarios
-        if (argv.verbose) await log(`${formatAligned('🔧', 'Fork command:', argv.prefixForkNameWithOwnerName ? `gh repo fork ${owner}/${repo} --fork-name ${forkRepositoryName(owner, repo, true)} --clone=false` : `gh repo fork ${owner}/${repo} --clone=false`)}`);
-        if (argv.prefixForkNameWithOwnerName) {
-          forkResult = await $`gh repo fork ${owner}/${repo} --fork-name ${forkRepositoryName(owner, repo, true)} --clone=false 2>&1`;
-        } else {
-          forkResult = await $`gh repo fork ${owner}/${repo} --clone=false 2>&1`;
+        const { result: forkResult, blocked } = await forkWithInitialCommit({
+          inspect: () => inspectEmpty(owner, repo),
+          initialize: () => tryInitializeEmptyRepository(owner, repo),
+          fork: async () => {
+            // Issue #1518: Log the exact fork command for debugging non-fork creation scenarios
+            if (argv.verbose) await log(`${formatAligned('🔧', 'Fork command:', argv.prefixForkNameWithOwnerName ? `gh repo fork ${owner}/${repo} --fork-name ${forkRepositoryName(owner, repo, true)} --clone=false` : `gh repo fork ${owner}/${repo} --clone=false`)}`);
+            if (argv.prefixForkNameWithOwnerName) {
+              return $`gh repo fork ${owner}/${repo} --fork-name ${forkRepositoryName(owner, repo, true)} --clone=false 2>&1`;
+            } else {
+              return $`gh repo fork ${owner}/${repo} --clone=false 2>&1`;
+            }
+          },
+        });
+        if (blocked) {
+          await log('Ask a maintainer with write access for the first commit. Retry once it is visible on GitHub.');
+          await tryCommentOnIssueAboutEmptyRepo({ issueUrl, owner, repo, log, formatAligned, $ });
+          return safeExit(1, blocked === 'empty_fork_403' ? 'Repository setup failed - empty repository (HTTP 403: Empty repositories cannot be forked)' : 'Repository setup failed - no initial commit');
         }
 
         checkSetupTransfer(forkResult, 'fork creation');
@@ -685,90 +704,6 @@ export const setupRepository = async (argv, owner, repo, forkOwner = null, issue
             await log('');
             await safeExit(1, 'Repository setup failed - repository not accessible (HTTP 404)');
           }
-          // Check if it's an empty repository (HTTP 403) - try to auto-fix
-          if (forkOutput.includes('HTTP 403') && (forkOutput.includes('Empty repositories cannot be forked') || forkOutput.includes('contains no Git content'))) {
-            // Empty repository detected - try to initialize it
-            await log('');
-            await log(`${formatAligned('⚠️', 'EMPTY REPOSITORY', 'detected')}`, { level: 'warn' });
-            await log(`${formatAligned('', '', `Repository ${owner}/${repo} contains no content`)}`);
-            await log('');
-
-            // Try to initialize the repository by creating a README.md
-            const initialized = await tryInitializeEmptyRepository(owner, repo);
-            if (initialized) {
-              // Success! Repository is now initialized, retry fork creation
-              await log('');
-              await log(`${formatAligned('🔄', 'Retrying:', 'Fork creation after repository initialization...')}`);
-              // Wait a moment for GitHub to process the new file
-              await interruptibleDelay(2000);
-              // Continue to next iteration (retry fork creation)
-              continue;
-            } else {
-              // Failed to initialize - provide helpful suggestions
-              await log('');
-              await log(`${formatAligned('❌', 'Cannot proceed:', 'Unable to initialize empty repository')}`, {
-                level: 'error',
-              });
-              await log('');
-              await log('  🔍 What happened:');
-              await log(`     The repository ${owner}/${repo} is empty and cannot be forked.`);
-              await log("     GitHub doesn't allow forking repositories with no content.");
-              await log('     Auto-fix failed: You need write access to initialize the repository.');
-              await log('');
-              await log('  💡 How to fix:');
-              await log('     Option 1: Ask repository owner to add initial content');
-              await log('              Even a simple README.md file would make the repository forkable');
-              await log('');
-              await log('     Option 2: Initialize and work directly on the original repository if you have write access');
-              await log(`              Run: solve ${issueUrl || '<issue-url>'} --no-fork --auto-init-repository`);
-              await log('');
-
-              // Try to create a comment on the issue asking the maintainer to initialize the repository
-              if (issueUrl) {
-                try {
-                  // Extract issue number from URL (e.g., https://github.com/owner/repo/issues/123)
-                  const issueMatch = issueUrl.match(/\/issues\/(\d+)/);
-                  const existingId = issueMatch ? await findCommentWithMarker({ $, owner, repo, targetNumber: issueMatch[1], marker: REPOSITORY_INITIALIZATION_REQUIRED_MARKER }) : null;
-                  // Issue #3684: a repeated run does not ask a second time.
-                  if (existingId) {
-                    await log(`${formatAligned('ℹ️', 'Comment exists:', `Issue #${issueMatch[1]} already asks to initialize the repository (id=${existingId}); not posting again`)}`);
-                  } else if (issueMatch) {
-                    const issueNumber = issueMatch[1];
-                    await log(`${formatAligned('💬', 'Creating comment:', 'Requesting maintainer to initialize repository...')}`);
-                    const commentBody = `## ⚠️ ${REPOSITORY_INITIALIZATION_REQUIRED_MARKER}
-
-Hello! I attempted to work on this issue, but encountered a problem:
-
-**Issue**: The repository is empty and cannot be forked.
-**Reason**: GitHub doesn't allow forking repositories with no content.
-
-### 🔧 How to resolve:
-
-**Option 1: Grant write access for me to initialize the repository**
-You could grant write access to allow me to initialize the repository directly.
-
-**Option 2: Initialize the repository yourself**
-Please add initial content to the repository. Even a simple README.md (even if it is empty or contains just the title) file would make it possible to fork and work on this issue.
-
-Once the repository contains at least one commit with any file, I'll be able to fork it and proceed with solving this issue.
-
-Thank you!`;
-                    const posted = await postTrackedComment({ $, owner, repo, targetNumber: issueNumber, targetType: 'issue', body: commentBody });
-                    if (posted.ok) {
-                      await log(`${formatAligned('✅', 'Comment created:', `Posted to issue #${issueNumber}${posted.commentId ? ` (id=${posted.commentId})` : ''}`)}`);
-                    } else {
-                      await log(`${formatAligned('⚠️', 'Note:', 'Could not post comment to issue (this is not critical)')}`);
-                    }
-                  }
-                } catch {
-                  // Silently ignore comment creation errors - not critical to the process
-                  await log(`${formatAligned('⚠️', 'Note:', 'Could not post comment to issue (this is not critical)')}`);
-                }
-              }
-              await safeExit(1, 'Repository setup failed - empty repository');
-            }
-          }
-
           // Check if fork was created by another worker even if error message doesn't explicitly say so
           await log(`${formatAligned('🔍', 'Checking:', 'If fork exists after failed creation attempt...')}`);
           const checkResult = await quietProbe($)`gh repo view ${actualForkName} --json name`;

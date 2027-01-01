@@ -22,7 +22,8 @@ test('launcher daemon restart beats sticky memory flags and stale exit reason ac
   assert.equal(classifyTaskFailure(restart, ''), 'daemon-restart');
   const report = await diagnose(task(), restart);
   assert.equal(report.diagnosis.cause, 'daemon-restart');
-  assert.equal(report.endedAt, restart.endTime);
+  assert.equal(report.endedAt, null);
+  assert.equal(report.recordedAt, restart.endTime);
   assert.equal(report.detectedAt, detected);
   assert.match(report.sections.join(' '), /Docker daemon restart/);
   assert.equal((await diagnose({ ...task(), stopRequestedByUser: true }, restart)).stopped, true);

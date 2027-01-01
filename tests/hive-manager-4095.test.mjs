@@ -510,13 +510,31 @@ test('task inspection and recovery preserve start-command arguments locally and 
   assert.equal(list.stdout, '<--list>\n<--running>\n');
   const resume = run(['deploy', 'tasks', 'resume', 'task-id', '--', 'echo', 'two words']);
   assert.equal(resume.status, 0, resume.stderr);
-  assert.equal(resume.stdout, '<exec>\n<--user>\n<box>\n<-i>\n<hive-mind>\n<$>\n<--resume>\n<task-id>\n<-->\n<echo>\n<two words>\n');
+  assert.equal(resume.stdout, '<exec>\n<--user>\n<box>\n<-i>\n<hive-mind>\n<hive-manager>\n<tasks>\n<resume>\n<task-id>\n<-->\n<echo>\n<two words>\n');
+  const localResume = run(['tasks', 'resume', 'task-id', '--', 'echo', 'two words']);
+  assert.equal(localResume.status, 0, localResume.stderr);
+  assert.equal(localResume.stdout, '<--resume>\n<task-id>\n<-->\n<echo>\n<two words>\n');
   const cleanup = run(['tasks', 'cleanup-dry-run', 'task-id']);
   assert.equal(cleanup.stdout, '<--cleanup-dry-run>\n<task-id>\n');
   const report = run(['deploy', 'tasks', 'report']);
   assert.equal(report.stdout, '<exec>\n<--user>\n<box>\n<-i>\n<hive-mind>\n<hive-manager>\n<tasks>\n<report>\n');
   const uploads = run(['deploy', 'tasks', 'check-uploads', '--minutes', '45']);
   assert.equal(uploads.stdout, '<exec>\n<--user>\n<box>\n<-i>\n<hive-mind>\n<hive-manager>\n<tasks>\n<check-uploads>\n<--minutes>\n<45>\n');
+});
+
+test('manager respects the selected recovery execution even with a supervised launch', { timeout: 10000 }, t => {
+  const { cwd, run, executable } = fixture(t);
+  executable('$', 'echo launched');
+  const environment = { HIVE_MIND_STATE_DIR: join(cwd, 'state') };
+  const dir = join(environment.HIVE_MIND_STATE_DIR, 'pressure');
+  mkdirSync(dir, { recursive: true });
+  const at = Date.now();
+  const state = { ready: true, stable: true, at, recovery: { candidates: [{ execution: 'first' }], next: 'first' }, reports: [{ at, kind: 'disk', id: 'host', free: 5e10, rate: 0, peak: 0, threshold: 1e10 }], config: { warn: 1e10, resume: 2e10, horizon: 10, startup: 3e9 }, pause: [], alerts: [] };
+  writeFileSync(join(dir, 'current.json'), JSON.stringify(state));
+  const held = run(['tasks', 'resume', 'second', '--supervised'], { environment });
+  assert.equal(held.status, 1);
+  assert.match(held.stderr, /Waiting for the selected recovery/);
+  assert.doesNotMatch(held.stdout, /launched/);
 });
 
 test('task report counts states and keeps command lines and paths out of its output', { timeout: 10000 }, t => {
@@ -604,6 +622,15 @@ esac`
     outcomes: [],
   });
   assert.throws(() => readFileSync(join(cwd, 'invoked')), { code: 'ENOENT' });
+
+  const dir = join(environment.HIVE_MIND_STATE_DIR, 'pressure');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'operator.json'), JSON.stringify({ hold: true }));
+  const held = run(['tasks', 'recover-failed', '--apply'], { environment });
+  assert.equal(held.status, 1, held.stderr);
+  assert.match(JSON.parse(held.stdout).outcomes[0].reason, /Administrator hold/);
+  assert.throws(() => readFileSync(join(cwd, 'invoked')), { code: 'ENOENT' });
+  rmSync(join(dir, 'operator.json'));
 
   const applied = run(['tasks', 'recover-failed', '--apply'], { environment });
   assert.equal(applied.status, 0, applied.stderr);
@@ -816,7 +843,7 @@ test('task evidence reports log outcomes and repetitions without emitting privat
   const result = run(['tasks', 'report', '--collect', id]);
   assert.equal(result.status, 0, result.stderr);
   assert.doesNotMatch(result.stdout, /private|run\.log/);
-  assert.deepEqual(JSON.parse(result.stdout).evidence, { available: true, bounded: false, turns: 2, noChanges: true, possibleFalseSuccess: true, retries: 2, reconnects: 1, repeatedCommands: [20], repeatedToolCalls: [], repeatedMessages: [10] });
+  assert.deepEqual(JSON.parse(result.stdout).evidence, { finish: { confidence: 'unknown', endedAt: null, interruption: null, lastActivity: null, outageEnd: null, outageStart: null, recordedAt: null, source: 'unknown', stopRequested: false }, available: true, bounded: false, turns: 2, noChanges: true, possibleFalseSuccess: true, retries: 2, reconnects: 1, repeatedCommands: [20], repeatedToolCalls: [], repeatedMessages: [10] });
 });
 
 test('task list limits recent executions and launch failures in every output format', t => {
@@ -1280,4 +1307,18 @@ test('reported task removal requires a reviewed stopped container and JSON evide
   assert.match(body, /mainOom=false/);
   assert.match(body, /AI tool exit code 137/);
   assert.doesNotMatch(body, /secret/);
+});
+
+test('manager preview explains an interrupted Docker record without treating a completed turn as wrapper success', t => {
+  const { cwd, executable, run } = fixture(t);
+  const uuid = '40950000-0000-4000-a000-000000000001';
+  const id = 'a'.repeat(64);
+  const record = { uuid, status: 'executed', exitCode: 255, logPath: 'execution.log', stopRequestedByUser: true, endTime: '2026-12-31T16:26:13.945Z', options: { isolated: 'docker', containerId: id, exitEvidence: { daemonRestart: true } } };
+  writeFileSync(join(cwd, 'execution.log'), '{"type":"turn.completed"}\n');
+  executable('$', `if [[ $1 == --list ]]; then echo '${JSON.stringify({ executions: [record] })}'; else echo '${JSON.stringify(record)}'; fi`);
+  executable('docker', `[[ $2 == inspect ]]; echo '${id}|/task|exited|255|start|end|${uuid}|task'`);
+  const preview = run(['tasks', 'cleanup', uuid, '--reported']);
+  assert.equal(preview.status, 0, preview.stderr);
+  assert.match(preview.stdout, /Finish time unknown.*daemon-restart.*stop requested/);
+  assert.match(preview.stdout, /Completed agent turns observed 1.*wrapper completion unverified/);
 });

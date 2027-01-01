@@ -1,3 +1,5 @@
+import { sessionPhases, warnInterruption } from './terminal-progress.mjs';
+import { attemptKey } from '../terminal-ledger.mjs';
 import { createDockerInventory } from './docker-work.mjs';
 export function monitorDockerWork(runner, verbose) {
   return createDockerInventory({ runner, activeSessions, trackSession, eventsPath: sessionStore?.eventsPath, verbose });
@@ -11,8 +13,8 @@ import { observeMemory, publishMemoryReports, reconcileReadyWarning, memoryCount
 import { shouldRefreshDockerFilesystemSize, refreshDockerContainerFilesystemSizeForSession, getLastKnownDockerContainerFilesystemSize } from './filesystem.mjs';
 export { DOCKER_FILESYSTEM_REFRESH_INTERVAL_MS, shouldRefreshDockerFilesystemSize } from './filesystem.mjs';
 import { hasKills, hasMainOom, infrastructureCause } from '../../../recovery/oom.mjs';
-import { observeWork } from '../../runtime/probe-deadline.mjs';
-import { cloudItems } from '../../git-hosting/hosts.mjs';
+import { pollSessions } from './poll.mjs';
+export { extractPullRequestUrlFromText } from './pull-request.mjs';
 /**
  * Session monitoring for Telegram bot
  *
@@ -53,6 +55,7 @@ import { editTaskStatus } from '../../telegram/messages/task-status.mjs';
 import { buildResumeCommand, formatResumeSection } from '../resume.mjs';
 import { reconcileStop } from '../stop-outcome.mjs';
 import { resolvePullRequestState, resolveFailedSessionPullRequestState } from '../../github/pulls/pr-state.mjs';
+import { deliveryOutcome } from '../../telegram/delivery.mjs';
 import { buildCiStopExtraSection } from '../../telegram/ci-stop-telegram.mjs'; // Issue #4258: replay CI stops (Actions disabled, approval).
 import { restoreSessions } from './restore.mjs';
 import { buildDiskDiagnosticsExtraSection, buildSubscriptionBlockedExtraSection } from './diagnostic-sections.mjs';
@@ -66,6 +69,7 @@ import { detectFailedInPlaceStart } from '../kill/resume.start-failure.mjs';
 // Issue #2189: the handled latch + the memoized last-tool-session-id read that keep a completed session from replaying its whole completion pipeline on every poll.
 import { isCompletionHandled, markCompletionHandled, resolveCachedLastToolSessionId } from '../completion-state.mjs';
 import { scheduleMonitor } from './stop-watch.mjs';
+import { managerResume } from '../../../recovery/manager-resume.mjs';
 import { createSessionPauseControls, isSessionPaused } from '../pause.mjs';
 import { reportDockerPause } from '../../telegram/task-pause-display.mjs';
 import { createSessionRegistryQueries } from './queries.mjs';
@@ -309,7 +313,7 @@ export function untrackSession(sessionName, verbose = false, details = {}) {
   }
   if (sessionStore && isPersistableSession(sessionInfo)) {
     try {
-      sessionStore.remove(sessionName, { status: 'launch-failed', exitCode: details.exitCode ?? null, reason, ...evidence });
+      sessionStore.remove(sessionName, { status: details.interrupted ? 'interrupted' : 'launch-failed', exitCode: details.exitCode ?? null, reason, ...evidence });
     } catch (error) {
       console.error(`[session-monitor] Could not remove untracked session ${sessionName}: ${error.message}`);
     }
@@ -329,6 +333,7 @@ export function untrackSession(sessionName, verbose = false, details = {}) {
  * @param {boolean} verbose - Whether to log verbose output
  * @returns {number} Number of active sessions
  */
+export const getSessionPhases = () => sessionPhases(activeSessions.values());
 export function getActiveSessionCount(verbose = false) {
   const count = [...activeSessions.values()].filter(info => info.explicitResumePending || (!isSessionPaused(info) && !info.retainedForResume && !pendingCompletion(info))).length;
   if (verbose) console.log(`[VERBOSE] Active sessions: ${count}`);
@@ -387,13 +392,7 @@ function notifySessionCompletionListeners(event) {
     }
   }
 }
-// A notification timestamp can change on a retry. A new launch of the same
-// named container must have its own delivery and completion identity.
-function attemptKey(sessionName, info) {
-  const started = info.startTime instanceof Date ? info.startTime.toISOString() : info.startTime;
-  return JSON.stringify([sessionName, info.executionUuid || started, info.launchAttempt]);
-}
-async function completeSession(sessionName, expected, exitCode = 0, verbose = false, status = null) {
+async function completeSession(sessionName, expected, exitCode = 0, verbose = false, status = null, cleanupOnly = false) {
   const sessionInfo = activeSessions.get(sessionName) || null;
   if (!sessionInfo || sessionInfo !== expected) return;
   if (!sessionInfo.retainedForResume && sessionStore?.deliveries && isPersistableSession(sessionInfo)) {
@@ -405,7 +404,7 @@ async function completeSession(sessionName, expected, exitCode = 0, verbose = fa
     }
   }
   if (sessionStore && isPersistableSession(sessionInfo) && !sessionInfo.retainedForResume) {
-    const removed = await sessionStore.remove(sessionName, { status, exitCode, executionUuid: sessionInfo.executionUuid, queueItemId: sessionInfo.queueItemId, launchAttempt: sessionInfo.launchAttempt }, { confirm: true });
+    const removed = await sessionStore.remove(sessionName, { status, exitCode, startTime: sessionInfo.startTime, stopResumeCount: sessionInfo.stopResumeCount, executionUuid: sessionInfo.executionUuid, queueItemId: sessionInfo.queueItemId, launchAttempt: sessionInfo.launchAttempt }, { confirm: true });
     if (activeSessions.get(sessionName) !== sessionInfo) return;
     if (removed === false) {
       logEvent('session_cleanup_pending', { sessionName, reason: 'snapshot removal failed' });
@@ -414,11 +413,14 @@ async function completeSession(sessionName, expected, exitCode = 0, verbose = fa
   }
   const key = attemptKey(sessionName, sessionInfo);
   const legacy = [sessionInfo.executionUuid, sessionInfo.launchAttempt, sessionInfo.completionNotifiedAt].join('/');
-  const duplicate = sessionInfo.completionRecordedFor === key || sessionInfo.completionRecordedFor === legacy;
+  const first = !isPersistableSession(sessionInfo) || (await sessionStore?.terminal?.record(sessionName, sessionInfo, exitCode, status));
+  const oldKey = JSON.stringify([sessionName, sessionInfo.executionUuid || sessionInfo.startTime, sessionInfo.launchAttempt]);
+  if (activeSessions.get(sessionName) !== sessionInfo) return;
+  const duplicate = cleanupOnly || first === false || [key, oldKey, legacy].includes(sessionInfo.completionRecordedFor);
   // A retained task already emitted its terminal event at the first
   // completion. Removing that container later is only a storage change.
   sessionInfo.completionRecordedFor = key;
-  if (sessionInfo.retainedForResume) persistSessionSnapshot(sessionName, sessionInfo);
+  if (sessionInfo.retainedForResume && ((await persistSessionSnapshot(sessionName, sessionInfo)) === false || activeSessions.get(sessionName) !== sessionInfo)) return;
   if (!sessionInfo?.retainedForResume) activeSessions.delete(sessionName);
   if (verbose && !sessionInfo?.retainedForResume) {
     console.log(`[VERBOSE] Session ${sessionName} removed from tracking (exit: ${exitCode}${status ? `, status: ${status}` : ''})`);
@@ -442,21 +444,11 @@ async function completeSession(sessionName, expected, exitCode = 0, verbose = fa
   });
 }
 function isMessageAlreadyUpdatedError(error) {
-  const message = String(error?.message || '').toLowerCase();
-  return message.includes('message is not modified');
+  return deliveryOutcome(error) === 'unchanged';
 }
 function normalizeSessionUrl(url) {
   // Strip the fragment first, then any trailing slashes, so URLs that carry a fragment after a trailing slash (e.g. `.../issues/18/#comment`) normalize to the same value as the bare `.../issues/18`. Doing it in the other order would leave a dangling trailing slash. (Issue #1871.)
   return url.replace(/#.*$/, '').replace(/\/+$/, '').toLowerCase();
-}
-export function extractPullRequestUrlFromText(text, { owner = null, repo = null, provider = null } = {}) {
-  const links = cloudItems(text).filter(link => link.type === 'pull');
-  if (!provider || provider === 'github') {
-    for (const [, name, project, number] of String(text || '').matchAll(/https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)/g)) {
-      links.push({ owner: name, repo: project, provider: 'github', canonical: `https://github.com/${name}/${project}/pull/${number}` });
-    }
-  }
-  return links.find(link => (!provider || link.provider === provider) && (!owner || link.owner.toLowerCase() === owner.toLowerCase()) && (!repo || link.repo.toLowerCase() === repo.toLowerCase()))?.canonical ?? null;
 }
 export { buildSessionNotificationOptions };
 export { formatContainerResourceLimitExceededSection };
@@ -527,6 +519,7 @@ async function deliverPending(bot, options, verbose) {
  * @param {boolean} verbose - Whether to log verbose output
  */
 export async function monitorSessions(bot, verbose = false, options = {}) {
+  const tickStarted = Date.now();
   if (!options.onlySession) {
     await options.dockerInventory?.();
     const settlement = settleRemovedForks({ tracked: activeSessions, homeDir: options.homeDir, verbose, runnerProvider: () => options.isolationRunner || getIsolationRunner() });
@@ -549,40 +542,7 @@ export async function monitorSessions(bot, verbose = false, options = {}) {
           options
         )
       : null;
-  // A slow upload or notification must not serialize unrelated sessions.
-  // Keep a bounded number of workers per pass and wait for every worker,
-  // including after a failed probe. Overlapping ticks share the same latch.
-  const remaining = sessions.values();
-  let failure;
-  async function poll() {
-    for (const entry of remaining) {
-      // Issue #2408: the monitor ticks every 30 s whether or not the previous
-      // tick has finished, and a completion (pull request lookup, log upload,
-      // recovery launch, Telegram edit) takes minutes. Overlapping ticks used to
-      // run the same completion three and six times over: every copy uploaded the
-      // log and posted a notice, and the later copies — finding the recovery
-      // budget already spent — overwrote "recovering" with "❌ failed".
-      // This pass may have waited on another session while a newer poll
-      // finalized, replaced or resumed the current item.
-      if (activeSessions.get(entry.sessionName) !== entry.sessionInfo) continue;
-      if (sessionsInFlight.has(entry.sessionName) || dockerControlsInFlight.has(entry.sessionName)) {
-        // Monitor age is reported by the heartbeat. Overlap alone is expected.
-        continue;
-      }
-      sessionsInFlight.add(entry.sessionName);
-      const finish = observeWork('monitor', entry.sessionName);
-      try {
-        await monitorTrackedSession(bot, entry, verbose, options);
-      } catch (error) {
-        finish('error');
-        failure ??= error;
-      } finally {
-        finish();
-        sessionsInFlight.delete(entry.sessionName);
-      }
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(3, sessions.length) }, poll));
+  const failure = await pollSessions({ sessions, activeSessions, sessionsInFlight, dockerControlsInFlight, check: entry => monitorTrackedSession(bot, entry, verbose, options, tickStarted) });
   await cpuPenaltyPass;
   await deliverPending(bot, options, verbose);
   if (failure) throw failure;
@@ -600,7 +560,8 @@ function runCpuPenaltyPass(sessions, verbose, options) {
   return cpuPenaltyPassInFlight;
 }
 /** One session of {@link monitorSessions}; never runs twice at once for a session. */
-async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose = false, options = {}) {
+async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose, options, tickStarted) {
+  const pollStarted = Date.now();
   // Issue #2189: a session whose completion notification was already
   // delivered is terminal. Without this latch the monitor re-entered the whole
   // completion pipeline on every poll — re-resolving the linked pull request,
@@ -609,6 +570,10 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
   // pipeline (or a bot restart) left the session tracked. Finalize it here,
   // before any status probe, and do none of that work again.
   if (sessionInfo.launchOwned) return;
+  if (sessionStore?.terminal && isPersistableSession(sessionInfo) && !sessionInfo.retainedForResume && !sessionInfo.explicitResumePending && !(await sessionStore.terminal.reconcile(sessionName, sessionInfo))) {
+    if (activeSessions.get(sessionName) === sessionInfo) activeSessions.delete(sessionName);
+    return;
+  }
   if (sessionInfo.explicitResumePending) {
     const runner = options.isolationRunner || (await getIsolationRunner());
     await reconcileInterruptedResume({ sessionName, sessionInfo }, runner, verbose);
@@ -625,6 +590,8 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
     }
   }
   if (sessionInfo.retainedForResume) {
+    const receipt = await managerResume(sessionInfo);
+    if (receipt && (await adoptManagerResume({ sessionName, sessionInfo }, receipt, options.isolationRunner || (await getIsolationRunner()), verbose))) return;
     if (sessionInfo.recoveryNotices?.length) await retryRecoveryNotices(sessionInfo, { ...options, persist: () => persistSessionSnapshot(sessionName, sessionInfo), verbose });
     if (sessionInfo.stopOutcome) {
       try {
@@ -642,10 +609,10 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
     if ((await runner.inspectDockerContainerState?.(containerName, verbose)) === 'removed') {
       if (!sessionInfo.tool || sessionInfo.tool === 'codex') {
         if (await writerMayBeAlive(containerName, runner)) return;
-        await finishCodexTask({ sessionId: containerName, homeDir: options.homeDir, verbose: verbose || process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' });
+        await finishCodexTask({ verifyWriter: async () => (await runner.inspectDockerContainerState?.(containerName, verbose)) === 'removed' && !(await writerMayBeAlive(containerName, runner, true)), sessionId: containerName, homeDir: options.homeDir, verbose: verbose || process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' });
       }
       delete sessionInfo.retainedForResume;
-      await completeSession(sessionName, sessionInfo, completionExitForAudit(sessionInfo.completionExitCode), verbose, sessionInfo.completionStatus ?? null);
+      await completeSession(sessionName, sessionInfo, completionExitForAudit(sessionInfo.completionExitCode), verbose, sessionInfo.completionStatus ?? null, true);
     }
     return;
   }
@@ -658,6 +625,19 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
     }
     if (verbose) {
       console.log(`[VERBOSE] Session ${sessionName} was already reported at ${sessionInfo.completionNotifiedAt}; finalizing without repeating the completion work (issue #2189)`);
+    }
+    // A crash after the delivery latch can leave the history merge queued.
+    // Recheck the writer, but never reuse a pre-restart removal decision.
+    if (sessionInfo.terminalObservation?.historyPending && sessionInfo.completionExitCode === 0) {
+      return async () => {
+        if (activeSessions.get(sessionName) !== sessionInfo) return;
+        const action = buildDockerTaskContainerCompletionAction({ sessionName, sessionInfo, exitCode: 0, status: sessionInfo.completionStatus });
+        await (options.prepareHistory || prepareCodexForkCompletionCleanup)({ action, sessionInfo, logEvent, persist: () => persistSessionSnapshot(sessionName, sessionInfo), homeDir: options.homeDir, verbose, runner: options.isolationRunner || (await getIsolationRunner()) });
+        if (activeSessions.get(sessionName) !== sessionInfo) return;
+        await applyDockerTaskContainerCompletionAction(action, { verbose, sessionInfo });
+        delete sessionInfo.terminalObservation.historyPending;
+        await completeSession(sessionName, sessionInfo, 0, verbose, sessionInfo.completionStatus ?? null);
+      };
     }
     await completeSession(sessionName, sessionInfo, completionExitForAudit(sessionInfo.completionExitCode), verbose, sessionInfo.completionStatus ?? null);
     return;
@@ -761,9 +741,12 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
     if (Number.isInteger(exitCode)) observation.exitCode = exitCode;
     if (previous?.identity !== observation.identity || previous.endedAt !== observation.endedAt) {
       const { endedAt, detectedAt, detectionDelayMs } = observation;
-      logEvent('session_terminal_observed', { sessionName, executionUuid: sessionInfo.executionUuid, launchAttempt: sessionInfo.launchAttempt, exitCode, endedAt, detectedAt, detectionDelayMs, backendPhase });
+      observation.monitorQueueMs = Math.max(0, pollStarted - tickStarted);
+      observation.probeMs = Math.max(0, observation.detectedAtMs - pollStarted);
+      logEvent('session_terminal_observed', { sessionName, executionUuid: sessionInfo.executionUuid, launchAttempt: sessionInfo.launchAttempt, exitCode, endedAt, detectedAt, detectionDelayMs, monitorQueueMs: observation.monitorQueueMs, probeMs: observation.probeMs, backendPhase });
       persistSessionSnapshot(sessionName, sessionInfo);
     }
+    if (!launchUnobserved) await warnInterruption({ bot, sessionName, sessionInfo, statusResult, verbose, persist: () => persistSessionSnapshot(sessionName, sessionInfo), logEvent });
   }
   if (sessionInfo.isolationBackend === 'docker' && (isSessionPaused(sessionInfo) || sessionInfo.pauseCardState === 'paused')) {
     await reportDockerPause({ bot, sessionName, sessionInfo, running: stillRunning, verbose, now: options.now, alertAfterMs: options.pauseAlertAfterMs, persist: () => persistSessionSnapshot(sessionName, sessionInfo) });
@@ -841,7 +824,9 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       // Merge before any recovery can start another writer. Retained
       // containers keep their mount and an advanced merge baseline.
       const onFinalizing = text => editTaskStatus(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, text, buildSessionNotificationOptions(sessionInfo, verbose));
-      if (dockerTaskContainerAction.applies) await prepareCodexForkCompletionCleanup({ action: dockerTaskContainerAction, sessionInfo, logEvent, onFinalizing, persist: () => persistSessionSnapshot(sessionName, sessionInfo), launchUnobserved, homeDir: options.homeDir, verbose, runner: options.isolationRunner || (await getIsolationRunner()) });
+      let afterDelivery = dockerTaskContainerAction.successful && finalExitCode === 0 && !launchUnobserved;
+      const settleHistory = async () => !dockerTaskContainerAction.applies || (await (options.prepareHistory || prepareCodexForkCompletionCleanup)({ action: dockerTaskContainerAction, sessionInfo, statusResult, logEvent, onFinalizing: afterDelivery ? undefined : onFinalizing, persist: () => persistSessionSnapshot(sessionName, sessionInfo), launchUnobserved, homeDir: options.homeDir, verbose, runner: options.isolationRunner || (await getIsolationRunner()) }));
+      const historyReady = afterDelivery || (await settleHistory());
       // Issue #1688/#1905: Resolve the created PR from GitHub or, when its
       // linked-issue API lags, from the completed solve log.
       let pullRequestUrl = null;
@@ -998,6 +983,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
         minByteOffset: sessionLogStartBytes(sessionInfo),
         readFile: options.readFile,
         pullRequestState,
+        exitCode: finalExitCode,
         onStop: outcome => {
           if (completionOutcome.failed) sessionInfo.stopOutcome = { ...outcome, delivered: !!outcome.mergedAt, nextCheck: Date.now() + 300000 };
         },
@@ -1090,8 +1076,10 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       // issue #2887: so is an in-place recovery whose command never started (126/127).
       if (shouldAttemptKillRecovery || (canRecover && !killReport.skippedReason && (isDiskRefusedRecovery({ sessionInfo, exitCode: finalExitCode }) || detectFailedInPlaceStart({ sessionInfo, exitCode: finalExitCode })))) {
         const diagnostics = killReport.sections.length ? `Original solve / container exit: ${finalExitCode}\n${killReport.sections.join('\n')}` : null;
+        if (historyReady === false || (afterDelivery && (await settleHistory()) === false)) return;
+        afterDelivery = false;
         const recovered = await runKillRecoveryForCompletion({
-          recoveryAdmission: memory && shouldAttemptKillRecovery && options.recoveryQueue ? { queue: options.recoveryQueue, signal: options.signal, now: options.recoveryNow, read: options.readRecoveryMemory } : null,
+          recoveryAdmission: (memory || killReport.infrastructure) && shouldAttemptKillRecovery && options.recoveryQueue ? { queue: options.recoveryQueue, signal: options.signal, now: options.recoveryNow, read: options.readRecoveryMemory } : null,
           exitCode: finalExitCode,
           sessionName,
           sessionInfo,
@@ -1213,8 +1201,9 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
       // Latch successful delivery before best-effort fan-out and cleanup (#2189).
       retainStoppedDockerTask(sessionInfo, statusResult, dockerTaskContainerAction);
       if (delivered && markCompletionHandled(sessionInfo, { exitCode: finalExitCode, status: resolvedStatus })) {
+        if (afterDelivery) sessionInfo.terminalObservation.historyPending = true;
         persistSessionSnapshot(sessionName, sessionInfo);
-        logEvent('session_completion_notified', { sessionName, ...(sessionInfo.executionUuid && { executionUuid: sessionInfo.executionUuid }), exitCode: finalExitCode ?? null, status: resolvedStatus || null, endedAt, detectedAt, detectionDelayMs, deliveryMs: Date.now() - deliveryStarted, notifiedAt: sessionInfo.completionNotifiedAt });
+        logEvent('session_completion_notified', { sessionName, ...(sessionInfo.executionUuid && { executionUuid: sessionInfo.executionUuid }), exitCode: finalExitCode ?? null, status: resolvedStatus || null, endedAt, detectedAt, detectionDelayMs, monitorQueueMs: sessionInfo.terminalObservation.monitorQueueMs, probeMs: sessionInfo.terminalObservation.probeMs, preparationMs: Math.max(0, deliveryStarted - observedAt), deliveryMs: Date.now() - deliveryStarted, notifiedAt: sessionInfo.completionNotifiedAt });
       }
       if (killReport.stopped || killReport.killed || killReport.survived || killReport.oomEventOnly) {
         if (memory?.range && memory.warningUrl) await finishMemoryTrace(sessionInfo, publicMemory);
@@ -1272,12 +1261,22 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose 
           console.error(`[session-monitor] notifySubscribers failed for ${sessionName}:`, notifyError);
         }
       }
-      await applyDockerTaskContainerCompletionAction(dockerTaskContainerAction, {
-        verbose,
-        removeDockerContainer: options.removeDockerContainer,
-        sessionInfo,
-      });
-      await completeSession(sessionName, sessionInfo, completionExitForAudit(finalExitCode), verbose, resolvedStatus);
+      const queuedAt = Date.now();
+      const maintain = async () => {
+        if (activeSessions.get(sessionName) !== sessionInfo) return;
+        const started = Date.now();
+        try {
+          if (afterDelivery) await settleHistory();
+          if (activeSessions.get(sessionName) !== sessionInfo) return;
+          await applyDockerTaskContainerCompletionAction(dockerTaskContainerAction, { verbose, removeDockerContainer: options.removeDockerContainer, sessionInfo });
+          if (afterDelivery) delete sessionInfo.terminalObservation.historyPending;
+        } finally {
+          logEvent('session_cleanup_finished', { sessionName, executionUuid: sessionInfo.executionUuid, launchAttempt: sessionInfo.launchAttempt, endedAt, cleanupQueueMs: started - queuedAt, cleanupMs: Date.now() - started });
+        }
+        await completeSession(sessionName, sessionInfo, completionExitForAudit(finalExitCode), verbose, resolvedStatus);
+      };
+      if (afterDelivery) return maintain;
+      await maintain();
     } catch (error) {
       const diagnosis = diagnoseFailure('Completion notification', error);
       console.error('[session-monitor]', diagnosis.message);
@@ -1333,7 +1332,7 @@ const { hasActiveSessionForUrl, findStoppableSessionByUrl, hasActiveSessionForUr
 export { hasActiveSessionForUrl, findStoppableSessionByUrl, hasActiveSessionForUrlAsync, getRunningTrackedIsolationSessions, getRunningSessionItems, getSessionStats, findTrackedSessionByIdentifier };
 
 let checkStoppedSession;
-const { pauseTrackedSession, unpauseTrackedSession, resumeStoppedSession, getDockerTaskControlState, stopTrackedDockerSession, reconcileInterruptedResume } = createSessionPauseControls({
+const { pauseTrackedSession, unpauseTrackedSession, resumeStoppedSession, getDockerTaskControlState, stopTrackedDockerSession, reconcileInterruptedResume, adoptManagerResume } = createSessionPauseControls({
   activeSessions,
   sessionsInFlight,
   controlsInFlight: dockerControlsInFlight,

@@ -18,14 +18,14 @@ export function snapshotMetric(snapshot, key, now = Date.now()) {
 
 export async function readHostSnapshot(key, verbose) {
   try {
-    const snapshot = JSON.parse((await readBoundedFile(snapshotPath, 16384, 'host metrics', { noFollow: true })).toString('utf8'));
+    const snapshot = process.env.HIVE_MIND_METRICS_CLIENT ? await (await import('../../host-metrics/network.mjs')).remoteSample() : JSON.parse((await readBoundedFile(snapshotPath, 16384, 'host metrics', { noFollow: true })).toString('utf8'));
     if (verbose) {
       const counters = Object.fromEntries(Object.entries(snapshot[key] || {}).filter(([name, value]) => ['totalBytes', 'usedBytes', 'availableBytes', 'cpuCount', 'usageRatio', 'loadAvg5', 'psi', 'psi60'].includes(name) && Number.isFinite(value)));
       console.error('[resources] host', snapshotPath, key, Number(snapshot.timestamp), counters);
     }
     const metric = snapshotMetric(snapshot, key);
     recordResource('host', 'snapshot-' + key, null, verbose);
-    return { ...metric, expiresAt: Number(snapshot.timestamp) + 60000 };
+    return { ...metric, expiresAt: Number(snapshot.timestamp) + (process.env.HIVE_MIND_METRICS_CLIENT ? 15000 : 60000) };
   } catch (error) {
     recordResource('host', 'snapshot-' + key, error, verbose);
     throw error;

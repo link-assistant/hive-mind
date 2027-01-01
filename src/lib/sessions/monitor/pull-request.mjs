@@ -1,3 +1,4 @@
+import { cloudItems } from '../../git-hosting/hosts.mjs';
 import fs from 'fs/promises';
 import { scanLogTextChunks } from '../../logging/bounded-read.mjs';
 import { createSessionPullRequestUrlScanner, lookupSessionPullRequestUrl } from '../../github/pulls/session-own-pr.mjs';
@@ -99,4 +100,14 @@ export async function resolvePullRequestUrlForSession(sessionInfo, { verbose = f
     console.log(`[VERBOSE] No session log path available for PR URL fallback for issue ${ctx.owner}/${ctx.repo}#${ctx.number}`);
   }
   return null;
+}
+
+export function extractPullRequestUrlFromText(text, { owner = null, repo = null, provider = null } = {}) {
+  const links = cloudItems(text).filter(link => link.type === 'pull');
+  if (!provider || provider === 'github') {
+    for (const [, name, project, number] of String(text || '').matchAll(/https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)/g)) {
+      links.push({ owner: name, repo: project, provider: 'github', canonical: `https://github.com/${name}/${project}/pull/${number}` });
+    }
+  }
+  return links.find(link => (!provider || link.provider === provider) && (!owner || link.owner.toLowerCase() === owner.toLowerCase()) && (!repo || link.repo.toLowerCase() === repo.toLowerCase()))?.canonical ?? null;
 }

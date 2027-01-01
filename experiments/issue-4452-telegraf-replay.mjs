@@ -17,12 +17,16 @@ import { setImmediate } from 'node:timers/promises';
 test('a recovered poll delivers a saved limits response without repeating its command', { timeout: 4500 }, async t => {
   const dir = await mkdtemp(join(tmpdir(), 'bot-replay-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
-  const previous = process.env.HIVE_MIND_LOG_DIR;
-  process.env.HIVE_MIND_LOG_DIR = dir;
-  t.after(() => {
-    if (previous === undefined) delete process.env.HIVE_MIND_LOG_DIR;
-    else process.env.HIVE_MIND_LOG_DIR = previous;
-  });
+  // The real publication sanitizer also looks for local GitHub credentials.
+  // A host gh auth token lookup can outlast the entire poll recovery deadline.
+  for (const key of ['HIVE_MIND_LOG_DIR', 'GH_CONFIG_DIR', 'PATH']) {
+    const previous = process.env[key];
+    process.env[key] = dir;
+    t.after(() => {
+      if (previous === undefined) delete process.env[key];
+      else process.env[key] = previous;
+    });
+  }
   const logs = [];
   t.mock.method(console, 'log', line => {
     if (line.startsWith('[telegram-delivery] ')) logs.push(JSON.parse(line.slice(line.indexOf('{'))));
@@ -34,10 +38,16 @@ test('a recovered poll delivers a saved limits response without repeating its co
   let updates = [command];
   let offline = true;
   let lookups = 0;
+  // Model a one-second transport attempt on the rate limiter's clock.
+  // Otherwise two real chat pacing waits consume almost half the replay
+  // deadline before the replacement bot even starts. Keep the intake,
+  // delivery deadlines and the five-second polling tick on real time.
+  let pacingTime = Date.now();
   const attempts = [];
   const accepted = [];
   t.mock.method(Telegram.prototype, 'callApi', async (method, payload) => {
     if (method === 'getUpdates') return updates;
+    pacingTime += 1000;
     attempts.push([method, payload.text]);
     if (offline) throw Object.assign(new Error('Client network socket disconnected before secure TLS connection was established'), { name: 'FetchError', code: 'ECONNRESET' });
     accepted.push(payload);
@@ -47,7 +57,7 @@ test('a recovered poll delivers a saved limits response without repeating its co
   async function boot() {
     const bot = new Telegraf('fixture');
     bot.botInfo = { id: 3, username: 'test_bot', is_bot: true };
-    installTelegramContextSafety(bot, { tracker: new TelegramRateLimitTracker() });
+    installTelegramContextSafety(bot, { tracker: new TelegramRateLimitTracker({ now: () => pacingTime }) });
     const start = await installIntake(bot, { dir, startedAt: 90, allowed: () => true });
     installTelegramCommandRouting(bot, { stateDir: dir });
     bot.command('limits', ctx =>

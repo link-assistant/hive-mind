@@ -239,15 +239,7 @@ export async function handleBranchCreationError({ branchName, errorOutput, tempD
     await log('     Cannot create a branch from a non-existent commit.');
     await log('');
     await log('  🔧 How to fix:');
-    await log('     Only use --auto-init-repository for a confirmed empty repository.');
-    if (owner && repo) {
-      await log(`       solve ${hostingRepositoryUrl(owner, repo)}/issues/<number> --auto-init-repository`);
-    } else {
-      await log('       solve <issue-url> --auto-init-repository');
-    }
-    await log('');
-    await log('     This will create a simple README.md file to make the repository non-empty,');
-    await log('     allowing branch creation and pull request workflows to proceed.');
+    await log('     If empty, ask a maintainer with write access to make the first commit. Retry after verifying the commit.');
   } else {
     await log('  💡 Possible causes:');
     await log('     • Branch name already exists');

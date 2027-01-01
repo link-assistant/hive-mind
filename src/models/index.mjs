@@ -799,7 +799,8 @@ export const validateRuntimeModelName = async (model, tool = 'claude', options =
       const source = options.useRouter ? 'selected router' : "installed Codex CLI's catalogue (codex debug models)";
       return { valid: false, message: `Model "${model}" (${bareModelId}) is not in the ${source}.${choices} Upgrade Codex or choose an available model.` };
     }
-    return { ...staticValidation, source: 'bundled' };
+    const warning = toolName === 'codex' && !Array.isArray(availableModels) ? 'Codex catalogue unavailable. Using the bundled model mapping. Live availability is unverified.' : null;
+    return { ...staticValidation, source: 'bundled', ...(warning && { warning }) };
   }
 
   const exact = liveModelIds.find(candidate => candidate.toLowerCase() === String(baseModel).toLowerCase());

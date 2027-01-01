@@ -72,10 +72,12 @@ try {
     owner: 'glsfull',
     repo: 'med',
     issueUrl: null,
+    canInitialize: async () => false,
   });
 } catch (error) {
   threw = true;
-  assert.match(error.message, /Empty repository detected/);
+  assert.equal(error.message, 'Repository setup failed - no initial commit');
+  assert.ok(!logs.some(line => line.includes('--auto-init-repository')), 'do not recommend initialization without write permission');
 }
 
 assert.equal(threw, true, 'empty repository should fail before branch creation');

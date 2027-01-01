@@ -10,7 +10,7 @@ fi
 directory=$(cd -- "$1" && pwd -P)
 version=$(node -p 'const p = require(process.argv[1]); if (p.name !== "start-command") process.exit(1); p.version' "$directory/package.json")
 # 1.2.2 records the recovered container start time upstream (start#313).
-if [[ $version == 1.2.2 || $version == 1.2.3 || $version == 1.2.4 ]]; then exit 0; fi
+if [[ $version == 1.2.2 || $version == 1.2.3 || $version == 1.2.4 || $version == 1.2.5 ]]; then exit 0; fi
 # These 1.0 releases need the same cleanup and exit-evidence backport.
 if [[ $version == 1.0.1 || $version == 1.0.2 ]]; then version=1.0.0; fi
 if [[ $version == 1.1.1 || $version == 1.1.2 ]]; then version=1.1.0; fi

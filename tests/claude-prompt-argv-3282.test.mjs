@@ -31,6 +31,8 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { $ as realDollar } from 'command-stream';
 import { withGeolocationPolicy } from '../src/lib/prompts/geolocation-policy.mjs';
+import { stablePrompt } from './helpers/stable-prompt.mjs';
+import { withTaskMemory } from '../src/lib/prompts/task-memory.mjs';
 
 process.env.HIVE_MIND_MAX_TRANSIENT_ERROR_RETRIES = '1';
 process.env.HIVE_MIND_RESULT_STREAM_CLOSE_MS = '1000';
@@ -118,9 +120,7 @@ async function run(t, argv, { beforeExecution = async () => {}, onNative = () =>
   });
   const received = async () => JSON.parse(await readFile(argvFile, 'utf8'));
   const flag = (args, name) => args[args.indexOf(name) + 1];
-  // Issue #4023 appends the location-privacy policy to every system prompt;
-  // the caller's text must still arrive verbatim at the start of it.
-  return { result, logs, template, systemPrompt: withGeolocationPolicy(systemPrompt, argv), prompt, marker, fakeClaude, received, flag, dir };
+  return { result, logs, template, systemPrompt: withTaskMemory(withGeolocationPolicy(systemPrompt, argv)), prompt, marker, fakeClaude, received, flag, dir };
 }
 
 test('the spawned claude gets the system prompt verbatim, with nothing executed', { timeout: 30_000 }, async t => {
@@ -131,7 +131,7 @@ test('the spawned claude gets the system prompt verbatim, with nothing executed'
   const replay = await realDollar({ mirror: false, stdin: '' })(template.strings, ...values);
   assert.equal(String(replay.stderr), '', 'the shell ran nothing from the prompt');
   const args = await received();
-  assert.equal(flag(args, '--append-system-prompt'), systemPrompt);
+  assert.equal(stablePrompt(flag(args, '--append-system-prompt')), stablePrompt(systemPrompt));
   assert.equal(fs.existsSync(marker), false);
   assert.equal(template.options.stdin, prompt, 'the user prompt goes over stdin as it is');
 });
@@ -144,7 +144,7 @@ test('a resumed session gets -p and the system prompt verbatim', { timeout: 30_0
   const args = await received();
   assert.equal(flag(args, '--resume'), SESSION);
   assert.equal(flag(args, '-p'), prompt);
-  assert.equal(flag(args, '--append-system-prompt'), systemPrompt);
+  assert.equal(stablePrompt(flag(args, '--append-system-prompt')), stablePrompt(systemPrompt));
   assert.equal(fs.existsSync(marker), false);
 });
 
@@ -158,7 +158,7 @@ test('the logged command (and --dry-run result) is copy-pastable shell', { timeo
   execFileSync('/bin/sh', ['-c', command], { env: { ...process.env, PATH: `${path.dirname(fakeClaude)}:${process.env.PATH}` }, cwd: dir, timeout: 20_000, stdio: ['ignore', 'pipe', 'pipe'] });
   const args = await received();
   assert.equal(flag(args, '-p'), prompt);
-  assert.equal(flag(args, '--append-system-prompt'), systemPrompt);
+  assert.equal(stablePrompt(flag(args, '--append-system-prompt')), stablePrompt(systemPrompt));
   assert.equal(fs.existsSync(marker), false);
 });
 

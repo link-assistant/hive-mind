@@ -602,3 +602,28 @@ test('manager probes reject incomplete input and invalid UTF-8 in execution reco
   await assert.rejects(run(process.execPath, ['-e', 'process.stdin.destroy();process.exit(0)'], { input: Buffer.alloc(1024 * 1024) }), /input|EPIPE/);
   assert.equal((await run(process.execPath, ['-e', 'process.exit(0)'])).code, 0);
 });
+
+test('scoped cache cleanup cannot select unmounted Codex history, even through a parent or old approval', { skip: !linux }, t => {
+  const { cwd } = fixture(t);
+  const root = join(cwd, 'view');
+  const fork = '/cache/.codex/.hive-mind-sqlite-forks/legacy/work/state_5.sqlite-wal';
+  const base = '/cache/.codex/.hive-mind-sqlite-forks/legacy/base/state_5.sqlite';
+  const shared = '/cache/.codex/.hive-mind-sqlite/state_5.sqlite';
+  const ordinary = '/cache/disposable';
+  const paths = [ordinary, fork, base, shared];
+  for (const path of paths) {
+    mkdirSync(join(root, path, '..'), { recursive: true });
+    writeFileSync(join(root, path), 'fixture');
+  }
+  const tree = openTree(root);
+  t.after(() => tree.close());
+  const check = () => {};
+  const plan = candidates => planFiles(tree, null, candidates, [], check).map(row => row.path);
+  assert.deepEqual(plan(['/cache']), [ordinary]);
+  assert.deepEqual(plan(paths), [ordinary]);
+  assert.deepEqual(scanPaths(JSON.stringify({ status: 'complete', errors: 0, paths }), []), [ordinary]);
+  const file = statSync(join(root, fork));
+  const approved = { path: fork, view: [file.dev, file.ino, file.ctimeMs, file.mtimeMs, file.size] };
+  assert.equal(removeApproved(tree, null, approved, approved, check), false);
+  assert.ok(existsSync(join(root, fork)));
+});

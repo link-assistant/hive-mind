@@ -539,8 +539,12 @@ await runTest('Cross-module: comment bodies posted at each site embed the centra
   assertTrue(exhaustion.includes('AUTO_RESTART_MARKER'), 'lib/automation/auto-restart-exhaustion.mjs should reference AUTO_RESTART_MARKER');
   const forceKilled = fs.readFileSync('./src/lib/sessions/force-killed-comment.mjs', 'utf-8');
   assertTrue(forceKilled.includes('SESSION_FORCE_KILLED_MARKER'), 'lib/sessions/force-killed-comment.mjs should reference SESSION_FORCE_KILLED_MARKER');
-  const repoSetup = fs.readFileSync('./src/lib/github/repositories/repo-setup.mjs', 'utf-8');
-  assertTrue(repoSetup.includes('REPOSITORY_INITIALIZATION_REQUIRED_MARKER'), 'lib/github/repositories/repo-setup.mjs should reference REPOSITORY_INITIALIZATION_REQUIRED_MARKER');
+  const emptyFork = fs.readFileSync('./src/lib/github/repositories/empty-fork.mjs', 'utf-8');
+  assertTrue(emptyFork.includes('REPOSITORY_INITIALIZATION_REQUIRED_MARKER'), 'empty-fork.mjs should reference REPOSITORY_INITIALIZATION_REQUIRED_MARKER');
+  for (const module of ['repo-setup', 'repository']) {
+    const caller = fs.readFileSync('./src/lib/github/repositories/' + module + '.mjs', 'utf-8');
+    assertTrue(caller.includes('await tryCommentOnIssueAboutEmptyRepo('), module + ' should use the shared first-commit request');
+  }
   const interactive = fs.readFileSync('./src/lib/github/comments/interactive-mode.mjs', 'utf-8');
   assertTrue(interactive.includes('INTERACTIVE_SESSION_STARTED_MARKER'), 'lib/github/comments/interactive-mode.mjs should reference INTERACTIVE_SESSION_STARTED_MARKER');
   const githubLibContent = githubLib;

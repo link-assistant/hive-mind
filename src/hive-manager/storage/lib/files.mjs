@@ -69,13 +69,17 @@ function leaf(tree, path) {
   }
 }
 
+// After container removal a fork may have no remaining mount. Only the
+// history reconciler may retire it, including when DSS lists a parent.
+export const isCodexHistory = path => /\/\.hive-mind-sqlite(?:-forks)?(?:\/|$)/u.test(path);
+
 export function planFiles(tree, upper, paths, protectedPaths, check) {
   const files = new Map();
   let visited = 0;
   function walk(parent, name, path, depth) {
     check();
     if (++visited > 50_000 || depth > 64 || files.size >= 10_000) throw new Error('Cleanup file inventory exceeded its traversal budget.');
-    if (protectedPaths.some(root => overlaps(root, path))) return;
+    if (isCodexHistory(path) || protectedPaths.some(root => overlaps(root, path))) return;
     let fd;
     try {
       fd = openChild(upper ?? tree, parent, name, pathOnly);
@@ -105,7 +109,7 @@ export function planFiles(tree, upper, paths, protectedPaths, check) {
     }
   }
   for (const path of paths) {
-    if (!absolute(path) || path === '/' || protectedPaths.some(root => overlaps(root, path))) continue;
+    if (!absolute(path) || path === '/' || isCodexHistory(path) || protectedPaths.some(root => overlaps(root, path))) continue;
     let parent;
     try {
       parent = parentAt(upper ?? tree, path);
@@ -123,6 +127,7 @@ export function planFiles(tree, upper, paths, protectedPaths, check) {
 }
 
 export function removeApproved(tree, upper, approved, fresh, check) {
+  if (approved.path !== fresh.path || isCodexHistory(fresh.path)) return false;
   if (!same(approved.view, fresh.view) || Boolean(upper) !== Boolean(approved.upper) || (upper && !same(approved.upper, fresh.upper))) return false;
   const parent = parentAt(tree, fresh.path);
   try {

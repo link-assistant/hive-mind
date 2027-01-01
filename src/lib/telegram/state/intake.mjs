@@ -2,6 +2,7 @@
  * Only unclaimed commands may be replayed. A crash after a claim needs
  * reconciliation with the queue or detached worker, never a blind replay.
  */
+import { checkInterruptedStart } from './interrupted-start.mjs';
 import { accountHealth } from './account-intake.mjs';
 import { boundedProbe } from '../../runtime/probe-deadline.mjs';
 import { acknowledgementStore } from './acknowledgements.mjs';
@@ -287,10 +288,12 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
           .filter(task => task.source === 'session' && task.sessionName && task.executionUuid)
           .map(task => [task.sessionName, task.executionUuid])
       );
-      for (const row of db.prepare("SELECT id,state,queue,session,body IS NOT NULL AS recoverable FROM receipts WHERE bot=? AND (state IN ('queued','launching') OR (state='ambiguous' AND reason='verify launch before retry'))").all(bot)) {
+      for (const row of db.prepare("SELECT rowid,id,chat,topic,msg,state,queue,session,reason,body IS NOT NULL AS recoverable FROM receipts WHERE bot=? AND (state IN ('queued','launching') OR (state='ambiguous' AND reason='verify launch before retry'))").all(bot)) {
         if (row.state !== 'queued') {
           if (sessions.has(row.session)) recordLaunch(bot, row.id, row.session, sessions.get(row.session));
-          else run("UPDATE receipts SET state='ambiguous',reason='verify launch before retry' WHERE bot=? AND id=?", bot, row.id);
+          else if (!checkInterruptedStart(db, tasks, row)) {
+            run("UPDATE receipts SET state='queued',session=NULL,reason='shutdown before dispatch' WHERE bot=? AND id=?", bot, row.id);
+          } else run("UPDATE receipts SET state='ambiguous',reason='verify launch before retry' WHERE bot=? AND id=?", bot, row.id);
         } else if (!Object.hasOwn(tasks, row.queue) || tasks[row.queue]?.status === 'starting') {
           run("UPDATE receipts SET state=?,reason='missing queue snapshot',next=0 WHERE bot=? AND id=?", row.recoverable ? 'pending' : 'ambiguous', bot, row.id);
         }
@@ -367,7 +370,7 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
       queue: queue => run(`UPDATE receipts SET state='queued',reason=NULL,queue=? WHERE bot=? AND id=? AND (queue IS NULL OR queue=?) AND (? IS NULL OR attempts=?) AND (${admission} OR state='queued')`, queue, bot, id, queue, lease, lease, lease),
       // /hive starts directly, after its initial card may have been delivered.
       reserveDirect: session => Boolean(run(`UPDATE receipts SET state='launching',reason='verifying launch',session=? WHERE bot=? AND id=? AND queue IS NULL AND attempts=? AND ${admission}`, session, bot, id, lease, lease).changes),
-      reserve: queue => Boolean(run("UPDATE receipts SET state='launching',reason='verifying launch' WHERE bot=? AND id=? AND queue=? AND state='queued' AND (? IS NULL OR attempts=?)", bot, id, queue, lease, lease).changes),
+      reserve: (queue, reservation) => Boolean(run("UPDATE receipts SET state='launching',reason=? WHERE bot=? AND id=? AND queue=? AND state='queued' AND (? IS NULL OR attempts=?)", taskUuidPattern.test(reservation) ? 'preparing ' + reservation : 'verifying launch', bot, id, queue, lease, lease).changes),
       identify: session => run("UPDATE receipts SET session=? WHERE bot=? AND id=? AND state='launching'", session, bot, id),
       // Commit the budget before another consumer may reserve this receipt.
       // The instance snapshot can still show "starting" when the process exits.

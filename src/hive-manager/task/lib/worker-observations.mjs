@@ -45,16 +45,19 @@ const signals = {
 // Worker warnings only. Never run these over a command's output or a
 // serialized assistant response. A notice is not proof of a remote outcome.
 export const workerWarnings = {
+  ciWaitExpired: /^CI\/CD still running after [\dhms .:]+; starting anyway$/i,
+  dependencyHashWarnings: /^(?:WARNING[: ]+)?pip-audit\b.{0,160}\bhash(?:es)?\b/i,
+  safetyRejections: /^(?:command|operation|tool call) rejected (?:by|due to) (?:the )?(?:safety|execution) policy/i,
   unsupportedPricing: /^Codex public pricing estimate unavailable: Model pricing not found/i,
   browserProbeInconclusive: /^Playwright MCP 'mcp list' probe was inconclusive/,
   assignmentDenied: /^(?:Note:\s*)?Could not assign \(no permission\)/,
-  hooksUnavailable: /^(?:- )?`?\.pre-commit-config\.yaml`? is present, but the `?pre-commit`? tool is not installed/,
+  hooksUnavailable: /^(?:Git hooks: )?(?:No executable pre-commit hook in the active Git hooks directory|(?:- )?`?\.pre-commit-config\.yaml`? is present, but the `?pre-commit`? tool is not installed)/,
   attachmentPrivacyWarnings: /^SECURITY WARNING: --attach-logs is ENABLED/,
   workflowRejectionNotices: /^Workflow push rejected:/,
   sanitizerBlocks: /^Error running gh-upload-log: .*credential sanitization failed/i,
   attachmentFailures: /^(?:(?:Final|Updated) log attachment did not succeed|Error attaching (?:final|updated) log:)/,
   deprecatedSettings: /^(?:warning:\s*)?.{0,10}(?:model_reasoning_summary|service_tier|model_reasoning_effort)\b.{0,80}\bdeprecated/i,
-  catalogueFallbacks: /^(?:failed to (?:fetch|refresh) (?:available |remote )?models|(?:using|falling back to) (?:the )?(?:bundled|cached|local) model (?:list|catalog))/i,
+  catalogueFallbacks: /^(?:Codex catalogue unavailable\. Using the bundled|failed to (?:fetch|refresh) (?:available |remote )?models|(?:using|falling back to) (?:the )?(?:bundled|cached|local) model (?:list|catalog))/i,
 };
 
 function matches(patterns, line) {

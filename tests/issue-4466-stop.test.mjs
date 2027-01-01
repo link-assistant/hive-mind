@@ -53,6 +53,28 @@ test('Docker controls bypass clink even for paused fix and solve, persist retent
     assert.equal(f.calls.filter(call => call.startsWith('kill')).length, 1);
   }
 });
+test('held launch reports one confirmed dispatch and exit, with no rollback replay or credit for natural exit', async () => {
+  for (const state of ['running', 'exited']) {
+    const f = fixture({ state });
+    const task = { sessionId: 'task', executionUuid: uuid, isolationBackend: 'docker', launchPending: true };
+    const events = [];
+    const runner = { stopDockerExecution: (intent, opts) => stopDockerExecution(intent, { ...f.options, ...opts }) };
+    const controls = createSessionPauseControls({ activeSessions: new Map([['task', task]]), sessionsInFlight: new Set(), getRunner: async () => runner, findSession: () => ({ sessionName: 'task', sessionInfo: task }), persist: async () => {}, logEvent: (type, data) => events.push({ type, ...data }) });
+    await controls.stopTrackedDockerSession('task', { force: true, deliver: true });
+    if (state === 'running') await controls.stopTrackedDockerSession('task', { force: true, deliver: true });
+    const expected = state === 'running' ? [uuid] : [];
+    assert.deepEqual(
+      events.filter(event => event.type === 'session_stop_dispatched' && event.containerId === id && event.signal === 'KILL').map(event => event.executionUuid),
+      expected
+    );
+    assert.deepEqual(
+      events.filter(event => event.type === 'session_stop_observed' && event.delivered && event.exited).map(event => event.executionUuid),
+      expected
+    );
+    assert.equal(f.calls.filter(call => call.startsWith('kill')).length, expected.length);
+  }
+});
+
 test('lost reply observes exit without claiming delivery, natural completion never triggers a signal', async () => {
   for (const state of ['running', 'exited']) {
     const f = fixture({ state, replyLost: true });

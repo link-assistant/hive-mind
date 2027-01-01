@@ -98,8 +98,8 @@ test('probe: 403, /actions unreachable, no Actions tab on the repository page â†
   assert.equal(result.source, 'no-actions-tab');
 });
 
-test('probe: the re-probe after the merge (Actions on again) is enabled, a private repository is unknown', async () => {
-  const enabled = await probeActionsAvailability({
+test('probe: public pages and historical runs after a merge cannot confirm availability, private pages stay unknown', async () => {
+  const publicPages = await probeActionsAvailability({
     owner: 'G-Ivan-A',
     repo: 'mango_ba_prompts',
     runs: mangoRuns,
@@ -107,7 +107,7 @@ test('probe: the re-probe after the merge (Actions on again) is enabled, a priva
     ghApi: ghApiFrom({ 'repos/G-Ivan-A/mango_ba_prompts/actions/permissions': FORBIDDEN, 'repos/G-Ivan-A/mango_ba_prompts': PUBLIC_REPO }),
     fetchImpl: fetchFrom({ 'https://github.com/G-Ivan-A/mango_ba_prompts': { status: 200, body: REPO_PAGE_WITH_ACTIONS }, 'https://github.com/G-Ivan-A/mango_ba_prompts/actions': { status: 200 }, [mangoRuns[0].html_url]: { status: 200 } }),
   });
-  assert.equal(enabled.state, ACTIONS_STATES.ENABLED);
+  assert.equal(publicPages.state, ACTIONS_STATES.UNKNOWN);
   const unknown = await probeActionsAvailability({ owner: 'o', repo: 'p', cache: null, ghApi: ghApiFrom({ 'repos/o/p/actions/permissions': FORBIDDEN, 'repos/o/p': { ok: true, status: 200, data: { private: true } } }), fetchImpl: () => assert.fail('private pages are not probed') });
   assert.equal(unknown.state, ACTIONS_STATES.UNKNOWN);
 });

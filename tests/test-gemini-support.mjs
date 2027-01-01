@@ -12,6 +12,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { buildSystemPrompt, buildUserPrompt } from '../src/lib/prompts/gemini.mjs';
 import { buildGeminiArgs, detectGeminiPlainTextError, executeGeminiCommand, parseGeminiJsonOutput } from '../src/lib/agents/tools/gemini.mjs';
+import { stablePrompt } from './helpers/stable-prompt.mjs';
+import { withTaskMemory } from '../src/lib/prompts/task-memory.mjs';
 import { withGeolocationPolicy } from '../src/lib/prompts/geolocation-policy.mjs';
 import { buildModelOptionDescription, defaultModels, getToolDisplayName, primaryModelNames, resolveModelId, validateModelName } from '../src/models/index.mjs';
 
@@ -207,10 +209,8 @@ await asyncTest('executeGeminiCommand uses structured headless stream-json invoc
   // Issue #1809: the prompt is now piped via command-stream stdin instead of a
   // temp prompt file, so no $TMPDIR/gemini_prompt_ path should appear.
   assert.ok(!captured.command.includes('gemini_prompt_'));
-  // Issue #4023 appends the location-privacy policy to every system prompt.
-  // This file is not in the pull-request suite, so the stale expectation first
-  // failed on main (issue #4025).
-  assert.equal(captured.options.stdin, `${withGeolocationPolicy('System prompt', { model: 'flash', verbose: false })}\n\nProceed.\n`);
+  const system = withTaskMemory(withGeolocationPolicy('System prompt', { model: 'flash', verbose: false }));
+  assert.equal(stablePrompt(captured.options.stdin), stablePrompt(system + '\n\nProceed.\n'));
   assert.match(captured.options.stdin, /\n\nLocation privacy: /);
   assert.ok(logs.some(line => line.includes('Gemini command completed')));
 });

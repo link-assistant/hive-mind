@@ -108,7 +108,9 @@ export const probePublicActionsPages = async ({ owner, repo, runs = [], fetchImp
     if (runPage.status === 404) return { state: ACTIONS_STATES.DISABLED, source: 'run-page-404', evidence };
   }
 
-  if (actionsPage.status === 200) return { state: ACTIONS_STATES.ENABLED, source: 'actions-page-200', evidence };
+  // The public tab and even historical run pages remain accessible to a
+  // viewer whose token cannot read the current permission setting.
+  if (actionsPage.status === 200) return { state: ACTIONS_STATES.UNKNOWN, source: 'actions-page-200', evidence };
   // The /actions page did not answer (network error, rate limit); a missing tab is then the best signal.
   if (tabsRendered && !hasActionsTab) return { state: ACTIONS_STATES.DISABLED, source: 'no-actions-tab', evidence };
   return { state: ACTIONS_STATES.UNKNOWN, source: null, evidence };
@@ -141,7 +143,8 @@ export const probeActionsAvailability = async ({ owner, repo, runs = [], ghApi =
 
   const evidence = [];
   const finish = result => {
-    if (cache) cache.set(key, { at: now(), result });
+    // Public-page results may depend on an individual run on the old head.
+    if (cache && ['actions-permissions', 'has-actions'].includes(result.source)) cache.set(key, { at: now(), result });
     if (log) log(`GitHub Actions availability for ${owner}/${repo}: ${result.state}${result.source ? ` (${result.source})` : ''}; ${result.evidence.join('; ')}`);
     return result;
   };

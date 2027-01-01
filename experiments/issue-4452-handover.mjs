@@ -97,6 +97,7 @@ async function checkStop(dir, rollback) {
   assert.equal(entry.sessionName, held);
   const sessions = new Map([[held, entry.sessionInfo]]);
   const getRunner = () => import('../src/lib/docker/isolation/index.mjs');
+  const dispatched = [];
   const delivered = [];
   const controls = createSessionPauseControls({
     activeSessions: sessions,
@@ -105,7 +106,11 @@ async function checkStop(dir, rollback) {
     getRunner,
     persist: (name, info) => store.persist(name, info),
     logEvent: (type, data) => {
-      if (type === 'session_stop_delivered') delivered.push(data.executionUuid);
+      if (type === 'session_stop_dispatched') dispatched.push(data.executionUuid);
+      if (type === 'session_stop_observed') {
+        assert.ok(data.delivered && data.exited && !data.oom, JSON.stringify(data));
+        delivered.push(data.executionUuid);
+      }
     },
   });
   const scan = createStopWatch({
@@ -120,6 +125,7 @@ async function checkStop(dir, rollback) {
   });
   await scan();
   await store.flush();
+  assert.deepEqual(dispatched, rollback ? [] : [entry.sessionInfo.executionUuid]);
   assert.deepEqual(delivered, rollback ? [] : [entry.sessionInfo.executionUuid]);
   assert.ok(entry.sessionInfo.stopRequestedByUser && entry.sessionInfo.stopDeliveredAt);
   assert.equal(await pendingLaunchStop(held), null);
@@ -202,6 +208,9 @@ async function restoreQueue(dir, telegram, initial) {
 async function owner(dir, version) {
   const lease = join(dir, 'poll');
   await writeFile(lease, String(process.pid), { flag: 'wx' });
+  // Only the owner that acquired the exclusive lease can release it.
+  const releaseLease = () => unlinkSync(lease);
+  process.once('exit', releaseLease);
   const sessionStore = createSessionStore({ dir });
   setSessionStore(sessionStore);
   const { skipped } = await resumeTrackedSessions({ strict: true, botStartTime: Date.now() / 1000 });
@@ -248,7 +257,8 @@ async function owner(dir, version) {
       assert.equal((await waitFor('executed')).exitCode, 0);
     }
     await close();
-    await unlink(lease);
+    process.off('exit', releaseLease);
+    releaseLease();
   };
   process.once('SIGTERM', () => void stopBot().then(() => process.disconnect()));
   superviseController({ version, sessionStore, getActiveSessions, stopBot, shuttingDown: () => stopping, busy: () => false, getHealth: () => ({ lastPoll: Date.now(), monitoring: true, dispatch: true, active: getActiveSessions().length }), instanceState });
@@ -283,12 +293,11 @@ async function run(backend) {
   assert.ok(['screen', 'tmux', 'docker'].includes(backend));
   const containerized = backend === 'docker';
   const external = process.argv[3] === '--client';
-  const dir = external ? process.env.HIVE_MIND_STATE_DIR : await mkdtemp(join(tmpdir(), 'hive-switch-'));
-  if (external) {
-    // Only use a new, private test directory, never an existing deployment.
-    assert.match(dir, /^\/tmp\/hive-switch-[a-zA-Z0-9-]+$/);
-    await mkdir(dir, { mode: 0o700 });
-  }
+  // Only the manager's socket address is fixed in the disposable image.
+  const client = external && process.env.HIVE_MIND_STATE_DIR;
+  if (external) assert.equal(client, '/tmp/hive-switch-client');
+  const dir = await mkdtemp(join(tmpdir(), 'hive-switch-'));
+  let linked = false;
   await mkdir(join(dir, 'sock'), { mode: 0o700 });
   Object.assign(process.env, { HIVE_MIND_CLINK: 'off', HOME: dir, SCREENDIR: join(dir, 'sock'), TMUX_TMPDIR: dir, HIVE_MIND_STATE_DIR: dir });
   // Only package staging is simulated. Both releases must pass the
@@ -335,6 +344,8 @@ async function run(backend) {
     if (external) {
       await mkdir(join(dir, 'controller'), { mode: 0o700 });
       server = await serveController(controller, join(dir, 'controller/control.sock'));
+      await symlink(dir, client);
+      linked = true;
       input = createInterface({ input: process.stdin })[Symbol.asyncIterator]();
     }
     const before = controller.status();
@@ -378,17 +389,20 @@ async function run(backend) {
     console.log(backend + ' worker advanced with queue and recovery receipts intact and completed during rollback with one terminal edit.');
   } finally {
     server?.close();
-    await input?.return();
-    if (!containerized) await writeFile(join(dir, 'release'), '');
-    await controller.shutdown();
-    if (containerized) {
-      for (const name of [session, held]) {
-        const remaining = await docker('ps', '-aq', '--no-trunc', '--filter', 'name=^/' + name + '$');
-        if (remaining) await docker('rm', '-f', remaining);
-      }
-    } else if (launched) await waitFor('executed');
-    if (workerHome) await rm(workerHome, { recursive: true, force: true });
-    await rm(dir, { recursive: true, force: true });
+    const cleanup = async () => {
+      if (!containerized) await writeFile(join(dir, 'release'), '');
+      await controller.shutdown();
+      if (!containerized && launched) await waitFor('executed');
+    };
+    const removePeer = async name => {
+      const remaining = await docker('ps', '-aq', '--no-trunc', '--filter', 'name=^/' + name + '$');
+      if (remaining) await docker('rm', '-f', remaining);
+    };
+    const results = await Promise.allSettled([input?.return(), linked && unlink(client), cleanup()]);
+    if (containerized) results.push(...(await Promise.allSettled([session, held].map(removePeer))));
+    results.push(...(await Promise.allSettled([workerHome && rm(workerHome, { recursive: true, force: true }), rm(dir, { recursive: true, force: true })])));
+    const errors = results.filter(result => result.status === 'rejected').map(result => result.reason);
+    if (errors.length) throw new AggregateError(errors, 'Handover cleanup failed');
   }
 }
 

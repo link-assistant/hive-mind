@@ -99,7 +99,7 @@ const SIGNAL_DESCRIPTIONS = {
 };
 
 /**
- * Describe a signal-based exit code (anything above 128).
+ * Describe a conventional signal exit in the Linux signal range.
  *
  * @param {*} exitCode
  * @returns {{signal: string, signalNumber: number, reason: string}|null}
@@ -107,7 +107,7 @@ const SIGNAL_DESCRIPTIONS = {
  */
 export function describeExitSignal(exitCode) {
   const code = normalizeExitCode(exitCode);
-  if (code === null || code <= 128) return null;
+  if (code === null || code <= 128 || code > 192) return null;
   const signalNumber = code - 128;
   const info = SIGNAL_DESCRIPTIONS[signalNumber] || { name: `SIG${signalNumber}`, reason: `killed by signal ${signalNumber}` };
   return { signal: info.name, signalNumber, reason: info.reason };
@@ -164,7 +164,7 @@ export function classifyExitStatus(exitCode) {
   if (code === 0) return 'executed';
   const signal = describeExitSignal(code);
   if (signal) {
-    // SIGTERM/SIGINT are orderly terminations; everything else above 128 is a
+    // SIGTERM/SIGINT are orderly terminations; every other signal is a
     // hard kill/crash.
     if (signal.signalNumber === 15 || signal.signalNumber === 2) return 'terminated';
     return 'killed';

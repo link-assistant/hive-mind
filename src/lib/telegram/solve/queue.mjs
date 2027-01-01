@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { freezeStarts } from './freeze-starts.mjs';
 import { observeLaunch, launchSession, unconfirmedLaunch } from '../launch-receipt.mjs';
 import { parseScreenExitMarkerPath } from '../../cli/start-screen-exit-marker.mjs';
 import { updateProgress } from '../progress.mjs';
@@ -520,6 +521,8 @@ export class SolveQueue {
     }
   }
   async readAdmission(options, signal) {
+    const blocked = await (await import('../../../pressure/state.mjs')).barrier({ recovery: options.recovery, execution: options.execution }).catch(() => 'Waiting for capacity evidence.');
+    if (blocked) return { canStart: false, reason: blocked, reasons: [blocked] };
     const tool = options.tool || 'claude';
     const locale = getLocale(options);
     const reasons = [];
@@ -772,7 +775,7 @@ export class SolveQueue {
           reservation.releaseStartReservation();
           this.stats.totalStarted++;
           await this.updateItemMessage(item, formatStartingWorkSessionMessage({ infoBlock: item.infoBlock, locale: item.locale }));
-          if (item.status === QueueItemStatus.CANCELLED) continue;
+          if (!this.isRunning || item.status === QueueItemStatus.CANCELLED) continue;
           this.audit?.('queue_dispatched', item);
           this.log(`Starting: ${item.toString()} from ${tool} queue`);
           // Execute in background
@@ -935,17 +938,21 @@ export class SolveQueue {
    * @param {SolveQueueItem} item
    */
   async executeItem(item) {
-    if (item.launchInFlight || item.nextAttemptAt > Date.now() || item.status === QueueItemStatus.CANCELLED) return;
+    const hold = () => this.updateItemMessage(item, escapeMarkdown('Recovering... Bot shutdown interrupted launch confirmation. Held for review. Check hive-manager tasks recover-queue --session ' + (item.sessionName || '[session unavailable]') + ' and execution history before retry.'));
+    if (!this.isRunning || item.launchInFlight || item.nextAttemptAt > Date.now() || item.status === QueueItemStatus.CANCELLED) return;
     item.launchInFlight = true;
     try {
       if (this.executeCallback) {
-        if ((await item.ctx?.intake?.reserve?.(item.id)) === false) {
+        item.reservation = globalThis.crypto.randomUUID();
+        if (item.ctx?.intake?.reserve && (await item.ctx.intake.reserve(item.id, item.reservation)) === false) {
           this.log('Another consumer owns the launch for ' + item.id);
           return;
         }
         if (item.status === QueueItemStatus.CANCELLED) return;
+        if (!this.isRunning || item.shutdownInterrupted) return;
         item.dispatchStarted = true;
         let result = await this.executeCallback(item);
+        if (item.shutdownInterrupted) return;
         if (item.status === QueueItemStatus.CANCELLED) return;
         if (result?.stopRequested) {
           item.setCancelled();
@@ -953,6 +960,7 @@ export class SolveQueue {
           this.rememberCancelled(item);
           return;
         }
+        if (item.shutdownUnconfirmed && !result?.success) return await hold();
         item.executionUuid = result?.executionUuid;
         const sessionName = result?.success === false ? result.sessionId || 'unknown' : launchSession(result, item.command);
         if (!sessionName) {
@@ -976,11 +984,11 @@ export class SolveQueue {
         if (launchFailed) {
           const failure = result.preparation;
           if (failure) {
-            const { retry, history } = recordPreparation(item, failure);
+            const { retry, history, reason } = recordPreparation(item, failure, result.capacity === true && !result.executionUuid);
             if (retry && !result.cancelled && item.status !== QueueItemStatus.CANCELLED) {
               item.sessionName = null;
-              item.nextAttemptAt = Date.now() + 15000 * 2 ** (history.length - 1);
-              item.setWaiting(escapeMarkdown(launchRetryReason(item)));
+              item.nextAttemptAt = Date.now() + (reason ? 30000 : 15000 * 2 ** (history.length - 1));
+              item.setWaiting(escapeMarkdown(reason || launchRetryReason(item)));
               if ((await item.ctx?.intake?.backoff?.(item, result)) === false) return;
               this.processing.delete(item.id);
               this.getToolQueue(item.tool).unshift(item);
@@ -1054,6 +1062,8 @@ export class SolveQueue {
       }
     } catch (error) {
       if (item.status === QueueItemStatus.CANCELLED) return;
+      if (item.shutdownInterrupted) return;
+      if (item.shutdownUnconfirmed) return await hold();
       const failure = diagnoseFailure('Queue dispatch', error, { attempt: (item.launchHistory?.length || 0) + 1 });
       item.setFailed(failure.publicMessage);
       this.stats.totalFailed++;
@@ -1107,9 +1117,10 @@ export class SolveQueue {
   /**
    * Stop the queue
    */
-  stop() {
+  stop({ shutdown = false } = {}) {
     this.log('Stopping queue...');
     this.isRunning = false;
+    if (shutdown) freezeStarts(this);
     this.wake?.();
     this.dependencies.stop();
   }
@@ -1217,7 +1228,7 @@ export class SolveQueue {
       totals.failed += failed.length;
       // Skip tools with nothing to show in any list.
       if (pending === 0 && executing.length === 0 && paused.length === 0 && completed.length === 0 && failed.length === 0) continue;
-      const pendingItems = toolQueue.map(item => ({ url: item.url, ...linkedIssue(item), waitMs: item.getWaitTime(), retryReason: launchRetryReason(item), waitingReason: item.waitingReason }));
+      const pendingItems = toolQueue.map(item => ({ sessionName: item.sessionName, url: item.url, ...linkedIssue(item), waitMs: item.getWaitTime(), retryReason: launchRetryReason(item), waitingReason: item.waitingReason }));
       message += formatQueueToolSection({ tool, executing, paused, pendingItems, completed, failed, labels, max, locale });
     }
     message += this.formatWaitingForTasksSection({ locale }); // #4069: tasks that wait for other tasks

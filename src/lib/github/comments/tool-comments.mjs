@@ -4,7 +4,7 @@ import { hasNetworkEof } from '../../runtime/errors/transient-errors.mjs';
 import { retryNetwork } from '../../network/retry.mjs';
 import { quietProbe } from '../../runtime/quiet-probe.mjs';
 import { isCommentByCurrentIdentity, resolveCommentAuthorLogins } from '../auth/identity.mjs';
-import { conversationPath } from '../../git-hosting/context.mjs';
+import { conversationPath, currentHost } from '../../git-hosting/context.mjs';
 import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
 
 /**
@@ -448,7 +448,7 @@ export const matchesReceipt = (row, body) => validCommentId(row?.id) && !row.err
 
 // Null permits a single retry of an absent, non-summary POST. Undefined
 // means the readback is inconclusive and must never authorize a mutation.
-const findPostedComment = async ({ $, apiPath, body, since, existingCommentId }) => {
+const findPostedComment = async ({ $, apiPath, body, since, existingCommentId, until }) => {
   try {
     if (existingCommentId) {
       const read = await $({ mirror: false, signal: AbortSignal.timeout(GH_COMMENT_TIMEOUT_MS) })`gh api ${apiPath}`;
@@ -462,7 +462,7 @@ const findPostedComment = async ({ $, apiPath, body, since, existingCommentId })
     const matches = comments.filter(row => matchesReceipt(row, body));
     if (!matches.length) return null;
     const identity = await resolveCommentAuthorLogins({ $ });
-    const current = matches.filter(row => isCommentByCurrentIdentity(row, identity) && Date.parse(row.created_at) >= since - 60_000 && Date.parse(row.created_at) <= Date.now() + 60_000);
+    const current = matches.filter(row => isCommentByCurrentIdentity(row, identity) && Date.parse(row.created_at) >= since - 60_000 && Date.parse(row.created_at) <= Math.min(until ?? Infinity, Date.now() + 60_000));
     return current.length === 1 ? String(current[0].id) : undefined;
   } catch {
     return undefined;
@@ -537,7 +537,28 @@ const sendTrackedComment = async ({ $, owner, repo, targetNumber, targetType = '
   // replied with HTTP 400 "Whoa there!" *before* the API layer ran. See
   // issue #1631.
   const startedAt = Date.now();
-  const requireReceipt = verifyReceipt || (!updating && sanitizedBody.includes(WORKING_SESSION_SUMMARY_AUTOMATION_MARKER));
+  const summary = !updating && sanitizedBody.includes(WORKING_SESSION_SUMMARY_AUTOMATION_MARKER);
+  const requireReceipt = verifyReceipt || summary;
+  let claim;
+  if (summary && sanitizedBody.startsWith(WORKING_SESSION_SUMMARY_AUTOMATION_MARKER) && process.env.HIVE_MIND_PARENT_SESSION_ID) {
+    try {
+      const { claimSummary } = await import('../../../recovery/comments.mjs');
+      claim = await claimSummary(currentHost().name, apiPath, sanitizedBody, startedAt);
+    } catch {
+      return { ok: false, commentId: null, uncertain: true, stderr: 'Summary checkpoint unavailable. Verify the existing conversation.' };
+    }
+    if (claim?.prior) {
+      const { at, commentId } = claim.prior;
+      // An interrupted creation can become visible later. Only reconcile
+      // the original actor, target, body and creation window. Never resend.
+      const id = await findPostedComment({ $, apiPath, body: sanitizedBody, since: at, until: at + GH_COMMENT_TIMEOUT_MS + 60000 });
+      if (!id || (commentId != null && commentId !== id)) return { ok: false, commentId: null, uncertain: true, stderr: 'Prior summary receipt could not be verified. Inspect the existing conversation.' };
+      if (commentId == null) await claim.confirm(id);
+      trackToolCommentId(id);
+      recordToolCommentPosted({ owner, repo, targetNumber, body: sanitizedBody, commentId: id });
+      return { ok: true, commentId: id };
+    }
+  }
   let result;
   try {
     result = await $({ stdin: payload, mirror: false, signal: AbortSignal.timeout(GH_COMMENT_TIMEOUT_MS) })`gh api ${apiPath} -X ${method} --input -`;
@@ -601,6 +622,7 @@ const sendTrackedComment = async ({ $, owner, repo, targetNumber, targetType = '
     if (match) commentId = match[1] || match[2] || null;
   }
 
+  if (claim) await claim.confirm(commentId);
   trackToolCommentId(commentId);
   recordToolCommentPosted({ owner, repo, targetNumber, body: sanitizedBody, commentId });
 

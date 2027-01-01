@@ -28,7 +28,7 @@ test('deep tool envelopes can be read without recursive stack use', () => {
 
 import * as children from '../src/lib/github/task/children.mjs';
 import { withTarget, issueUrlFor } from '../src/lib/git-hosting/context.mjs';
-import { readFile } from 'node:fs/promises';
+import { readFile, mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { parseParentSplitSection } from '../src/lib/github/task/split-section.mjs';
 
 function hostFixture(host) {
@@ -142,4 +142,141 @@ test('standalone child, link and parent helpers keep their original call boundar
   await children.updateParentIssue(f.parent, [child], { run: f.run });
   assert.equal(f.comments.length, 1);
   assert.equal(parseParentSplitSection(f.parent.body)[0].number, child.number);
+});
+
+test('an interrupted Telegram split can resume only from a retained plan in the original execution', async t => {
+  const { planKillRecovery } = await import('../src/lib/sessions/kill/resume.mjs');
+  const home = await mkdtemp(join(tmpdir(), 'retained-task-'));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const execution = randomUUID(),
+    id = randomUUID();
+  const logPath = join(home, 'task.log');
+  const args = ['https://github.com/a/b/issues/1', '--split', '--tool', 'codex'];
+  const sessionInfo = { command: 'task', args, logPath, executionUuid: execution, observedContainerId: 'd'.repeat(64), isolationBackend: 'docker' };
+  const plan = (info = {}) => planKillRecovery({ sessionInfo: { ...sessionInfo, ...info }, killed: true, env: {} });
+  const marker = phase => '[HIVE-MIND TASK CHECKPOINT] ' + execution + ' ' + id + ' ' + phase;
+  await writeFile(logPath, marker('ready'));
+  const candidate = await plan();
+  assert.equal(candidate.shouldResume, true);
+  assert.equal(candidate.command.retainedTask, true);
+  assert.deepEqual(candidate.command.args.slice(-args.length), args);
+  assert.equal((await plan({ executionUuid: randomUUID() })).shouldResume, false);
+  assert.equal((await plan({ observedContainerId: undefined })).shouldResume, false);
+  assert.equal((await plan({ stopRequestedByUser: true })).shouldResume, false);
+  await writeFile(logPath, marker('ready') + '\n' + marker('pending'));
+  assert.equal((await plan()).shouldResume, false);
+});
+
+import { openTaskCheckpoint } from '../src/lib/cli/tasks/checkpoint.mjs';
+import { randomUUID } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+async function retainedFixture(t) {
+  const home = await mkdtemp(join(tmpdir(), 'checkpoint-'));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const env = { HIVE_MIND_PARENT_SESSION_ID: randomUUID(), START_EXECUTION_ID: randomUUID() };
+  const args = ['https://github.com/a/b/issues/1', '--split'];
+  const markers = [];
+  const log = line => markers.push(line);
+  const first = await openTaskCheckpoint(args, { env, home, log });
+  const id = markers[0].split(' ').at(-2);
+  const resume = (changes = {}, next = args) => openTaskCheckpoint(next, { home, log, env: { ...env, HIVE_MIND_TASK_RESTORE: id, ...changes } });
+  return { first, resume };
+}
+
+test('an unacknowledged planner request is never replayed, even with a different parent or arguments', async t => {
+  const { first, resume } = await retainedFixture(t);
+  await assert.rejects(resume({ START_EXECUTION_ID: randomUUID() }), /original task/);
+  await assert.rejects(resume({ HIVE_MIND_PARENT_SESSION_ID: randomUUID() }), /original task/);
+  await assert.rejects(resume({}, ['different']), /original task/);
+  await first.step('clarification', async () => 'result');
+  const next = await resume();
+  assert.equal(await next.step('clarification', () => assert.fail('repeated')), 'result');
+  await assert.rejects(
+    next.step('decomposition', async () => {
+      throw new Error('interruption');
+    }),
+    /interruption/
+  );
+  await assert.rejects(resume(), /pending provider/);
+});
+
+for (const host of ['github', 'gitlab', 'bitbucket'])
+  test(host + ' resumes a retained plan after the first child and verifies a lost final announcement once', async t =>
+    withTarget({ provider: host }, async () => {
+      const f = hostFixture(host);
+      const { first, resume } = await retainedFixture(t);
+      const publish = async checkpoint =>
+        children.publishSplit(
+          { ...f.parent },
+          await checkpoint.step('split', () => {
+            assert.equal(checkpoint, first, 'must not replan');
+            return normalizeSplitTasks(tasks, 2, { strict: true });
+          }),
+          { run: f.run, checkpoint }
+        );
+      f.childOverride = { title: 'incomplete receipt' };
+      await assert.rejects(publish(first), /receipt/);
+      assert.equal(f.issues.length, 1);
+      const pending = f.parent.body;
+      f.parent.title = 'Replaced';
+      await assert.rejects(publish(await resume()), /parent changed/);
+      f.parent.title = 'Parent';
+      f.parent.body = 'Original';
+      await assert.rejects(publish(await resume()), /reservation changed/);
+      f.parent.body = pending;
+      f.childOverride = null;
+      const original = f.run;
+      f.run = async (file, args) => (args[1]?.includes('/comments?') ? { code: 1 } : original(file, args));
+      await assert.rejects(publish(await resume()));
+      assert.equal(f.issues.length, 2);
+      assert.equal(f.comments.length, 1);
+      f.run = original;
+      const last = await resume();
+      assert.equal((await publish(last)).length, 2);
+      assert.equal(f.comments.length, 1);
+      assert.equal(f.issues.length, 2);
+      assert.equal(f.posts, host === 'bitbucket' ? 0 : 2);
+      await last.finish();
+      await assert.rejects(resume(), /original task/);
+    })
+  );
+
+test('a crash before child creation holds the reserved slot instead of sending a second request', async t => {
+  const { first, resume } = await retainedFixture(t);
+  const f = hostFixture('github');
+  const original = f.run;
+  const plan = normalizeSplitTasks(tasks, 2, { strict: true });
+  const interrupt = (file, args) => {
+    if (args[1] === 'create') throw new Error('interrupted');
+    return original(file, args);
+  };
+  await assert.rejects(children.publishSplit({ ...f.parent }, plan, { run: interrupt, checkpoint: first }));
+  await assert.rejects(children.publishSplit({ ...f.parent }, plan, { run: original, checkpoint: await resume() }), /ambiguous/);
+  assert.equal(f.issues.length, 0);
+});
+
+test('a verified final parent edit before shutdown needs only the remaining announcement', async t => {
+  const { first, resume } = await retainedFixture(t);
+  const f = hostFixture('github');
+  const plan = normalizeSplitTasks(tasks, 2, { strict: true });
+  const save = first.save;
+  first.save = async () => {
+    if (first.state.split?.announcing) throw new Error('shutdown');
+    await save();
+  };
+  await assert.rejects(children.publishSplit({ ...f.parent }, plan, { run: f.run, checkpoint: first }), /shutdown/);
+  assert.equal(f.comments.length, 0);
+  assert.equal(f.posts, 2);
+  const edits = f.edits;
+  const next = await resume();
+  f.childOverride = { title: 'changed' };
+  await assert.rejects(children.publishSplit({ ...f.parent }, plan, { run: f.run, checkpoint: next }), /receipt/);
+  f.childOverride = null;
+  await children.publishSplit({ ...f.parent }, plan, { run: f.run, checkpoint: next });
+  assert.equal(f.edits, edits);
+  assert.equal(f.issues.length, 2);
+  assert.equal(f.posts, 2);
+  assert.equal(f.comments.length, 1);
 });

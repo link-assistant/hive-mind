@@ -89,6 +89,9 @@ async function replay(t, tool, attempts, { throwAt = null, throwMessage = 'fetch
     };
   const argv = { model: adapters[tool].model, verbose: false, agentMemoryDisabled: false, auxiliaryModelCallsDisabled: false, shareGeolocation };
   try {
+    // Exercise native resume even on runners without an installed Codex CLI.
+    const codexPath = path.join(tempDir, 'codex');
+    if (tool === 'codex') fs.writeFileSync(codexPath, '#!/bin/sh\n[ "$1" = --version ] && echo codex-cli 0.180.0\n', { mode: 0o700 });
     const { execute } = adapters[tool];
     const result = await execute({
       tempDir,
@@ -100,7 +103,7 @@ async function replay(t, tool, attempts, { throwAt = null, throwMessage = 'fetch
       formatAligned: (_icon, label, value = '') => `${label} ${value}`,
       getResourceSnapshot: async () => ({ memory: 'Mem:\n  available', load: '0.00' }),
       readCgroupMemory: () => null,
-      codexPath: 'codex',
+      codexPath,
       claudePath: 'claude',
       agentPath: 'agent',
       opencodePath: 'opencode',
@@ -156,8 +159,12 @@ for (const [tool, { start, failure, progress, success }] of Object.entries(adapt
     assert.equal(result.success, true);
     assert.equal(calls.length, 3);
     assert.equal(argv.resume, 'session-3831');
-    assert.match(calls[1], /(?:--resume|--session|exec(?: "--service-tier" "default")? -C "[^"]+" resume).*session-3831/);
-    assert.match(calls[2], /(?:--resume|--session|exec(?: "--service-tier" "default")? -C "[^"]+" resume).*session-3831/);
+    for (const call of calls.slice(1)) {
+      if (tool === 'codex') {
+        assert.match(call, /exec -C "[^"]+" resume "session-3831"/);
+        assert.doesNotMatch(call, /--service-tier/);
+      } else assert.match(call, /(?:--resume|--session).*session-3831/);
+    }
     assert.deepEqual(waits, [1, 1]);
     assert.equal(argv._capacityRetryCount, 1, 'separate outages must not accumulate fallback attempts');
     assert.ok(logs.some(line => /retry.*reset|reset.*retry/i.test(line.message) && line.options?.verbose));

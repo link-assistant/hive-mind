@@ -38,31 +38,6 @@
       [59765, "6895ffc1f7889563ead5"]
     ]
   },
-  "JoshGlazebrook/smart-buffer": {
-    "releases": [
-      ["v4.2.0", null],
-      ["v3.0.0", null],
-      ["v2.0.3", null]
-    ],
-    "issues": [
-      [23, "769a15be6596a33024e0"],
-      [30, "14b8f3ab614a0e4f20be"],
-      [38, "cee0cb7268c2a6c349af"],
-      [39, "1578b25ecc0821c570a6"],
-      [36, "de46708e08ce5a90f113"]
-    ]
-  },
-  "JoshGlazebrook/socks": {
-    "releases": [
-      ["2.8.11", null],
-      ["2.8.10", "b3c6f74fc804acb063e8"],
-      ["2.8.9", null]
-    ],
-    "issues": [
-      [137, "5b63f8a7d52032f87427"],
-      [144, "152733b10169f03e22ec"]
-    ]
-  },
   "LinusU/buffer-alloc": {
     "releases": [],
     "issues": [[5, "72ea2297c00c925c37a2"]]
@@ -101,9 +76,9 @@
   },
   "QwenLM/qwen-code": {
     "releases": [
-      ["sdk-typescript-v0.1.66", "c97920162703259a0e06"],
-      ["v0.35.1", "36cada9caf74449dafcc"],
-      ["v0.35.0-nightly.20261230.f36ce0fa", "54b1b9958a0cabb9fb09"]
+      ["sdk-typescript-v0.1.67", "16d92abbfca95a4d140a"],
+      ["v0.36.0", "c4d9e2853b888c5d5a5e"],
+      ["v0.35.1-nightly.20270101.c0e750e1", "481f22a77645d4eb5504"]
     ],
     "issues": [
       [187, "56f224a33e782eec379e"],
@@ -411,14 +386,6 @@
       [47, "af1a8184a13cf2c7049c"],
       [73, "ad4d1371055baac4500c"]
     ]
-  },
-  "beaugunderson/ip-address": {
-    "releases": [
-      ["v10.7.8", "f7f0128c6c0f2ebd9e14"],
-      ["v10.7.7", "ce27baa5c401e8471044"],
-      ["v10.7.6", "c79e36e87b9215696d86"]
-    ],
-    "issues": [[233, "58afee79814927954c07"]]
   },
   "bitinn/node-fetch": {
     "releases": [
@@ -1335,14 +1302,6 @@
     "releases": [["v11.0.7", "7dd22099104acd263821"]],
     "issues": [[371, "a642f614e8af2fbd7f16"]]
   },
-  "isaacs/minipass": {
-    "releases": [],
-    "issues": [
-      [57, "bc63502a49957964f954"],
-      [56, "f4064e67b80fa7666f0c"],
-      [60, "1de89cca858d11fde5c4"]
-    ]
-  },
   "isaacs/node-glob": {
     "releases": [
       ["v15.0.20", "e4f96934729d333ffebe"],
@@ -1360,14 +1319,6 @@
       [104, "6ce8430c1f6607e4ae9e"],
       [223, "45f27f68a46c3bf0dbd3"]
     ]
-  },
-  "isaacs/node-lru-cache": {
-    "releases": [
-      ["v11.6.8", "b30d743b2c76363c10b5"],
-      ["v11.6.7", "b47c13fa333bb2bd5b1e"],
-      ["v11.6.6", "949975f343db93dd2e2f"]
-    ],
-    "issues": []
   },
   "isaacs/node-which": {
     "releases": [
@@ -1808,16 +1759,14 @@
   },
   "link-assistant/agent": {
     "releases": [
-      ["js-v0.30.0", "d23c90b33cef57f7095c"],
-      ["rust-v0.11.3", "67ae89c9a98223c2a176"],
-      ["js-v0.29.0", "024ca42686e21465d142"]
+      ["js-v0.34.1", "57105f90863a73d464e8"],
+      ["rust-v0.11.6", "7762ee56be3a89f51343"],
+      ["js-v0.34.0", "0bf2afe4cc2b53bc1e91"]
     ],
     "issues": [
       [6, "41f96c4fc37fff92448d"],
       [1, "66fd992c3616a63e07c0"],
-      [164, "0f8a8655ce7372748f20"],
-      [353, "2fa4212c553a3c19fca2"],
-      [344, "60ec74c2911657889fb4"]
+      [164, "0f8a8655ce7372748f20"]
     ]
   },
   "link-assistant/agent-commander": {
@@ -1886,11 +1835,11 @@
   },
   "link-foundation/command-stream": {
     "releases": [
-      ["rust-v3.1.0", "b43431316a2234cc85e4"],
-      ["js-v4.1.0", "c6dbf4c5a9963f2bc58d"],
-      ["js-v4.0.3", "309b96896b0147c1d928"]
+      ["js-v4.1.1", "1cbe3a8b787c5644ba92"],
+      ["rust-v3.1.1", "e27837dbcacb0b0984cb"],
+      ["rust-v3.1.0", "b43431316a2234cc85e4"]
     ],
-    "issues": []
+    "issues": [[281, "40caec10b6bdc3cbf8f2"]]
   },
   "link-foundation/gh-setup-git-identity": {
     "releases": [
@@ -2108,16 +2057,6 @@
   "ljharb/side-channel-weakmap": {
     "releases": [],
     "issues": [[1, "ddc5073386e4f80ae880"]]
-  },
-  "lmaccherone/node-localstorage": {
-    "releases": [],
-    "issues": [
-      [74, "2421414fbe877208c881"],
-      [90, "9b69bcc5edad541de070"],
-      [91, "9fa71ca3ae69b60014c2"],
-      [89, "416aa2c24979a9eadc2b"],
-      [67, "fdd816ea7695f30649c4"]
-    ]
   },
   "lovell/colour": {
     "releases": [],
@@ -2405,9 +2344,8 @@
     "issues": [
       [441, "53c75943cca966e8d661"],
       [647, "f55e594420a9750deb64"],
-      [796, "6091466a196136c61a6f"],
       [280, "acf9913272c98caca1fc"],
-      [824, "8453eb0b9ecd06ab0841"]
+      [796, "b14518e22208c34fd089"]
     ]
   },
   "nodejs/corepack": {
@@ -2610,9 +2548,9 @@
   },
   "peter-evans/create-pull-request": {
     "releases": [
+      ["v8.1.6", "b105379890f362ccaaed"],
       ["v8.1.5", "fecf32e499b3ee47dc53"],
-      ["v8.1.4", "90c6f2ad13751693cf24"],
-      ["v8.1.3", "046cec75d560d96353f5"]
+      ["v8.1.4", "90c6f2ad13751693cf24"]
     ],
     "issues": [
       [4198, "055ed57f8f5a1ec218ea"],
@@ -2852,17 +2790,11 @@
   },
   "sanyok12345/teleproto": {
     "releases": [
-      ["v1.237.1", "9023b8c9077052250fd3"],
-      ["v1.237.0", "64623361fc621065567e"],
-      ["v1.236.0", "47b9682d6553663354cf"]
+      ["v1.239.0", "5df2062294d5c40209ca"],
+      ["v1.238.0", "85355eb1d05dd9ae25a8"],
+      ["v1.237.1", "9023b8c9077052250fd3"]
     ],
-    "issues": [
-      [42, "a0560a465c4695f8795e"],
-      [40, "2939d843de48e42a0611"],
-      [36, "6776254fba0698029c79"],
-      [39, "56be7f5fe64c76ae047d"],
-      [37, "1c7deb3f760d5d1f7995"]
-    ]
+    "issues": []
   },
   "secretlint/secretlint": {
     "releases": [
@@ -3384,9 +3316,9 @@
   },
   "webpack/enhanced-resolve": {
     "releases": [
+      ["v5.28.0", "8372bc0f6e5eea1400f3"],
       ["v5.27.3", "c74afd2887293ef755a3"],
-      ["v5.27.2", "8665dca0b988e646c72a"],
-      ["v5.27.1", "8a5ec7c515e3fc9c1129"]
+      ["v5.27.2", "8665dca0b988e646c72a"]
     ],
     "issues": [
       [273, "f981c6b2953f87123afc"],

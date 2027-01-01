@@ -116,6 +116,27 @@ export function normalizePluginSelector(selector) {
     .replace(/@openai-curated-remote$/u, '@openai-curated');
 }
 
+// Generated transcripts can contain quoted prompts, timestamps that look
+// like skill selectors, or commands to install plugins. Keep ordinary
+// Markdown directives (including quoted skill names) outside these logs.
+function* instructionLines(text) {
+  let fence;
+  for (const raw of String(text || '').split(/\r?\n/u)) {
+    const line = raw.trim().replace(/^(?:>\s*)+/, '');
+    if (fence) {
+      if (line.startsWith(fence) && /^(?:`+|~+)$/.test(line)) fence = null;
+      continue;
+    }
+    const start = /^(`{3,}|~{3,})\s*(?:logs?|console|output|transcript|jsonl)\b/i.exec(line);
+    if (start) {
+      fence = start[1];
+      continue;
+    }
+    if (/^(?:\[?\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d|\[?\d\d:\d\d:\d\d(?:\.\d+)?\]?\s+\[|\[(?:STDOUT|STDERR|INFO|WARN(?:ING)?|ERROR|DEBUG|HIVE-MIND[^\]]*)\]|\{\s*"type"\s*:)/i.test(line)) continue;
+    yield line;
+  }
+}
+
 export function detectRequiredCodexCapabilities(text, { source = null } = {}) {
   const plugins = new Set();
   const skills = new Set();
@@ -141,8 +162,7 @@ export function detectRequiredCodexCapabilities(text, { source = null } = {}) {
     evidence.push({ capability: value, line, explicit: qualified, source });
   };
 
-  for (const rawLine of String(text || '').split(/\r?\n/u)) {
-    const line = rawLine.trim();
+  for (const line of instructionLines(text)) {
     if (!line || !REQUIREMENT_WORDS.test(line) || NEGATED_REQUIREMENT.test(line)) continue;
 
     for (const match of line.matchAll(PLUGIN_SELECTOR)) {

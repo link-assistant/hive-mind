@@ -1,3 +1,4 @@
+import { deliveryOutcome } from '../telegram/delivery.mjs';
 // Delivery is a separate stream. An API response must never advance worker phase.
 export function reportGitHubDelivery(ok, write = console.log, now = Date.now()) {
   try {
@@ -33,7 +34,7 @@ export async function deliverProgress(info, now, edit) {
     await edit();
     return true;
   } catch (error) {
-    if (/message is not modified/i.test(error?.message || '')) return true;
+    if (deliveryOutcome(error) === 'unchanged') return true;
     rememberFloodWait(info, error, now);
     console.warn('[progress] Telegram edit failed', error.response?.error_code || 'transport');
     return false;

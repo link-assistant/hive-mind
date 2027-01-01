@@ -207,8 +207,9 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
   // Match the launch path's exec form and quote each argv element. A display
   // string may contain Telegram syntax or shell substitutions (#2630).
   let replacement = plan?.command;
+  const retainedWrapper = replacement?.retainedFix || replacement?.retainedTask;
   const preserve = Boolean(sessionInfo.retainedHead || sessionInfo.worker?.ahead > 0);
-  if (preserve && !replacement?.retainedFix && !requireRetained && (!replacement || !sessionInfo.logPath || (replacement?.binary || sessionInfo.command || 'solve') !== 'solve')) return miss('workspace-unverified');
+  if (preserve && !retainedWrapper && !requireRetained && (!replacement || !sessionInfo.logPath || (replacement?.binary || sessionInfo.command || 'solve') !== 'solve')) return miss('workspace-unverified');
   if (replacement && sessionInfo?.logPath && (replacement?.binary || sessionInfo.command || 'solve') === 'solve' && !requireRetained) {
     const { extractPauseWorkingDirectory, buildPausedTaskCommand } = await import('../pause.mjs');
     const { readLogMarkerLines } = await import('../../logging/bounded-read.mjs');
@@ -235,12 +236,29 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
     const { guardedResume } = await import('../../docker/task-memory.mjs');
     command = guardedResume(command, memoryBytes, capacityBytes, Boolean(requested?.memoryPolicy));
   }
-  const resume = () => {
-    // A stop may arrive while waiting for the snapshot guard. An explicit
-    // operator resume intentionally re-enters a stopped retained container.
-    if (cancelled()) return { success: false, cancelled: true };
-    return runner.resumeIsolatedSession(decision.identifier, { command, verbose, executionUuid: sessionInfo.executionUuid, containerName: decision.containerName, ...(requireRetained || preserve || replacement?.retainedFix ? { requireRetained: true } : {}) });
-  };
+  const { withCapacity } = await import('../../../pressure/state.mjs');
+  const resume = () =>
+    withCapacity({ recovery: true, execution: sessionInfo.executionUuid }, () => {
+      // A stop may arrive while waiting for the snapshot guard. An explicit
+      // operator resume intentionally re-enters a stopped retained container.
+      if (cancelled()) return { success: false, cancelled: true };
+      let dispatched = false;
+      const dispatch = () => {
+        if (cancelled()) return { success: false, cancelled: true };
+        dispatched = true;
+        return runner.resumeIsolatedSession(decision.identifier, { command, verbose, executionUuid: sessionInfo.executionUuid, containerName: decision.containerName, ...(requireRetained || preserve || retainedWrapper || (runner.resumeGeneration && !sessionInfo.observedContainerId) ? { requireRetained: true } : {}) });
+      };
+      if (!runner.resumeGeneration) return dispatch();
+      return runner.resumeGeneration({ execution: sessionInfo.executionUuid, name: decision.containerName, containerId: sessionInfo.observedContainerId, explicit: requireRetained ? sessionInfo.explicitResumePending : undefined }, dispatch).catch(() => {
+        // Another controller may already own the generation. Keep the no-replay
+        // result even when this request never reached the launcher.
+        if (verbose) console.log('[VERBOSE] Retained resume failed ' + (dispatched ? 'after dispatch' : 'before dispatch during generation verification'));
+        return { success: false, uncertain: true, withheld: !dispatched };
+      });
+    }).catch(error => {
+      if (error.capacity) return { success: false, capacity: true, error: error.message };
+      throw error;
+    });
   // Issue #2889: a replacement command makes `$ --resume` commit the whole
   // writable layer. Several commits after one host-wide kill filled the disk,
   // so snapshots run one at a time and only with enough free disk. Containers
@@ -262,14 +280,15 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
   } else {
     // Legacy containers behind a fail-closed start gate shed their build
     // caches first, so the commit copies less.
-    const prune = !requireRetained && canPruneStoppedContainer(launch) && typeof runner?.pruneStoppedContainerCaches === 'function' ? () => runner.pruneStoppedContainerCaches(decision.containerName, { launch, verbose, originalId: sessionInfo.observedContainerId, executionUuid: sessionInfo.executionUuid, cancelled }) : null;
+    const prune = !requireRetained && !retainedWrapper && canPruneStoppedContainer(launch) && typeof runner?.pruneStoppedContainerCaches === 'function' ? () => runner.pruneStoppedContainerCaches(decision.containerName, { launch, verbose, originalId: sessionInfo.observedContainerId, executionUuid: sessionInfo.executionUuid, cancelled }) : null;
     guarded = await runGuardedSnapshotResume({ sessionName, sessionInfo, containerName: decision.containerName, runner, notify, attempt: plan?.attempt ?? null, prune, verbose, ...snapshotGuard, cancelled }, resume);
   }
   if (guarded.cancelled || guarded.result?.cancelled) return miss('stopped-by-user');
   if (guarded.uncertain) return { ...miss('container-unverified'), error: guarded.detail };
   if (guarded.skipped) return { ...miss(IN_PLACE_SKIP_REASONS.INSUFFICIENT_DISK), error: guarded.detail, unverifiedDisk: !guarded.evaluation.known };
   const result = guarded.result;
-  if (result?.uncertain) return { ...miss('resume-unconfirmed'), error: 'The previous resume may have started. Check the execution before retrying.' };
+  if (result?.capacity) return { ...miss('capacity'), error: result.error };
+  if (result?.uncertain) return { ...miss('resume-unconfirmed'), error: result.withheld ? 'Resume blocked before dispatch. Verify the saved intent, Docker identity and any earlier attempt before retrying.' : 'The previous resume may have started. Check the execution before retrying.' };
   if (!result?.success) {
     const reason = result?.unsupported ? IN_PLACE_SKIP_REASONS.UNSUPPORTED : IN_PLACE_SKIP_REASONS.REFUSED;
     if (verbose) console.log(`[VERBOSE] In-place resume of ${sessionName} was not possible (${reason}): ${result?.error || 'no reason given'}`);

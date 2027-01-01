@@ -7,7 +7,7 @@ import { parse as parseToml } from 'smol-toml';
 const run = promisify(execFile);
 // Match start-command's snapshot preflight: room for two copies plus 10 GiB.
 const reserveBytes = 10 * 1024 ** 3;
-const inspectFormat = '{"id":{{json .Id}},"name":{{json .Name}},"state":{{json .State.Status}},"exitCode":{{json .State.ExitCode}},"size":{{json .SizeRw}},"labels":{{json .Config.Labels}}}';
+const inspectFormat = '{"id":{{json .Id}},"name":{{json .Name}},"state":{{json .State.Status}},"started":{{json .State.StartedAt}},"exitCode":{{json .State.ExitCode}},"size":{{json .SizeRw}},"labels":{{json .Config.Labels}}}';
 
 export async function docker(args) {
   const { stdout } = await run('docker', args, { timeout: 15_000, maxBuffer: 4 * 1024 * 1024 });
@@ -56,7 +56,8 @@ export async function snapshotSpace({ id, family, container, containerId, exitCo
   if (requireIdentity && labeledId !== id && containerId !== layer.id) return { state: 'container-unattributed' };
   const requiredBytes = 2 * size + reserveBytes;
   if (!Number.isSafeInteger(size) || size < 0 || !Number.isSafeInteger(requiredBytes)) return { state: 'writable-layer-unknown' };
-  const estimate = { ...(requireIdentity ? { containerId: `sha256:${layer.id}` } : {}), writableLayerBytes: size, requiredBytes };
+  const generation = labeledId === id && Date.parse(layer.started) > 0 ? { containerId: layer.id, started: layer.started } : null;
+  const estimate = { ...(generation ? { generation } : {}), ...(requireIdentity ? { containerId: `sha256:${layer.id}` } : {}), writableLayerBytes: size, requiredBytes };
   try {
     const roots = await storageRoots();
     const availableBytes = Math.min(...(await Promise.all(roots.map(freeBytes))));

@@ -1,3 +1,4 @@
+import { finishDescription } from '../../lib/sessions/finish-evidence.mjs';
 import { workerWarnings } from './lib/worker-observations.mjs';
 import { describeStopOutcome } from '../../lib/sessions/stop-outcome.mjs';
 import { describeAgentLimit } from '../../lib/agents/codex/agent-limit-log.mjs';
@@ -63,6 +64,9 @@ function incidentContext(task, attempt, evidence) {
     if (/^[a-f0-9]{40}$/.test(evidence.solveDecision?.checkedHeadSha)) lines.push('Checked head ' + evidence.solveDecision.checkedHeadSha);
     for (const ref of evidence.prerequisites || []) lines.push('Declared in the ' + ref.source + ' · #' + ref.number + ' · ' + ref.state);
   }
+  if (evidence.wrapper === 'completion unverified') lines.push('Wrapper completion unverified');
+  if (evidence.providerEvidence?.hooksUnavailable) lines.push('Hook runner unavailable. Hook checks skipped.');
+  if (evidence.providerEvidence?.unsupportedPricing) lines.push('Price estimate unavailable.');
   if (evidence.memoryWarning) lines.push(evidence.memoryWarning);
   if (evidence.checkout) lines.push('Repository phase ' + evidence.checkout.phase);
   if (evidence.bounded) lines.push('Partial log. Event counts are lower bounds.');
@@ -74,7 +78,7 @@ function incidentContext(task, attempt, evidence) {
     ['Checkout', ['attempt', 'percent', 'objects', 'total', 'cloneMs'], evidence.checkout],
     ['cgroupMemory', ['limitBytes', 'peakBytes', 'oomEvents', 'oomKills'], attempt.cgroupMemory],
     ['exitEvidence', ['daemonRestart', 'mainOom'], attempt.exitEvidence],
-    ['Evidence', ['turns', 'retries', 'reconnects', 'providerRetries', 'githubRetries', 'githubRetryExhaustions', 'httpFallbacks'], evidence],
+    ['Evidence', ['turns', 'completedTurns', 'retries', 'reconnects', 'providerRetries', 'githubRetries', 'githubRetryExhaustions', 'httpFallbacks'], evidence],
     ['Worker warnings', Object.keys(workerWarnings), evidence.providerEvidence],
     ['Provider observations', ['unknownTurnDrops', 'distinctDroppedTurns', 'distinctDroppedPairs', 'dropsDuringResume', 'statsigWarnings', 'analyticsWarnings', 'invalidCacheTtl', 'modelRefreshTimeouts', 'webSocketWarnings', 'requiredMcpWarnings', 'mcpWarnings', 'httpFallbackEvents', 'quotaFailureRecords', 'distinctQuotaFailures', 'laterTurnCompleted'], evidence.providerEvidence],
     ['Tool observations', ['failedTools', 'splitEvents', 'incompleteEvents', 'recoveredActions', 'unconfirmedActions'], evidence.toolEvidence],
@@ -111,7 +115,7 @@ async function incidentPreview(task, requestedAttempt, destination, explicitFoll
 - Backend \`${backend}\`
 ${exit ? exit + '\n' : ''}- ${historyGuidance(evidence.signature) || failureKind(attempt)}${evidence.signature ? `\n- ${launch ? 'Failure' : 'Log'} signature \`${evidence.signature}\`` : ''}${evidence.codexUpdateFailed ? '\n- Codex update failed during this attempt' : ''}${hostSignature ? `\n- Reviewed host journal correlation \`${hostSignature}\`` : ''}
 - ${launch ? 'Launch requested' : 'Started'} ${timestamp(attempt.startedAt)}
-- Finished ${timestamp(attempt.endTime ?? attempt.finishedAt)}${incidentContext(task, attempt, evidence)}
+- ${finishDescription(attempt)}${incidentContext(task, attempt, evidence)}
 ${eventLines(await correlatedEvents(task, attempt)).join('\n')}
 
 Generated from ${launch ? 'launch evidence' : "start-command's execution record"} by Hive Mind Manager.

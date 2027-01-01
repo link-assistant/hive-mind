@@ -54,8 +54,7 @@ jobs:
   detect-changes:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    # The detector needs actions: read to verify a successful run of this
-    # workflow before trusting an incremental diff (issue #2198).
+    # Verify a successful run before trusting an incremental diff (#2198).
     permissions:
       contents: read
       actions: read
@@ -64,6 +63,7 @@ jobs:
       package-changed: ${{ steps.freshness.outcome != 'failure' && steps.changes.outputs.package || 'false' }}
       docs-changed: ${{ steps.freshness.outcome != 'failure' && steps.changes.outputs.docs || 'false' }}
       workflow-changed: ${{ steps.freshness.outcome != 'failure' && steps.changes.outputs.workflow || 'false' }}
+      handover-changed: ${{ steps.changes.outputs.handover }}
       docker-changed: ${{ steps.freshness.outcome != 'failure' && steps.changes.outputs.docker || 'false' }}
       any-code-changed: ${{ steps.freshness.outcome != 'failure' && steps.changes.outputs.code || 'false' }}
       helm-changed: ${{ steps.freshness.outcome != 'failure' && steps.changes.outputs.helm || 'false' }}
@@ -81,8 +81,7 @@ jobs:
           GITHUB_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           GITHUB_BEFORE_SHA: ${{ github.event.before }}
           GITHUB_AFTER_SHA: ${{ github.event.after }}
-          # The runner supplies GITHUB_WORKFLOW_REF for the successful-run
-          # lookup. Only the API token needs to be passed explicitly.
+          # The runner supplies GITHUB_WORKFLOW_REF for the successful-run lookup.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/detect-code-changes.mjs
       - name: Enforce upstream CLI distributions
@@ -481,7 +480,7 @@ jobs:
           node tests/test-docs-language-sync.mjs
   docker-pr-check:
     needs: [detect-changes, changeset-check, test-compilation, lint, check-file-line-limits]
-    # PR builds stay opt-in (#4017). Manual checks can request Docker verification.
+    # Handover changes require both packaged Docker fixtures. Other PR builds stay opt-in.
     if: |
       !cancelled() &&
       !contains(needs.*.result, 'failure') &&
@@ -492,6 +491,7 @@ jobs:
       ((vars.ENABLE_DOCKER_PR_BUILDS == 'true' &&
         github.event_name == 'pull_request' &&
         (needs.detect-changes.outputs.docker-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true')) ||
+       (github.event_name == 'pull_request' && needs.detect-changes.outputs.handover-changed == 'true') ||
        (github.event_name == 'workflow_dispatch' && inputs.build_docker) ||
        (github.ref == 'refs/heads/main' &&
         ((github.event_name == 'push' && (needs.detect-changes.outputs.any-code-changed == 'true' || needs.detect-changes.outputs.docker-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true')) ||
@@ -1264,7 +1264,7 @@ jobs:
           npx prettier --write ".changeset/*.md"
           echo "Formatted changeset files"
       - name: Create Pull Request
-        uses: peter-evans/create-pull-request@e5b5aa8e18f676760a46ca8f5678522165749f77 # v8.1.5
+        uses: peter-evans/create-pull-request@9f65713476493cc4f5e5936bffc153e912e103d6 # v8.1.6
         with:
           token: ${{ steps.gh.outputs.token }}
           commit-message: 'chore: add changeset for manual ${{ github.event.inputs.bump_type }} release'
@@ -1330,6 +1330,7 @@ jobs:
             lint
             ${{ (needs.detect-changes.outputs.any-code-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true') && 'test-compilation test-suites test-execution memory-check-linux' || '' }}
             ${{ github.event_name == 'pull_request' && vars.ENABLE_DOCKER_PR_BUILDS == 'true' && (needs.detect-changes.outputs.docker-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true') && 'docker-pr-check' || '' }}
+            ${{ github.event_name == 'pull_request' && needs.detect-changes.outputs.handover-changed == 'true' && 'docker-pr-check' || '' }}
             ${{ inputs.build_docker && 'docker-pr-check docker-coolify-check' || '' }}
             ${{ github.ref == 'refs/heads/main' && (inputs.mode == 'release' || (github.event_name == 'push' && (needs.detect-changes.outputs.any-code-changed == 'true' || needs.detect-changes.outputs.docker-changed == 'true' || needs.detect-changes.outputs.workflow-changed == 'true'))) && 'docker-pr-check' || '' }}
           NEEDS_JSON: ${{ toJSON(needs) }}

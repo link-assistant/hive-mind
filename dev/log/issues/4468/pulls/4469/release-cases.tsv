@@ -1,0 +1,1071 @@
+test file	name	occurrence	release	overlay	candidate	review
+experiments/issue-3785/probe-claude-effective-history.mjs	Claude mounts selected projects and preserves competing conventional evidence	1	pass@36	pass@36	pass@36	Same named test passes
+experiments/issue-3785/probe-claude-effective-history.mjs	Claude mounts selected sessions and preserves competing conventional evidence	1	pass@36	pass@36	pass@36	Same named test passes
+experiments/issue-3785/probe-claude-effective-history.mjs	Claude refuses linked selected projects despite healthy conventional storage	1	pass@51	pass@51	pass@51	Same named test passes
+experiments/issue-3785/probe-claude-effective-history.mjs	Claude refuses linked selected sessions despite healthy conventional storage	1	pass@51	pass@51	pass@51	Same named test passes
+experiments/issue-3785/probe-claude-effective-history.mjs	Claude refuses missing selected projects despite healthy conventional storage	1	pass@62	pass@62	pass@62	Same named test passes
+experiments/issue-3785/probe-claude-effective-history.mjs	Claude refuses missing selected sessions despite healthy conventional storage	1	pass@62	pass@62	pass@62	Same named test passes
+experiments/issue-3785/probe-claude-effective-history.mjs	Router mode suppresses selected Claude history before filesystem preparation	1	pass@91	pass@91	pass@91	Same named test passes
+experiments/issue-3785/probe-claude-effective-history.mjs	preparation creates Claude history in its selected configuration root	1	pass@22	pass@22	pass@22	Same named test passes
+experiments/issue-3785/probe-claude-effective-history.mjs	selected Claude history mounts keep operator configuration private	1	pass@71	pass@71	pass@71	Same named test passes
+experiments/issue-3785/probe-claude-effective-history.mjs	unsafe selected Claude history root is refused: "/tmp/selected,configuration"	1	pass@103	pass@103	pass@103	Same named test passes
+experiments/issue-3785/probe-claude-effective-history.mjs	unsafe selected Claude history root is refused: "/tmp/selected/../configuration"	1	pass@103	pass@103	pass@103	Same named test passes
+experiments/issue-3785/probe-claude-effective-history.mjs	unsafe selected Claude history root is refused: "/tmp/selected:configuration"	1	pass@103	pass@103	pass@103	Same named test passes
+experiments/issue-3785/probe-claude-effective-history.mjs	unsafe selected Claude history root is refused: "/tmp/selected\nconfiguration"	1	pass@103	pass@103	pass@103	Same named test passes
+experiments/issue-3785/probe-claude-effective-history.mjs	unsafe selected Claude history root is refused: "relative-config"	1	pass@103	pass@103	pass@103	Same named test passes
+experiments/issue-3785/probe-gemini-docker-projection.mjs	Gemini Router suppression does not inspect vendor storage	1	pass@149	pass@149	pass@149	Same named test passes
+experiments/issue-3785/probe-gemini-docker-projection.mjs	Gemini projects independent auth parents and forwards identities	1	pass@41	pass@41	pass@41	Same named test passes
+experiments/issue-3785/probe-gemini-docker-projection.mjs	Gemini projects independent auth/history parents and forwards identities	1	pass@41	pass@41	pass@41	Same named test passes
+experiments/issue-3785/probe-gemini-docker-projection.mjs	Gemini projects independent history parents and forwards identities	1	pass@41	pass@41	pass@41	Same named test passes
+experiments/issue-3785/probe-gemini-docker-projection.mjs	Gemini refuses Docker path separator before legacy preparation	1	pass@96	pass@96	pass@96	Same named test passes
+experiments/issue-3785/probe-gemini-docker-projection.mjs	Gemini refuses alternate authority before legacy preparation	1	pass@96	pass@96	pass@96	Same named test passes
+experiments/issue-3785/probe-gemini-docker-projection.mjs	Gemini refuses configuration overlap before legacy preparation	1	pass@96	pass@96	pass@96	Same named test passes
+experiments/issue-3785/probe-gemini-docker-projection.mjs	Gemini refuses empty auth before legacy preparation	1	pass@96	pass@96	pass@96	Same named test passes
+experiments/issue-3785/probe-gemini-docker-projection.mjs	Gemini refuses empty configuration before legacy preparation	1	pass@96	pass@96	pass@96	Same named test passes
+experiments/issue-3785/probe-gemini-docker-projection.mjs	Gemini refuses empty history before legacy preparation	1	pass@96	pass@96	pass@96	Same named test passes
+experiments/issue-3785/probe-gemini-docker-projection.mjs	Gemini refuses invalid credentials before legacy preparation	1	pass@96	pass@96	pass@96	Same named test passes
+experiments/issue-3785/probe-gemini-docker-projection.mjs	Gemini refuses marker only before legacy preparation	1	pass@96	pass@96	pass@96	Same named test passes
+experiments/issue-3785/probe-gemini-docker-projection.mjs	Gemini refuses missing credentials before legacy preparation	1	pass@96	pass@96	pass@96	Same named test passes
+experiments/issue-3785/probe-gemini-docker-projection.mjs	Gemini refuses overlapping roots before legacy preparation	1	pass@96	pass@96	pass@96	Same named test passes
+experiments/issue-3785/probe-gemini-docker-projection.mjs	Gemini refuses private accounts before legacy preparation	1	pass@96	pass@96	pass@96	Same named test passes
+experiments/issue-3785/probe-gemini-docker-projection.mjs	Gemini refuses private credentials before legacy preparation	1	pass@96	pass@96	pass@96	Same named test passes
+experiments/issue-3785/probe-gemini-docker-projection.mjs	Gemini refuses public history before legacy preparation	1	pass@96	pass@96	pass@96	Same named test passes
+experiments/issue-3785/probe-gemini-docker-projection.mjs	Gemini refuses replaced auth before resolution	1	pass@63	pass@63	pass@63	Same named test passes
+experiments/issue-3785/probe-gemini-docker-projection.mjs	Gemini refuses replaced auth during resolution	1	pass@63	pass@63	pass@63	Same named test passes
+experiments/issue-3785/probe-gemini-docker-projection.mjs	Gemini refuses replaced history before resolution	1	pass@63	pass@63	pass@63	Same named test passes
+experiments/issue-3785/probe-gemini-docker-projection.mjs	Gemini refuses replaced history during resolution	1	pass@63	pass@63	pass@63	Same named test passes
+experiments/issue-3785/probe-gemini-docker-projection.mjs	Gemini refuses symlinked auth before legacy preparation	1	pass@96	pass@96	pass@96	Same named test passes
+experiments/issue-3785/probe-gemini-docker-projection.mjs	Gemini refuses symlinked configuration before legacy preparation	1	pass@96	pass@96	pass@96	Same named test passes
+experiments/issue-3785/probe-gemini-docker-projection.mjs	Gemini refuses wrong auth marker before legacy preparation	1	pass@96	pass@96	pass@96	Same named test passes
+experiments/issue-3785/probe-gemini-docker-projection.mjs	Gemini refuses wrong history marker before legacy preparation	1	pass@96	pass@96	pass@96	Same named test passes
+experiments/issue-3785/probe-gemini-docker-projection.mjs	Gemini retains admitted auth after marker mismatch	1	pass@85	pass@85	pass@85	Same named test passes
+experiments/issue-3785/probe-gemini-docker-projection.mjs	Gemini retains admitted auth after selector removal	1	pass@85	pass@85	pass@85	Same named test passes
+experiments/issue-3785/probe-gemini-docker-projection.mjs	Gemini retains admitted history after marker mismatch	1	pass@85	pass@85	pass@85	Same named test passes
+experiments/issue-3785/probe-gemini-docker-projection.mjs	Gemini retains admitted history after selector removal	1	pass@85	pass@85	pass@85	Same named test passes
+experiments/issue-3785/probe-gemini-docker-projection.mjs	ordinary unselected Gemini keeps independent task state	1	pass@160	pass@160	pass@160	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router factory forwards the selected native dialect for agent	1	pass@13	pass@13	pass@13	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router factory forwards the selected native dialect for claude	1	pass@13	pass@13	pass@13	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router factory forwards the selected native dialect for codex	1	pass@13	pass@13	pass@13	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router factory forwards the selected native dialect for gemini	1	pass@13	pass@13	pass@13	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router factory forwards the selected native dialect for opencode	1	pass@13	pass@13	pass@13	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router factory forwards the selected native dialect for qwen	1	pass@13	pass@13	pass@13	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router launch environment agent: changed endpoint	1	pass@18	pass@18	pass@18	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router launch environment agent: changed key	1	pass@18	pass@18	pass@18	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router launch environment agent: healthy	1	pass@18	pass@18	pass@18	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router launch environment agent: invalid dialect	1	pass@18	pass@18	pass@18	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router launch environment agent: missing key	1	pass@18	pass@18	pass@18	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router launch environment agent: missing origin	1	pass@18	pass@18	pass@18	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router launch environment claude: changed endpoint	1	pass@18	pass@18	pass@18	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router launch environment claude: changed key	1	pass@18	pass@18	pass@18	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router launch environment claude: healthy	1	pass@18	pass@18	pass@18	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router launch environment claude: invalid dialect	1	pass@18	pass@18	pass@18	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router launch environment claude: missing key	1	pass@18	pass@18	pass@18	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router launch environment claude: missing origin	1	pass@18	pass@18	pass@18	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router launch environment codex: changed endpoint	1	pass@18	pass@18	pass@18	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router launch environment codex: changed key	1	pass@18	pass@18	pass@18	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router launch environment codex: healthy	1	pass@18	pass@18	pass@18	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router launch environment codex: invalid dialect	1	pass@18	pass@18	pass@18	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router launch environment codex: missing key	1	pass@18	pass@18	pass@18	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router launch environment codex: missing origin	1	pass@18	pass@18	pass@18	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router launch environment gemini: changed endpoint	1	pass@18	pass@18	pass@18	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router launch environment gemini: changed key	1	pass@18	pass@18	pass@18	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router launch environment gemini: healthy	1	pass@18	pass@18	pass@18	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router launch environment gemini: invalid dialect	1	pass@18	pass@18	pass@18	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router launch environment gemini: missing key	1	pass@18	pass@18	pass@18	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router launch environment gemini: missing origin	1	pass@18	pass@18	pass@18	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router launch environment opencode: changed endpoint	1	pass@18	pass@18	pass@18	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router launch environment opencode: changed key	1	pass@18	pass@18	pass@18	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router launch environment opencode: healthy	1	pass@18	pass@18	pass@18	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router launch environment opencode: invalid dialect	1	pass@18	pass@18	pass@18	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router launch environment opencode: missing key	1	pass@18	pass@18	pass@18	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router launch environment opencode: missing origin	1	pass@18	pass@18	pass@18	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router launch environment qwen: changed endpoint	1	pass@18	pass@18	pass@18	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router launch environment qwen: changed key	1	pass@18	pass@18	pass@18	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router launch environment qwen: healthy	1	pass@18	pass@18	pass@18	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router launch environment qwen: invalid dialect	1	pass@18	pass@18	pass@18	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router launch environment qwen: missing key	1	pass@18	pass@18	pass@18	Same named test passes
+experiments/issue-3785/probe-router-task-environment.mjs	Router launch environment qwen: missing origin	1	pass@18	pass@18	pass@18	Same named test passes
+tests/agent-default-free-model-2625.test.mjs	a user definition of the same model wins	1	pass@59	pass@59	pass@59	Same named test passes
+tests/agent-default-free-model-2625.test.mjs	both the short name and the full Kilo id are accepted	1	pass@39	pass@39	pass@39	Same named test passes
+tests/agent-default-free-model-2625.test.mjs	connection validation hands the free-model overlay and existing settings to the actual child	1	pass@84	pass@84	pass@84	Same named test passes
+tests/agent-default-free-model-2625.test.mjs	existing inline config is preserved, including Playwright MCP settings	1	pass@50	pass@50	pass@50	Same named test passes
+tests/agent-default-free-model-2625.test.mjs	models Agent already knows need no overlay	1	pass@70	pass@70	pass@70	Same named test passes
+tests/agent-default-free-model-2625.test.mjs	the default Agent model uses a current free Kilo model	1	pass@31	pass@31	pass@31	Same named test passes
+tests/agent-default-free-model-2625.test.mjs	the explicit free control uses the current catalogue id without remapping the historical alias	1	pass@96	pass@96	pass@96	Same named test passes
+tests/agent-default-free-model-2625.test.mjs	the overlay is added to an empty inline config	1	pass@44	pass@44	pass@44	Same named test passes
+tests/agent-default-free-model-2625.test.mjs	the task run hands the overlay to Agent	1	pass@76	pass@76	pass@76	Same named test passes
+tests/agent-default-free-model-2625.test.mjs	unparseable inline config is left alone	1	pass@65	pass@65	pass@65	Same named test passes
+tests/antigravity-models-4274.test.mjs	Antigravity checks bundled and unknown IDs against the installed catalogue	1	pass@21	pass@21	pass@21	Same named test passes
+tests/antigravity-models-4274.test.mjs	Antigravity resolves available family tiers and reports effort problems for known models	1	pass@40	pass@40	pass@40	Same named test passes
+tests/antigravity-models-4274.test.mjs	Antigravity suppresses native background updates for catalogue reads and streamed sessions	1	pass@90	fail@90	pass@91	Stock CLI takes base model plus separate effort
+tests/antigravity-models-4274.test.mjs	Antigravity uses the router catalogue or falls back when discovery is unavailable	1	pass@55	pass@55	pass@56	Same named test passes
+tests/antigravity-models-4274.test.mjs	Telegram rejects Antigravity typos and forwards canonical worker, plan and fallback IDs	1	pass@73	pass@73	pass@74	Same named test passes
+tests/antigravity-models-4274.test.mjs	hive validates before selecting issues and forwards resolved worker arguments	1	pass@141	pass@141	pass@142	Same named test passes
+tests/antigravity-models-4274.test.mjs	solve rejects an unknown model and resolves valid arguments before its system checks	1	pass@126	pass@126	pass@127	Same named test passes
+tests/autonomous-task-4308.test.mjs	a reused PID loses ownership after opening its descriptor and never receives a signal	1	absent	absent	pass@62	Candidate addition
+tests/autonomous-task-4308.test.mjs	an ignored TERM requires a confirmed forced exit and a broken cleanup logger cannot replace the task failure	1	absent	absent	pass@31	Candidate addition
+tests/autonomous-task-4308.test.mjs	autonomous runs own only their workers even on failure	1	pass@8	pass@8	pass@8	Same named test passes
+tests/autonomous-task-4308.test.mjs	missing cleanup runtime preserves success and reports incomplete ownership checks	1	absent	absent	pass@84	Candidate addition
+tests/billing-limit-stop-2247.test.mjs	tests/billing-limit-stop-2247.test.mjs	1	pass@1	fail@1	pass@1	Fixture now proves repository visibility and comment ID
+tests/claude-usage-limit-sources-3570.test.mjs	a rejected rate_limit_event with resetsAt identifies the limit	1	pass@156	pass@156	pass@156	Same named test passes
+tests/claude-usage-limit-sources-3570.test.mjs	a synthetic API error message on stdout is used even when it is not the last line	1	pass@162	pass@162	pass@162	Same named test passes
+tests/claude-usage-limit-sources-3570.test.mjs	debug block parsing ignores other debug blocks and non-429 errors	1	pass@186	pass@186	pass@186	Same named test passes
+tests/claude-usage-limit-sources-3570.test.mjs	issue #1924 server throttle stays a non-limit failure, and a base64 dump is not the reason	1	pass@169	pass@169	pass@169	Same named test passes
+tests/claude-usage-limit-sources-3570.test.mjs	issue #3570 replay: exit 1, no result event, weekly limit only in the transcript	1	pass@127	pass@127	pass@127	Same named test passes
+tests/claude-usage-limit-sources-3570.test.mjs	malformed reset times and utilization cannot imply an exhausted window	1	absent	absent	pass@216	Candidate addition
+tests/claude-usage-limit-sources-3570.test.mjs	rate_limit_event classification	1	pass@175	pass@175	pass@175	Same named test passes
+tests/claude-usage-limit-sources-3570.test.mjs	recovered assistant turns clear stale refusal and rate-limit evidence	1	absent	absent	pass@225	Candidate addition
+tests/claude-usage-limit-sources-3570.test.mjs	transcript access errors differ from absence and invalid session paths never reach storage	1	absent	absent	pass@235	Candidate addition
+tests/claude-usage-limit-sources-3570.test.mjs	transcript reader skips trailing non-conversation entries and reports a missing file	1	pass@200	pass@200	pass@200	Same named test passes
+tests/claude-usage-limit-sources-3570.test.mjs	transcript readers complete short ranges and refuse resume when reading stalls	1	absent	absent	pass@250	Candidate addition
+tests/claude-usage-limit-sources-3570.test.mjs	with --verbose debug output, the 429 headers add the exact reset date	1	pass@139	pass@139	pass@139	Same named test passes
+tests/claude-usage-limit-sources-3570.test.mjs	without a transcript, the debug 429 headers alone identify the weekly limit	1	pass@148	pass@148	pass@148	Same named test passes
+tests/cli-configuration-alias-3759.test.mjs	Hive preserves its concurrency alias: --concurrency 3	1	pass@14	pass@14	pass@14	Same named test passes
+tests/cli-configuration-alias-3759.test.mjs	Hive preserves its concurrency alias: -c 3	1	pass@14	pass@14	pass@14	Same named test passes
+tests/cli-configuration-alias-3759.test.mjs	Hive preserves its concurrency alias: -c3	1	pass@14	pass@14	pass@14	Same named test passes
+tests/cli-configuration-alias-3759.test.mjs	Hive preserves its concurrency alias: -vc3	1	pass@14	pass@14	pass@14	Same named test passes
+tests/cli-configuration-alias-3759.test.mjs	Hive preserves its concurrency alias: defaults	1	pass@14	pass@14	pass@14	Same named test passes
+tests/cli-configuration-alias-3759.test.mjs	configuration files remain available (application claims -c=false)	1	pass@22	pass@22	pass@22	Same named test passes
+tests/cli-configuration-alias-3759.test.mjs	configuration files remain available (application claims -c=true)	1	pass@22	pass@22	pass@22	Same named test passes
+tests/cli-configuration-alias-3759.test.mjs	conflicting application aliases are still rejected	1	pass@43	pass@43	pass@43	Same named test passes
+tests/codex-rollout-usage-limit-3570.test.mjs	a killed Codex process is never reported as a usage limit, even with a full window	1	pass@114	pass@114	pass@114	Same named test passes
+tests/codex-rollout-usage-limit-3570.test.mjs	a limit hit in an earlier turn is not reported again	1	pass@98	pass@98	pass@98	Same named test passes
+tests/codex-rollout-usage-limit-3570.test.mjs	a rollout below 100% and a missing rollout both stay a plain failure	1	pass@105	pass@105	pass@105	Same named test passes
+tests/codex-rollout-usage-limit-3570.test.mjs	a usage_limit_exceeded error event kept in an older rollout is a usage limit	1	pass@90	pass@90	pass@90	Same named test passes
+tests/codex-rollout-usage-limit-3570.test.mjs	exit 1 with no stderr: a weekly window at 100% in the rollout is a usage limit with its exact reset	1	pass@78	pass@78	pass@78	Same named test passes
+tests/codex-rollout-usage-limit-3570.test.mjs	malformed windows and quoted error codes cannot schedule a retry	1	absent	absent	pass@140	Candidate addition
+tests/codex-rollout-usage-limit-3570.test.mjs	rate_limits classification	1	pass@120	pass@120	pass@120	Same named test passes
+tests/codex-rollout-usage-limit-3570.test.mjs	rollout reader reports a missing thread id and a missing rollout	1	pass@133	pass@133	pass@133	Same named test passes
+tests/codex-rollout-usage-limit-3570.test.mjs	typed usage limits do not echo private payloads in verbose diagnostics	1	absent	absent	pass@152	Candidate addition
+tests/codex-usage-limit-any-event-3215.test.mjs	a limit in a stream error is found when turn.failed is generic	1	pass@16	pass@16	pass@16	Same named test passes
+tests/codex-usage-limit-any-event-3215.test.mjs	turn.failed is still preferred, and tool output is never read as a limit	1	pass@23	pass@23	pass@23	Same named test passes
+tests/command-stream-silent-option-3469.test.mjs	command-stream mirrors `silent: true` and honours `mirror: false`	1	pass@24	pass@24	pass@24	Same named test passes
+tests/command-stream-silent-option-3469.test.mjs	no source file relies on the nonexistent `silent` option of $	1	pass@35	pass@35	pass@35	Same named test passes
+tests/command-stream-silent-option-3469.test.mjs	the auto-PR user lookup explains an installation token instead of warning	1	pass@48	pass@48	pass@48	Same named test passes
+tests/draft-pr-auto-merge-loop-2182.test.mjs	tests/draft-pr-auto-merge-loop-2182.test.mjs	1	pass@1	pass@1	pass@1	Same named test passes
+tests/fix-dependabot-4061.test.mjs	#407 and #396 were both superseded by main when links-notation#408 was created	1	pass@99	pass@99	pass@100	Same named test passes
+tests/fix-dependabot-4061.test.mjs	--dependabot-wait-timeout is parsed by /fix and /task	1	pass@210	pass@210	pass@211	Same named test passes
+tests/fix-dependabot-4061.test.mjs	a BEHIND pull request a strict ruleset rejects is rebased by Dependabot, checked and merged (#407)	1	pass@131	pass@131	pass@132	Same named test passes
+tests/fix-dependabot-4061.test.mjs	a pull request Dependabot never rebases stays open with the rule that blocked it, after a bounded wait	1	pass@184	pass@184	pass@185	Same named test passes
+tests/fix-dependabot-4061.test.mjs	a rebased pull request whose checks are not reported yet keeps waiting for them	1	pass@162	pass@162	pass@163	Same named test passes
+tests/fix-dependabot-4061.test.mjs	operator stop fences the next Dependabot write during conflict detection and wait for checks	1	absent	absent	pass@228	Candidate addition
+tests/fix-dependabot-4061.test.mjs	superseded pull requests are closed whatever their mergeability, without merging (#396, #407)	1	pass@112	fail@112	pass@113	Observe closure after request
+tests/fix-dependabot-4061.test.mjs	the .NET SDK pin in global.json is a dependency (Dependabot dotnet-sdk)	1	pass@92	pass@92	pass@93	Same named test passes
+tests/fix-dependabot-4061.test.mjs	the generated issue names the hive-mind version that collected it	1	pass@221	pass@221	pass@222	Same named test passes
+tests/fix-dependabot-4061.test.mjs	the links-notation ruleset is described from the rules API answer	1	pass@201	pass@201	pass@202	Same named test passes
+tests/fix-dependabot-merge-3413.test.mjs	--dry-run only lists what would be merged	1	pass@177	pass@177	pass@182	Same named test passes
+tests/fix-dependabot-merge-3413.test.mjs	/fix parses --no-merge-dependabot-prs and keeps it away from /solve	1	pass@230	pass@230	pass@235	Same named test passes
+tests/fix-dependabot-merge-3413.test.mjs	Telegram /task --update-all-dependencies merges by default and honours the opt-out	1	pass@242	pass@242	pass@247	Same named test passes
+tests/fix-dependabot-merge-3413.test.mjs	a listing failure never blocks the issue and is reported in it	1	pass@185	pass@185	pass@190	Same named test passes
+tests/fix-dependabot-merge-3413.test.mjs	a merge blocked by branch rules is retried with --admin; conflicts go to Dependabot and drafts are left open	1	pass@145	pass@145	pass@150	Same named test passes
+tests/fix-dependabot-merge-3413.test.mjs	chooseMergeMethod follows the repository settings	1	pass@86	pass@86	pass@91	Same named test passes
+tests/fix-dependabot-merge-3413.test.mjs	every open Dependabot pull request is merged without waiting for CI/CD (links-notation#348)	1	pass@120	pass@120	pass@125	Same named test passes
+tests/fix-dependabot-merge-3413.test.mjs	listing asks gh for open Dependabot pull requests and sorts them oldest first	1	pass@104	pass@104	pass@109	Same named test passes
+tests/fix-dependabot-merge-3413.test.mjs	merge args pin the head commit and add --admin only on retry	1	pass@93	pass@93	pass@98	Same named test passes
+tests/fix-dependabot-merge-3413.test.mjs	nothing open, or merging disabled, adds no section	1	pass@194	pass@194	pass@199	Same named test passes
+tests/fix-dependabot-merge-3413.test.mjs	only Dependabot authors are recognized	1	pass@64	pass@64	pass@69	Same named test passes
+tests/fix-dependabot-merge-3413.test.mjs	summarizeChecks reports failing and pending checks, counting only the latest attempt	1	pass@72	pass@72	pass@77	Same named test passes
+tests/fix-dependabot-merge-3413.test.mjs	the generated issue merges first, then leads with the note to fix every error	1	pass@204	fail@204	pass@209	Paginate and reconcile an existing issue before creating one
+tests/fix-dependabot-merge-3413.test.mjs	the opt-out skips the merge and the note	1	pass@222	pass@222	pass@227	Same named test passes
+tests/fix-dependabot-superseded-3863.test.mjs	"the merge commit cannot be cleanly created" is a conflict, not a branch rule	1	pass@138	pass@138	pass@140	Same named test passes
+tests/fix-dependabot-superseded-3863.test.mjs	--dry-run plans the closes and recreations without touching any pull request	1	pass@255	pass@255	pass@293	Same named test passes
+tests/fix-dependabot-superseded-3863.test.mjs	11 of 12 merged, PR 333 recreated after 207 seconds with new version and pending checks	1	absent	absent	pass@303	Candidate addition
+tests/fix-dependabot-superseded-3863.test.mjs	Dependabot closing a pull request after the recreate request is reported as superseded	1	pass@247	pass@247	pass@285	Same named test passes
+tests/fix-dependabot-superseded-3863.test.mjs	a conflict that only shows up when merging is handled the same way, without an --admin retry	1	pass@176	pass@176	pass@178	Same named test passes
+tests/fix-dependabot-superseded-3863.test.mjs	a conflicting pull request that is not superseded is recreated by Dependabot and then merged	1	pass@195	fail@195	pass@232	Recheck PR state and head across close, recreation and merge
+tests/fix-dependabot-superseded-3863.test.mjs	a pull request that main has not caught up with is not superseded	1	pass@113	pass@113	pass@115	Same named test passes
+tests/fix-dependabot-superseded-3863.test.mjs	a restart keeps the existing recreate request and its original deadline	1	absent	absent	pass@377	Candidate addition
+tests/fix-dependabot-superseded-3863.test.mjs	a superseded pull request is closed even when GitHub calls it mergeable (issue #4061)	1	pass@186	fail@186	pass@223	Recheck PR state and head across close, recreation and merge
+tests/fix-dependabot-superseded-3863.test.mjs	a superseded update with an unconfirmed closure is never merged or recreated	1	absent	absent	pass@206	Candidate addition
+tests/fix-dependabot-superseded-3863.test.mjs	all five pull requests of the incident are superseded by main	1	pass@103	pass@103	pass@105	Same named test passes
+tests/fix-dependabot-superseded-3863.test.mjs	checkSupersededByBase reads the diff and the base files through gh and never throws	1	pass@121	pass@121	pass@123	Same named test passes
+tests/fix-dependabot-superseded-3863.test.mjs	dependency lines of the common ecosystems are parsed	1	pass@80	pass@80	pass@82	Same named test passes
+tests/fix-dependabot-superseded-3863.test.mjs	handoff follows a newly numbered Dependabot PR on the same branch once	1	absent	absent	pass@361	Candidate addition
+tests/fix-dependabot-superseded-3863.test.mjs	late handoff checks refresh the issue inventory once and never bypass failed required checks	1	absent	absent	pass@343	Candidate addition
+tests/fix-dependabot-superseded-3863.test.mjs	redact secrets in the close comment and verify the closure even after a lost response	1	absent	absent	pass@188	Candidate addition
+tests/fix-dependabot-superseded-3863.test.mjs	replaying medical-neural-network-ml#25: UNKNOWN is refreshed and every superseded pull request is closed	1	pass@144	fail@144	pass@146	Recheck PR state and head across close, recreation and merge
+tests/fix-dependabot-superseded-3863.test.mjs	requirement lines that never match are rejected in linear time (CodeQL js/redos)	1	pass@94	pass@94	pass@96	Same named test passes
+tests/fix-dependabot-superseded-3863.test.mjs	the wait for Dependabot is bounded; unfinished recreations stay listed in the issue	1	pass@223	fail@223	pass@260	Recheck PR state and head across close, recreation and merge
+tests/fix-dependabot-superseded-3863.test.mjs	versions compare numerically, pre-releases rank below their release	1	pass@70	pass@70	pass@72	Same named test passes
+tests/git-hosting-forks.test.mjs	Bitbucket requires write access to this source repository even when the nickname matches the workspace	1	pass@72	pass@72	pass@72	Same named test passes
+tests/git-hosting-forks.test.mjs	GitLab recognizes direct write permission on the fork even without maintainer collaboration	1	pass@113	pass@113	pass@113	Same named test passes
+tests/git-hosting-forks.test.mjs	a Bitbucket fork targets the configured workspace without changing the user or another host	1	pass@51	pass@51	pass@51	Same named test passes
+tests/git-hosting-forks.test.mjs	a removed source repository cannot fall back to writing the upstream branch	1	pass@160	pass@160	pass@160	Same named test passes
+tests/git-hosting-forks.test.mjs	a similarly named GitLab subgroup does not give a user its default branch	1	pass@31	pass@31	pass@31	Same named test passes
+tests/git-hosting-forks.test.mjs	auto-fork distinguishes explicit lack of GitLab membership from unavailable permissions	1	pass@38	pass@38	pass@38	Same named test passes
+tests/git-hosting-forks.test.mjs	duplicate merge request recovery uses the complete source path and keeps API error bodies private	1	pass@120	fail@120	pass@120	Match source branch and complete source repository
+tests/git-hosting-forks.test.mjs	fork diagnostics link to the selected host branch and latest pipeline	1	pass@138	pass@138	pass@138	Same named test passes
+tests/git-hosting-forks.test.mjs	fork setup uses the project returned by the selected host, including renamed and nested forks	1	pass@16	pass@16	pass@16	Same named test passes
+tests/git-hosting-pipelines.test.mjs	Bitbucket never retries an unpinned target or replaces a PR pipeline with a branch build	1	pass@69	fail@69	pass@69	Verify pipeline UUID and target on reads and writes
+tests/git-hosting-pipelines.test.mjs	bitbucket cancels and retries the selected pipeline without reporting a list as a write	1	pass@24	fail@24	pass@24	Verify pipeline UUID and target on reads and writes
+tests/git-hosting-pipelines.test.mjs	bitbucket exposes the configured pipeline and its latest branch result to fix	1	pass@46	pass@46	pass@46	Same named test passes
+tests/git-hosting-pipelines.test.mjs	gitlab cancels and retries the selected pipeline without reporting a list as a write	1	pass@24	pass@24	pass@24	Same named test passes
+tests/git-hosting-pipelines.test.mjs	gitlab exposes the configured pipeline and its latest branch result to fix	1	pass@46	pass@46	pass@46	Same named test passes
+tests/git-hosting-pipelines.test.mjs	merge waits for configured Bitbucket pipelines and treats unavailable configuration as unknown	1	pass@83	pass@83	pass@83	Same named test passes
+tests/git-hosting-review-state.test.mjs	Bitbucket pr list respects blocking checks on subsequent pages	1	pass@41	pass@41	pass@41	Same named test passes
+tests/git-hosting-review-state.test.mjs	Bitbucket pr view respects blocking checks on subsequent pages	1	pass@41	pass@41	pass@41	Same named test passes
+tests/git-hosting-review-state.test.mjs	GitLab distinguishes approval requirements from merge conflicts	1	pass@31	pass@31	pass@31	Same named test passes
+tests/git-hosting-review-state.test.mjs	GitLab pr ready removes (Draft) and editing a draft preserves its state	1	pass@11	pass@11	pass@11	Same named test passes
+tests/git-hosting-review-state.test.mjs	GitLab pr ready removes Draft: and editing a draft preserves its state	1	pass@11	pass@11	pass@11	Same named test passes
+tests/git-hosting-review-state.test.mjs	GitLab pr ready removes [Draft] and editing a draft preserves its state	1	pass@11	pass@11	pass@11	Same named test passes
+tests/git-hosting-router.test.mjs	GitLab and Bitbucket leases cannot address a real GitHub repository or install GitHub interception	1	pass@64	pass@64	pass@64	Same named test passes
+tests/git-hosting-router.test.mjs	external routers require a separately assigned model token for the selected project	1	pass@107	pass@107	pass@107	Same named test passes
+tests/git-hosting-router.test.mjs	missing, malformed and cross-project grants fail before lease acquisition without leaking secrets	1	pass@96	pass@96	pass@96	Same named test passes
+tests/git-hosting-router.test.mjs	routed tasks separate model and project authority through launch, Git and API calls	1	pass@30	pass@30	pass@30	Same named test passes
+tests/github/operation-retry-3552.test.mjs	GitHub's commit_refs push failure (the #3552 report) is retried	1	pass@97	absent	pass@98	Sync exports moved to operation-retry-sync. Retry reads, reconcile ambiguous pushes
+tests/github/operation-retry-3552.test.mjs	a non-transient failure is not retried, and the verdict is logged at verbose level	1	pass@84	absent	pass@85	Sync exports moved to operation-retry-sync. Retry reads, reconcile ambiguous pushes
+tests/github/operation-retry-3552.test.mjs	a resolved transient failure is retried and the success is returned	1	pass@48	absent	pass@49	Sync exports moved to operation-retry-sync. Retry reads, reconcile ambiguous pushes
+tests/github/operation-retry-3552.test.mjs	a thrown transient failure is retried too	1	pass@55	absent	pass@56	Sync exports moved to operation-retry-sync. Retry reads, reconcile ambiguous pushes
+tests/github/operation-retry-3552.test.mjs	an options call on a stub $ that returns no tag is passed through, so modules wrapping $ at load time still import	1	pass@195	absent	pass@198	Sync exports moved to operation-retry-sync. Retry reads, reconcile ambiguous pushes
+tests/github/operation-retry-3552.test.mjs	classifyGitHubCommand recognises gh API calls and network git, in both call styles	1	pass@30	absent	pass@31	Sync exports moved to operation-retry-sync. Retry reads, reconcile ambiguous pushes
+tests/github/operation-retry-3552.test.mjs	execSyncWithRetry retries a GitHub command whose stderr shows a transient fault, and runs local commands once	1	pass@228	absent	pass@231	Sync exports moved to operation-retry-sync. Retry reads, reconcile ambiguous pushes
+tests/github/operation-retry-3552.test.mjs	exhaustion hands back the last attempt in its original shape	1	pass@67	absent	pass@68	Sync exports moved to operation-retry-sync. Retry reads, reconcile ambiguous pushes
+tests/github/operation-retry-3552.test.mjs	ghWithRateLimitRetry now retries a resolved failure (the wrapDollarWithGhRetry gap)	1	pass@127	absent	pass@130	Sync exports moved to operation-retry-sync. Retry reads, reconcile ambiguous pushes
+tests/github/operation-retry-3552.test.mjs	isFailedCommandResult only matches a failed process result	1	pass@41	absent	pass@42	Sync exports moved to operation-retry-sync. Retry reads, reconcile ambiguous pushes
+tests/github/operation-retry-3552.test.mjs	rate limits use their own budget and wait hook	1	pass@104	absent	pass@105	Sync exports moved to operation-retry-sync. Retry reads, reconcile ambiguous pushes
+tests/github/operation-retry-3552.test.mjs	retryGitHubOperationSync applies the same policy synchronously	1	pass@207	absent	pass@210	Sync exports moved to operation-retry-sync. Retry reads, reconcile ambiguous pushes
+tests/github/operation-retry-3552.test.mjs	tests/github/operation-retry-3552.test.mjs	1	absent	fail@1	absent	Sync exports moved to operation-retry-sync. Retry reads, reconcile ambiguous pushes
+tests/github/operation-retry-3552.test.mjs	the lint helper that follows an imported wrapper matches a $-bearing export name literally (CodeQL js/incomplete-sanitization)	1	pass@248	absent	pass@251	Sync exports moved to operation-retry-sync. Retry reads, reconcile ambiguous pushes
+tests/github/operation-retry-3552.test.mjs	the real command-stream $ wrapped by wrapDollarWithGhRetry retries a failing gh	1	pass@141	absent	pass@144	Sync exports moved to operation-retry-sync. Retry reads, reconcile ambiguous pushes
+tests/github/operation-retry-3552.test.mjs	wrapDollarWithGitRetry is the same universal wrapper: gh is retried too, and re-wrapping never nests	1	pass@175	absent	pass@178	Sync exports moved to operation-retry-sync. Retry reads, reconcile ambiguous pushes
+tests/github/operation-retry-3552.test.mjs	wrapRunnerWithGitHubRetry routes gh through the rate-limit aware loop	1	pass@133	absent	pass@136	Sync exports moved to operation-retry-sync. Retry reads, reconcile ambiguous pushes
+tests/github/operation-retry-3552.test.mjs	wrapRunnerWithTransientRetry retries GitHub operations and passes local commands through	1	pass@116	absent	pass@117	Sync exports moved to operation-retry-sync. Retry reads, reconcile ambiguous pushes
+tests/github/operation-retry-3552.test.mjs	wrapping an already wrapped executor returns it unchanged (no nested, multiplied retries)	1	pass@160	absent	pass@163	Sync exports moved to operation-retry-sync. Retry reads, reconcile ambiguous pushes
+tests/github/retry-shell-3552.test.mjs	a large streamed reply is delivered once and its failing status survives	1	absent	absent	pass@119	Candidate addition
+tests/github/retry-shell-3552.test.mjs	a local function that does not call the CLI does not hide the operation	1	pass@42	pass@42	pass@42	Same named test passes
+tests/github/retry-shell-3552.test.mjs	bare GitHub operations in shell are reported, whatever wraps the line	1	pass@22	pass@22	pass@22	Same named test passes
+tests/github/retry-shell-3552.test.mjs	empty, quoted and unrelated exceptions cannot hide unprotected commands	1	absent	absent	pass@85	Candidate addition
+tests/github/retry-shell-3552.test.mjs	failed GitHub reads cannot prepend a partial reply to the next attempt	1	absent	absent	pass@92	Candidate addition
+tests/github/retry-shell-3552.test.mjs	github-retry.mjs retries a transient gh failure, keeps stdout clean, and runs local commands once	1	pass@64	pass@64	pass@64	Same named test passes
+tests/github/retry-shell-3552.test.mjs	retried, local and escaped commands pass	1	pass@31	pass@31	pass@31	Same named test passes
+tests/github/retry-shell-3552.test.mjs	the repository has no unretried GitHub operation in shell or workflows	1	pass@55	pass@55	pass@55	Same named test passes
+tests/github/retry-shell-3552.test.mjs	workflow run blocks are checked with their original line numbers	1	pass@46	pass@46	pass@46	Same named test passes
+tests/hive-manager-4095.test.mjs	Docker live restore validates, reloads and restores the previous configuration on failure	1	pass@224	pass@224	pass@265	Same named test passes
+tests/hive-manager-4095.test.mjs	MTProxy MSS unit uses the original published port after destination NAT	1	pass@1063	pass@1063	pass@1147	Same named test passes
+tests/hive-manager-4095.test.mjs	MTProxy capture is scoped by port, client and time and refuses out-of-range durations	1	pass@1190	pass@1190	pass@1274	Same named test passes
+tests/hive-manager-4095.test.mjs	Telegram probe verifies only its own Saved Messages and cleans up on failure	1	pass@1137	fail@1137	pass@1221	Verify observed Telegram file and deletion receipts
+tests/hive-manager-4095.test.mjs	a lost issue response is recovered before search indexing without a second create	1	pass@638	fail@638	pass@715	Supply complete paginated search before retrying an issue
+tests/hive-manager-4095.test.mjs	a positional task report surfaces invalid Codex models and update failures	1	pass@798	pass@798	pass@876	Same named test passes
+tests/hive-manager-4095.test.mjs	agent config audit requires explicit repair before modifying the fixture home	1	pass@1079	pass@1079	pass@1163	Same named test passes
+tests/hive-manager-4095.test.mjs	archive publication checks approval, visibility, and commits only the reviewed files	1	pass@951	fail@951	pass@1035	Check approved repository, remote and visibility before publishing
+tests/hive-manager-4095.test.mjs	archive-session writes redacted output only after sanitization and rejects non-files	1	pass@863	pass@863	pass@946	Same named test passes
+tests/hive-manager-4095.test.mjs	archive-sessions stages only public, attributable, inactive sessions with sanitized contents	1	pass@876	fail@876	pass@959	Verify repository identity and visibility before staging
+tests/hive-manager-4095.test.mjs	browser activity authorizes only an evidenced idle Claude browser without a pending tool call	1	pass@844	pass@844	pass@922	Same named test passes
+tests/hive-manager-4095.test.mjs	deploy diagnose reads bounded service and memory journal evidence for a missing container	1	pass@83	pass@83	pass@124	Same named test passes
+tests/hive-manager-4095.test.mjs	deploy diagnose samples process counters and selected socket queues without exposing syscall arguments	1	pass@155	pass@155	pass@196	Same named test passes
+tests/hive-manager-4095.test.mjs	deploy diagnose uses the selected task attempt window and shows browser resource evidence	1	pass@96	pass@96	pass@137	Same named test passes
+tests/hive-manager-4095.test.mjs	deployment profiles resolve target-relative paths, allow CLI overrides and keep secret values out of preview	1	pass@394	pass@394	pass@437	Same named test passes
+tests/hive-manager-4095.test.mjs	deployment releases the fallback lock when flock is unavailable	1	pass@201	pass@201	pass@242	Same named test passes
+tests/hive-manager-4095.test.mjs	failed Docker task cleanup checks the exact verified backup and protects changed or unrelated containers	1	pass@33	fail@33	pass@33	Verify exported log and backup before removal
+tests/hive-manager-4095.test.mjs	failed-task recovery previews only confirmed memory failures with an idle task family	1	pass@514	fail@514	pass@575	Use verified launcher identity and idle family for recovery
+tests/hive-manager-4095.test.mjs	installed maintenance starts without downloading a dependency loader	1	pass@445	pass@445	pass@488	Same named test passes
+tests/hive-manager-4095.test.mjs	manager preview explains an interrupted Docker record without treating a completed turn as wrapper success	1	absent	absent	pass@1312	Candidate addition
+tests/hive-manager-4095.test.mjs	manager respects the selected recovery execution even with a supervised launch	1	absent	absent	pass@525	Candidate addition
+tests/hive-manager-4095.test.mjs	package and complete streamed script expose the same deployment interface	1	pass@348	pass@348	pass@391	Same named test passes
+tests/hive-manager-4095.test.mjs	packaged maintenance commands keep their implementation and backup restores a private copy	1	pass@414	pass@414	pass@457	Same named test passes
+tests/hive-manager-4095.test.mjs	proxy matrices continue after a failing route and omit secrets from results	1	pass@262	fail@262	pass@303	Confirm probe deletion by reading Saved Messages again
+tests/hive-manager-4095.test.mjs	proxy packet captures compare external directions without assuming full payloads were saved	1	pass@1094	pass@1094	pass@1178	Same named test passes
+tests/hive-manager-4095.test.mjs	rate-limit reset waits release the incident lock and unconfirmed writes require fresh approval	1	pass@599	fail@599	pass@676	Reconcile paginated issue lookup and verify acceptance
+tests/hive-manager-4095.test.mjs	recovers pending queue requests using the previous and current verbose logs	1	pass@318	pass@318	pass@361	Same named test passes
+tests/hive-manager-4095.test.mjs	reported task removal requires a reviewed stopped container and JSON evidence preserves booleans	1	pass@1203	fail@1203	pass@1287	Check reviewed stopped generation and final removal
+tests/hive-manager-4095.test.mjs	standalone deploy routes exact arguments, stdin and failure through the login shell and OpenSSH options	1	pass@375	pass@375	pass@418	Same named test passes
+tests/hive-manager-4095.test.mjs	standalone dispatches maintenance through an available bin and preserves exit status	1	pass@436	pass@436	pass@479	Same named test passes
+tests/hive-manager-4095.test.mjs	task collect and incident reports identify terminal tool sanitization failures	1	pass@824	pass@824	pass@902	Same named test passes
+tests/hive-manager-4095.test.mjs	task evidence reports log outcomes and repetitions without emitting private log content	1	pass@759	fail@759	pass@837	Report expanded task evidence without exposing logs
+tests/hive-manager-4095.test.mjs	task incidents publish reviewed historical evidence and keep retries idempotent	1	pass@672	fail@672	pass@749	Verify published incident and comment content
+tests/hive-manager-4095.test.mjs	task inspection and recovery preserve start-command arguments locally and in the instance	1	pass@461	fail@461	pass@504	Run resume through guarded launcher and retain forwarded arguments
+tests/hive-manager-4095.test.mjs	task list limits recent executions and launch failures in every output format	1	pass@771	pass@771	pass@849	Same named test passes
+tests/hive-manager-4095.test.mjs	task report counts states and keeps command lines and paths out of its output	1	pass@479	fail@479	pass@540	Report only unique identified launcher records
+tests/hive-manager-4095.test.mjs	upload diagnostics distinguish CPU stalls from progress and guard termination	1	pass@575	pass@575	pass@649	Same named test passes
+tests/hive-manager-4110.test.mjs	persisted terminal Docker session history permits recovery while active attempts block it	1	pass@96	pass@96	pass@97	Same named test passes
+tests/hive-manager-4110.test.mjs	recheck writable-layer space and defer active or bot-tracked families and newer successes	1	pass@150	pass@150	pass@177	Same named test passes
+tests/hive-manager-4110.test.mjs	reconcile exact legacy keys and classify closed routes without issuing a publish digest	1	pass@179	fail@179	pass@206	Check resume target and paged incident evidence
+tests/hive-manager-4110.test.mjs	recovery cannot claim a launch on zero exit with absent, stale or wrong-family receipts	1	absent	absent	pass@118	Candidate addition
+tests/hive-manager-4110.test.mjs	review and resume a known Telegram alias and a policy-approved later OOM attempt	1	pass@113	fail@113	pass@138	Check resume target and paged incident evidence
+tests/hive-manager-launch-4433.test.mjs	a reused name never transfers a failed launch to a different execution or a newer attempt	1	absent	absent	pass@142	Candidate addition
+tests/hive-manager-launch-4433.test.mjs	a timed gate or observed solver turns prevent a false never-started claim	1	pass@102	pass@102	pass@102	Same named test passes
+tests/hive-manager-launch-4433.test.mjs	both IDs resolve to the same evidence and publishable incident, including an unreleased gate	1	pass@63	pass@63	pass@63	Same named test passes
+tests/hive-manager-launch-4433.test.mjs	count a stopped launch once, alongside a distinct pre-container failure	1	pass@44	pass@44	pass@44	Same named test passes
+tests/hive-manager-launch-4433.test.mjs	join by the error UUID, keep retries independent and discard arbitrary publication fields	1	pass@81	pass@81	pass@81	Same named test passes
+tests/hive-manager-launch-4433.test.mjs	journal joins exclude invalid identifiers and contradictory delivery sessions	1	absent	absent	pass@160	Candidate addition
+tests/hive-manager-launch-4433.test.mjs	match a unique nested session when a warning lacks the execution UUID and distinguish stopped from live launches	1	pass@129	pass@129	pass@129	Same named test passes
+tests/hive-manager-launch-4433.test.mjs	session-only persistence incidents preserve the launch error without inventing log or exit evidence	1	pass@116	pass@116	pass@116	Same named test passes
+tests/hive-manager-task-image-4144.test.mjs	DinD with a host socket gives tasks the immutable release reference of the instance image	1	pass@100	pass@100	pass@100	Same named test passes
+tests/hive-manager-task-image-4144.test.mjs	digest and registry-port references keep their repository when pinned	1	pass@142	pass@142	pass@142	Same named test passes
+tests/hive-manager-task-image-4144.test.mjs	operators select the task image with --task-image, the profile or the environment file	1	pass@193	pass@193	pass@193	Same named test passes
+tests/hive-manager-task-image-4144.test.mjs	plain instances pass a task image only when they use the host Docker socket	1	pass@226	pass@226	pass@226	Same named test passes
+tests/hive-manager-task-image-4144.test.mjs	prepare and nested task launch refresh a configured tag rebuilt in the registry	1	pass@242	pass@242	pass@242	Same named test passes
+tests/hive-manager-task-image-4144.test.mjs	prepare pulls the release tag of the instance image and keeps no unrelated image	1	pass@167	pass@167	pass@167	Same named test passes
+tests/hive-manager-task-image-4144.test.mjs	prepare retries a reset and stops on a missing manifest	1	pass@155	pass@155	pass@155	Same named test passes
+tests/hive-manager-task-image-4144.test.mjs	the task image falls back to the deployment reference when the release tag is a different or absent image	1	pass@122	pass@122	pass@122	Same named test passes
+tests/inactive-subscription-2267.test.mjs	tests/inactive-subscription-2267.test.mjs	1	pass@1	pass@1	pass@1	Same named test passes
+tests/issue-2397-codex-plan-restricted.test.mjs	tests/issue-2397-codex-plan-restricted.test.mjs	1	pass@1	pass@1	pass@1	Same named test passes
+tests/issue-2397-known-token-consistency.test.mjs	tests/issue-2397-known-token-consistency.test.mjs	1	pass@1	pass@1	pass@1	Same named test passes
+tests/issue-2397-sanitization-failure-diagnostics.test.mjs	tests/issue-2397-sanitization-failure-diagnostics.test.mjs	1	pass@1	pass@1	pass@1	Same named test passes
+tests/issue-2397-sanitizer-idempotency.test.mjs	tests/issue-2397-sanitizer-idempotency.test.mjs	1	pass@1	pass@1	pass@1	Same named test passes
+tests/issue-2397-single-failure-comment.test.mjs	tests/issue-2397-single-failure-comment.test.mjs	1	pass@1	pass@1	pass@1	Same named test passes
+tests/issue-2408-oom-recovery-reporting.test.mjs	#4421 consecutive main OOMs close each recovery before the next, preserving separate PR warnings and logs	1	pass@335	fail@335	absent	Split into shared and legacy UUID cases with the same prefix
+tests/issue-2408-oom-recovery-reporting.test.mjs	#4421 consecutive main OOMs close each recovery before the next, preserving separate PR warnings and logs with legacy UUIDs	1	absent	absent	pass@342	Candidate addition
+tests/issue-2408-oom-recovery-reporting.test.mjs	#4421 consecutive main OOMs close each recovery before the next, preserving separate PR warnings and logs with shared UUIDs	1	absent	absent	pass@342	Candidate addition
+tests/issue-2408-oom-recovery-reporting.test.mjs	a deliberate solve stop after an OOM event is reported, not recovered	1	pass@182	pass@182	pass@187	Same named test passes
+tests/issue-2408-oom-recovery-reporting.test.mjs	a fresh recovery launch keeps pointing at the earlier execution logs	1	pass@313	fail@313	pass@318	Match warnings, receipts and logs to each attempt
+tests/issue-2408-oom-recovery-reporting.test.mjs	a repeated completion for an already-recovered session does not start another one	1	pass@165	pass@165	pass@170	Same named test passes
+tests/issue-2408-oom-recovery-reporting.test.mjs	a second OOM in a long run can still be recovered by default	1	pass@176	pass@176	pass@181	Same named test passes
+tests/issue-2408-oom-recovery-reporting.test.mjs	a surviving kill first discovered after Ready to merge stays in Telegram with its count	1	absent	absent	pass@492	Candidate addition
+tests/issue-2408-oom-recovery-reporting.test.mjs	a tool process killed by SIGKILL resumes its own session in-process, with a warning	1	pass@279	pass@279	pass@284	Same named test passes
+tests/issue-2408-oom-recovery-reporting.test.mjs	an exit 1 with the OOM flag and no footer yet is a survived OOM event, not a kill	1	pass@132	pass@132	pass@137	Same named test passes
+tests/issue-2408-oom-recovery-reporting.test.mjs	overlapping monitor ticks recover a killed session once and report it once	1	pass@105	fail@105	pass@108	Match warnings, receipts and logs to each attempt
+tests/issue-2408-oom-recovery-reporting.test.mjs	the 2026-10-03 rerun: the real "Auto-restart 5/5 - limit reached" log tail is reported once, never recovered	1	pass@207	pass@207	pass@212	Same named test passes
+tests/issue-2408-oom-recovery-reporting.test.mjs	the exit notifier does not post a second failure report after the loop posted one	1	pass@323	pass@323	pass@329	Same named test passes
+tests/issue-2408-oom-recovery-reporting.test.mjs	the headline says how many automatic recoveries the work needed	1	pass@243	pass@243	pass@248	Same named test passes
+tests/issue-2408-oom-recovery-reporting.test.mjs	the monitor keeps a resource wait on Telegram and only publishes a start after admission	1	absent	absent	pass@463	Candidate addition
+tests/issue-2408-oom-recovery-reporting.test.mjs	the pull-request notice renders a resume command object, never "[object Object]"	1	pass@159	pass@159	pass@164	Same named test passes
+tests/issue-2408-oom-recovery-reporting.test.mjs	the queue shows the total active time of recovered work and its recovery count	1	pass@266	pass@266	pass@271	Same named test passes
+tests/issue-2408-oom-recovery-reporting.test.mjs	the still-alive OOM verbose line is printed once, not on every poll	1	pass@144	pass@144	pass@149	Same named test passes
+tests/issue-2498-merged-pr-recovery.test.mjs	a cancelled tool retry is reported as cancelled when the enclosing run ends	1	pass@246	pass@246	pass@256	Same named test passes
+tests/issue-2498-merged-pr-recovery.test.mjs	a failing merge check never blocks the retry (behaviour preserved)	1	pass@236	pass@236	pass@246	Same named test passes
+tests/issue-2498-merged-pr-recovery.test.mjs	a killed session with an open pull request is still recovered (behaviour preserved)	1	pass@140	fail@140	pass@142	Distinguish survived OOM and stop from kill. Verify edits and avoid duplicate diagnostics
+tests/issue-2498-merged-pr-recovery.test.mjs	a launcher-confirmed stop without Telegram state is reported consistently after an earlier OOM	1	absent	absent	pass@157	Candidate addition
+tests/issue-2498-merged-pr-recovery.test.mjs	a scheduled retry is cancelled when the pull request merges during the delay	1	pass@225	pass@225	pass@235	Same named test passes
+tests/issue-2498-merged-pr-recovery.test.mjs	a session killed after its pull request merged is neither recovered nor offered a resume	1	pass@112	pass@112	pass@113	Same named test passes
+tests/issue-2498-merged-pr-recovery.test.mjs	buildKillCompletionSections returns nothing to report once the pull request is merged	1	pass@166	pass@166	pass@176	Same named test passes
+tests/issue-2498-merged-pr-recovery.test.mjs	operator stop supersedes sticky OOM evidence before log upload	1	pass@154	fail@154	pass@164	Distinguish survived OOM and stop from kill. Verify edits and avoid duplicate diagnostics
+tests/issue-2498-merged-pr-recovery.test.mjs	package-registry-manager#31: an auto-merged session that exited 0 reports no recovery and uploads no "killed session" log	1	pass@102	pass@102	pass@103	Same named test passes
+tests/issue-2498-merged-pr-recovery.test.mjs	solve does not retry a killed AI tool once the pull request is merged, and posts nothing	1	pass@214	pass@214	pass@224	Same named test passes
+tests/issue-2498-merged-pr-recovery.test.mjs	the merge state is looked up for a kill or an OOM event, not for a plain success	1	pass@173	pass@173	pass@183	Same named test passes
+tests/issue-2498-merged-pr-recovery.test.mjs	the survived notice keeps the forced-kill wording and drops the --attach-logs hint	1	pass@182	pass@182	pass@192	Same named test passes
+tests/issue-2498-merged-pr-recovery.test.mjs	with the pull request still open, a survived OOM event is described without claiming a recovery	1	pass@121	fail@121	pass@122	Distinguish survived OOM and stop from kill. Verify edits and avoid duplicate diagnostics
+tests/issue-2498-recovery-lifecycle.test.mjs	a launch notice says restart accepted and points to the lifecycle, without promising recovery or future progress	1	pass@97	pass@97	pass@98	Same named test passes
+tests/issue-2498-recovery-lifecycle.test.mjs	a recovery whose terminal exit is unavailable is reported as unknown, never successful	1	pass@326	fail@326	pass@336	Verify edit receipts and terminal outcomes, suppress duplicate GitHub heartbeats
+tests/issue-2498-recovery-lifecycle.test.mjs	a resumed executing record with OOM=false cannot reuse the original run's footer	1	pass@47	pass@47	pass@48	Same named test passes
+tests/issue-2498-recovery-lifecycle.test.mjs	a resumed executing record with OOM=true cannot reuse the original run's footer	1	pass@47	pass@47	pass@48	Same named test passes
+tests/issue-2498-recovery-lifecycle.test.mjs	a resumed failed record with OOM=false cannot reuse the original run's footer	1	pass@47	pass@47	pass@48	Same named test passes
+tests/issue-2498-recovery-lifecycle.test.mjs	a same-log resume reads only the current footer and current stop evidence	1	pass@125	pass@125	pass@126	Same named test passes
+tests/issue-2498-recovery-lifecycle.test.mjs	a tool outcome and its enclosing run outcome are both reported, even when their phase matches	1	pass@195	fail@195	pass@197	Verify edit receipts and terminal outcomes, suppress duplicate GitHub heartbeats
+tests/issue-2498-recovery-lifecycle.test.mjs	failed publications retry next tick instead of silencing recovery status	1	pass@247	fail@247	pass@250	Verify edit receipts and terminal outcomes, suppress duplicate GitHub heartbeats
+tests/issue-2498-recovery-lifecycle.test.mjs	fresh recovery clears completion caches, preserves limits and cannot inherit a dead log	1	pass@296	pass@296	pass@306	Same named test passes
+tests/issue-2498-recovery-lifecycle.test.mjs	in-process heartbeat is bounded and drained when retry succeeds	1	pass@260	pass@260	pass@270	Same named test passes
+tests/issue-2498-recovery-lifecycle.test.mjs	in-process heartbeat is bounded and drained when retry throws	1	pass@260	pass@260	pass@270	Same named test passes
+tests/issue-2498-recovery-lifecycle.test.mjs	in-process recovery posts the eventual failure and logs the entire attempt	1	pass@104	pass@104	pass@105	Same named test passes
+tests/issue-2498-recovery-lifecycle.test.mjs	in-process status edits use the tracked comment and remain recognized as automation	1	pass@225	pass@225	pass@228	Same named test passes
+tests/issue-2498-recovery-lifecycle.test.mjs	launch acceptance and terminal failure share the replacement identity on Telegram and the PR	1	pass@69	pass@69	pass@70	Same named test passes
+tests/issue-2498-recovery-lifecycle.test.mjs	recovery heartbeats distinguish real output from quiet runs and edit one durable comment	1	pass@148	fail@148	pass@149	Verify edit receipts and terminal outcomes, suppress duplicate GitHub heartbeats
+tests/issue-2498-start-status.test.mjs	a prior container OOM does not explain SIGTERM or a runtime self-abort	1	pass@95	pass@95	pass@95	Same named test passes
+tests/issue-2498-start-status.test.mjs	a watcher sample missing the final increment does not erase a solve OOM observation	1	pass@86	pass@86	pass@86	Same named test passes
+tests/issue-2498-start-status.test.mjs	links-notation counters come from the cgroupMemory block, not recoveryHistory	1	pass@28	pass@28	pass@28	Same named test passes
+tests/issue-2498-start-status.test.mjs	status and list preserve the watcher counters; missing and malformed counters remain unknown	1	pass@16	pass@16	pass@16	Same named test passes
+tests/issue-2498-start-status.test.mjs	the monitor cgroup and unrelated kernel victims cannot attribute a task kill	1	pass@104	pass@104	pass@104	Same named test passes
+tests/issue-2498-start-status.test.mjs	the monitor uses counters without OOMKilled, while footer and liveness still win	1	pass@34	pass@34	pass@34	Same named test passes
+tests/issue-2498-start-status.test.mjs	watcher counters reach diagnostics even without a final solve resource snapshot	1	pass@74	pass@74	pass@74	Same named test passes
+tests/issue-2530-pause-resume.test.mjs	Docker cleanup protects both a manually frozen task and a stopped retained task	1	pass@382	pass@382	pass@409	Same named test passes
+tests/issue-2530-pause-resume.test.mjs	Telegram resolves the configured names, URLs and replies and protects the requester	1	pass@410	fail@410	pass@437	Use identified tasks, authenticated controls and original edit receipts
+tests/issue-2530-pause-resume.test.mjs	a confirmed startup failure preserves the retained task for a retry	1	pass@322	pass@322	pass@349	Same named test passes
+tests/issue-2530-pause-resume.test.mjs	a failed durable write leaves stop available and blocks a retained resume	1	pass@194	pass@194	pass@208	Same named test passes
+tests/issue-2530-pause-resume.test.mjs	a live task remains paused when Docker refuses to stop it	1	pass@224	pass@224	pass@238	Same named test passes
+tests/issue-2530-pause-resume.test.mjs	a retained resume ignores the previous stop footer in the shared log	1	pass@302	pass@302	pass@329	Same named test passes
+tests/issue-2530-pause-resume.test.mjs	a retained task occupies a queue slot while its resume is pending	1	pass@354	pass@354	pass@381	Same named test passes
+tests/issue-2530-pause-resume.test.mjs	an in-progress monitor check does not block an operator stop	1	pass@244	pass@244	pass@258	Same named test passes
+tests/issue-2530-pause-resume.test.mjs	an unresponsive task is escalated asynchronously and completion is checked promptly	1	pass@502	pass@502	pass@545	Same named test passes
+tests/issue-2530-pause-resume.test.mjs	every UI locale has task controls and a pause confirmation that mentions RAM	1	pass@461	pass@461	pass@504	Same named test passes
+tests/issue-2530-pause-resume.test.mjs	external termination of a paused task retains its files without starting recovery	1	pass@152	fail@152	pass@153	Use identified tasks, authenticated controls and original edit receipts
+tests/issue-2530-pause-resume.test.mjs	failed stop and failed post-stop inspection clear stale operator attribution	1	pass@485	pass@485	pass@528	Same named test passes
+tests/issue-2530-pause-resume.test.mjs	freeze and unfreeze are idempotent and retain separate pause metadata per freeze	1	pass@84	pass@84	pass@85	Same named test passes
+tests/issue-2530-pause-resume.test.mjs	guard refuses a fresh launch but forwards a snapshot-derived launch	1	pass@453	pass@453	pass@480	Same named test passes
+tests/issue-2530-pause-resume.test.mjs	helper loss after task exit reports the observation without claiming the signal caused it	1	absent	absent	pass@638	Candidate addition
+tests/issue-2530-pause-resume.test.mjs	interrupted /stop helper preserves intent across restart and retries only the same live execution	1	absent	absent	pass@605	Candidate addition
+tests/issue-2530-pause-resume.test.mjs	interrupted resume adopts a replacement that has already exited	1	pass@340	pass@340	pass@367	Same named test passes
+tests/issue-2530-pause-resume.test.mjs	manual freeze frees capacity, keeps URL claimed, and shows a separate queue row	1	pass@108	pass@108	pass@109	Same named test passes
+tests/issue-2530-pause-resume.test.mjs	one alert after the pause threshold and the previous progress on unpause	1	pass@391	fail@391	pass@418	Use identified tasks, authenticated controls and original edit receipts
+tests/issue-2530-pause-resume.test.mjs	pause metadata is parsed from start-command status	1	pass@377	pass@377	pass@404	Same named test passes
+tests/issue-2530-pause-resume.test.mjs	pending stop warns when a restart could lose the request	1	absent	absent	pass@593	Candidate addition
+tests/issue-2530-pause-resume.test.mjs	removed after a manual pause clears durable state without recovery or a duplicate launch	1	pass@136	pass@136	pass@137	Same named test passes
+tests/issue-2530-pause-resume.test.mjs	repeated stop helper timeouts bound mutations while retaining unresolved cancellation	1	absent	absent	pass@650	Candidate addition
+tests/issue-2530-pause-resume.test.mjs	restart keeps a frozen task and /stop records intent before signalling it	1	pass@169	pass@169	pass@183	Same named test passes
+tests/issue-2530-pause-resume.test.mjs	resume after stopping retains the clone, latest AI session and cumulative disk usage	1	pass@266	pass@266	pass@290	Same named test passes
+tests/issue-2530-pause-resume.test.mjs	resume refuses to recreate the original clone if it has disappeared	1	pass@287	pass@287	pass@314	Same named test passes
+tests/issue-2530-pause-resume.test.mjs	stop remains available when the Docker probe or workspace marker fails	1	pass@210	pass@210	pass@224	Same named test passes
+tests/issue-2530-pause-resume.test.mjs	stop survives the gap between queue dispatch and execution registration	1	pass@469	pass@469	pass@512	Same named test passes
+tests/issue-2530-pause-resume.test.mjs	stopping a solve preserves the workspace during signal cleanup with auto-cleanup enabled	1	pass@365	pass@365	pass@392	Same named test passes
+tests/issue-2571-queue-telegram-edits.test.mjs	a periodic refresh never re-sends the text the message already shows	1	pass@85	fail@85	pass@86	Boolean edit success cannot verify chat, card and topic
+tests/issue-2571-queue-telegram-edits.test.mjs	a position change is shown at once	1	pass@102	fail@102	pass@103	Boolean edit success cannot verify chat, card and topic
+tests/issue-2571-queue-telegram-edits.test.mjs	after a rate-limit refusal the rest of that chat waits for the next cycle, without error logs	1	pass@117	fail@117	pass@118	Boolean edit success cannot verify chat, card and topic
+tests/issue-2571-queue-telegram-edits.test.mjs	an edit acknowledged in another topic cannot suppress the next queue refresh	1	absent	absent	pass@143	Candidate addition
+tests/issue-2571-queue-telegram-edits.test.mjs	production replay: changing numbers no longer edit every card every cycle	1	pass@57	fail@57	pass@58	Boolean edit success cannot verify chat, card and topic
+tests/issue-2571-queue-telegram-edits.test.mjs	waiting reasons that only differ in numbers have the same skeleton	1	pass@49	pass@49	pass@50	Same named test passes
+tests/issue-2571-usage-limits-cache.test.mjs	Retry-After is parsed from seconds and HTTP dates	1	pass@27	pass@27	pass@27	Same named test passes
+tests/issue-2571-usage-limits-cache.test.mjs	a Claude 429 is cached instead of re-asked every queue cycle	1	pass@35	pass@35	pass@35	Same named test passes
+tests/issue-2571-usage-limits-cache.test.mjs	a Codex 401 is cached until the auth file changes	1	pass@74	pass@74	pass@74	Same named test passes
+tests/issue-2571-usage-limits-cache.test.mjs	a Retry-After longer than the usage TTL is honoured	1	pass@45	pass@45	pass@45	Same named test passes
+tests/issue-2571-usage-limits-cache.test.mjs	concurrent callers share one usage request (the 429 pairs two seconds apart)	1	pass@62	pass@62	pass@62	Same named test passes
+tests/issue-2571-usage-limits-cache.test.mjs	other failures (network, 5xx) are not cached	1	pass@89	pass@89	pass@89	Same named test passes
+tests/issue-2571-usage-limits-cache.test.mjs	provider health dates the last success separately from cached denials, without credential or response data	1	absent	absent	pass@139	Candidate addition
+tests/issue-2571-usage-limits-cache.test.mjs	returning to a prior alias invalidates in-flight work and the old negative cache	1	absent	absent	pass@117	Candidate addition
+tests/issue-2571-usage-limits-cache.test.mjs	the real fetchers classify their failures	1	pass@97	pass@97	pass@97	Same named test passes
+tests/issue-2571-usage-limits-cache.test.mjs	two unavailable credential versions cannot authorize reuse of a failure (#4446)	1	absent	absent	pass@104	Candidate addition
+tests/issue-2630-resume-startup.test.mjs	a partial inspect, foreign execution or reused name cannot authorize another launch	1	absent	absent	pass@63	Candidate addition
+tests/issue-2630-resume-startup.test.mjs	a running recovery leaves the finite observation window	1	pass@48	fail@48	pass@52	Inspect immutable container identity before startup and cleanup
+tests/issue-2630-resume-startup.test.mjs	an unavailable Docker inspect does not start duplicate work	1	pass@59	pass@59	pass@80	Same named test passes
+tests/issue-2630-resume-startup.test.mjs	cleanup failures identify both retained artifacts	1	pass@101	pass@101	pass@126	Same named test passes
+tests/issue-2630-resume-startup.test.mjs	cleanup preserves the original container and unrelated images	1	pass@85	pass@85	pass@110	Same named test passes
+tests/issue-2630-resume-startup.test.mjs	cleanup removes only the returned derived container and then its image	1	pass@70	fail@70	pass@91	Inspect immutable container identity before startup and cleanup
+tests/issue-2630-resume-startup.test.mjs	created state exit code zero is not mistaken for a completed recovery	1	pass@54	fail@54	pass@58	Inspect immutable container identity before startup and cleanup
+tests/issue-2630-resume-startup.test.mjs	exit 0 at 2026-10-07T09:54:12Z does not trigger a startup fallback	1	pass@43	pass@43	pass@47	Same named test passes
+tests/issue-2630-resume-startup.test.mjs	exit 1 at 2026-10-07T09:54:12Z does not trigger a startup fallback	1	pass@43	pass@43	pass@47	Same named test passes
+tests/issue-2630-resume-startup.test.mjs	exit 127 at 2026-10-07T09:54:40Z does not trigger a startup fallback	1	pass@43	pass@43	pass@47	Same named test passes
+tests/issue-2630-resume-startup.test.mjs	exit 137 at 2026-10-07T09:54:12Z does not trigger a startup fallback	1	pass@43	pass@43	pass@47	Same named test passes
+tests/issue-2630-resume-startup.test.mjs	same-phase fallback reasons reach both GitHub and Telegram	1	pass@112	pass@112	pass@137	Same named test passes
+tests/issue-2630-resume-startup.test.mjs	startup catches exit 126 after entrypoint startup	1	pass@32	fail@32	pass@36	Inspect immutable container identity before startup and cleanup
+tests/issue-2630-resume-startup.test.mjs	startup catches exit 127 after entrypoint startup	1	pass@32	fail@32	pass@36	Inspect immutable container identity before startup and cleanup
+tests/issue-2630-resume-startup.test.mjs	without a pull request, a recovery that could not start is reported on the issue	1	pass@142	pass@142	pass@167	Same named test passes
+tests/issue-3785-claude-cloud-baseline.test.mjs	a selected home must carry the cloud baseline even when the conventional home is clean	1	pass@86	pass@86	pass@86	Same named test passes
+tests/issue-3785-claude-cloud-baseline.test.mjs	admission refuses absent cloud policy when repair is disabled	1	pass@31	pass@31	pass@31	Same named test passes
+tests/issue-3785-claude-cloud-baseline.test.mjs	admission refuses connectors enabled cloud policy when repair is disabled	1	pass@31	pass@31	pass@31	Same named test passes
+tests/issue-3785-claude-cloud-baseline.test.mjs	admission refuses empty cloud policy when repair is disabled	1	pass@31	pass@31	pass@31	Same named test passes
+tests/issue-3785-claude-cloud-baseline.test.mjs	admission refuses marketplace enabled cloud policy when repair is disabled	1	pass@31	pass@31	pass@31	Same named test passes
+tests/issue-3785-claude-cloud-baseline.test.mjs	admission refuses plugins enabled cloud policy when repair is disabled	1	pass@31	pass@31	pass@31	Same named test passes
+tests/issue-3785-claude-cloud-baseline.test.mjs	admission refuses skills enabled cloud policy when repair is disabled	1	pass@31	pass@31	pass@31	Same named test passes
+tests/issue-3785-claude-cloud-baseline.test.mjs	cloud policy repair preserves protected state and unrelated security settings	1	pass@38	pass@38	pass@38	Same named test passes
+tests/issue-3785-claude-cloud-baseline.test.mjs	configure-claude resolves the same selected native directory as admission	1	pass@70	pass@70	pass@70	Same named test passes
+tests/issue-3785-claude-cloud-baseline.test.mjs	managed connector environment enabled cannot override the user cloud baseline	1	pass@107	pass@107	pass@107	Same named test passes
+tests/issue-3785-claude-cloud-baseline.test.mjs	managed connectors enabled cannot override the user cloud baseline	1	pass@107	pass@107	pass@107	Same named test passes
+tests/issue-3785-claude-cloud-baseline.test.mjs	managed marketplace environment enabled cannot override the user cloud baseline	1	pass@107	pass@107	pass@107	Same named test passes
+tests/issue-3785-claude-cloud-baseline.test.mjs	managed synced plugins reject admission before any user repair	1	pass@94	pass@94	pass@94	Same named test passes
+tests/issue-3785-claude-cloud-baseline.test.mjs	new quiet configuration disables skills, plugins and connectors	1	pass@61	pass@61	pass@61	Same named test passes
+tests/issue-3785-claude-cloud-baseline.test.mjs	restored synced plugin payloads cannot survive the global audit	1	pass@121	pass@121	pass@121	Same named test passes
+tests/issue-3785-claude-cloud-baseline.test.mjs	the configure command writes only its selected disposable home	1	pass@74	pass@74	pass@74	Same named test passes
+tests/issue-3785-claude-default-authority.test.mjs	/limits reads the authority the launches use	1	pass@155	pass@155	pass@155	Same named test passes
+tests/issue-3785-claude-default-authority.test.mjs	Docker preparation moves the conventional credential into the shared authority and projects its parent	1	pass@43	pass@43	pass@43	Same named test passes
+tests/issue-3785-claude-default-authority.test.mjs	a conventional copy whose tokens were cleared does not replace a usable authority	1	pass@113	pass@113	pass@113	Same named test passes
+tests/issue-3785-claude-default-authority.test.mjs	a direct run adopts an established authority but never migrates on its own	1	pass@74	pass@74	pass@74	Same named test passes
+tests/issue-3785-claude-default-authority.test.mjs	a newer conventional login (re-login after migration) replaces the older authority and keeps it privately	1	pass@91	pass@91	pass@91	Same named test passes
+tests/issue-3785-claude-default-authority.test.mjs	an older differing conventional copy is reported as a conflict, never silently picked	1	pass@102	pass@102	pass@102	Same named test passes
+tests/issue-3785-claude-default-authority.test.mjs	explicit conventional opt-out, custom selectors, API-key hosts and unrecognized files keep their behavior	1	pass@133	pass@133	pass@133	Same named test passes
+tests/issue-3785-claude-default-authority.test.mjs	identical copies collapse to the authority	1	pass@85	pass@85	pass@85	Same named test passes
+tests/issue-3785-claude-default-authority.test.mjs	limits report unavailable storage when Claude authority selection fails	1	absent	absent	pass@222	Candidate addition
+tests/issue-3785-claude-default-authority.test.mjs	migration rejects multiply linked and oversized files before modifying either copy	1	absent	absent	pass@168	Candidate addition
+tests/issue-3785-claude-default-authority.test.mjs	migration verifies a lost rename reply and never overwrites a same-time backup	1	absent	absent	pass@203	Candidate addition
+tests/issue-3785-claude-default-authority.test.mjs	migration waits for, and then refuses during, a live native refresh; a stale lock is recovered	1	pass@122	pass@122	pass@122	Same named test passes
+tests/issue-3785-claude-default-authority.test.mjs	refresh never recursively removes stale content or releases a replacement lock	1	absent	absent	pass@180	Candidate addition
+tests/issue-3785-claude-docker-auth-projection.test.mjs	Claude Docker mounting preserves a dedicated native credential parent	1	pass@47	pass@47	pass@47	Same named test passes
+tests/issue-3785-claude-docker-auth-projection.test.mjs	Claude launch refuses an equal-content replaced parent before resolution	1	pass@72	pass@72	pass@72	Same named test passes
+tests/issue-3785-claude-docker-auth-projection.test.mjs	Claude launch refuses an equal-content replaced parent during resolution	1	pass@72	pass@72	pass@72	Same named test passes
+tests/issue-3785-claude-docker-auth-projection.test.mjs	Claude limits refuses a different admitted directory before reading equal credentials	1	pass@122	pass@122	pass@122	Same named test passes
+tests/issue-3785-claude-docker-auth-projection.test.mjs	Claude preparation and launch retain the exact admitted authority	1	pass@62	pass@62	pass@62	Same named test passes
+tests/issue-3785-claude-docker-auth-projection.test.mjs	Claude refuses competing credentials before preparing legacy state	1	pass@95	pass@95	pass@95	Same named test passes
+tests/issue-3785-claude-docker-auth-projection.test.mjs	Claude refuses configuration overlap before preparing legacy state	1	pass@95	pass@95	pass@95	Same named test passes
+tests/issue-3785-claude-docker-auth-projection.test.mjs	Claude refuses empty selector before preparing legacy state	1	pass@95	pass@95	pass@95	Same named test passes
+tests/issue-3785-claude-docker-auth-projection.test.mjs	Claude refuses linked authority before preparing legacy state	1	pass@95	pass@95	pass@95	Same named test passes
+tests/issue-3785-claude-docker-auth-projection.test.mjs	Claude refuses missing credentials before preparing legacy state	1	pass@95	pass@95	pass@95	Same named test passes
+tests/issue-3785-claude-docker-auth-projection.test.mjs	Claude refuses public authority before preparing legacy state	1	pass@95	pass@95	pass@95	Same named test passes
+tests/issue-3785-claude-docker-auth-projection.test.mjs	Router selection withholds all selected and conventional Claude state	1	pass@179	pass@179	pass@179	Same named test passes
+tests/issue-3785-claude-docker-auth-projection.test.mjs	a cached Claude response refuses a changed launch identity without fetching	1	pass@134	pass@134	pass@134	Same named test passes
+tests/issue-3785-claude-docker-auth-projection.test.mjs	dropping an admitted Claude credential selector cannot choose conventional credentials	1	pass@128	pass@128	pass@128	Same named test passes
+tests/issue-3785-claude-docker-auth-projection.test.mjs	dropping the selected Claude root after preparation refuses legacy mounting	1	pass@172	pass@172	pass@172	Same named test passes
+tests/issue-3785-claude-docker-auth-projection.test.mjs	getClaudeSubscriptionInfo refuses a launch identity changed while its response is pending	1	pass@156	pass@156	pass@156	Same named test passes
+tests/issue-3785-claude-docker-auth-projection.test.mjs	getClaudeUsageLimits refuses a launch identity changed while its response is pending	1	pass@156	pass@156	pass@156	Same named test passes
+tests/issue-3785-claude-history-mounts.test.mjs	explicit Router selection prepares and mounts no vendor Claude history	1	pass@74	pass@74	pass@74	Same named test passes
+tests/issue-3785-claude-history-mounts.test.mjs	fresh Claude history is private, idempotent and leaves authentication untouched	1	pass@58	pass@58	pass@58	Same named test passes
+tests/issue-3785-claude-history-mounts.test.mjs	linked Claude projects storage refuses preparation without changing its target	1	pass@23	pass@23	pass@23	Same named test passes
+tests/issue-3785-claude-history-mounts.test.mjs	linked Claude sessions storage refuses preparation without changing its target	1	pass@23	pass@23	pass@23	Same named test passes
+tests/issue-3785-claude-history-mounts.test.mjs	missing Claude projects storage refuses mount selection	1	pass@17	pass@17	pass@17	Same named test passes
+tests/issue-3785-claude-history-mounts.test.mjs	missing Claude sessions storage refuses mount selection	1	pass@17	pass@17	pass@17	Same named test passes
+tests/issue-3785-claude-history-mounts.test.mjs	non-directory Claude projects storage refuses preparation	1	pass@36	pass@36	pass@36	Same named test passes
+tests/issue-3785-claude-history-mounts.test.mjs	non-directory Claude sessions storage refuses preparation	1	pass@36	pass@36	pass@36	Same named test passes
+tests/issue-3785-claude-history-mounts.test.mjs	read-only Claude history creation refuses preparation rather than falling back to a task layer	1	pass@45	pass@45	pass@45	Same named test passes
+tests/issue-3785-codex-docker-auth-projection.test.mjs	Docker projects a valid dedicated Codex authentication parent without a file snapshot	1	pass@28	pass@28	pass@28	Same named test passes
+tests/issue-3785-codex-docker-auth-projection.test.mjs	Docker refuses colon path before preparing host state	1	pass@96	pass@96	pass@96	Same named test passes
+tests/issue-3785-codex-docker-auth-projection.test.mjs	Docker refuses comma path before preparing host state	1	pass@96	pass@96	pass@96	Same named test passes
+tests/issue-3785-codex-docker-auth-projection.test.mjs	Docker refuses competing legacy credential before preparing host state	1	pass@96	pass@96	pass@96	Same named test passes
+tests/issue-3785-codex-docker-auth-projection.test.mjs	Docker refuses configuration overlap before preparing host state	1	pass@96	pass@96	pass@96	Same named test passes
+tests/issue-3785-codex-docker-auth-projection.test.mjs	Docker refuses empty configuration selector before preparing host state	1	pass@96	pass@96	pass@96	Same named test passes
+tests/issue-3785-codex-docker-auth-projection.test.mjs	Docker refuses parent configuration overlap before preparing host state	1	pass@96	pass@96	pass@96	Same named test passes
+tests/issue-3785-codex-docker-auth-projection.test.mjs	a launch identity cannot survive dropping its selected authentication root	1	pass@91	pass@91	pass@91	Same named test passes
+tests/issue-3785-codex-docker-auth-projection.test.mjs	an equal-content replacement after preparation refuses before resolving mounts	1	pass@65	pass@65	pass@65	Same named test passes
+tests/issue-3785-codex-docker-auth-projection.test.mjs	canonical reads reject the wrong admitted directory even when credentials are identical	1	pass@84	pass@84	pass@84	Same named test passes
+tests/issue-3785-codex-docker-auth-projection.test.mjs	dropping the selector after preparation cannot restore legacy mounting	1	pass@140	pass@140	pass@140	Same named test passes
+tests/issue-3785-codex-docker-auth-projection.test.mjs	replacement during daemon mount resolution refuses before returning a launch command	1	pass@122	pass@122	pass@122	Same named test passes
+tests/issue-3785-codex-docker-auth-projection.test.mjs	the production Docker builder propagates the mounted selector and admitted identity	1	pass@45	pass@45	pass@45	Same named test passes
+tests/issue-3785-codex-dotenv.test.mjs	Codex conventional directory dotenv is unsafe and preserved	1	pass@48	pass@48	pass@48	Same named test passes
+tests/issue-3785-codex-dotenv.test.mjs	Codex conventional dotenv introduced while logging prevents clean admission	1	pass@62	pass@62	pass@62	Same named test passes
+tests/issue-3785-codex-dotenv.test.mjs	Codex conventional dotenv refuses admission with autoRepair=false, empty=false	1	pass@26	pass@26	pass@26	Same named test passes
+tests/issue-3785-codex-dotenv.test.mjs	Codex conventional dotenv refuses admission with autoRepair=false, empty=true	1	pass@26	pass@26	pass@26	Same named test passes
+tests/issue-3785-codex-dotenv.test.mjs	Codex conventional dotenv refuses admission with autoRepair=true, empty=false	1	pass@26	pass@26	pass@26	Same named test passes
+tests/issue-3785-codex-dotenv.test.mjs	Codex conventional dotenv refuses admission with autoRepair=true, empty=true	1	pass@26	pass@26	pass@26	Same named test passes
+tests/issue-3785-codex-dotenv.test.mjs	Codex conventional hardlink dotenv is unsafe and preserved	1	pass@48	pass@48	pass@48	Same named test passes
+tests/issue-3785-codex-dotenv.test.mjs	Codex conventional symlink dotenv is unsafe and preserved	1	pass@48	pass@48	pass@48	Same named test passes
+tests/issue-3785-codex-dotenv.test.mjs	Codex selected directory dotenv is unsafe and preserved	1	pass@48	pass@48	pass@48	Same named test passes
+tests/issue-3785-codex-dotenv.test.mjs	Codex selected dotenv introduced while logging prevents clean admission	1	pass@62	pass@62	pass@62	Same named test passes
+tests/issue-3785-codex-dotenv.test.mjs	Codex selected dotenv refuses admission with autoRepair=false, empty=false	1	pass@26	pass@26	pass@26	Same named test passes
+tests/issue-3785-codex-dotenv.test.mjs	Codex selected dotenv refuses admission with autoRepair=false, empty=true	1	pass@26	pass@26	pass@26	Same named test passes
+tests/issue-3785-codex-dotenv.test.mjs	Codex selected dotenv refuses admission with autoRepair=true, empty=false	1	pass@26	pass@26	pass@26	Same named test passes
+tests/issue-3785-codex-dotenv.test.mjs	Codex selected dotenv refuses admission with autoRepair=true, empty=true	1	pass@26	pass@26	pass@26	Same named test passes
+tests/issue-3785-codex-dotenv.test.mjs	Codex selected hardlink dotenv is unsafe and preserved	1	pass@48	pass@48	pass@48	Same named test passes
+tests/issue-3785-codex-dotenv.test.mjs	Codex selected symlink dotenv is unsafe and preserved	1	pass@48	pass@48	pass@48	Same named test passes
+tests/issue-3785-codex-dotenv.test.mjs	Codex without dotenv remains admissible and explicit quarantine restores admission	1	pass@81	pass@81	pass@81	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	global Codex compact_prompt is refused in conventional with protected settings preserved	1	pass@33	pass@33	pass@33	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	global Codex compact_prompt is refused in inline-profile with protected settings preserved	1	pass@33	pass@33	pass@33	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	global Codex compact_prompt is refused in profile-file with protected settings preserved	1	pass@33	pass@33	pass@33	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	global Codex compact_prompt is refused in selected with protected settings preserved	1	pass@33	pass@33	pass@33	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	global Codex experimental_compact_prompt_file is refused in conventional with protected settings preserved	1	pass@33	pass@33	pass@33	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	global Codex experimental_compact_prompt_file is refused in inline-profile with protected settings preserved	1	pass@33	pass@33	pass@33	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	global Codex experimental_compact_prompt_file is refused in profile-file with protected settings preserved	1	pass@33	pass@33	pass@33	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	global Codex experimental_compact_prompt_file is refused in selected with protected settings preserved	1	pass@33	pass@33	pass@33	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	global Codex experimental_realtime_start_instructions is refused in conventional with protected settings preserved	1	pass@33	pass@33	pass@33	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	global Codex experimental_realtime_start_instructions is refused in inline-profile with protected settings preserved	1	pass@33	pass@33	pass@33	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	global Codex experimental_realtime_start_instructions is refused in profile-file with protected settings preserved	1	pass@33	pass@33	pass@33	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	global Codex experimental_realtime_start_instructions is refused in selected with protected settings preserved	1	pass@33	pass@33	pass@33	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	global Codex experimental_realtime_ws_backend_prompt is refused in conventional with protected settings preserved	1	pass@33	pass@33	pass@33	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	global Codex experimental_realtime_ws_backend_prompt is refused in inline-profile with protected settings preserved	1	pass@33	pass@33	pass@33	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	global Codex experimental_realtime_ws_backend_prompt is refused in profile-file with protected settings preserved	1	pass@33	pass@33	pass@33	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	global Codex experimental_realtime_ws_backend_prompt is refused in selected with protected settings preserved	1	pass@33	pass@33	pass@33	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	global Codex experimental_realtime_ws_startup_context is refused in conventional with protected settings preserved	1	pass@33	pass@33	pass@33	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	global Codex experimental_realtime_ws_startup_context is refused in inline-profile with protected settings preserved	1	pass@33	pass@33	pass@33	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	global Codex experimental_realtime_ws_startup_context is refused in profile-file with protected settings preserved	1	pass@33	pass@33	pass@33	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	global Codex experimental_realtime_ws_startup_context is refused in selected with protected settings preserved	1	pass@33	pass@33	pass@33	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	global Codex instructions is refused in conventional with protected settings preserved	1	pass@33	pass@33	pass@33	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	global Codex instructions is refused in inline-profile with protected settings preserved	1	pass@33	pass@33	pass@33	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	global Codex instructions is refused in profile-file with protected settings preserved	1	pass@33	pass@33	pass@33	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	global Codex instructions is refused in selected with protected settings preserved	1	pass@33	pass@33	pass@33	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	global Codex model_catalog_json is refused in conventional with protected settings preserved	1	pass@33	pass@33	pass@33	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	global Codex model_catalog_json is refused in inline-profile with protected settings preserved	1	pass@33	pass@33	pass@33	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	global Codex model_catalog_json is refused in profile-file with protected settings preserved	1	pass@33	pass@33	pass@33	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	global Codex model_catalog_json is refused in selected with protected settings preserved	1	pass@33	pass@33	pass@33	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	managed Codex config.toml compact_prompt refuses admission without changing policy	1	pass@67	pass@67	pass@67	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	managed Codex config.toml experimental_compact_prompt_file refuses admission without changing policy	1	pass@67	pass@67	pass@67	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	managed Codex config.toml experimental_realtime_start_instructions refuses admission without changing policy	1	pass@67	pass@67	pass@67	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	managed Codex config.toml experimental_realtime_ws_backend_prompt refuses admission without changing policy	1	pass@67	pass@67	pass@67	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	managed Codex config.toml experimental_realtime_ws_startup_context refuses admission without changing policy	1	pass@67	pass@67	pass@67	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	managed Codex config.toml instructions refuses admission without changing policy	1	pass@67	pass@67	pass@67	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	managed Codex config.toml model_catalog_json refuses admission without changing policy	1	pass@67	pass@67	pass@67	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	managed Codex config.toml profile compact_prompt refuses admission without changing policy	1	pass@67	pass@67	pass@67	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	managed Codex config.toml profile experimental_compact_prompt_file refuses admission without changing policy	1	pass@67	pass@67	pass@67	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	managed Codex config.toml profile experimental_realtime_start_instructions refuses admission without changing policy	1	pass@67	pass@67	pass@67	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	managed Codex config.toml profile experimental_realtime_ws_backend_prompt refuses admission without changing policy	1	pass@67	pass@67	pass@67	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	managed Codex config.toml profile experimental_realtime_ws_startup_context refuses admission without changing policy	1	pass@67	pass@67	pass@67	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	managed Codex config.toml profile instructions refuses admission without changing policy	1	pass@67	pass@67	pass@67	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	managed Codex config.toml profile model_catalog_json refuses admission without changing policy	1	pass@67	pass@67	pass@67	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	managed Codex managed_config.toml compact_prompt refuses admission without changing policy	1	pass@67	pass@67	pass@67	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	managed Codex managed_config.toml experimental_compact_prompt_file refuses admission without changing policy	1	pass@67	pass@67	pass@67	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	managed Codex managed_config.toml experimental_realtime_start_instructions refuses admission without changing policy	1	pass@67	pass@67	pass@67	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	managed Codex managed_config.toml experimental_realtime_ws_backend_prompt refuses admission without changing policy	1	pass@67	pass@67	pass@67	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	managed Codex managed_config.toml experimental_realtime_ws_startup_context refuses admission without changing policy	1	pass@67	pass@67	pass@67	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	managed Codex managed_config.toml instructions refuses admission without changing policy	1	pass@67	pass@67	pass@67	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	managed Codex managed_config.toml model_catalog_json refuses admission without changing policy	1	pass@67	pass@67	pass@67	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	managed Codex managed_config.toml profile compact_prompt refuses admission without changing policy	1	pass@67	pass@67	pass@67	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	managed Codex managed_config.toml profile experimental_compact_prompt_file refuses admission without changing policy	1	pass@67	pass@67	pass@67	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	managed Codex managed_config.toml profile experimental_realtime_start_instructions refuses admission without changing policy	1	pass@67	pass@67	pass@67	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	managed Codex managed_config.toml profile experimental_realtime_ws_backend_prompt refuses admission without changing policy	1	pass@67	pass@67	pass@67	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	managed Codex managed_config.toml profile experimental_realtime_ws_startup_context refuses admission without changing policy	1	pass@67	pass@67	pass@67	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	managed Codex managed_config.toml profile instructions refuses admission without changing policy	1	pass@67	pass@67	pass@67	Same named test passes
+tests/issue-3785-codex-global-prompts.test.mjs	managed Codex managed_config.toml profile model_catalog_json refuses admission without changing policy	1	pass@67	pass@67	pass@67	Same named test passes
+tests/issue-3785-codex-history-scopes.test.mjs	Docker tasks mount native archives and writer locks from host-backed parent storage	1	pass@61	pass@61	pass@61	Same named test passes
+tests/issue-3785-codex-history-scopes.test.mjs	existing private native lock directories refuse projection without moving a live lock	1	pass@39	pass@39	pass@39	Same named test passes
+tests/issue-3785-codex-history-scopes.test.mjs	fresh recovery and execution retain resume for a canonical archived rollout	1	pass@85	pass@85	pass@85	Same named test passes
+tests/issue-3785-codex-history-scopes.test.mjs	fresh recovery refuses unavailable canonical history before copying or dropping resume	1	pass@154	pass@154	pass@154	Same named test passes
+tests/issue-3785-codex-history-scopes.test.mjs	independent Codex configurations share native archives and one writer-lock namespace	1	pass@21	pass@21	pass@21	Same named test passes
+tests/issue-3785-codex-history-scopes.test.mjs	linked canonical archive destinations refuse history projection	1	pass@51	pass@51	pass@51	Same named test passes
+tests/issue-3785-codex-history-scopes.test.mjs	linked canonical history refuses Docker preparation without modifying its target	1	pass@131	pass@131	pass@131	Same named test passes
+tests/issue-3785-codex-history-scopes.test.mjs	nested rollout inspection errors refuse fallback to an archived transcript	1	pass@181	pass@181	pass@181	Same named test passes
+tests/issue-3785-codex-history-scopes.test.mjs	stopped-container recovery preserves native archived location	1	pass@96	pass@96	pass@96	Same named test passes
+tests/issue-3785-codex-history-scopes.test.mjs	unavailable canonical history refuses Docker preparation and mount selection	1	pass@117	pass@117	pass@117	Same named test passes
+tests/issue-3785-codex-history-scopes.test.mjs	unreadable canonical rollouts refuse resume on every attempt	1	pass@141	pass@141	pass@141	Same named test passes
+tests/issue-3785-codex-limits-authority.test.mjs	Codex limits never normalize an invalid selected authority into another path	1	pass@103	pass@103	pass@103	Same named test passes
+tests/issue-3785-codex-limits-authority.test.mjs	Codex limits select native authentication independently of private configuration	1	pass@97	pass@97	pass@97	Same named test passes
+tests/issue-3785-codex-limits-authority.test.mjs	a directory replaced during canonical reading refuses the detached generation	1	pass@144	pass@144	pass@144	Same named test passes
+tests/issue-3785-codex-limits-authority.test.mjs	a file replaced during canonical reading refuses the detached generation	1	pass@144	pass@144	pass@144	Same named test passes
+tests/issue-3785-codex-limits-authority.test.mjs	a second private credential authority refuses even when canonical credentials are healthy	1	pass@135	pass@135	pass@135	Same named test passes
+tests/issue-3785-codex-limits-authority.test.mjs	an explicit private credential path cannot bypass the selected canonical authority	1	pass@129	pass@129	pass@129	Same named test passes
+tests/issue-3785-codex-limits-authority.test.mjs	cached selected results cannot bypass changed storage admission	1	pass@78	pass@78	pass@78	Same named test passes
+tests/issue-3785-codex-limits-authority.test.mjs	limits reject a replaced admitted directory before sending credentials or using cached limits	1	pass@33	pass@33	pass@33	Same named test passes
+tests/issue-3785-codex-limits-authority.test.mjs	missing canonical credentials never send a private-home credential	1	pass@118	pass@118	pass@118	Same named test passes
+tests/issue-3785-codex-limits-authority.test.mjs	native-selected limits read canonical bytes and observe atomic replacement	1	pass@109	pass@109	pass@109	Same named test passes
+tests/issue-3785-codex-limits-authority.test.mjs	operator storage retries temporary readlink failure and rejects a changed link before use	1	absent	absent	pass@221	Candidate addition
+tests/issue-3785-codex-limits-authority.test.mjs	operator-managed Codex auth restores Telegram usage bars and rechecks the link before publishing	1	pass@194	pass@194	pass@194	Same named test passes
+tests/issue-3785-codex-limits-authority.test.mjs	selected Codex authentication refuses an ambiguous configuration selector ""	1	pass@52	pass@52	pass@52	Same named test passes
+tests/issue-3785-codex-limits-authority.test.mjs	selected Codex authentication refuses an ambiguous configuration selector "."	1	pass@52	pass@52	pass@52	Same named test passes
+tests/issue-3785-codex-limits-authority.test.mjs	selected Codex authentication refuses an ambiguous configuration selector "/"	1	pass@52	pass@52	pass@52	Same named test passes
+tests/issue-3785-codex-limits-authority.test.mjs	selected Codex authentication refuses an ambiguous configuration selector "/private/../other"	1	pass@52	pass@52	pass@52	Same named test passes
+tests/issue-3785-codex-limits-authority.test.mjs	selected Codex authentication refuses an ambiguous configuration selector "/private//config"	1	pass@52	pass@52	pass@52	Same named test passes
+tests/issue-3785-codex-limits-authority.test.mjs	selected Codex authentication refuses an ambiguous configuration selector "/private/config\n"	1	pass@52	pass@52	pass@52	Same named test passes
+tests/issue-3785-codex-limits-authority.test.mjs	selected Codex authentication refuses an ambiguous configuration selector "relative"	1	pass@52	pass@52	pass@52	Same named test passes
+tests/issue-3785-codex-limits-authority.test.mjs	selected Codex limits refuse directory-alias without provider requests	1	pass@169	pass@169	pass@169	Same named test passes
+tests/issue-3785-codex-limits-authority.test.mjs	selected Codex limits refuse directory-permissions without provider requests	1	pass@169	pass@169	pass@169	Same named test passes
+tests/issue-3785-codex-limits-authority.test.mjs	selected Codex limits refuse file-hardlink without provider requests	1	pass@169	pass@169	pass@169	Same named test passes
+tests/issue-3785-codex-limits-authority.test.mjs	selected Codex limits refuse file-permissions without provider requests	1	pass@169	pass@169	pass@169	Same named test passes
+tests/issue-3785-codex-limits-authority.test.mjs	selected Codex limits refuse file-symlink without provider requests	1	pass@169	pass@169	pass@169	Same named test passes
+tests/issue-3785-codex-limits-authority.test.mjs	selected Codex limits refuse invalid-utf8 without provider requests	1	pass@169	pass@169	pass@169	Same named test passes
+tests/issue-3785-codex-limits-authority.test.mjs	selected Codex limits refuse malformed without provider requests	1	pass@169	pass@169	pass@169	Same named test passes
+tests/issue-3785-codex-limits-authority.test.mjs	selected Codex limits refuse oversize without provider requests	1	pass@169	pass@169	pass@169	Same named test passes
+tests/issue-3785-codex-limits-authority.test.mjs	selected canonical credentials cannot be sent to a private configuration endpoint	1	pass@66	pass@66	pass@66	Same named test passes
+tests/issue-3785-codex-limits-authority.test.mjs	selected limits do not replace an explicitly empty private selector with a fallback home	1	pass@58	pass@58	pass@58	Same named test passes
+tests/issue-3785-codex-migration-journals.test.mjs	Docker persists migration recovery separately from private configuration	1	pass@68	pass@68	pass@68	Same named test passes
+tests/issue-3785-codex-migration-journals.test.mjs	canonical parent replacement cannot redirect scoped history mkdir	1	pass@107	pass@107	pass@107	Same named test passes
+tests/issue-3785-codex-migration-journals.test.mjs	empty private journal namespaces can join canonical migration recovery	1	pass@47	pass@47	pass@47	Same named test passes
+tests/issue-3785-codex-migration-journals.test.mjs	linked canonical history parents cannot redirect scoped directory creation	1	pass@92	pass@92	pass@92	Same named test passes
+tests/issue-3785-codex-migration-journals.test.mjs	linked canonical migration journals refuse projection without changing their target	1	pass@54	pass@54	pass@54	Same named test passes
+tests/issue-3785-codex-migration-journals.test.mjs	linked private history parents cannot redirect scoped directory creation	1	pass@92	pass@92	pass@92	Same named test passes
+tests/issue-3785-codex-migration-journals.test.mjs	native migration handoff keeps its inode across private owner disposal	1	pass@19	pass@19	pass@19	Same named test passes
+tests/issue-3785-codex-migration-journals.test.mjs	private pending migration journals refuse online copying or renaming	1	pass@32	pass@32	pass@32	Same named test passes
+tests/issue-3785-codex-model-catalogue-admission.test.mjs	catalogue orchestration runs the binary recorded in its cache provenance	1	pass@61	pass@61	pass@61	Same named test passes
+tests/issue-3785-codex-model-catalogue-admission.test.mjs	default catalogue fetchers retain their caller environment and binary	1	pass@47	pass@47	pass@47	Same named test passes
+tests/issue-3785-codex-model-catalogue-admission.test.mjs	native execution resolves effort metadata inside its capability scope	1	pass@93	pass@93	pass@93	Same named test passes
+tests/issue-3785-codex-model-catalogue-admission.test.mjs	runtime effort discovery passes task environment to its actual metadata child	1	pass@80	pass@80	pass@80	Same named test passes
+tests/issue-3785-codex-model-catalogue-admission.test.mjs	selected model metadata refuses an unverified executable before execution	1	pass@22	pass@22	pass@22	Same named test passes
+tests/issue-3785-codex-model-catalogue-admission.test.mjs	the CLI catalogue reader passes its explicit environment to the child	1	pass@30	pass@30	pass@30	Same named test passes
+tests/issue-3785-codex-preflight-authority.test.mjs	a real selected preflight refuses an unverified command before any execution	1	pass@97	pass@97	pass@98	Same named test passes
+tests/issue-3785-codex-preflight-authority.test.mjs	a second operator credential authority refuses before discovery or task allocation	1	pass@46	pass@46	pass@47	Same named test passes
+tests/issue-3785-codex-preflight-authority.test.mjs	selected canonical authentication is never copied into fresh capability scopes	1	pass@28	fail@28	pass@29	Dispose capability scopes before deleting the fixture tree
+tests/issue-3785-codex-preflight-authority.test.mjs	the final catalog probe refuses a replaced admitted directory before execution	1	pass@72	fail@72	pass@73	Dispose capability scopes before deleting the fixture tree
+tests/issue-3785-codex-preflight-authority.test.mjs	the final catalog probe rejects an injected private credential authority	1	pass@87	fail@87	pass@88	Dispose capability scopes before deleting the fixture tree
+tests/issue-3785-codex-preflight-authority.test.mjs	unsafe missing selected authentication refuses before discovery	1	pass@60	pass@60	pass@61	Same named test passes
+tests/issue-3785-codex-preflight-authority.test.mjs	unsafe public selected authentication refuses before discovery	1	pass@60	pass@60	pass@61	Same named test passes
+tests/issue-3785-codex-preflight-authority.test.mjs	unsafe relative selected authentication refuses before discovery	1	pass@60	pass@60	pass@61	Same named test passes
+tests/issue-3785-codex-preflight-authority.test.mjs	unsafe wrong directory identity selected authentication refuses before discovery	1	pass@60	pass@60	pass@61	Same named test passes
+tests/issue-3785-codex-profile-config.test.mjs	a concurrent native profile edit invalidates the pending base repair	1	pass@84	pass@84	pass@84	Same named test passes
+tests/issue-3785-codex-profile-config.test.mjs	adding a native profile during logging invalidates the pending base repair	1	pass@105	pass@105	pass@105	Same named test passes
+tests/issue-3785-codex-profile-config.test.mjs	native Codex profile MCP cannot bypass a clean base config	1	pass@36	pass@36	pass@36	Same named test passes
+tests/issue-3785-codex-profile-config.test.mjs	native Codex profile agent cannot bypass a clean base config	1	pass@36	pass@36	pass@36	Same named test passes
+tests/issue-3785-codex-profile-config.test.mjs	native Codex profile hooks cannot bypass a clean base config	1	pass@36	pass@36	pass@36	Same named test passes
+tests/issue-3785-codex-profile-config.test.mjs	native Codex profile instructions cannot bypass a clean base config	1	pass@36	pass@36	pass@36	Same named test passes
+tests/issue-3785-codex-profile-config.test.mjs	native Codex profile notify cannot bypass a clean base config	1	pass@36	pass@36	pass@36	Same named test passes
+tests/issue-3785-codex-profile-config.test.mjs	native Codex profile plugin cannot bypass a clean base config	1	pass@36	pass@36	pass@36	Same named test passes
+tests/issue-3785-codex-profile-config.test.mjs	native Codex profile remote sync cannot bypass a clean base config	1	pass@36	pass@36	pass@36	Same named test passes
+tests/issue-3785-codex-profile-config.test.mjs	native profile enumeration stops at its finite directory-entry limit	1	pass@125	pass@125	pass@125	Same named test passes
+tests/issue-3785-codex-profile-config.test.mjs	native profile repair preserves runtime settings and canonical auth/history identities	1	pass@44	pass@44	pass@44	Same named test passes
+tests/issue-3785-codex-profile-config.test.mjs	unsafe native profile directory refuses every repair before any mutation	1	pass@67	pass@67	pass@67	Same named test passes
+tests/issue-3785-codex-profile-config.test.mjs	unsafe native profile hardlink refuses every repair before any mutation	1	pass@67	pass@67	pass@67	Same named test passes
+tests/issue-3785-codex-profile-config.test.mjs	unsafe native profile malformed refuses every repair before any mutation	1	pass@67	pass@67	pass@67	Same named test passes
+tests/issue-3785-codex-profile-config.test.mjs	unsafe native profile oversized refuses every repair before any mutation	1	pass@67	pass@67	pass@67	Same named test passes
+tests/issue-3785-codex-profile-config.test.mjs	unsafe native profile symlink refuses every repair before any mutation	1	pass@67	pass@67	pass@67	Same named test passes
+tests/issue-3785-codex-rollout-formats.test.mjs	preserve native Codex rollout identity for .jsonl	1	pass@15	pass@15	pass@15	Same named test passes
+tests/issue-3785-codex-rollout-formats.test.mjs	preserve native Codex rollout identity for .jsonl.zst	1	pass@15	pass@15	pass@15	Same named test passes
+tests/issue-3785-codex-rollout-formats.test.mjs	preserve native Codex rollout identity for _019f2a1b-0000-7000-8000-000000003786.jsonl	1	pass@15	pass@15	pass@15	Same named test passes
+tests/issue-3785-codex-rollout-formats.test.mjs	preserve native Codex rollout identity for _019f2a1b-0000-7000-8000-000000003786.jsonl.zst	1	pass@15	pass@15	pass@15	Same named test passes
+tests/issue-3785-codex-rollout-formats.test.mjs	rollout discovery refuses lookalike identifiers and unsupported encodings	1	pass@44	pass@44	pass@44	Same named test passes
+tests/issue-3785-codex-rollout-preservation.test.mjs	a linked canonical destination is refused while recovered evidence remains durable	1	pass@89	pass@89	pass@89	Same named test passes
+tests/issue-3785-codex-rollout-preservation.test.mjs	container recovery keeps a concurrent canonical rollout and retains the recovered conflict	1	pass@46	pass@46	pass@46	Same named test passes
+tests/issue-3785-codex-rollout-preservation.test.mjs	container recovery refuses redirected storage and surfaces copy and cleanup failures	1	absent	absent	pass@173	Candidate addition
+tests/issue-3785-codex-rollout-preservation.test.mjs	legacy rollout migration preserves a concurrent canonical writer (cross-device)	1	pass@12	pass@12	pass@12	Same named test passes
+tests/issue-3785-codex-rollout-preservation.test.mjs	legacy rollout migration preserves a concurrent canonical writer (same-device)	1	pass@12	pass@12	pass@12	Same named test passes
+tests/issue-3785-codex-rollout-preservation.test.mjs	publication rejects linked, changing and incomplete rollout sources	1	absent	absent	pass@132	Candidate addition
+tests/issue-3785-codex-rollout-preservation.test.mjs	recovery exposes the native rollout name only after copying has finished	1	pass@107	pass@107	pass@107	Same named test passes
+tests/issue-3785-codex-rollout-preservation.test.mjs	rollout links require observable publication even after a lost response	1	absent	absent	pass@153	Candidate addition
+tests/issue-3785-docker-selected-storage.test.mjs	Router shares Codex history and leaves selected vendor authentication stores untouched	1	pass@57	pass@57	pass@57	Same named test passes
+tests/issue-3785-docker-selected-storage.test.mjs	a legacy SQLite override cannot place a Docker task database outside the canonical layout	1	pass@74	pass@74	pass@74	Same named test passes
+tests/issue-3785-docker-selected-storage.test.mjs	an actual selected Codex authority cannot launch with an older conventional credential file	1	pass@41	pass@41	pass@41	Same named test passes
+tests/issue-3785-docker-selected-storage.test.mjs	an unrelated tool selector does not change another tool or Router selection	1	pass@85	pass@85	pass@85	Same named test passes
+tests/issue-3785-docker-selected-storage.test.mjs	codex Docker launch refuses a dropped CODEX_AUTH_HOME (empty) selector	1	pass@20	pass@20	pass@20	Same named test passes
+tests/issue-3785-docker-selected-storage.test.mjs	codex Docker launch refuses a dropped CODEX_AUTH_HOME selector	1	pass@20	pass@20	pass@20	Same named test passes
+tests/issue-3785-docker-selected-storage.test.mjs	codex Docker launch refuses a dropped CODEX_MESSAGE_HISTORY_HOME (empty) selector	1	pass@20	pass@20	pass@20	Same named test passes
+tests/issue-3785-docker-selected-storage.test.mjs	codex Docker launch refuses a dropped CODEX_MESSAGE_HISTORY_HOME selector	1	pass@20	pass@20	pass@20	Same named test passes
+tests/issue-3785-docker-selected-storage.test.mjs	codex Docker launch refuses a dropped CODEX_ROLLOUT_HOME (empty) selector	1	pass@20	pass@20	pass@20	Same named test passes
+tests/issue-3785-docker-selected-storage.test.mjs	codex Docker launch refuses a dropped CODEX_ROLLOUT_HOME selector	1	pass@20	pass@20	pass@20	Same named test passes
+tests/issue-3785-docker-selected-storage.test.mjs	codex Docker launch refuses a dropped CODEX_ROLLOUT_MAINTENANCE_HOME (empty) selector	1	pass@20	pass@20	pass@20	Same named test passes
+tests/issue-3785-docker-selected-storage.test.mjs	codex Docker launch refuses a dropped CODEX_ROLLOUT_MAINTENANCE_HOME selector	1	pass@20	pass@20	pass@20	Same named test passes
+tests/issue-3785-docker-selected-storage.test.mjs	codex Docker launch refuses a dropped CODEX_SESSION_INDEX_HOME (empty) selector	1	pass@20	pass@20	pass@20	Same named test passes
+tests/issue-3785-docker-selected-storage.test.mjs	codex Docker launch refuses a dropped CODEX_SESSION_INDEX_HOME selector	1	pass@20	pass@20	pass@20	Same named test passes
+tests/issue-3785-docker-selected-storage.test.mjs	gemini Docker launch refuses a dropped GEMINI_AUTH_HOME (empty) selector	1	pass@20	pass@20	pass@20	Same named test passes
+tests/issue-3785-docker-selected-storage.test.mjs	gemini Docker launch refuses a dropped GEMINI_AUTH_HOME selector	1	pass@20	pass@20	pass@20	Same named test passes
+tests/issue-3785-docker-selected-storage.test.mjs	gemini Docker launch refuses a dropped GEMINI_HISTORY_HOME (empty) selector	1	pass@20	pass@20	pass@20	Same named test passes
+tests/issue-3785-docker-selected-storage.test.mjs	gemini Docker launch refuses a dropped GEMINI_HISTORY_HOME selector	1	pass@20	pass@20	pass@20	Same named test passes
+tests/issue-3785-docker-selected-storage.test.mjs	ordinary unselected Codex mounting retains the existing credential and history paths	1	pass@94	pass@94	pass@94	Same named test passes
+tests/issue-3785-docker-selected-storage.test.mjs	qwen Docker launch refuses a dropped QWEN_AUTH_HOME (empty) selector	1	pass@20	pass@20	pass@20	Same named test passes
+tests/issue-3785-docker-selected-storage.test.mjs	qwen Docker launch refuses a dropped QWEN_AUTH_HOME selector	1	pass@20	pass@20	pass@20	Same named test passes
+tests/issue-3785-gemini-docker-projection.test.mjs	Gemini projection ignores other agents and refuses missing storage after selection	1	absent	absent	pass@8	Candidate addition
+tests/issue-3785-gemini-launch-admission.test.mjs	explicit Gemini Router authentication refusal takes precedence over native admission	1	pass@114	pass@114	pass@114	Same named test passes
+tests/issue-3785-gemini-launch-admission.test.mjs	ordinary unselected Gemini keeps its version and connection probes	1	pass@107	pass@107	pass@107	Same named test passes
+tests/issue-3785-gemini-launch-admission.test.mjs	selected Gemini competing private credentials refuses before version/provider execution	1	pass@77	pass@77	pass@77	Same named test passes
+tests/issue-3785-gemini-launch-admission.test.mjs	selected Gemini empty auth selector refuses before version/provider execution	1	pass@77	pass@77	pass@77	Same named test passes
+tests/issue-3785-gemini-launch-admission.test.mjs	selected Gemini empty configuration override refuses before version/provider execution	1	pass@77	pass@77	pass@77	Same named test passes
+tests/issue-3785-gemini-launch-admission.test.mjs	selected Gemini empty history selector refuses before version/provider execution	1	pass@77	pass@77	pass@77	Same named test passes
+tests/issue-3785-gemini-launch-admission.test.mjs	selected Gemini incomplete credentials refuses before version/provider execution	1	pass@77	pass@77	pass@77	Same named test passes
+tests/issue-3785-gemini-launch-admission.test.mjs	selected Gemini malformed credentials refuses before version/provider execution	1	pass@77	pass@77	pass@77	Same named test passes
+tests/issue-3785-gemini-launch-admission.test.mjs	selected Gemini missing auth selector refuses before version/provider execution	1	pass@77	pass@77	pass@77	Same named test passes
+tests/issue-3785-gemini-launch-admission.test.mjs	selected Gemini missing history selector refuses before version/provider execution	1	pass@77	pass@77	pass@77	Same named test passes
+tests/issue-3785-gemini-launch-admission.test.mjs	selected Gemini non-object credentials refuses before version/provider execution	1	pass@77	pass@77	pass@77	Same named test passes
+tests/issue-3785-gemini-launch-admission.test.mjs	selected Gemini public auth directory refuses before version/provider execution	1	pass@77	pass@77	pass@77	Same named test passes
+tests/issue-3785-gemini-launch-admission.test.mjs	selected Gemini public history directory refuses before version/provider execution	1	pass@77	pass@77	pass@77	Same named test passes
+tests/issue-3785-gemini-launch-admission.test.mjs	selected Gemini symlinked configuration refuses before version/provider execution	1	pass@77	pass@77	pass@77	Same named test passes
+tests/issue-3785-gemini-launch-admission.test.mjs	selected Gemini unverified command refuses before version/provider execution	1	pass@77	pass@77	pass@77	Same named test passes
+tests/issue-3785-gemini-launch-admission.test.mjs	selected Gemini wrong auth identity refuses before version/provider execution	1	pass@77	pass@77	pass@77	Same named test passes
+tests/issue-3785-gemini-launch-admission.test.mjs	selected Gemini wrong history identity refuses before version/provider execution	1	pass@77	pass@77	pass@77	Same named test passes
+tests/issue-3785-gemini-launch-admission.test.mjs	selected OAuth Gemini refuses competing GEMINI_API_KEY before any command	1	pass@60	pass@60	pass@60	Same named test passes
+tests/issue-3785-gemini-launch-admission.test.mjs	selected OAuth Gemini refuses competing GEMINI_FORCE_ENCRYPTED_FILE_STORAGE before any command	1	pass@60	pass@60	pass@60	Same named test passes
+tests/issue-3785-gemini-launch-admission.test.mjs	selected OAuth Gemini refuses competing GOOGLE_API_KEY before any command	1	pass@60	pass@60	pass@60	Same named test passes
+tests/issue-3785-gemini-launch-admission.test.mjs	selected OAuth Gemini refuses competing GOOGLE_APPLICATION_CREDENTIALS before any command	1	pass@60	pass@60	pass@60	Same named test passes
+tests/issue-3785-gemini-launch-admission.test.mjs	selected OAuth Gemini refuses competing GOOGLE_CLOUD_ACCESS_TOKEN before any command	1	pass@60	pass@60	pass@60	Same named test passes
+tests/issue-3785-gemini-launch-admission.test.mjs	selected OAuth Gemini refuses competing GOOGLE_GENAI_USE_GCA before any command	1	pass@60	pass@60	pass@60	Same named test passes
+tests/issue-3785-gemini-launch-admission.test.mjs	selected OAuth Gemini refuses competing GOOGLE_GENAI_USE_VERTEXAI before any command	1	pass@60	pass@60	pass@60	Same named test passes
+tests/issue-3785-gemini-launch-admission.test.mjs	selected unverified Gemini direct command entrypoint refuses before execution preparation	1	pass@124	pass@124	pass@124	Same named test passes
+tests/issue-3785-gemini-launch-admission.test.mjs	selected unverified Gemini task entrypoint refuses before execution preparation	1	pass@124	pass@124	pass@124	Same named test passes
+tests/issue-4042-gh-upload-log-sanitizer-refusal.test.mjs	a cut is also UTF-8 safe when a character spans two 1 MiB read chunks	1	pass@204	pass@204	pass@204	Same named test passes
+tests/issue-4042-gh-upload-log-sanitizer-refusal.test.mjs	a refused log that fits in one part is not retried and goes straight to the branch fallback	1	pass@89	pass@89	pass@89	Same named test passes
+tests/issue-4042-gh-upload-log-sanitizer-refusal.test.mjs	a refused log under the part size without a long run still goes straight to the fallback	1	pass@279	pass@279	pass@279	Same named test passes
+tests/issue-4042-gh-upload-log-sanitizer-refusal.test.mjs	a refused part stops the part upload at once and falls back, reporting the refusal	1	pass@142	pass@142	pass@142	Same named test passes
+tests/issue-4042-gh-upload-log-sanitizer-refusal.test.mjs	a refused whole log is not retried and is re-sent once as bounded parts	1	pass@115	pass@115	pass@115	Same named test passes
+tests/issue-4042-gh-upload-log-sanitizer-refusal.test.mjs	an overlong line is cut at the part cap on a UTF-8 boundary, and the parts concatenate to the exact log	1	pass@185	pass@185	pass@185	Same named test passes
+tests/issue-4042-gh-upload-log-sanitizer-refusal.test.mjs	retryable gh-upload-log 0.13.2 sanitization failures are retried	1	pass@297	pass@297	pass@297	Same named test passes
+tests/issue-4042-gh-upload-log-sanitizer-refusal.test.mjs	short lines are still never cut	1	pass@221	pass@221	pass@221	Same named test passes
+tests/issue-4042-gh-upload-log-sanitizer-refusal.test.mjs	the failure comment explains a refusal instead of suggesting the command that fails the same way	1	pass@313	pass@313	pass@313	Same named test passes
+tests/issue-4042-gh-upload-log-sanitizer-refusal.test.mjs	the gh-upload-log sanitizer refusal is recognized; transient and auth failures are not	1	pass@75	pass@75	pass@75	Same named test passes
+tests/issue-4042-gh-upload-log-sanitizer-refusal.test.mjs	transient failures are still retried with backoff	1	pass@169	pass@169	pass@169	Same named test passes
+tests/issue-4042-gh-upload-log-sanitizer-refusal.test.mjs	upstream #172: a refused log under the part size is re-sent as parts that isolate the run	1	pass@255	pass@255	pass@255	Same named test passes
+tests/issue-4042-gh-upload-log-sanitizer-refusal.test.mjs	upstream #172: no part holds a long letter run together with non-ASCII text	1	pass@234	pass@234	pass@234	Same named test passes
+tests/issue-4053-claude-auth-retry-replay.test.mjs	a Cloudflare 403 reported as authentication_failed is retried before the run stops	1	pass@30	pass@30	pass@30	Same named test passes
+tests/issue-4053-claude-auth-retry-replay.test.mjs	an explicit "OAuth token revoked" still stops at once	1	pass@43	pass@43	pass@43	Same named test passes
+tests/issue-4053-claude-auth-retry-replay.test.mjs	the real Claude Code 2.1.323 stream for a Cloudflare 403 page is re-checked, not a confirmed block	1	pass@50	pass@50	pass@50	Same named test passes
+tests/issue-4053-retryable-auth-and-limits.test.mjs	/limits: HTTP 503 is a temporary failure with a localized retry note	1	pass@205	pass@205	pass@205	Same named test passes
+tests/issue-4053-retryable-auth-and-limits.test.mjs	/limits: a Router 503 is reported as temporary and retried on the next call	1	pass@219	pass@219	pass@219	Socket filter blocks local server. Reran alone with loopback
+tests/issue-4053-retryable-auth-and-limits.test.mjs	Statuspage summary parsing and formatting use the incident snapshot	1	pass@164	pass@164	pass@164	Same named test passes
+tests/issue-4053-retryable-auth-and-limits.test.mjs	an auth retry that reaches the run deadline stops with the deadline reason	1	pass@129	pass@129	pass@129	Same named test passes
+tests/issue-4053-retryable-auth-and-limits.test.mjs	auth-failure retry keeps going while the status page reports an incident	1	pass@86	pass@86	pass@86	Same named test passes
+tests/issue-4053-retryable-auth-and-limits.test.mjs	auth-failure retry: bounded standard retries, then confirmed with a verification note	1	pass@68	pass@68	pass@68	Same named test passes
+tests/issue-4053-retryable-auth-and-limits.test.mjs	buildAuthFailureClaim makes a bare Codex 401 verifiable but keeps explicit wordings terminal	1	pass@141	pass@141	pass@141	Same named test passes
+tests/issue-4053-retryable-auth-and-limits.test.mjs	classifyRetryableError retries an edge/CDN block for every tool	1	pass@61	pass@61	pass@61	Same named test passes
+tests/issue-4053-retryable-auth-and-limits.test.mjs	explicit provider wordings stay terminal and keep the hive stop marker	1	pass@45	pass@45	pass@45	Same named test passes
+tests/issue-4053-retryable-auth-and-limits.test.mjs	explicit wordings are never retried by the auth-failure policy	1	pass@110	pass@110	pass@110	Same named test passes
+tests/issue-4053-retryable-auth-and-limits.test.mjs	fetchProviderStatus never throws and caches the lookup	1	pass@188	pass@188	pass@188	Same named test passes
+tests/issue-4053-retryable-auth-and-limits.test.mjs	isEdgeBlockedResponse recognizes CDN challenge pages but not agent prose about HTML	1	pass@54	pass@54	pass@54	Same named test passes
+tests/issue-4053-retryable-auth-and-limits.test.mjs	provider progress on the shared budget starts a fresh auth re-check window	1	pass@99	pass@99	pass@99	Same named test passes
+tests/issue-4053-retryable-auth-and-limits.test.mjs	retryOrConfirm preserves the session and waits before the retry	1	pass@119	pass@119	pass@119	Same named test passes
+tests/issue-4053-retryable-auth-and-limits.test.mjs	subscription heading no longer shows a bare "(active)" status	1	pass@249	pass@249	pass@249	Same named test passes
+tests/issue-4053-retryable-auth-and-limits.test.mjs	the confirmed report says how the error was re-checked, and Telegram shows it	1	pass@148	pass@148	pass@148	Same named test passes
+tests/issue-4053-retryable-auth-and-limits.test.mjs	the reported Cloudflare 403 is an unconfirmed (verifiable) access error, not a confirmed block	1	pass@35	pass@35	pass@35	Same named test passes
+tests/issue-4053-retryable-auth-and-limits.test.mjs	unrelated status-page incidents do not extend auth retries	1	pass@178	pass@178	pass@178	Same named test passes
+tests/issue-4087-single-session-failure-comment.test.mjs	a failed session with --attach-logs gives exactly one pull request comment	1	pass@66	fail@66	pass@66	Verify posted comment content and identity
+tests/issue-4087-single-session-failure-comment.test.mjs	a failed upload still leaves a single comment: its "Solution Draft Failed" heading carries the error	1	pass@86	fail@86	pass@86	Verify posted comment content and identity
+tests/issue-4087-single-session-failure-comment.test.mjs	a log without a session error, or a usage-limit log, is not a failure comment	1	pass@128	fail@128	pass@128	Verify posted comment content and identity
+tests/issue-4087-single-session-failure-comment.test.mjs	both auto-restart session-failure stops pass whether the failure comment reached the pull request	1	pass@149	pass@149	pass@149	Same named test passes
+tests/issue-4087-single-session-failure-comment.test.mjs	nothing reached the pull request: the outcome says so, so the stop comment is still posted	1	pass@112	pass@112	pass@112	Same named test passes
+tests/issue-4087-single-session-failure-comment.test.mjs	only session-failure stops are suppressed by a failure comment	1	pass@140	pass@140	pass@140	Same named test passes
+tests/issue-4091-stop-and-progress.test.mjs	(c) "⏳ Executing..." only for the AI phase; the log upload has its own status	1	pass@49	pass@49	pass@49	Same named test passes
+tests/issue-4091-stop-and-progress.test.mjs	(c) before any marker the reply is left alone; after an AI restart it goes back to "⏳ Executing..." once	1	pass@74	fail@74	pass@74	Require explicit execution progress after restart
+tests/issue-4091-stop-and-progress.test.mjs	(c) createWatchProgress marks every check, then what it found	1	pass@96	pass@96	pass@97	Same named test passes
+tests/issue-4091-stop-and-progress.test.mjs	(c) solve prints the executing marker when the AI starts and the uploading-log marker for every upload	1	pass@89	pass@89	pass@90	Same named test passes
+tests/issue-4091-stop-and-progress.test.mjs	(c) the reply is refreshed at least every 10 minutes while the watch phase does not change	1	pass@55	pass@55	pass@55	Same named test passes
+tests/issue-4091-stop-and-progress.test.mjs	(c) watch status is one line with elapsed minutes and seconds for every locale	1	pass@41	pass@41	pass@41	Same named test passes
+tests/issue-4091-stop-and-progress.test.mjs	(e) a readiness decision or stop only emits the terminal marker	1	pass@126	pass@126	pass@127	Same named test passes
+tests/issue-4091-stop-and-progress.test.mjs	(e) the log comment footer does not end the working session while monitoring continues	1	pass@108	pass@108	pass@109	Same named test passes
+tests/issue-4091-stop-and-progress.test.mjs	(f) after /stop the watch loop parks before its next GitHub call	1	pass@143	pass@143	pass@144	Same named test passes
+tests/issue-4091-stop-and-progress.test.mjs	(f) describeSolveProgressForDiagnostics and the remembered last marker	1	pass@230	pass@230	pass@231	Same named test passes
+tests/issue-4091-stop-and-progress.test.mjs	(f) the interrupt handler names the last phase and uploads the log tail	1	pass@191	pass@191	pass@192	Same named test passes
+tests/issue-4091-stop-and-progress.test.mjs	(f) the interrupted log upload holds only what was not uploaded yet, capped	1	pass@165	pass@165	pass@166	Same named test passes
+tests/issue-4091-stop-and-progress.test.mjs	(f) the kill notice after /stop says "stopped by operator" with the last phase and blocker	1	pass@215	pass@215	pass@216	Same named test passes
+tests/issue-4091-stop-and-progress.test.mjs	(g) a timestamped marker line is still a marker	1	pass@249	pass@249	pass@250	Same named test passes
+tests/issue-4091-stop-and-progress.test.mjs	(g) the watch loop runs with timestamps on, restores them and always finishes	1	pass@254	pass@254	pass@255	Same named test passes
+tests/issue-4091-stop-and-progress.test.mjs	(g) withConsoleTimestamp prefixes every non-empty line with an ISO-8601 UTC time	1	pass@243	pass@243	pass@244	Same named test passes
+tests/issue-4091-stop-and-progress.test.mjs	nested solve verification survives rollover, failed delivery and a stale upload	1	absent	absent	pass@294	Candidate addition
+tests/issue-4103-docker-launch.test.mjs	a Docker bot with no daemon reports the cause and keeps the failed launch visible	1	pass@16	fail@16	pass@16	Report the exit code for successful launcher discovery
+tests/issue-4103-docker-launch.test.mjs	daemon preflight distinguishes a missing CLI, socket permission errors and a custom context	1	pass@65	pass@65	pass@65	Same named test passes
+tests/issue-4258-merge-blockers.test.mjs	a Codacy action on the evaluated head is actionable, never a workflow approval	1	absent	absent	pass@102	Candidate addition
+tests/issue-4258-merge-blockers.test.mjs	a GitHub runner capacity message blocks the AI restart even when the check concluded failure	1	absent	absent	pass@124	Candidate addition
+tests/issue-4258-merge-blockers.test.mjs	a green external check cannot override the conclusion of a PR workflow	1	absent	absent	pass@151	Candidate addition
+tests/issue-4258-merge-blockers.test.mjs	a pull_request run with status action_required → ci_approval_required, without probing Actions	1	pass@67	pass@67	pass@67	Same named test passes
+tests/issue-4258-merge-blockers.test.mjs	capacity detection follows the provider and revision, independent of the runner label	1	absent	absent	pass@133	Candidate addition
+tests/issue-4258-merge-blockers.test.mjs	codacy-partial cannot approve, merge or launch a repair	1	absent	absent	pass@115	Candidate addition
+tests/issue-4258-merge-blockers.test.mjs	codacy-stale cannot approve, merge or launch a repair	1	absent	absent	pass@115	Candidate addition
+tests/issue-4258-merge-blockers.test.mjs	incomplete trigger reads cannot exhaust the no-runs grace period, even with green external checks	1	absent	absent	pass@143	Candidate addition
+tests/issue-4258-merge-blockers.test.mjs	mango PR #520: no checks + queued workflow_dispatch runs + Actions disabled → actions_disabled, not ci_pending	1	pass@45	pass@45	pass@45	Same named test passes
+tests/issue-4258-merge-blockers.test.mjs	waitForCI on mango PR #520 with Actions disabled stops after one poll with actions_disabled	1	pass@80	pass@80	pass@80	Same named test passes
+tests/issue-4258-merge-blockers.test.mjs	waitForCI: a pull_request run waiting for approval (no check run yet) stops with approval_required	1	pass@89	pass@89	pass@89	Same named test passes
+tests/issue-4258-merge-blockers.test.mjs	waitForCI: with Actions enabled and only out-of-band runs queued, it keeps waiting (bounded by its timeout)	1	pass@96	pass@96	pass@96	Same named test passes
+tests/issue-4271-cli-and-recovery.test.mjs	hive-manager backup selection accepts all tool providers	1	pass@54	pass@54	pass@54	Same named test passes
+tests/issue-4271-cli-and-recovery.test.mjs	hive-manager tasks <action> --help and deploy --dry-run cover all actions and tool mounts	1	pass@37	pass@37	pass@37	Same named test passes
+tests/issue-4271-cli-and-recovery.test.mjs	launch-failed session events surface in readLaunchFailedEvents, task reports, and SolveQueue hydration	1	pass@103	pass@103	pass@103	Same named test passes
+tests/issue-4271-cli-and-recovery.test.mjs	mergeArgsWithOverrides deduplicates repeated override flags cleanly	1	pass@98	pass@98	pass@98	Same named test passes
+tests/issue-4271-cli-and-recovery.test.mjs	resolveCleanupLogPaths places cleanup logs in ~/.hive-mind/logs (never scriptDir)	1	pass@27	pass@27	pass@27	Same named test passes
+tests/issue-4271-cli-and-recovery.test.mjs	runHiveModels avoids repeating failed router discovery across subsequent tools	1	pass@70	pass@70	pass@70	Same named test passes
+tests/issue-4271-cli-and-recovery.test.mjs	solveFailureSignature recognizes subscription/access unavailable errors	1	pass@65	pass@65	pass@65	Same named test passes
+tests/issue-4277-telegram-limits.test.mjs	/limits drops quota and retry notices if credentials expire between collection and rendering	1	pass@92	fail@92	pass@92	Queue and provider diagnostics moved to detailed limits
+tests/issue-4277-telegram-limits.test.mjs	/limits separates credential read problems from provider rejection, without caching a failed read	1	absent	absent	pass@233	Candidate addition
+tests/issue-4277-telegram-limits.test.mjs	/limits shows inaccessible providers without stale metadata, but retains pending, running and paused queues	1	pass@23	fail@23	pass@23	Queue and provider diagnostics moved to detailed limits
+tests/issue-4277-telegram-limits.test.mjs	/limits shows tracked work for tools whose queues have not been opened	1	pass@42	fail@42	pass@42	Queue and provider diagnostics moved to detailed limits
+tests/issue-4277-telegram-limits.test.mjs	/limits uses provider windows to keep idle queues eligible	1	pass@59	pass@59	pass@59	Same named test passes
+tests/issue-4277-telegram-limits.test.mjs	/limits uses the available Codex meter when the account has no primary quota windows	1	pass@78	pass@78	pass@78	Same named test passes
+tests/issue-4277-telegram-limits.test.mjs	Antigravity failures require recent account evidence and sign-out discards it immediately	1	pass@105	fail@105	pass@105	Queue and provider diagnostics moved to detailed limits
+tests/issue-4277-telegram-limits.test.mjs	Antigravity network disruption keeps recently confirmed authentication until explicit logout	1	absent	absent	pass@267	Candidate addition
+tests/issue-4277-telegram-limits.test.mjs	Router uses the same quota eligibility for both normal and temporary responses	1	pass@206	pass@206	pass@206	Same named test passes
+tests/issue-4277-telegram-limits.test.mjs	a configured Router client can only report temporary errors after upstream quota was verified	1	pass@191	pass@191	pass@191	Same named test passes
+tests/issue-4277-telegram-limits.test.mjs	cached quota stops qualifying when its unchanged access token expires	1	pass@174	pass@174	pass@174	Same named test passes
+tests/issue-4277-telegram-limits.test.mjs	fresh Router recovery bypasses a prior display read and a late response cannot replace its denial	1	absent	absent	pass@249	Candidate addition
+tests/issue-4277-telegram-limits.test.mjs	live OAuth limits alone can report endpoint errors during a failure	1	pass@127	pass@127	pass@127	Same named test passes
+tests/issue-4292-terminal-sanitization.test.mjs	terminal and persistent logs withhold refusals through beforeExit	1	pass@55	pass@55	pass@55	Same named test passes
+tests/issue-4292-terminal-sanitization.test.mjs	terminal and persistent logs withhold refusals through exit	1	pass@55	pass@55	pass@55	Same named test passes
+tests/issue-4292-terminal-sanitization.test.mjs	terminal record recovery consumes a refused span and retains a split following record	1	pass@23	pass@23	pass@23	Same named test passes
+tests/issue-4292-terminal-sanitization.test.mjs	terminal recovery uses a value-free placeholder for ERR_RESIDUAL	1	pass@36	pass@36	pass@36	Same named test passes
+tests/issue-4292-terminal-sanitization.test.mjs	terminal recovery uses a value-free placeholder for ERR_SANITIZATION	1	pass@36	pass@36	pass@36	Same named test passes
+tests/issue-4292-terminal-sanitization.test.mjs	terminal recovery uses a value-free placeholder for untrusted-code	1	pass@36	pass@36	pass@36	Same named test passes
+tests/issue-4292-terminal-sanitization.test.mjs	upstream fix preserves the quoted, percent-bearing Codex NDJSON and Rust bindings	1	pass@15	pass@15	pass@15	Same named test passes
+tests/issue-4317-auto-merge-eof.test.mjs	Go EOF is transient, ordinary API denials are terminal and git retains its transport category	1	pass@18	pass@18	pass@18	Same named test passes
+tests/issue-4317-auto-merge-eof.test.mjs	PR #154: retry verification and permissions, report a lost notice and attach one terminal log	1	pass@51	fail@51	pass@51	Verify comment receipt and reconcile uncertain POST
+tests/issue-4317-auto-merge-eof.test.mjs	comment, review, checks and GraphQL reads recover from EOF without replaying mutations	1	pass@28	pass@28	pass@28	Same named test passes
+tests/issue-4356-codex-failure.test.mjs	batch incidents and failed Codex notifications show recovery instructions without the private path	1	pass@38	pass@38	pass@38	Same named test passes
+tests/issue-4356-codex-failure.test.mjs	failed resume reaches the incident signature and a safe, actionable solver error	1	pass@19	pass@19	pass@19	Same named test passes
+tests/issue-4356-codex-failure.test.mjs	projection warnings, quoted tool output and unrelated failures are not fatal history errors	1	pass@30	pass@30	pass@30	Same named test passes
+tests/issue-4356-codex-sqlite.test.mjs	a conflicting unique constraint cannot silently replace a different host row	1	pass@667	pass@667	pass@674	Same named test passes
+tests/issue-4356-codex-sqlite.test.mjs	a failed Docker launch settles its fork only after the container is stopped	1	pass@354	fail@354	pass@354	Require removal and no remaining writer before retirement
+tests/issue-4356-codex-sqlite.test.mjs	a failed late merge retains the fork when its retained container is removed	1	pass@334	fail@334	pass@334	Require removal and no remaining writer before retirement
+tests/issue-4356-codex-sqlite.test.mjs	a snapshot recovery keeps its SQLite mount until the last writer has merged and stopped	1	pass@109	fail@109	pass@109	Require removal and no remaining writer before retirement
+tests/issue-4356-codex-sqlite.test.mjs	a stale terminal report cannot merge a live writer and failed removal defers cleanup	1	pass@487	fail@487	pass@494	Require removal and no remaining writer before retirement
+tests/issue-4356-codex-sqlite.test.mjs	a trigger-maintained field does not hide unrelated edits in the same row	1	pass@648	pass@648	pass@655	Same named test passes
+tests/issue-4356-codex-sqlite.test.mjs	an OOM warning reaches the original card before an unrelated successful merge releases history	1	absent	absent	pass@735	Candidate addition
+tests/issue-4356-codex-sqlite.test.mjs	append tables allocate host IDs when concurrent writers collide	1	pass@197	pass@197	pass@197	Same named test passes
+tests/issue-4356-codex-sqlite.test.mjs	arbitrary projection tables merge extra columns and ordered rows without sharing page slots	1	pass@387	pass@387	pass@389	Same named test passes
+tests/issue-4356-codex-sqlite.test.mjs	checkpoint metadata does not replace concurrent pages at the same offset	1	pass@629	pass@629	pass@636	Same named test passes
+tests/issue-4356-codex-sqlite.test.mjs	colliding queue and model IDs survive independently and stale fields do not mask unrelated edits	1	pass@276	pass@276	pass@276	Same named test passes
+tests/issue-4356-codex-sqlite.test.mjs	deferred failed launches survive restart and wait for every snapshot writer	1	pass@467	pass@467	pass@474	Same named test passes
+tests/issue-4356-codex-sqlite.test.mjs	direct and routed Docker mounts see independent WAL snapshots and merge before resume	1	pass@73	pass@73	pass@73	Same named test passes
+tests/issue-4356-codex-sqlite.test.mjs	discover renamed projection keys and preserve member-only updates independently of unrelated tables	1	pass@595	pass@595	pass@602	Same named test passes
+tests/issue-4356-codex-sqlite.test.mjs	exit card precedes history merge and survives replay without duplicate delivery or lost rows	1	absent	absent	pass@695	Candidate addition
+tests/issue-4356-codex-sqlite.test.mjs	failed merge keeps both the host and the fork for repair	1	pass@236	pass@236	pass@236	Same named test passes
+tests/issue-4356-codex-sqlite.test.mjs	launch-unobserved completion defers fork settlement until its container is removed	1	pass@436	fail@436	pass@438	Require removal and no remaining writer before retirement
+tests/issue-4356-codex-sqlite.test.mjs	local scopes merge on disposal, shared mode remains explicit and failed launches release only their fork	1	pass@451	pass@451	pass@458	Same named test passes
+tests/issue-4356-codex-sqlite.test.mjs	never cascade a fork deletion through a concurrent host child	1	pass@582	pass@582	pass@589	Same named test passes
+tests/issue-4356-codex-sqlite.test.mjs	never publish an incomplete first database to the host	1	pass@250	pass@250	pass@250	Same named test passes
+tests/issue-4356-codex-sqlite.test.mjs	nullable child rows, non-autoincrement trigger counters and quoted names survive concurrent inserts	1	pass@543	pass@543	pass@550	Same named test passes
+tests/issue-4356-codex-sqlite.test.mjs	quarantine the reported header with every sidecar once and leave other files alone	1	pass@40	pass@40	pass@40	Same named test passes
+tests/issue-4356-codex-sqlite.test.mjs	refuse incompatible constraints and trigger programs even when columns match	1	pass@564	pass@564	pass@571	Same named test passes
+tests/issue-4356-codex-sqlite.test.mjs	reject links and invalid configuration, distinguish damaged pages from a healthy header	1	pass@57	pass@57	pass@57	Same named test passes
+tests/issue-4356-codex-sqlite.test.mjs	remap colliding local IDs across generations and resume without losing nullable relationships	1	pass@502	pass@502	pass@509	Same named test passes
+tests/issue-4356-codex-sqlite.test.mjs	removing a retained container settles later fork writes and deletes the fork	1	pass@303	fail@303	pass@303	Require removal and no remaining writer before retirement
+tests/issue-4356-codex-sqlite.test.mjs	restore only verified snapshots and preserve the previous history	1	pass@259	pass@259	pass@259	Same named test passes
+tests/issue-4356-codex-sqlite.test.mjs	retain an orphaned journal for a newly created database	1	pass@680	pass@680	pass@687	Same named test passes
+tests/issue-4356-codex-sqlite.test.mjs	schema-driven merge handles arbitrary table names, columns, natural keys and local ID graphs	1	pass@172	pass@172	pass@172	Same named test passes
+tests/issue-4356-codex-sqlite.test.mjs	trigger-maintained counters and their source table merge without duplication	1	pass@215	pass@215	pass@215	Same named test passes
+tests/issue-4356-codex-sqlite.test.mjs	two first runs merge complete paginated projections and retain both sets of local numeric IDs	1	pass@138	pass@138	pass@138	Same named test passes
+tests/issue-4356-codex-sqlite.test.mjs	unchanged launch can retire without replaying or opening a transaction on a newer host	1	pass@618	pass@618	pass@625	Same named test passes
+tests/issue-4356-codex-sqlite.test.mjs	unsupported launchers get actionable history guidance before opening storage	1	absent	absent	pass@729	Candidate addition
+tests/issue-4420-closed-issue-auto-merge.test.mjs	both source issues closed as completed before solve, with no need to reopen either one	1	pass@29	fail@29	pass@29	Verify repository, branch, PR, issue and current check identities
+tests/issue-4420-closed-issue-auto-merge.test.mjs	each GitHub reason can be switched independently through solve arguments	1	pass@68	fail@68	pass@68	Verify repository, branch, PR, issue and current check identities
+tests/issue-4420-closed-issue-auto-merge.test.mjs	only a ready PR held solely for closure finishes successfully without claiming a merge	1	pass@47	pass@47	pass@47	Same named test passes
+tests/issue-4420-closed-issue-auto-merge.test.mjs	other blockers, unconfirmed notices and inconclusive verification remain failures	1	pass@59	pass@59	pass@59	Same named test passes
+tests/issue-4420-closed-issue-auto-merge.test.mjs	solve rechecks closure after CI, posts actionable holds, and merges only when allowed	1	pass@94	fail@94	pass@94	Verify repository, branch, PR, issue and current check identities
+tests/issue-4439-codex-recovery.test.mjs	a task restart reattaches to a shared days-long wait and successful login overrides the deadline	1	pass@117	pass@117	pass@117	Same named test passes
+tests/issue-4439-codex-recovery.test.mjs	a task verifies quota recovery without the operator link or an auth-file change	1	pass@177	pass@177	pass@177	Same named test passes
+tests/issue-4439-codex-recovery.test.mjs	blocked, failed or changed-during-verification auth never consumes a claim, reset verifies without a file event	1	pass@82	pass@82	pass@82	Same named test passes
+tests/issue-4439-codex-recovery.test.mjs	daemon probes surface unsafe logs once, continue to the legacy file, and recognize split warnings	1	absent	absent	pass@200	Candidate addition
+tests/issue-4439-codex-recovery.test.mjs	host daemon diagnostics after login trigger one independent check with no log contents	1	pass@160	pass@160	pass@160	Same named test passes
+tests/issue-4439-codex-recovery.test.mjs	logout revokes the bind-mounted file before another preflight, then operator login reaches the running task	1	pass@32	pass@32	pass@32	Same named test passes
+tests/issue-4439-codex-recovery.test.mjs	one verified event wakes multiple persistent waiters in order once across restarts	1	pass@51	pass@51	pass@51	Same named test passes
+tests/issue-4439-codex-recovery.test.mjs	quota verification cannot drop an exhausted or malformed window alongside a usable one	1	absent	absent	pass@221	Candidate addition
+tests/issue-4439-codex-recovery.test.mjs	stale app-server diagnosis distinguishes fresh storage, strips provider diagnostics and never retries revoked OAuth	1	pass@141	pass@141	pass@141	Same named test passes
+tests/issue-4439-task-control.test.mjs	Codex evidence counts actual turns and command runs and attributes a Docker stop	1	absent	absent	pass@195	Candidate addition
+tests/issue-4439-task-control.test.mjs	TERM cancels a closed Docker gate before handoff	1	pass@117	pass@117	pass@126	Same named test passes
+tests/issue-4439-task-control.test.mjs	a second force stop survives acknowledgement of a slower graceful stop	1	absent	absent	pass@238	Candidate addition
+tests/issue-4439-task-control.test.mjs	live and failed stop intent do not classify a task as operator-stopped	1	pass@15	pass@15	pass@15	Same named test passes
+tests/issue-4439-task-control.test.mjs	manager status, stop and report find all matching URLs and pending launches	1	pass@26	fail@26	pass@26	Recheck exact session before stop and report the outcome
+tests/issue-4439-task-control.test.mjs	manager uses Docker receipts directly for a known execution without calling the history writer	1	absent	absent	pass@340	Candidate addition
+tests/issue-4439-task-control.test.mjs	one-at-a-time Codex admission holds both repository commands behind live work	1	pass@99	pass@99	pass@108	Same named test passes
+tests/issue-4439-task-control.test.mjs	queued fix and task retain their binary and publish launch before dispatch	1	pass@75	pass@75	pass@84	Same named test passes
+tests/issue-4439-task-control.test.mjs	shutdown cancels concurrent retry and polling delays without starting another attempt	1	pass@129	pass@129	pass@138	Same named test passes
+tests/issue-4439-task-control.test.mjs	task controls refuse ambiguous inventories before sending any stop	1	absent	absent	pass@285	Candidate addition
+tests/issue-4439-task-control.test.mjs	task controls require receipts for the selected execution and distinguish cancellation from delivery	1	absent	absent	pass@313	Candidate addition
+tests/issue-4439-task-control.test.mjs	the fast monitor delivers a manager stop at registration and detects exit without the slow monitor	1	pass@143	pass@143	pass@152	Same named test passes
+tests/issue-4439-telegram-links.test.mjs	PR-origin links require positive evidence and never guess from a branch	1	pass@18	fail@18	pass@18	Verify issue relationships before publishing links
+tests/issue-4439-telegram-links.test.mjs	launch, running update, persisted context and completion group both links above options once	1	pass@34	pass@34	pass@34	Same named test passes
+tests/issue-4439-telegram-links.test.mjs	multiple references do not establish the primary combined issue	1	absent	absent	pass@109	Candidate addition
+tests/issue-4439-telegram-links.test.mjs	queue shows the linked issue while waiting, running and after completion	1	pass@66	pass@66	pass@66	Same named test passes
+tests/issue-4439-telegram-links.test.mjs	task list and status show both URLs to the requester	1	pass@88	pass@88	pass@88	Same named test passes
+tests/network-clone-4335.test.mjs	a rejected transfer is retried and a subsequent permission failure stops the loop	1	pass@57	pass@57	pass@57	Same named test passes
+tests/network-clone-4335.test.mjs	a verified checkout preserves the initial transfer diagnosis after a GitHub API connection failure	1	absent	absent	pass@117	Candidate addition
+tests/network-clone-4335.test.mjs	clone uses shared network vocabulary without overriding permanent diagnoses	1	pass@12	pass@12	pass@12	Same named test passes
+tests/network-clone-4335.test.mjs	exhausted clone keeps git transfer details even when only the last API error survives	1	pass@31	pass@31	pass@31	Same named test passes
+tests/network-clone-4335.test.mjs	fresh clones retry resolved and thrown failures only in an empty destination	1	pass@97	pass@97	pass@97	Same named test passes
+tests/network-clone-4335.test.mjs	shared readers recover from EOF without replaying uncertain writes	1	pass@75	pass@75	pass@75	Same named test passes
+tests/network-retry-4373.test.mjs	Telegram retries getUpdates with the Telegraf abort-controller shim (#4392)	1	pass@116	pass@116	pass@116	Same named test passes
+tests/network-retry-4373.test.mjs	Telegram retries safe reads through admission and avoids duplicate messages	1	pass@175	fail@175	pass@175	Retry reads separately from ambiguous message sends
+tests/network-retry-4373.test.mjs	Telegram stops polling when the shim aborts during backoff	1	pass@139	pass@139	pass@139	Same named test passes
+tests/network-retry-4373.test.mjs	a Docker registry failure can recover within the pull deadline	1	pass@191	pass@191	pass@192	Same named test passes
+tests/network-retry-4373.test.mjs	network retries accept shim signals and preserve native abort reasons	1	pass@160	pass@160	pass@160	Same named test passes
+tests/network-retry-4373.test.mjs	preserve the final response, cancellation and permanent failures without replaying ambiguous writes	1	pass@53	pass@53	pass@53	Same named test passes
+tests/network-retry-4373.test.mjs	retry transport and body failures, release discarded responses, and respect Retry-After	1	pass@32	pass@32	pass@32	Same named test passes
+tests/network-retry-4373.test.mjs	standalone bootstrap retries TLS resets, shares one load, then switches mirrors	1	pass@13	pass@13	pass@13	Same named test passes
+tests/network-window-4419.test.mjs	CLI connection probes retry both command failure shapes and recheck admission on each attempt	1	pass@76	pass@76	pass@76	Same named test passes
+tests/network-window-4419.test.mjs	Git runner, Telegram reads and package downloads outlast short attempt limits	1	pass@44	pass@44	pass@44	Same named test passes
+tests/network-window-4419.test.mjs	HTTP errors reported by CLIs retain their short response retry policy	1	pass@149	pass@149	pass@149	Same named test passes
+tests/network-window-4419.test.mjs	Telegram startup does not restart an exhausted network retry window	1	pass@125	pass@125	pass@125	Same named test passes
+tests/network-window-4419.test.mjs	a caller deadline during HTTP backoff preserves the transport cause	1	pass@139	pass@139	pass@139	Same named test passes
+tests/network-window-4419.test.mjs	a service retry cannot start after its budget expires in backoff	1	absent	absent	pass@189	Candidate addition
+tests/network-window-4419.test.mjs	cancelled Git backoff never starts a second request	1	pass@62	pass@62	pass@62	Same named test passes
+tests/network-window-4419.test.mjs	charge early sleeps after slow transfers and never reopen a spent window	1	absent	absent	pass@175	Candidate addition
+tests/network-window-4419.test.mjs	invalid retry budgets and clocks do not permit repeated network effects	1	absent	absent	pass@160	Candidate addition
+tests/network-window-4419.test.mjs	npm preinstall checks the pinned identity on success, collision and repair	1	absent	absent	pass@227	Candidate addition
+tests/network-window-4419.test.mjs	npm retries require a safe command and a transient cause	1	absent	absent	pass@213	Candidate addition
+tests/network-window-4419.test.mjs	npm setup scripts wait for transport recovery and respect explicit limits	1	pass@104	pass@104	pass@104	Same named test passes
+tests/network-window-4419.test.mjs	the network window is configurable in Docker tasks and respects shorter deadlines	1	pass@14	pass@14	pass@14	Same named test passes
+tests/oom-recovery-4347.test.mjs	a bounded log cannot turn a partial command into a heap abort or a quoted stop into an operator request	1	absent	absent	pass@138	Candidate addition
+tests/oom-recovery-4347.test.mjs	a late log upload cannot supersede the failure of attempt 1	1	pass@154	fail@154	pass@163	Bind late log upload to the corresponding attempt and source log
+tests/oom-recovery-4347.test.mjs	a launcher quoting a prefixed Codex event cannot turn a kill into a V8 failure	1	absent	absent	pass@233	Candidate addition
+tests/oom-recovery-4347.test.mjs	a missing Docker name only confirms a stale execution after checking the whole container family	1	pass@119	pass@119	pass@119	Same named test passes
+tests/oom-recovery-4347.test.mjs	a stale after_clone reading cannot contradict the later cgroup watcher	1	absent	absent	pass@243	Candidate addition
+tests/oom-recovery-4347.test.mjs	an older allocation cannot remove a replacement at the same task path	1	absent	absent	pass@252	Candidate addition
+tests/oom-recovery-4347.test.mjs	docker-start keeps the original checkout and probes its real container across monitor ticks	1	pass@54	pass@54	pass@54	Same named test passes
+tests/oom-recovery-4347.test.mjs	historical tool output is neither a stop request nor a V8 abort	1	pass@138	pass@138	pass@147	Same named test passes
+tests/oom-recovery-4347.test.mjs	interrupted private Codex scope is isolated and an unsafe alias is refused	1	pass@27	pass@27	pass@27	Same named test passes
+tests/oom-recovery-4347.test.mjs	manager preserves prior OOM evidence even after failure or stop of a retry	1	pass@180	pass@180	pass@191	Same named test passes
+tests/oom-recovery-4347.test.mjs	nested commands in tool results are not executions	1	absent	absent	pass@228	Candidate addition
+tests/oom-recovery-4347.test.mjs	only unfinished interrupt uploads warrant a SIGKILL warning	1	absent	absent	pass@219	Candidate addition
+tests/oom-recovery-4347.test.mjs	same PR cannot be claimed twice, even via different casing	1	pass@42	pass@42	pass@42	Same named test passes
+tests/oom-recovery-4421.test.mjs	a Git writer that dies mid-index update leaves a recoverable lock	1	pass@175	pass@175	pass@175	Same named test passes
+tests/oom-recovery-4421.test.mjs	a refused in-process recovery leaves the busy checkout untouched even with auto-cleanup	1	pass@75	pass@75	pass@75	Same named test passes
+tests/oom-recovery-4421.test.mjs	a refused launch records the prior kill and a distinct failure with no invented process exit	1	pass@199	pass@199	pass@199	Same named test passes
+tests/oom-recovery-4421.test.mjs	a stop during launch preparation closes the pending attempt without a process exit	1	pass@227	pass@227	pass@227	Same named test passes
+tests/oom-recovery-4421.test.mjs	finalization skips workspace cleanup after a blocked recovery preflight	1	pass@67	pass@67	pass@67	Same named test passes
+tests/oom-recovery-4421.test.mjs	in-process SIGKILL recovery stops after five attempts, keeping one restart and one log per handoff	1	pass@136	pass@136	pass@136	Same named test passes
+tests/oom-recovery-4421.test.mjs	only a successful log publication from this attempt suppresses the warning log	1	pass@114	pass@114	pass@114	Same named test passes
+tests/oom-recovery-4421.test.mjs	recovery respects a live index writer, foreign lock types and a linked worktree index	1	pass@24	pass@24	pass@24	Same named test passes
+tests/oom-recovery-4421.test.mjs	restricted procfs requires exclusive kernel access before moving a lock	1	pass@47	pass@47	pass@47	Same named test passes
+tests/oom-recovery-4421.test.mjs	the incident signatures distinguish a main OOM, a generic SIGKILL and the fourth checkout failure	1	pass@107	pass@107	pass@107	Same named test passes
+tests/opencode-usage-limit-error-record-3570.test.mjs	a non-limit error record stays a plain failure	1	pass@68	pass@68	pass@68	Same named test passes
+tests/opencode-usage-limit-error-record-3570.test.mjs	a usage limit in an error record followed by another chunk is a usage limit	1	pass@58	pass@58	pass@58	Same named test passes
+tests/post-merge-issue-closing-3355.test.mjs	a default-branch merge GitHub left half-closed: the fallback waits 5 minutes with backoff, then closes the rest with a comment	1	pass@31	pass@31	pass@31	Same named test passes
+tests/post-merge-issue-closing-3355.test.mjs	a non-default-branch merge closes at once, and the comment names the branches	1	pass@68	pass@68	pass@68	Same named test passes
+tests/post-merge-issue-closing-3355.test.mjs	agent#326: "does not close #322" is kept open even though GitHub links it	1	pass@103	pass@103	pass@103	Same named test passes
+tests/post-merge-issue-closing-3355.test.mjs	an issue GitHub closes during the wait is left alone	1	pass@51	pass@51	pass@51	Same named test passes
+tests/post-merge-issue-closing-3355.test.mjs	failures are reported, never thrown: an unmerged pull request, an unreadable issue, a refused close	1	pass@114	pass@114	pass@114	Same named test passes
+tests/post-merge-issue-closing-3355.test.mjs	the report goes into the auto-merge comment, and the foreign-issue comment names the commit	1	pass@133	pass@133	pass@133	Same named test passes
+tests/post-merge-issue-closing-3355.test.mjs	with the switch off (option or HIVE_MIND_AUTO_CLOSE_LINKED_ISSUES=false) nothing is closed, only reported	1	pass@79	pass@79	pass@79	Same named test passes
+tests/pr-draft-on-session-start-2123.test.mjs	tests/pr-draft-on-session-start-2123.test.mjs	1	pass@1	pass@1	pass@1	Same named test passes
+tests/pr-issue-link-before-merge-2395.test.mjs	tests/pr-issue-link-before-merge-2395.test.mjs	1	pass@1	pass@1	pass@1	Same named test passes
+tests/pr-ready-on-session-end-2182.test.mjs	tests/pr-ready-on-session-end-2182.test.mjs	1	pass@1	pass@1	pass@1	Same named test passes
+tests/pricing-tier-2771.test.mjs	Claude env: --speed fast and long context are honoured	1	pass@91	pass@91	pass@91	Same named test passes
+tests/pricing-tier-2771.test.mjs	Claude env: Haiku 5.5 compacts below its 100K price cliff	1	pass@98	pass@98	pass@98	Same named test passes
+tests/pricing-tier-2771.test.mjs	Claude env: fast mode off and 1M context off by default	1	pass@84	pass@84	pass@84	Same named test passes
+tests/pricing-tier-2771.test.mjs	Claude model names stay plain by default and gain [1m] only where required	1	pass@109	pass@109	pass@109	Same named test passes
+tests/pricing-tier-2771.test.mjs	Codex: a big --sub-session-size opts into long context	1	pass@138	pass@138	pass@138	Same named test passes
+tests/pricing-tier-2771.test.mjs	Codex: standard service tier and 272K window by default	1	pass@126	pass@126	pass@126	Same named test passes
+tests/pricing-tier-2771.test.mjs	Gemini settings file receives the threshold and keeps other keys	1	pass@170	pass@170	pass@170	Same named test passes
+tests/pricing-tier-2771.test.mjs	Gemini/Qwen compaction thresholds stay below the price cliff	1	pass@161	pass@161	pass@161	Same named test passes
+tests/pricing-tier-2771.test.mjs	agent-commander forwards the pricing tier to Claude and Codex	1	pass@145	pass@145	pass@145	Same named test passes
+tests/pricing-tier-2771.test.mjs	aliases resolve to the latest and cheapest Claude models; older ones stay available	1	pass@117	pass@117	pass@117	Same named test passes
+tests/pricing-tier-2771.test.mjs	every documented --speed spelling parses on the solve command line (PR #2772 review)	1	pass@31	pass@31	pass@31	Same named test passes
+tests/pricing-tier-2771.test.mjs	long context only when explicitly requested or implied by a big sub-session	1	pass@64	pass@64	pass@64	Same named test passes
+tests/pricing-tier-2771.test.mjs	short-context tiers per tool and model	1	pass@55	pass@55	pass@55	Same named test passes
+tests/pricing-tier-2771.test.mjs	solve options default to auto long context and standard speed	1	pass@24	pass@24	pass@24	Same named test passes
+tests/pricing-tier-2771.test.mjs	speed aliases normalise and unknown speeds are rejected	1	pass@43	pass@43	pass@43	Same named test passes
+tests/pricing-tier-2771.test.mjs	sub-session sizes above the short tier are capped to 90% of it on short runs	1	pass@77	pass@77	pass@77	Same named test passes
+tests/queue-config.test.mjs	tests/queue-config.test.mjs	1	pass@1	pass@1	pass@1	Same named test passes
+tests/queue-direct-session-completion-3469.test.mjs	a directly started session completion explains why no queue item matched	1	pass@12	pass@12	pass@12	Same named test passes
+tests/queue-thresholds-4190.test.mjs	Claude Max stays Max with a zero-use five-hour window changes admission and /limits at 93%	1	pass@191	pass@191	pass@191	Same named test passes
+tests/queue-thresholds-4190.test.mjs	Claude Max tier from credentials changes admission and /limits at 93%	1	pass@191	pass@191	pass@191	Same named test passes
+tests/queue-thresholds-4190.test.mjs	Claude Pro from credentials changes admission and /limits at 90%	1	pass@191	pass@191	pass@191	Same named test passes
+tests/queue-thresholds-4190.test.mjs	Claude Ultra inferred from a weekly-only response changes admission and /limits at 97%	1	pass@191	pass@191	pass@191	Same named test passes
+tests/queue-thresholds-4190.test.mjs	Claude legacy Max 20x detected with a five-hour window changes admission and /limits at 97%	1	pass@191	pass@191	pass@191	Same named test passes
+tests/queue-thresholds-4190.test.mjs	Claude live Ultra overrides stored Max 5x changes admission and /limits at 97%	1	pass@191	pass@191	pass@191	Same named test passes
+tests/queue-thresholds-4190.test.mjs	Codex Pro 100 from access-token claims changes admission and /limits at 93%	1	pass@191	pass@191	pass@191	Same named test passes
+tests/queue-thresholds-4190.test.mjs	Codex Pro 200 from the ID token when the access token is opaque changes admission and /limits at 97%	1	pass@191	pass@191	pass@191	Same named test passes
+tests/queue-thresholds-4190.test.mjs	Codex Pro 500 from the live plan over stale claims changes admission and /limits at 99%	1	pass@191	pass@191	pass@191	Same named test passes
+tests/queue-thresholds-4190.test.mjs	Codex plan with an explicit monthly price changes admission and /limits at 95%	1	pass@191	pass@191	pass@191	Same named test passes
+tests/queue-thresholds-4190.test.mjs	Codex weekly-only usage without a plan cannot determine the tier changes admission and /limits at 97%	1	pass@191	pass@191	pass@191	Same named test passes
+tests/queue-thresholds-4190.test.mjs	claude five-hour window switches to one at a time at 61.8%	1	pass@154	pass@154	pass@154	Same named test passes
+tests/queue-thresholds-4190.test.mjs	codex five-hour window switches to one at a time at 61.8%	1	pass@154	pass@154	pass@154	Same named test passes
+tests/queue-thresholds-4190.test.mjs	host and GitHub admission use 3089/5000 before percentage rounding	1	pass@125	pass@125	pass@125	Same named test passes
+tests/queue-thresholds-4190.test.mjs	host and GitHub admission use 3090/5000 before percentage rounding	1	pass@125	pass@125	pass@125	Same named test passes
+tests/queue-thresholds-4190.test.mjs	links notation and environment overrides take precedence over the default policy	1	pass@54	pass@54	pass@54	Same named test passes
+tests/queue-thresholds-4190.test.mjs	short window and resource defaults are 61.8% and weekly fallbacks are 97%	1	pass@44	pass@44	pass@44	Same named test passes
+tests/queue-thresholds-4190.test.mjs	unverified Codex admission preserves the dated blocker until a usable weekly meter returns	1	absent	absent	pass@229	Candidate addition
+tests/queue-thresholds-4190.test.mjs	weekly reserve scales for other sizes and uses the fallback when size is unknown	1	pass@107	pass@107	pass@107	Same named test passes
+tests/queue-work-accounting-4021.test.mjs	STY joins detached work; Docker PIDs do not collide with host PIDs	1	pass@194	pass@194	pass@194	Same named test passes
+tests/queue-work-accounting-4021.test.mjs	active app-server-backed turns count from executions, regardless of daemon trees	1	pass@159	pass@159	pass@159	Same named test passes
+tests/queue-work-accounting-4021.test.mjs	bare prompt words are not mistaken for another tool's subcommands	1	pass@65	pass@65	pass@65	Same named test passes
+tests/queue-work-accounting-4021.test.mjs	claude real work blocks at 98% and permits parallel work at 50%	1	pass@145	pass@145	pass@145	Same named test passes
+tests/queue-work-accounting-4021.test.mjs	claude services-only at 50% permits admission and displays zero work	1	pass@134	pass@134	pass@134	Same named test passes
+tests/queue-work-accounting-4021.test.mjs	claude services-only at 98% permits admission and displays zero work	1	pass@134	pass@134	pass@134	Same named test passes
+tests/queue-work-accounting-4021.test.mjs	codex real work blocks at 98% and permits parallel work at 50%	1	pass@145	pass@145	pass@145	Same named test passes
+tests/queue-work-accounting-4021.test.mjs	codex services-only at 50% permits admission and displays zero work	1	pass@134	pass@134	pass@134	Same named test passes
+tests/queue-work-accounting-4021.test.mjs	codex services-only at 98% permits admission and displays zero work	1	pass@134	pass@134	pass@134	Same named test passes
+tests/queue-work-accounting-4021.test.mjs	concurrent admissions with services only reserve exactly one startup slot	1	pass@248	pass@248	pass@248	Same named test passes
+tests/queue-work-accounting-4021.test.mjs	detailed status preserves separate execution identities even when URLs match or are absent	1	pass@298	pass@298	pass@298	Same named test passes
+tests/queue-work-accounting-4021.test.mjs	distinct local and Docker jobs are added across tools for resource throttling	1	pass@202	pass@202	pass@202	Same named test passes
+tests/queue-work-accounting-4021.test.mjs	each supported tool excludes its service/administrative modes and counts foreground jobs	1	pass@54	pass@54	pass@54	Same named test passes
+tests/queue-work-accounting-4021.test.mjs	foreground wrapper/native trees count once, independent siblings count separately	1	pass@88	pass@88	pass@88	Same named test passes
+tests/queue-work-accounting-4021.test.mjs	installed Qwen entry wrappers and vendor-specific background runtimes are classified	1	pass@77	pass@77	pass@77	Same named test passes
+tests/queue-work-accounting-4021.test.mjs	managed services and Claude browser helpers are not work	1	pass@50	pass@50	pass@50	Same named test passes
+tests/queue-work-accounting-4021.test.mjs	native version paths and Node CLI entrypoints work without matching prompt mentions	1	pass@96	pass@96	pass@96	Same named test passes
+tests/queue-work-accounting-4021.test.mjs	one snapshot deduplicates tracked screen work, queue launch and native wrapper pairs	1	pass@173	pass@173	pass@173	Same named test passes
+tests/queue-work-accounting-4021.test.mjs	one-at-a-time admission remains atomic with startup pacing disabled; reservations release on failed launch	1	pass@257	pass@257	pass@257	Same named test passes
+tests/queue-work-accounting-4021.test.mjs	orphaned agy, probes and expired dispatch slots do not inflate /limits or /queue	1	pass@311	fail@311	pass@311	Use detailed limits for work counts
+tests/queue-work-accounting-4021.test.mjs	queue consumer and direct admission share the reservation with startup pacing disabled	1	pass@277	pass@277	pass@277	Same named test passes
+tests/queue-work-accounting-4021.test.mjs	registry liveness excludes stale records and exposes identities for live detached executions	1	pass@230	pass@230	pass@230	Same named test passes
+tests/queue-work-accounting-4021.test.mjs	the process reader classifies NUL-separated argv and tolerates vanished PIDs	1	pass@110	pass@110	pass@110	Same named test passes
+tests/queue-work-accounting-4021.test.mjs	zombies and exited processes are excluded; ancestry cycles are bounded	1	pass@104	pass@104	pass@104	Same named test passes
+tests/session-changes-3211.test.mjs	tests/session-changes-3211.test.mjs	1	pass@1	fail@1	pass@1	Supply paginated review and comment arrays
+tests/session-launch-observation-3209.test.mjs	tests/session-launch-observation-3209.test.mjs	1	pass@1	fail@1	pass@1	Require a verifiable original message edit
+tests/session-log-rename-2160.test.mjs	tests/session-log-rename-2160.test.mjs	1	pass@1	pass@1	pass@1	Same named test passes
+tests/session-no-changes-outcome-3215.test.mjs	/queue lists a no-changes run as done with ⚠️, not as Failed	1	pass@43	pass@43	pass@44	Same named test passes
+tests/session-no-changes-outcome-3215.test.mjs	docker on-failure policy distinguishes a solve without changes from proof of preservation	1	absent	absent	pass@29	Candidate addition
+tests/session-no-changes-outcome-3215.test.mjs	docker on-failure policy removes the container of a solve that finished without changes	1	pass@29	fail@29	absent	Exit 5 stays successful but alone cannot authorize removal. See candidate line 29
+tests/session-no-changes-outcome-3215.test.mjs	exit 5 is a no-changes outcome only for solve and only when not killed	1	pass@21	pass@21	pass@21	Same named test passes
+tests/session-own-pr-2891.test.mjs	/merge pairs a ready sub-issue with its own PR, not the older parent plan PR that also closes it	1	pass@70	fail@70	pass@70	Supply open ready issues and explicit PR ownership
+tests/session-own-pr-2891.test.mjs	a PR on a custom branch is used only when no own branch exists	1	pass@26	pass@26	pass@26	Same named test passes
+tests/session-own-pr-2891.test.mjs	a PR whose branch belongs to another issue is never chosen	1	pass@21	pass@21	pass@21	Same named test passes
+tests/session-own-pr-2891.test.mjs	linked PRs carry the head branch fetched by GraphQL	1	pass@36	pass@36	pass@36	Same named test passes
+tests/session-own-pr-2891.test.mjs	router#724: the parent plan PR listed first is not chosen	1	pass@16	pass@16	pass@16	Same named test passes
+tests/session-own-pr-2891.test.mjs	the default lookup returns the own PR, or null instead of another issue PR	1	pass@49	pass@49	pass@49	Same named test passes
+tests/session-own-pr-2891.test.mjs	the session log prefers the PR URL solve printed over the first mentioned PR	1	pass@57	pass@57	pass@57	Same named test passes
+tests/session-own-pr-2891.test.mjs	the session log skips PRs already known to belong to another issue	1	pass@64	pass@64	pass@64	Same named test passes
+tests/session-store-async-3278.test.mjs	a second confirmed launch is persisted immediately after the first	1	pass@68	pass@68	pass@68	Same named test passes
+tests/session-store-async-3278.test.mjs	flushSync() writes a pending snapshot update before the process exits	1	pass@56	pass@56	pass@56	Same named test passes
+tests/session-store-async-3278.test.mjs	persist, remove and load make no synchronous fs call	1	pass@37	pass@37	pass@37	Same named test passes
+tests/session-store-async-3278.test.mjs	preserve other sessions on a failed read, exit=false	1	absent	absent	pass@83	Candidate addition
+tests/session-store-async-3278.test.mjs	preserve other sessions on a failed read, exit=true	1	absent	absent	pass@83	Candidate addition
+tests/session-store-async-3278.test.mjs	recover malformed JSON only after retaining its exact bytes, refuse unknown layouts	1	absent	absent	pass@108	Candidate addition
+tests/session-survivors-2395.test.mjs	tests/session-survivors-2395.test.mjs	1	pass@1	pass@1	pass@1	Same named test passes
+tests/session-survivors-kept-2923.test.mjs	a released server is reported again	1	pass@64	pass@64	pass@64	Same named test passes
+tests/session-survivors-kept-2923.test.mjs	a server Hive Mind keeps on purpose is not reported as a leftover	1	pass@32	pass@32	pass@32	Same named test passes
+tests/session-survivors-kept-2923.test.mjs	real leftovers next to a kept server are still warned about	1	pass@50	pass@50	pass@50	Same named test passes
+tests/session-survivors-kept-2923.test.mjs	the Formal AI runtime marks the server it starts and releases it when it stops it	1	pass@73	pass@73	pass@73	Same named test passes
+tests/solve-queue-reject.test.mjs	tests/solve-queue-reject.test.mjs	1	pass@1	pass@1	pass@1	Same named test passes
+tests/solve-queue-tool-tracking.test.mjs	tests/solve-queue-tool-tracking.test.mjs	1	pass@1	pass@1	pass@1	Same named test passes
+tests/solve-queue.test.mjs	tests/solve-queue.test.mjs	1	pass@1	pass@1	pass@1	Same named test passes
+tests/sub-session-size-diagnostics.test.mjs	sub-session assertion failures retain test names without environment values	1	pass@14	pass@14	pass@14	Same named test passes
+tests/telegram-command-routing-4101.test.mjs	a failed Telegram discovery read suppresses bare commands while explicit commands and DMs still work	1	pass@176	pass@176	pass@176	Same named test passes
+tests/telegram-command-routing-4101.test.mjs	a join during a shared membership read blocks bare commands in that polling batch	1	pass@161	pass@161	pass@161	Same named test passes
+tests/telegram-command-routing-4101.test.mjs	a message or same-chat reply can identify an ordinary peer whose join was missed	1	pass@144	pass@144	pass@144	Same named test passes
+tests/telegram-command-routing-4101.test.mjs	bare and addressed commands work for a solo Hive Mind bot, including with unrelated bot administrators	1	pass@57	pass@57	pass@57	Same named test passes
+tests/telegram-command-routing-4101.test.mjs	configured IDs detect ordinary peers with custom names and follow their current membership	1	pass@127	pass@127	pass@127	Same named test passes
+tests/telegram-command-routing-4101.test.mjs	ordinary peers learned from service and chat_member updates are scoped to their chat and survive restart	1	pass@97	pass@97	pass@97	Same named test passes
+tests/telegram-command-routing-4101.test.mjs	the running bot discovers an ordinary peer across polling batches before dispatching a pending command	1	pass@235	pass@235	pass@235	Same named test passes
+tests/telegram-command-routing-4101.test.mjs	the running bot gates Telegraf commands and entity-less fallback before dispatch	1	pass@185	pass@185	pass@185	Same named test passes
+tests/telegram-command-routing-4101.test.mjs	two distinct Hive Mind administrators ignore every bare command and only the addressed bot handles a command	1	pass@73	pass@73	pass@73	Same named test passes
+tests/telegram-dry-run-4394.test.mjs	dry-run checks require the expected validation message and a normal exit	1	pass@6	pass@6	pass@6	Same named test passes
+tests/telegram-peer-discovery-4101.test.mjs	a previously answered peer is reused and a third bot is the only target	1	pass@117	pass@117	pass@117	Same named test passes
+tests/telegram-peer-discovery-4101.test.mjs	an unrelated bot with no matching response leaves solo access intact	1	pass@140	pass@140	pass@140	Same named test passes
+tests/telegram-peer-discovery-4101.test.mjs	recognizes the Telegram version report from Hive Mind 0.44.0	1	pass@100	pass@100	pass@100	Same named test passes
+tests/telegram-peer-discovery-4101.test.mjs	recognizes the Telegram version report from Hive Mind 1.23.13	1	pass@100	pass@100	pass@100	Same named test passes
+tests/telegram-peer-discovery-4101.test.mjs	startup reuses a successful membership check until a bot joins	1	absent	absent	pass@158	Candidate addition
+tests/telegram-peer-discovery-4101.test.mjs	two unlisted bots exchange identities before either handles their first bare command	1	pass@43	pass@43	pass@43	Same named test passes
+tests/telegram-peer-discovery-4101.test.mjs	visible bots are challenged in their topic and a localized edited legacy report establishes identity	1	pass@63	pass@63	pass@63	Same named test passes
+tests/telegram-rate-limit-governor.test.mjs	tests/telegram-rate-limit-governor.test.mjs	1	pass@1	fail@1	pass@1	Exercise current low priority budget and retry window
+tests/telegram-rate-limit.test.mjs	tests/telegram-rate-limit.test.mjs	1	pass@1	pass@1	pass@1	Same named test passes
+tests/telegram-show-limits.test.mjs	tests/telegram-show-limits.test.mjs	1	pass@1	pass@1	pass@1	Same named test passes
+tests/telegram-solve-batch-4067.test.mjs	a chat stopped during the batch leaves the rest unstarted, listed in the summary	1	pass@172	pass@172	pass@172	Same named test passes
+tests/telegram-solve-batch-4067.test.mjs	a command that is not a reply and names one link is unchanged	1	pass@74	pass@74	pass@74	Same named test passes
+tests/telegram-solve-batch-4067.test.mjs	a link whose launch throws is listed in the summary, and the next link still starts	1	pass@188	pass@188	pass@188	Same named test passes
+tests/telegram-solve-batch-4067.test.mjs	a reply without issue or pull request links is still answered with the no-link error	1	pass@70	pass@70	pass@70	Same named test passes
+tests/telegram-solve-batch-4067.test.mjs	an options error is answered once and starts nothing	1	pass@161	pass@161	pass@161	Same named test passes
+tests/telegram-solve-batch-4067.test.mjs	hidden links (text_link entities) and captions are read from the replied message	1	pass@95	pass@95	pass@95	Same named test passes
+tests/telegram-solve-batch-4067.test.mjs	links are deduplicated in order, and other GitHub links are kept as invalid	1	pass@88	pass@88	pass@88	Same named test passes
+tests/telegram-solve-batch-4067.test.mjs	no summary when every link started, and no pause after the last one	1	pass@151	pass@151	pass@151	Same named test passes
+tests/telegram-solve-batch-4067.test.mjs	one link in the reply keeps the single-link flow (issue #1325)	1	pass@65	pass@65	pass@65	Same named test passes
+tests/telegram-solve-batch-4067.test.mjs	several links in the command itself are a batch too	1	pass@79	pass@79	pass@79	Same named test passes
+tests/telegram-solve-batch-4067.test.mjs	summary reasons for links that are not issue or pull request links	1	pass@199	pass@199	pass@199	Same named test passes
+tests/telegram-solve-batch-4067.test.mjs	the bot routes /solve through the batch planner instead of refusing several links	1	pass@214	pass@214	pass@214	Same named test passes
+tests/telegram-solve-batch-4067.test.mjs	the pause between two starts is between 10 and 15 seconds	1	pass@102	pass@102	pass@102	Same named test passes
+tests/telegram-solve-batch-4067.test.mjs	the screenshot reply is a batch of 25 links with the command options	1	pass@55	pass@55	pass@55	Same named test passes
+tests/telegram-solve-batch-4067.test.mjs	the summary is translated	1	pass@208	pass@208	pass@208	Same named test passes
+tests/telegram-solve-batch-4067.test.mjs	valid links start one by one with a pause, the invalid ones are summarized at the end	1	pass@133	pass@133	pass@133	Same named test passes
+tests/tool-state-preservation-3248.test.mjs	Formal AI derivations are tool state for the uncommitted-changes check	1	pass@23	pass@23	pass@23	Same named test passes
+tests/tool-state-preservation-3248.test.mjs	a tracked file under data/cache/derivations/ is the repository's own, not tool state (#3215)	1	pass@32	pass@32	pass@32	Same named test passes
+tests/tool-state-preservation-3248.test.mjs	an operator-set FORMAL_AI_CACHE_DIR is kept	1	pass@112	pass@112	pass@112	Same named test passes
+tests/tool-state-preservation-3248.test.mjs	critical-error preservation skips tool state the way it skips build output	1	pass@61	pass@61	pass@61	Same named test passes
+tests/tool-state-preservation-3248.test.mjs	the clone ignores derivations, so git itself stops reporting them	1	pass@44	pass@44	pass@44	Same named test passes
+tests/tool-state-preservation-3248.test.mjs	the task-owned formal-ai serve keeps its cache in the session home, not in the repository	1	pass@78	pass@78	pass@78	Same named test passes
+tests/unobserved-docker-exit-2303.test.mjs	$ --status: endTimeSource and observedAt are parsed from JSON and text output	1	pass@80	pass@80	pass@81	Same named test passes
+tests/unobserved-docker-exit-2303.test.mjs	detection is narrow: docker + a reported exit docker never observed	1	pass@92	pass@92	pass@93	Same named test passes
+tests/unobserved-docker-exit-2303.test.mjs	disk-full evidence: host disk samples and ENOSPC lines name the cause	1	pass@150	pass@150	pass@151	Same named test passes
+tests/unobserved-docker-exit-2303.test.mjs	end to end: killed, diagnosed as disk full, announced and auto-resumed	1	pass@216	pass@216	pass@217	Same named test passes
+tests/unobserved-docker-exit-2303.test.mjs	the headline says killed and names the cause	1	pass@201	pass@201	pass@202	Same named test passes
+tests/unobserved-docker-exit-2303.test.mjs	the isolation state reports an unobserved docker exit as killed, never as success	1	pass@109	pass@109	pass@110	Same named test passes
+tests/working-session-summary-echo-3211.test.mjs	tests/working-session-summary-echo-3211.test.mjs	1	pass@1	pass@1	pass@1	Same named test passes
+tests/working-session-summary-size-2247.test.mjs	tests/working-session-summary-size-2247.test.mjs	1	pass@1	pass@1	pass@1	Same named test passes

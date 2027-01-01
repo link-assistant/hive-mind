@@ -1,9 +1,23 @@
 /** @hive-mind-test-suite default,pr-essential */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { repository, packages, dependencies, indexPath } from '../experiments/issue-4461/dependency-sources.mjs';
 import { baseline, compare, changedDependencies, queryFor, signals, summarize } from '../experiments/issue-4461/upstream-signals.mjs';
+
+test('Secretlint can emit a long TAP diagnostic without overflowing the YAML serializer stack', { timeout: 10000 }, () => {
+  // nodeca/js-yaml#824. Keep both the payload and child resources finite.
+  const probe = `
+    import { loadFormatter } from '@secretlint/formatter';
+    const reporter = await loadFormatter({ formatterName: 'tap' });
+    const ruleId = 'a'.repeat(3 * 1024 * 1024);
+    const diagnostic = { message: 'sample', messageId: 'fixture', ruleId, severity: 'error', loc: { start: { line: 1, column: 1 } } };
+    const report = reporter.format([{ filePath: 'fixture', messages: [diagnostic] }]);
+    if (!report.includes('not ok 1 - fixture') || !report.includes(ruleId)) throw new Error('Incomplete TAP diagnostic');
+  `;
+  execFileSync(process.execPath, ['--stack-size=768', '--max-old-space-size=64', '--input-type=module', '-e', probe], { stdio: 'pipe' });
+});
 
 test('every resolved version and deployment pin has an owner or an explicit coverage gap', async () => {
   const index = JSON.parse(await readFile(indexPath, 'utf8'));

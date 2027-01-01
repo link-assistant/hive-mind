@@ -58,7 +58,6 @@ export function buildPrePullRequestFailureActionSection(reason = '') {
   if (emptyRepositoryFailure.test(normalizedReason)) {
     return `### What you can do
 - Ask someone with write access to create the first commit, for example by adding a README on GitHub.
-- If you have write access, run the solver with \`--auto-init-repository\` to create the first commit.
 - Rerun the solver once the repository contains a commit.`;
   }
 

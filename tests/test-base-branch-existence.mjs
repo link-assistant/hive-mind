@@ -97,7 +97,7 @@ const emptyRepoOutput = await captureBranchCreationError({
 });
 
 assert('empty repo: default branch still reports empty repository root cause', emptyRepoOutput.includes('repository appears to be empty'), emptyRepoOutput);
-assert('empty repo: default branch still suggests --auto-init-repository', emptyRepoOutput.includes('--auto-init-repository'), emptyRepoOutput);
+assert('empty repo: request first commit from a maintainer', emptyRepoOutput.includes('maintainer with write access') && !emptyRepoOutput.includes('--auto-init-repository'), emptyRepoOutput);
 
 // Summary
 console.log(`\n📊 Test Summary: ${passed} passed, ${failed} failed`);

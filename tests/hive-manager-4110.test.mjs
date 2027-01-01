@@ -104,6 +104,10 @@ test('persisted terminal Docker session history permits recovery while active at
   assert.equal(preview(argv).candidates[0].id, id(1));
   snapshot({ paused: true });
   assert.equal(preview(argv).candidates[0].id, id(1));
+  for (const intent of [{ stopPending: true }, { stopRequestedByUser: true }, { pausedBy: 'user' }, { paused: true, status: 'executing' }]) {
+    snapshot(intent);
+    assert.deepEqual(preview(argv).candidates, []);
+  }
   snapshot({ explicitResumePending: true });
   assert.deepEqual(preview(argv).candidates, []);
   snapshot({ paused: true });

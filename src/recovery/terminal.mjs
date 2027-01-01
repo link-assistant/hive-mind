@@ -90,7 +90,12 @@ export async function readDecision(attempt, { home, root = process.env.HIVE_MIND
   const start = new Date(attempt.startedAt ?? attempt.startTime ?? NaN).getTime();
   const end = new Date(attempt.finishedAt ?? attempt.endTime ?? Date.now()).getTime();
   if (!session || !Number.isFinite(start) || !Number.isFinite(end)) return;
-  const targets = taskLinks(attempt).map(taskLink).filter(Boolean);
+  // The live PR card can discover an issue after the decision was saved.
+  // Its navigation links are not submitted targets. Keep checking explicit
+  // issue and coordinator targets and every recorded PR identity.
+  const submitted = taskLink(attempt.url || attempt.urlContext?.normalized);
+  const identity = submitted?.type === 'pull' ? { ...attempt, resolvedIssueUrl: undefined, urlContext: { ...attempt.urlContext, resolvedIssueUrl: undefined } } : attempt;
+  const targets = taskLinks(identity).map(taskLink).filter(Boolean);
   if (!targets.length) return;
   let decision;
   try {

@@ -59,6 +59,7 @@ export function queueItemToTask(item, { dependency = null, tracker = null } = {}
     commandAlias: item.commandAlias || undefined,
     isolation: item.perCommandIsolation || undefined,
     sessionName: item.sessionName || undefined,
+    ...(item.shutdownInterrupted && { shutdownInterrupted: true, interruptedReservation: item.interruptedReservation }),
     args: Array.isArray(item.args) ? item.args.map(String) : undefined,
     requester: typeof item.requester === 'string' ? item.requester : undefined,
     requesterUserId: item.requesterUserId ?? undefined,
@@ -92,7 +93,7 @@ export function sessionToTask(sessionName, info = {}) {
   const progress = currentProgress(info);
   return {
     source: 'session',
-    status: info.explicitResumePending ? 'resuming' : info.completionStatus || (pendingCompletion(info) ? 'cleanup' : info.pausedAt || info.paused ? 'paused' : 'running'),
+    status: info.explicitResumePending ? 'resuming' : info.completionStatus || (pendingCompletion(info) ? 'cleanup' : info.pausedAt || info.paused ? 'paused' : progress.phase === 'recovering' ? 'resuming' : 'running'),
     url: info.url || undefined,
     resolvedIssueUrl: info.resolvedIssueUrl || undefined,
     tool: info.tool || undefined,
@@ -246,7 +247,7 @@ export async function restoreQueuedTasks({ tasks = {}, queue, telegram, strict =
       continue;
     }
     const receipt = await telegram?.restoreReceipt?.(id, task);
-    if (receipt === false) {
+    if (receipt === false || (task.interruptedReservation && !receipt)) {
       skipped.push({ id, reason: 'receipt already resolved' });
       continue;
     }
@@ -267,6 +268,12 @@ export async function restoreQueuedTasks({ tasks = {}, queue, telegram, strict =
     }
     item.requesterUserId = task.requesterUserId ?? item.requesterUserId;
     if (task.chatId !== undefined && (task.messageId !== undefined || task.replyToMessageId !== undefined)) item.messageInfo = { chatId: task.chatId, messageId: task.messageId, messageThreadId: task.messageThreadId ?? null };
+    if (task.shutdownInterrupted === true) {
+      item.sessionName = task.sessionName || null;
+      const text = 'Recovering... Bot shutdown interrupted this request before launch. Requeued for the next capacity check.' + (item.sessionName ? '\nSession ' + item.sessionName : '');
+      const receipt = await queue.updateItemMessage(item, escapeMarkdown(text));
+      log('Recovered ' + id + ', original message edit: ' + receipt);
+    }
     byId.set(id, item);
     restored.push(item);
     log(`♻️ Restored queued task ${id} (${task.url})`);

@@ -6,7 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
-import { $ } from 'command-stream';
+import { $, sh } from 'command-stream';
+import { completeGitOutput } from '../src/lib/git/verified-output.mjs';
 import { ProcessRunner } from 'command-stream/process-runner';
 import { isFixtureProcessAlive } from '../experiments/issue-3785/process-liveness.mjs';
 
@@ -71,4 +72,14 @@ test('direct argv, cancellation and repeated waits release a shared abort signal
     assert.equal(result.code, cancel ? 143 : 0);
     assert.equal(getEventListeners(signal, 'abort').length, 0);
   }
+});
+
+test('a timed out command retains diagnostics without certifying partial Git output', { skip: process.platform === 'win32', timeout: 10000 }, async () => {
+  const result = await sh('printf partial; printf diagnostic >&2; exec sleep 3', { timeout: 500, mirror: false });
+  assert.equal(result.timedOut, true);
+  assert.equal(result.signal, 'SIGTERM');
+  assert.equal(result.code, 143);
+  assert.equal(String(result.stdout), 'partial');
+  assert.match(String(result.stderr), /diagnostic/);
+  assert.equal(completeGitOutput(result), false);
 });

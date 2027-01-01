@@ -209,7 +209,7 @@ test('repair uses the same eligible and ambiguous outcomes in JavaScript and Bas
   const unsupportedCli = cli(['repair-records', uuid]);
   assert.equal(unsupportedCli.status, 1);
   assert.equal(unsupportedCli.stderr, `hive-manager: ${unsupported.message}\n`);
-  for (const version of ['0.45.0', '0.46.0', '0.47.0', '0.48.0', '1.0.0', '1.0.1', '1.0.2', '1.0.3', '1.0.4', '1.1.0', '1.1.1', '1.1.2', '1.2.1', '1.2.2', '1.2.3', '1.2.4']) {
+  for (const version of ['0.45.0', '0.46.0', '0.47.0', '0.48.0', '1.0.0', '1.0.1', '1.0.2', '1.0.3', '1.0.4', '1.1.0', '1.1.1', '1.1.2', '1.2.1', '1.2.2', '1.2.3', '1.2.4', '1.2.5']) {
     setStartVersion(version);
     assert.deepEqual(preview(uuid), eligible);
   }

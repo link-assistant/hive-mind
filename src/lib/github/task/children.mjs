@@ -31,6 +31,21 @@ export function splitSource(parent) {
 const batchTag = batch => '<!-- hive-split-batch ' + batch + ' -->';
 const fingerprint = plan => createHash('sha256').update(JSON.stringify(plan)).digest('hex');
 
+// Keep the proposal bound to the same parent even between a completed
+// planning step and the first remote reservation.
+export async function bindSplitSource(parent, checkpoint) {
+  if (!checkpoint) return;
+  const source = splitSource(parent);
+  const identity = fingerprint([parent.url, parent.title, source.body]);
+  if (checkpoint.state.parent && checkpoint.state.parent !== identity) throw new Error('Split parent changed. Verify the retained plan before retrying.');
+  if (checkpoint.state.parent && checkpoint.state.split?.batch !== source.batch) throw new Error('Retained split reservation changed. Verify the original batch.');
+  if (!checkpoint.state.parent) {
+    checkpoint.state.parent = identity;
+    if (source.batch) checkpoint.state.split = { batch: source.batch, attempted: source.attempted };
+    await checkpoint.save();
+  }
+}
+
 async function readBatch(repository, source, run) {
   const existing = await listIssueRows({ repository, run, state: 'all', perPage: 100 });
   if (existing.some(({ item }) => !completeResponse(item) || item.body === undefined)) throw new Error('Incomplete split issue listing');
@@ -114,11 +129,17 @@ export async function linkChildIssue(parent, child, run = runCommand) {
   if (!(await linked(parent, child, run))) throw new Error('Cannot verify split child attachment for #' + child.number);
 }
 
-async function announce(parent, children, batch, run) {
+async function announce(parent, children, batch, run, checkpoint) {
   const repository = project(parent);
   const list = children.map(issue => '- #' + issue.number + ' ' + issue.title).join('\n');
   const comment = await sanitizeForPublication('Split into ' + children.length + ' tasks:\n\n' + list + '\n\n<!-- hive-receipt ' + batch + ' -->');
-  await once(run, ['issue', 'comment', String(parent.number), '--repo', repository.fullName, '--body', comment]);
+  if (!checkpoint?.state.split?.announcing) {
+    if (checkpoint?.state.split) {
+      checkpoint.state.split.announcing = true;
+      await checkpoint.save();
+    }
+    await once(run, ['issue', 'comment', String(parent.number), '--repo', repository.fullName, '--body', comment]);
+  }
   const comments = await rows(run, ['api', 'repos/' + repository.fullName + '/issues/' + parent.number + '/comments?per_page=100', '--paginate', '--slurp']);
   if (comments.filter(row => Number.isSafeInteger(row.id) && row.id > 0 && typeof row.body === 'string' && text(row.body) === comment).length !== 1) throw new Error('Split saved. Cannot verify the parent issue comment.');
 }
@@ -134,19 +155,42 @@ export async function createChildIssue(parent, task, index, splitCount, { run = 
   return readChild(parent, created, content, run);
 }
 
-export async function updateParentIssue(parent, children, { run = runCommand, log, batch = randomUUID() } = {}) {
+export async function updateParentIssue(parent, children, { run = runCommand, log, batch = randomUUID(), checkpoint } = {}) {
   const body = appendOrReplaceParentSplitSection(splitSource(parent).body, children);
+  if (checkpoint) {
+    checkpoint.state.split.final = fingerprint(body);
+    await checkpoint.save();
+  }
   await changeParent({ ...parent }, body, run, log);
-  await announce(parent, children, batch, run);
+  await announce(parent, children, batch, run, checkpoint);
 }
 
 // Reserve each slot before creating it. On restart we must find exactly one
 // matching issue for every attempted slot, even when the create reply was lost.
-export async function publishSplit(parentIssue, tasks, { run = runCommand, log } = {}) {
+export async function publishSplit(parentIssue, tasks, { run = runCommand, log, checkpoint } = {}) {
   const parent = { ...parentIssue };
   const repository = project(parent);
   const source = splitSource(parent);
-  if (parseParentSplitSection(source.body) || parent.state !== 'OPEN') throw new Error('Expected an open, unsplit parent issue');
+  const saved = checkpoint?.state.split;
+  const completed = parseParentSplitSection(source.body);
+  if (completed && saved?.final === fingerprint(source.body)) {
+    // The final edit may have landed before the acknowledgement. Recheck
+    // every original child and its links, then reconcile the comment.
+    if (parent.state !== 'OPEN' && !saved.announcing) throw new Error('Closed split parent. Check the final announcement.');
+    if (completed.length !== tasks.length || saved.attempted !== tasks.length) throw new Error('Unexpected retained split count');
+    const children = [];
+    for (const [index, child] of completed.entries()) {
+      const expected = await childContent(parent, tasks[index], index, tasks.length, saved.batch);
+      const observed = await readChild(parent, child, expected, run);
+      if (currentHost().name !== 'bitbucket' && !(await linked(parent, observed, run))) throw new Error('Missing retained split attachment');
+      children.push(observed);
+    }
+    await announce(parent, children, saved.batch, run, checkpoint);
+    return children;
+  }
+  if (completed || parent.state !== 'OPEN') throw new Error('Expected an open, unsplit parent issue');
+  await bindSplitSource(parent, checkpoint);
+  if (saved && (source.batch !== saved.batch || source.attempted !== saved.attempted || saved.announcing)) throw new Error('Retained split reservation changed. Reconcile the original parent before retrying.');
   const batch = source.batch ?? randomUUID();
   const plan = [];
   for (const [index, task] of tasks.entries()) plan.push(await childContent(parent, task, index, tasks.length, batch));
@@ -162,6 +206,10 @@ export async function publishSplit(parentIssue, tasks, { run = runCommand, log }
     }
   }
   for (let i = children.length; i < plan.length; i++) {
+    if (checkpoint) {
+      checkpoint.state.split = { batch, attempted: i + 1 };
+      await checkpoint.save();
+    }
     const pending = pendingPrefix + batch + ' ' + digest + ' ' + (i + 1) + ' -->';
     await changeParent(parent, (source.body + '\n\n' + pending).trim(), run, log);
     const created = await createTaskIssue({ repository, ...plan[i], labels: parent.labels, run, log });
@@ -169,6 +217,6 @@ export async function publishSplit(parentIssue, tasks, { run = runCommand, log }
   }
   if (new Set(children.map(child => child.restId)).size !== children.length || new Set(children.map(child => child.number)).size !== children.length) throw new Error('Duplicate split child identity');
   for (const child of children) await linkChildIssue(parent, child, run);
-  await updateParentIssue(parent, children, { run, log, batch });
+  await updateParentIssue(parent, children, { run, log, batch, checkpoint });
   return children;
 }

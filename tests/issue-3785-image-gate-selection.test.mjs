@@ -20,6 +20,11 @@ test('the real detector requires image checks for packaged runtime and gate upda
   const base = (await git(['rev-parse', 'HEAD'])).stdout.trim();
   for (const [file, docker, otherOutputs = {}] of [
     ['src/lib/docker/isolation/index.mjs', true],
+    ['src/pressure/monitor.mjs', true, { handover: true }],
+    ['src/recovery/manager-resume.mjs', true, { handover: true }],
+    ['src/host-metrics/network.mjs', true, { handover: true }],
+    ['src/host-metrics.mjs', true, { handover: true }],
+    ['src/codex-state/settlement.mjs', true, { handover: true }],
     ['src/codex-stock-skills-0.164.0.json', true],
     ['src/codex-stock-skills-0.172.0.json', true],
     ['package.json', true],
@@ -55,6 +60,10 @@ test('the real detector requires image checks for packaged runtime and gate upda
     ['experiments/issue-4452-telegraf-replay.mjs', false, { workflow: true }],
     ['experiments/issue-4452-ssh.mjs', true, { workflow: true }],
     ['scripts/verify-controller-handover.sh', true, { workflow: true }],
+    ['experiments/issue-4468-bridge.mjs', true, { workflow: true, handover: true }],
+    ['experiments/issue-4468-settlement.mjs', true, { workflow: true, handover: true }],
+    ['src/lib/auth/shared-auth-refresh-lock.mjs', true, { handover: true }],
+    ['tests/helpers/issue-4468-certificates.mjs', true, { workflow: true, handover: true }],
     ['scripts/lib/ci-probes.mjs', true, { workflow: true }],
     // Issue #4029: helpers docker-pr-check mounts into the image under test.
     ['scripts/verify-capability-lifecycle.mjs', true],

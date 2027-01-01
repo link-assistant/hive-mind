@@ -56,6 +56,19 @@ export async function retainedFixCommand(info, path, { automatic = false } = {})
   return { args: [...info.args], launch, lastSessionId: restore.session || null };
 }
 
+// Never replay a task from the beginning on automatic recovery. Only the
+// retained container can prove that the checkpoint matches this invocation.
+export async function retainedTaskCommand(info, path, { automatic = false } = {}) {
+  if (info.command !== 'task' || !path || !Array.isArray(info.args)) return null;
+  const lines = await readLogMarkerLines(path, /\[HIVE-MIND TASK CHECKPOINT\]/);
+  const marker = [...lines.matchAll(/^(?:\[[^\]\r\n]*\] )*\[HIVE-MIND TASK CHECKPOINT\] ([a-f0-9-]{36}) ([a-f0-9-]{36}) (ready|pending|complete)\r?$/gm)].at(-1);
+  if (!marker) return null;
+  if (marker[1] !== info.executionUuid || marker[3] !== 'ready' || (automatic && !info.observedContainerId)) return { blocked: true };
+  const script = '[ -z "$1" ] || rm -f -- "$1" || exit 126; [ -n "$1" ] || export HIVE_MIND_KILL_RECOVERY=1; export HIVE_MIND_TASK_RESTORE="$2"; shift 2; exec task "$@"';
+  const launch = { binary: 'sh', args: ['-c', script, 'resume-task', automatic ? '' : TASK_PAUSE_MARKER, marker[2], ...info.args], retainedTask: true, display: 'Resume retained /task' };
+  return { args: [...info.args], launch };
+}
+
 export function buildPausedTaskCommand(info, lastSessionId, { automatic = false } = {}) {
   const command = info.command || 'solve';
   if (command === 'fix') {
@@ -92,6 +105,14 @@ export function reconcileDockerPause(info, state, metadata = {}, now = () => new
     return true;
   }
   if (!isSessionPaused(info)) return false;
+  if (state === 'running' && info.pausedBy === 'capacity' && !info.stopPending && !info.stopRequestedByUser) {
+    const unpausedAt = now().toISOString();
+    // Keep an existing attempt and its delivery receipts. A thaw alone
+    // neither starts a new attempt nor authorizes a new PR comment.
+    info.recoveryLifecycle ??= { kind: 'unpause', startedAt: unpausedAt };
+    info.capacityUnpausedAt = unpausedAt;
+    info.recoveryLifecycle.lastReportedMs = 0;
+  }
   // A frozen task that exits cannot do more work. Preserve its files and
   // require an explicit resume rather than automatically launching a solve.
   if (['removed', 'exited', 'dead'].includes(state)) {
@@ -152,17 +173,31 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
   async function freeze(identifier, action, options = {}) {
     return withDockerTask(identifier, options, async (entry, runner) => {
       const { sessionName, sessionInfo: info } = entry;
+      if (options.transition) {
+        const result = await options.transition();
+        reconcileDockerPause(info, action === 'pause' ? 'paused' : 'running', { pausedBy: options.requestedBy, pauseReason: options.reason });
+        await persist(sessionName, info);
+        logEvent(action === 'pause' ? 'session_paused' : 'session_unpaused', { sessionName, requestedBy: options.requestedBy, status: result.status });
+        return result;
+      }
       const current = await inspect(entry, runner, options.verbose);
       if (!isLive(current.state)) return unavailableState(current.state);
       const pause = action === 'pause';
       const run = pause ? runner.pauseDockerSession : runner.unpauseDockerSession;
-      const result = await run(current.identifier, options);
+      const dispatch = () => run(current.identifier, options);
+      const result = pause ? await dispatch() : await (await import('../../pressure/state.mjs')).withCapacity({ recovery: true, execution: info.executionUuid, unpause: info.pausedBy === 'capacity' || 'manual' }, dispatch);
       if (!result.success) {
         // The CLI may have lost its reply after Docker already changed state.
         await inspect(entry, runner, options.verbose);
         return result;
       }
       const state = pause ? 'paused' : 'running';
+      // A person can take over a policy freeze without another Docker
+      // transition. Keep its original timestamp and count.
+      if (pause && info.pausedBy === 'capacity') {
+        info.pausedBy = options.requestedBy || 'manual';
+        info.pauseReason = options.reason || null;
+      }
       reconcileDockerPause(info, state, { ...result, pausedBy: options.requestedBy, pauseReason: options.reason });
       await persist(sessionName, info);
       logEvent(pause ? 'session_paused' : 'session_unpaused', { sessionName, requestedBy: options.requestedBy || null, status: result.status });
@@ -252,7 +287,11 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
         if (info.launchPending && !info.executionUuid && !options.deliver) return deferred();
         if (direct) {
           if (!warnings.size) options.progress?.('requested');
-          const result = await direct(intent, { current, save: () => persist(sessionName, info), signal: options.signal, progress: options.progress });
+          const progress = (stage, signal) => {
+            if (stage === 'dispatched') logEvent('session_stop_dispatched', { ...identity, containerId: intent.containerId, startedAt: intent.startedAt, signal });
+            options.progress?.(stage, signal);
+          };
+          const result = await direct(intent, { current, save: () => persist(sessionName, info), signal: options.signal, progress });
           if (!current()) return fail('Tracked execution changed during stop. Check /status.');
           if (result.exited) {
             if (result.delivered) {
@@ -355,15 +394,20 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
     const { sessionName, sessionInfo: info } = entry;
     const next = result.containerName || result.sessionId || sessionName;
     const updated = { ...info, args, sessionId: next, executionUuid: result.executionUuid || info.executionUuid, startTime: new Date(), rootSessionName: info.rootSessionName || sessionName, rootStartTime: info.rootStartTime || info.startTime };
-    for (const key of [...COMPLETION_STATE_FIELDS, 'observedContainerId', 'adoptedDocker', 'retainedForResume', 'stopOutcome', 'explicitResumePending', 'stopPending', 'stopDeliveredAt', 'pausedTaskExited', 'stopRequestedByUser', 'stopRequestedBy', 'lastKnownStatus', 'lastKnownExitCode', 'oomEventObservedAt', 'containerResourceLimitExceeded', 'dockerBackendGoneFirstSeenAt', 'containerFilesystemLastBytes', 'containerFilesystemLastObservedAt', 'pauseCardState', 'pauseState', 'pauseRequestedBy', 'killRecoverySessionId', 'killRecoveryContainerName', 'recoveryWait', 'recoveryLifecycle', 'worker', 'launchGate', 'launchPending', 'launchedAt', 'containerSeenAt', 'statusQueryErrorCount']) delete updated[key];
+    for (const key of [...COMPLETION_STATE_FIELDS, 'terminalObservation', 'completionRecordedFor', 'observedContainerId', 'adoptedDocker', 'retainedForResume', 'stopOutcome', 'explicitResumePending', 'stopPending', 'stopDeliveredAt', 'pausedTaskExited', 'stopRequestedByUser', 'stopRequestedBy', 'lastKnownStatus', 'lastKnownExitCode', 'oomEventObservedAt', 'containerResourceLimitExceeded', 'dockerBackendGoneFirstSeenAt', 'containerFilesystemLastBytes', 'containerFilesystemLastObservedAt', 'pauseCardState', 'capacityUnpausedAt', 'pauseState', 'pauseRequestedBy', 'killRecoverySessionId', 'killRecoveryContainerName', 'recoveryWait', 'recoveryLifecycle', 'worker', 'launchGate', 'launchPending', 'launchedAt', 'containerSeenAt', 'statusQueryErrorCount']) delete updated[key];
     updated.stopResumeCount = Math.max(info.stopResumeCount || 0, info.explicitResumePending?.resumeCount || 0) + 1;
     updated.dockerContainerName = next;
     updated.containerName = next;
     updated.containerFilesystemInheritedBytes = result.containerFilesystemInheritedBytes ?? info.containerFilesystemInheritedBytes;
     updated.explicitResumeLogStartBytes = info.explicitResumePending?.logStartBytes ?? null;
+    if (result.manager) {
+      updated.startTime = new Date(result.manager.started);
+      updated.observedContainerId = result.manager.containerId;
+      updated.recoveryLifecycle = { kind: 'container', manager: true, attempt: updated.stopResumeCount, startedAt: result.manager.started, lastReportedMs: 0 };
+    }
+    await persist(next, updated, sessionName);
     activeSessions.delete(sessionName);
     activeSessions.set(next, updated);
-    await persist(next, updated, sessionName);
     logEvent('session_explicitly_resumed', { sessionName, sessionId: next });
     return { success: true, sessionId: next };
   }
@@ -418,7 +462,8 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
       info.pauseWorkingDirectory ||= extractPauseWorkingDirectory(markers);
       const lastSessionId = await readLastSessionIdFromLog(info.logPath, { verbose: options.verbose });
       if (info.command === 'solve' && (lastSessionId || info.args?.includes('--auto-cleanup')) && !info.pauseWorkingDirectory) return fail('The original working directory could not be found. The container is retained.');
-      const command = (await retainedFixCommand(info, info.logPath)) ?? buildPausedTaskCommand(info, lastSessionId);
+      const command = (await retainedTaskCommand(info, info.logPath)) ?? (await retainedFixCommand(info, info.logPath)) ?? buildPausedTaskCommand(info, lastSessionId);
+      if (command?.blocked) return fail('Verify the execution and pending or completed task before resuming. The container is retained.');
       if (!command) return fail('Cannot verify the solve handoff, tool session and original working directory. The container is retained.');
       const size = await runner.getDockerContainerWritableLayerSize?.(current.container, options.verbose);
       if (Number.isFinite(size)) info.containerFilesystemLastBytes = size;
@@ -458,6 +503,12 @@ export function createSessionPauseControls({ afterStop, activeSessions, sessions
     resumeStoppedSession,
     getDockerTaskControlState,
     stopTrackedDockerSession,
+    async adoptManagerResume(entry, receipt, runner, verbose) {
+      const { sessionName, sessionInfo: info } = entry;
+      const status = await runner.querySessionStatus(info.executionUuid, verbose);
+      if (activeSessions.get(sessionName) !== info || controlsInFlight.has(sessionName) || info.stopPending || info.stopRequestedByUser || info.stopDeliveredAt || info.paused || info.pausedBy || info.retainedForResume !== true || status.uuid !== receipt.execution || status.processIds?.containerId !== receipt.containerId || status.sessionName !== receipt.name || !(status.resumeCount > (info.stopResumeCount || 0))) return null;
+      return adopt(entry, { manager: receipt, sessionId: receipt.name, executionUuid: receipt.execution }, info.args);
+    },
     reconcileInterruptedResume,
   };
 }

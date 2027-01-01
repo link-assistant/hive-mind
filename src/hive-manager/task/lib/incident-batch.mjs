@@ -49,6 +49,8 @@ async function renderReport(entry, policy) {
   const reportMarker = marker(entry);
   const launch = evidence?.launchFailure || entry.status === 'launch-failed';
   const lines = [reportMarker, '## Task failure', '', `- ${entry.status === 'launch-failed' ? 'Session' : 'Execution'} \`${id}\``, `- Attempt ${attempt}`, `- Backend \`${backend}\``, ...(launch ? launchIncidentLines(evidence, exitCode) : [`- Exit code ${exitCode}`]), `- ${classification}`, `- ${launch ? 'Launch requested' : 'Started'} ${timestamp(startedAt)}`, `- Finished ${timestamp(finishedAt)}`];
+  if (evidence?.finish?.endedAt === null && evidence.finish.recordedAt) lines[lines.length - 1] = '- Finish time unknown, recorded ' + timestamp(evidence.finish.recordedAt) + ' (observation only)';
+  if (evidence?.finish?.stopRequested) lines.push('- Stop requested');
   if (signature) lines.push(`- Failure signature \`${signature}\``);
   if (hostSignature) lines.push(`- Reviewed host journal correlation \`${hostSignature}\``);
   if (installedVersion) lines.push(`- Recorded Hive Mind version \`${recordedVersion(installedVersion)}\``);

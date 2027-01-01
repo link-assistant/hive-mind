@@ -80,9 +80,9 @@ export async function openBackgroundIntake(dir, { startedAt, retentionDays, buff
       queued.catch(error => console.error('[intake] Cannot record queue', error.code || error.name));
       return queued;
     };
-    receipt.reserve = async id => {
+    receipt.reserve = async (id, reservation) => {
       await queued;
-      return request('reserve', id);
+      return request('reserve', id, reservation);
     };
     receipt.finish = async (state, result) => {
       await queued?.catch(() => {});

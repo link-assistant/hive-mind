@@ -54,7 +54,7 @@ const solverLogPrefix = /^\[\d{4}-\d{2}-\d{2}T[\d:.]+Z\] \[(?:INFO|ERROR|WARNING
 const dockerLogPrefix = /^\d{4}-\d{2}-\d{2}T[\d:.]+Z /;
 const dirtyCheckout = /^Repository has uncommitted changes after clone(?:$|:| \(.+\)$)/;
 const restartLimit = /^Auto-restart limit reached after \d+ iterations? - the blocker was never resolved\.$/;
-export const emptyRepositoryFailure = /^(?:Repository setup failed - empty repository|Empty repository auto-initialization failed|Empty repository detected - use --auto-init-repository to initialize)$/i;
+export const emptyRepositoryFailure = /^(?:Repository setup failed - empty repository(?: \(HTTP 403: Empty repositories cannot be forked\))?|Repository setup failed - no initial commit|Empty repository auto-initialization failed|Empty repository detected - use --auto-init-repository to initialize)$/i;
 const maxOutputTokens = 'Incomplete response returned, reason: max_output_tokens';
 const stoppedToolSession = /^❌ The AI session failed and (?:`--[\w-]+`|the automation) stopped \(tool_failure\)\.$/;
 const subscriptionMarker = '⚠️ SUBSCRIPTION/ACCESS UNAVAILABLE';
@@ -64,6 +64,13 @@ const invalidModelVerdict = /^(?:Invalid model name(?:$|:)|Unrecognized model:|M
 const sanitizationMessage = 'Sanitization failed; output was blocked.';
 const sanitizationVerdict = /^(?:[A-Z][A-Z0-9_-]* execution failed with )?Sanitization failed; output was blocked\.$/u;
 const stripLogPrefix = line => line.replace(dockerLogPrefix, '').replace(solverLogPrefix, '').trimEnd();
+
+// The legacy fork handler emitted this exact verdict only for GitHub's
+// explicit empty-fork 403. Direct checkout failures have a different cause.
+export function emptyRepositoryStop(text) {
+  const denied = text.split('\n').some(line => stripLogPrefix(line).startsWith('❌ Repository setup failed - empty repository'));
+  return { reason: denied ? 'empty_fork_403' : 'repository_empty' };
+}
 
 export function hasCodexUpdateFailure(text) {
   return text.split('\n').some(line => codexUpdateWarning.test(stripLogPrefix(line)));

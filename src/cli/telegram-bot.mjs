@@ -222,7 +222,7 @@ const { installTelegramCommandRouting, TELEGRAM_ROUTING_UPDATES } = await import
 const { registerTerminalWatchCommand, startAutoTerminalWatchForSession } = await import('../lib/telegram/commands/telegram-terminal-watch-command.mjs');
 const { deliveryCode } = await import('../lib/telegram/delivery.mjs');
 const { launchBotWithRetry, logPollingStartupDiagnostics } = await import('../lib/telegram/bot-launcher.mjs');
-const { monitorDockerWork, monitoringBusy, addSessionCompletionListener, trackSession, untrackSession, startSessionMonitoring, hasActiveSessionForUrlAsync, findStoppableSessionByUrl, findTrackedSessionByIdentifier, stopTrackedDockerSession, setSessionStore, setSessionLogger, resumeTrackedSessions, getActiveSessionCount, getActiveSessions } = await import('../lib/sessions/monitor/index.mjs');
+const { pauseTrackedSession, unpauseTrackedSession, monitorDockerWork, monitoringBusy, addSessionCompletionListener, trackSession, untrackSession, startSessionMonitoring, hasActiveSessionForUrlAsync, findStoppableSessionByUrl, findTrackedSessionByIdentifier, stopTrackedDockerSession, setSessionStore, setSessionLogger, resumeTrackedSessions, getActiveSessionCount, getActiveSessions, getSessionPhases } = await import('../lib/sessions/monitor/index.mjs');
 const { createBotLogger } = await import('../lib/telegram/state/logger.mjs');
 const { createSessionStore, resolveBotStateDir } = await import('../lib/sessions/store.mjs');
 const { createHeartbeat, resumeSessionsOnLaunch, createShutdownHandler } = await import('../lib/telegram/state/lifecycle.mjs');
@@ -1150,6 +1150,9 @@ if (VERBOSE) {
 // Launch bot with retry logic (issue #1240: handle 409 Conflict with exponential backoff)
 // The launcher handles deleteWebhook + bot.launch() with retry on transient errors.
 // Non-retryable errors (401 Unauthorized) cause immediate exit.
+// Fence restored queue entries and manager operations until the new
+// controller has sampled capacity. Stop and inspect stay available.
+if (!config.dryRun) await (await import('../pressure/state.mjs')).beginMonitoring();
 void (await import('../codex-state/maintenance/schedule.mjs')).scheduleAudits(launchAbortController.signal);
 (await import('../codex-state/shared.mjs')).watchOperatorAuth(launchAbortController.signal);
 let sessionMonitoringTimer = null;
@@ -1169,6 +1172,7 @@ function startSessionMonitoringOnce() {
   // Issue #2134: the monitor needs the isolation runner to start a recovery
   // working session when `--on-session-kill=resume` is in effect.
   // Issue #2801: it also applies and lifts the Docker task CPU penalty.
+  void import('../pressure/monitor.mjs').then(({ monitor }) => monitor({ sessions: getActiveSessions, pause: pauseTrackedSession, unpause: unpauseTrackedSession, signal: launchAbortController.signal })).catch(error => console.error('[capacity] Monitor unavailable', error.name));
   sessionMonitoringTimer = startSessionMonitoring(bot, VERBOSE, 30000, { recoveryQueue: sessionCompletionQueue, signal: launchAbortController.signal, dockerInventory, isolationRunner, cpuPenalty: CONTAINER_CPU_PENALTY });
 }
 // Issue #2146 (PR #2147 review): stop the Formal AI sidecar once no Formal AI
@@ -1202,7 +1206,7 @@ function startRouterMaintenanceOnce() {
 // Issue #1927 (requirements #3/#4): a periodic timestamped heartbeat so the "last
 // time the bot was alive" is always discoverable from the log. The heartbeat
 // logic lives in lib/telegram/state/lifecycle.mjs so it can be unit tested.
-const heartbeat = createHeartbeat({ logger: botLogger, traceLag: VERBOSE, getActiveSessionCount, getHandlerStats: () => ({ ...handlerWatchdog.getStats(), background: getBackgroundTaskStats(), launchingUrls: launchingUrls.size }) });
+const heartbeat = createHeartbeat({ logger: botLogger, traceLag: VERBOSE, getActiveSessionCount: () => getSessionPhases().running, getHandlerStats: () => ({ sessionPhases: getSessionPhases(), ...handlerWatchdog.getStats(), background: getBackgroundTaskStats(), launchingUrls: launchingUrls.size }) });
 async function onBotLaunched() {
   if (isShuttingDown || launchAnnouncementShown) return;
   launchAnnouncementShown = true;
@@ -1275,7 +1279,7 @@ launchBotWithRetry(
 // Helper to stop solve queue gracefully on shutdown (see issue #1083)
 const stopSolveQueue = () => {
   try {
-    getSolveQueue({ verbose: VERBOSE }).stop();
+    getSolveQueue({ verbose: VERBOSE }).stop({ shutdown: true });
   } catch {
     /* ignore errors during shutdown */
   }
@@ -1295,13 +1299,13 @@ const handleShutdownSignal = createShutdownHandler({
     isShuttingDown = true;
   },
   cleanup: () => {
+    stopSolveQueue();
     launchAbortController.abort();
     if (sessionMonitoringTimer) clearInterval(sessionMonitoringTimer);
     formalAiMaintenance?.stop();
     routerMaintenance?.stop();
     mergedPullRequestSweeper?.stop();
     heartbeat.stop();
-    stopSolveQueue();
     return instanceState?.stop({ strict: supervised }); // #4143: queued tasks stay for the next instance
   },
 });

@@ -234,7 +234,7 @@ await asyncTest('Issue #1901: solve preflight repairs missing Claude Playwright 
 
   assert.deepEqual(result, { ok: true, checkedTools: ['claude'], skipped: false });
   assert.equal(checkCalls, 1);
-  assert.ok(logs.some(message => message.includes('Playwright MCP ready')));
+  assert.ok(logs.some(message => message.includes('Playwright MCP preflight passed for Claude Code')));
 });
 
 await asyncTest('Issue #1901: solve preflight fails immediately when enabled Playwright MCP is unavailable', async () => {

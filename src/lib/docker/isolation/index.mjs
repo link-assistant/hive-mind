@@ -1,3 +1,6 @@
+export { resumeGeneration } from '../../../recovery/manager-resume.mjs';
+import { forkUnused } from '../../../codex-state/mounts.mjs';
+export { forkUnused };
 import { containerEvidencePending, retentionWarning } from '../../github/logs/retention.mjs';
 import { historyDiagnosis, gateDiagnosis } from '../../cli/tasks/launch-failure.mjs';
 import { diagnoseFailure } from '../../runtime/errors/diagnosis.mjs';
@@ -14,7 +17,8 @@ import { stopGraceSeconds } from '../../sessions/stop-request.mjs';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { describeChildExit } from '../../runtime/child-exit.mjs';
-import { lookup as lookupHost } from 'node:dns/promises';
+import { resolveFormalAiIsolationEnv } from './compose-origin.mjs';
+export { resolveFormalAiIsolationEnv };
 import os from 'node:os';
 import { isExecutingSessionStatus, isTerminalSessionStatus } from '../../sessions/status.mjs';
 import { acquireFormalAiSidecarForTask, attachFormalAiTaskContainer, buildFormalAiTaskEnv, FORMAL_AI_SIDECAR_WARNING_ENV, releaseFormalAiSidecarForTask } from '../../formal-ai/isolation.mjs';
@@ -83,7 +87,6 @@ export { ensureHostGitIdentityForIsolation, hostHasMountableGitIdentity } from '
 // daemon fails them (each is already handled as a failed query) instead of
 // leaving the awaiting monitor or command waiting forever.
 const DOCKER_CLI_TIMEOUT_MS = 5_000;
-const FORMAL_AI_COMPOSE_HOSTNAME = 'link-assistant-formal-ai';
 // Default path where the host Docker socket is bind-mounted inside a DinD container so box's host-image passthrough can copy host images into the nested daemon. Matches box's own DIND_HOST_DOCKER_SOCK default. The deploy must mount it (`-v /var/run/docker.sock:/var/run/host-docker.sock:ro`) or the nested daemon starts empty and the first isolated task pulls the full, multi-gigabyte image. See issue #1914.
 const DEFAULT_HOST_DOCKER_SOCK = '/var/run/host-docker.sock';
 // Force a POSIX shell for the inner command of Docker-isolated tasks. solve/ hive/task live on the image's baked-in PATH, so `sh -c` resolves them without needing a login shell. Forcing the shell (instead of start's 'auto') also skips start's shell-detection probe, which would otherwise `docker run` a throwaway container — booting the dind image's dockerd entrypoint — purely to check whether bash exists. See issue #1914.
@@ -129,40 +132,6 @@ function resolveImageVariant(image, env = process.env) {
   if (explicitImage) return isDindImageName(image) ? 'dind' : 'regular';
   return String(image || '').includes('hive-mind-dind') ? 'dind' : env.HIVE_MIND_IMAGE_VARIANT || 'regular';
 }
-/**
- * Resolve an outer Compose HTTP service before handing its origin to a nested
- * Docker daemon. The nested daemon has its own DNS namespace, but it can route
- * to the outer service's address through the parent container.
- *
- * HTTPS names are deliberately preserved for certificate verification.
- */
-export async function resolveFormalAiIsolationEnv(env = process.env, { lookup = lookupHost } = {}) {
-  const baseUrl = env.HIVE_MIND_FORMAL_AI_BASE_URL;
-  if (!baseUrl) return env;
-  let parsed;
-  try {
-    parsed = new URL(baseUrl);
-  } catch {
-    return env;
-  }
-  if (parsed.protocol !== 'http:' || parsed.hostname !== FORMAL_AI_COMPOSE_HOSTNAME) {
-    return env;
-  }
-  try {
-    const addresses = await lookup(parsed.hostname, { all: true, verbatim: true });
-    const selected = addresses.find(candidate => candidate.family === 4) || addresses[0];
-    if (!selected?.address) return env;
-    const host = selected.family === 6 ? `[${selected.address}]` : selected.address;
-    return {
-      ...env,
-      HIVE_MIND_FORMAL_AI_BASE_URL: `${parsed.protocol}//${host}${parsed.port ? `:${parsed.port}` : ''}`,
-    };
-  } catch {
-    // Keep the hostname for deployments whose nested DNS can resolve it.
-    return env;
-  }
-}
-
 /**
  * Build the `$` (start-command) arguments that launch a Docker-isolated task
  * using start-command's NATIVE Docker backend (`$ --isolated docker`).
@@ -416,7 +385,19 @@ async function logDockerIsolationPostLaunchDiagnostics(sessionId, env = process.
  * @param {{cpu?: string|null, memory?: string|null, disk?: string|null}} [options.containerResourceLimits] - Optional Docker CPU, RAM, and writable-layer limits
  * @returns {Promise<{success: boolean, sessionId: string, output: string, error?: string, warning?: string, containerFilesystemStartBytes?: number|null, containerResourceLimits?: object|null}>}
  */
+export const supportsDispatchFence = true;
 export async function executeWithIsolation(command, args, options = {}) {
+  if (options.backend !== 'docker') return launchIsolated(command, args, options);
+  const { withCapacity } = await import('../../../pressure/state.mjs');
+  try {
+    return await withCapacity({ recovery: options.killRecovery, execution: options.previousExecutionUuid }, () => launchIsolated(command, args, options));
+  } catch (error) {
+    if (!error.capacity) throw error;
+    return { success: false, capacity: true, sessionId: options.sessionId, error: error.message, preparation: preparationFailure('mounts', error, true) };
+  }
+}
+
+async function launchIsolated(command, args, options) {
   const { backend, verbose = false } = options;
   const sessionId = options.sessionId || generateSessionId();
   const startupTimings = [];
@@ -560,6 +541,7 @@ export async function executeWithIsolation(command, args, options = {}) {
       const cleaned = await cleanupFailedLaunch({ ...resources, prepared: preparedHostPaths });
       prepareMark('cleanup');
       // Authority errors name paths and the operator action, never credential contents.
+      if (error.capacity && (await reconciled(cleaned))) return { success: false, sessionId, capacity: true, error: error.message, preparation: preparationFailure(failedStage, error, true) };
       return failLaunch(error?.name === 'ClaudeAuthAuthorityError' ? error.message : historyDiagnosis(error) || 'Shared tool storage preparation failed. Verify persisted authentication/history backing and Docker support for selected native storage before retrying.', { preparation: preparationFailure(failedStage, error, await reconciled(cleaned)) });
     }
   }
@@ -570,7 +552,7 @@ export async function executeWithIsolation(command, args, options = {}) {
   let leasesReleased = false;
   const failStartedLaunch = async (error, extra = {}) => {
     if (preparedHostPaths?.discardUnlaunchedFork) {
-      await finishFailedLaunchCodexFork({ homeDir: options.homeDir, sessionId, verbose, removeContainer: gate?.id ? (_, ...args) => removeDockerContainer(gate.id, ...args) : undefined, runner: { listRunningDockerNames } }).catch(cause => console.error('[codex-sqlite] Failed launch fork retained:', cause.message));
+      await finishFailedLaunchCodexFork({ homeDir: options.homeDir, sessionId, verbose, removeContainer: gate?.id ? (_, ...args) => removeDockerContainer(gate.id, ...args) : undefined, runner: { listRunningDockerNames, forkUnused } }).catch(cause => console.error('[codex-sqlite] Failed launch fork retained:', cause.message));
     }
     extra.executionUuid = parseStartCommandExecutionUuid(extra.output || '');
     if (setupFailure) {
@@ -626,6 +608,18 @@ export async function executeWithIsolation(command, args, options = {}) {
   const preparedMs = Math.round(performance.now() - preparationStart);
   const mark = startupClock({ trace: timing => trace({ ...timing, elapsedMs: preparedMs + timing.elapsedMs }) });
   let result;
+  if (backend === 'docker') {
+    try {
+      await (await import('../../../pressure/state.mjs')).requireCapacity();
+    } catch (error) {
+      const cleaned = await cleanupFailedLaunch({ ...resources, prepared: preparedHostPaths });
+      return failLaunch('Unable to verify capacity after allocation.', { preparation: preparationFailure('mounts', error, await reconciled(cleaned)) });
+    }
+  }
+  if (options.signal?.aborted || options.onDispatch?.() === false) {
+    await cleanupFailedLaunch({ ...resources, prepared: preparedHostPaths });
+    return { success: false, cancelled: true, sessionId, error: 'Launch interrupted before dispatch.' };
+  }
   const detached = runStartCommand(binPath, startCommandArgs, startEnv, options.signal, mark).then(value => {
     mark('detached-return');
     result = value;

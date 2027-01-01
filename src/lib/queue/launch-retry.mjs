@@ -14,12 +14,20 @@ function knownAttempt(value) {
   return match && retryable(match[1], match[2]);
 }
 
-export function recordPreparation(item, preparation) {
+const capacityReason = 'Waiting for fresh disk and memory headroom before launch';
+
+export function recordPreparation(item, preparation, capacity = false) {
   const failure = startupEvidence(preparation);
   const history = item.launchHistory ?? [];
   if (!Array.isArray(history) || history.length > 5 || ![...history].every(knownAttempt)) return { retry: false, history: [] };
   const { stage, code, syscall } = failure ?? {};
   const retry = failure?.retryable && failure.cleanup === 'verified' && retryable(stage, code) && (code !== 'EINVAL' || syscall === 'readlink');
+  if (capacity && retry && code === 'EAGAIN') {
+    // No command was dispatched. A hold or a competing allocation must
+    // neither consume nor reset an existing preparation failure budget.
+    item.launchHistory = history;
+    return { retry: true, history, reason: capacityReason };
+  }
   const detail = historyDiagnosis(failure);
   item.launchHistory = [...history, stage ? stage + ' (' + code + ')' + (detail ? ' ' + detail : '') : 'unknown'];
   return { retry: retry === true && history.length < 5, history: item.launchHistory };
@@ -27,7 +35,8 @@ export function recordPreparation(item, preparation) {
 
 // The queue and manager share this projection of a pending startup retry.
 // Never expose arbitrary waiting text, paths or error messages from persisted state.
-export function launchRetryReason({ launchHistory, nextAttemptAt }, now = Date.now()) {
+export function launchRetryReason({ launchHistory, nextAttemptAt, waitingReason }, now = Date.now()) {
+  if (waitingReason === capacityReason && Array.isArray(launchHistory) && launchHistory.length <= 5 && [...launchHistory].every(knownAttempt) && Number.isSafeInteger(nextAttemptAt) && nextAttemptAt > now && Number.isFinite(new Date(nextAttemptAt).getTime())) return capacityReason;
   if (!Array.isArray(launchHistory) || !launchHistory.length || launchHistory.length > 5 || !Number.isSafeInteger(nextAttemptAt) || !(nextAttemptAt > now)) return undefined;
   const deadline = new Date(nextAttemptAt);
   if (![...launchHistory].every(knownAttempt) || !Number.isFinite(deadline.getTime())) return undefined;

@@ -95,7 +95,7 @@ function runBot({ sandbox, batches, watch, deadlineMs }) {
   return new Promise(resolve => {
     const events = [];
     let output = '';
-    const child = spawn(process.execPath, ['--import', join(root, 'tests/fixtures/issue-3206/telegraf-harness.mjs'), join(root, 'src/cli/telegram-bot.mjs'), '--isolation', 'docker'], {
+    const child = spawn(process.execPath, ['--import', join(root, 'tests/fixtures/issue-3206/telegraf-harness.mjs'), '--import', join(root, 'tests/fixtures/issue-3206/healthy-capacity.mjs'), join(root, 'src/cli/telegram-bot.mjs'), '--isolation', 'docker'], {
       cwd: sandbox.home,
       env: cleanEnv({
         HOME: sandbox.home,

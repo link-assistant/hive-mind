@@ -42,6 +42,12 @@ HIVE_HANDOVER_CONTAINER="$container" node --test experiments/issue-4452-containe
 if [[ ${1:-} == --daemon ]]; then
   node experiments/issue-4468-bridge.mjs "$container"
   docker exec -i "$container" sh -ec '
+    cat >/tmp/replay/experiments/settlement.mjs
+    ulimit -c 0
+    ulimit -s 8192
+    node --expose-gc --max-old-space-size=64 /tmp/replay/experiments/settlement.mjs 200 --errors --reuse
+  ' <experiments/issue-4468-settlement.mjs
+  docker exec -i "$container" sh -ec '
     cat >/tmp/replay/experiments/launch.mjs
     node /tmp/replay/experiments/launch.mjs --daemon
   ' <experiments/issue-4452-launch.mjs

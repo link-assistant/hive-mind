@@ -658,6 +658,11 @@
     "reason": "Run the installed manager against a private host listener. Require correct independent capacity and fresh history, denial of a sibling using the same disposable credentials, mismatched identities, stale pins and interruption. Close the listener and remove test keys.",
     "test": "tests/issue-3785-packaged-mount-gate.test.mjs"
   },
+  "experiments/issue-4468-settlement.mjs": {
+    "digest": "e4fe54b4403b80022d81fe93",
+    "reason": "Use disposable histories with fixed payloads and bounded cycles. Recover injected orphan failures, verify receipts and durable rows, and fail on residual forks, child processes or growth in file or descriptor counts for repeated IDs. Always remove the temporary tree.",
+    "test": "tests/issue-4468-settlement.test.mjs"
+  },
   "gitpod-backup-auth.sh": {
     "digest": "c80d497b066f478779a29eb0",
     "reason": "A failed local GitHub identity check or an unverified private copy stops before the single Claude profile store attempt. A store error propagates and must be reconciled before retrying.",
@@ -851,7 +856,7 @@
     "test": "tests/dependabot-health-4430.test.mjs"
   },
   "scripts/detect-code-changes.mjs": {
-    "digest": "90fc9ee56ae2a15202ab4dcc",
+    "digest": "c39c91959b42acf4d15d48dd",
     "reason": "#4468 Exercise the packaged handover when pressure, host metrics, SQLite or recovery changes alone. Preserve the real provider integration selector.",
     "test": "tests/issue-3785-image-gate-selection.test.mjs"
   },
@@ -1040,7 +1045,7 @@
     "test": "tests/issue-4461-ci-gates.test.mjs"
   },
   "scripts/lib/ci-probes.mjs": {
-    "digest": "75025c3e3633149e8c67a134",
+    "digest": "94ef602866c3de230b059636",
     "reason": "Keep tracked CI executables and their helpers in the review and change detection paths. Reject new workflow and script references absent from the list.",
     "test": "tests/issue-4461-inventory.test.mjs"
   },
@@ -1275,8 +1280,8 @@
     "test": "tests/helm-release-2082.test.mjs"
   },
   "scripts/verify-controller-handover.sh": {
-    "digest": "159d695e407179b7d9007c21",
-    "reason": "CI checks a fresh root or the isolated daemon with strict shell exits. The probe asserts one supervisor and advancing workers across activation and rollback. Compare PID, start and restart counts after the replay and remove only the disposable root. SSH requires an unprivileged runner with sshd. Reject unidentified launches before arming cleanup. Refuse a missing, stopped or mismatched root before exec and fail on any change after the replay. Exercise the installed metrics client over the Linux bridge in both daemon fixtures.",
+    "digest": "f86567d630e790b625c745c7",
+    "reason": "CI checks a fresh root or the isolated daemon with strict shell exits. The probe asserts one supervisor and advancing workers across activation and rollback. Compare PID, start and restart counts after the replay and remove only the disposable root. SSH requires an unprivileged runner with sshd. Reject unidentified launches before arming cleanup. Refuse a missing, stopped or mismatched root before exec and fail on any change after the replay. Exercise the installed metrics client over the Linux bridge in both daemon fixtures. Run the bounded SQLite replay with installed code and propagate failures in both roots.",
     "test": "tests/issue-3785-packaged-mount-gate.test.mjs"
   },
   "scripts/verify-dind-exec-defaults.sh": {
@@ -2867,9 +2872,9 @@
     "test": "tests/issue-3785-claude-docker-auth-projection.test.mjs"
   },
   "src/lib/auth/shared-auth-refresh-lock.mjs": {
-    "digest": "c6cd78ba86839ffc14e62ddb",
-    "reason": "Treat lock errors as storage failures and retain the cause code without exposing credential paths. Only private history.lock permits a thirty minute wait. Distinguish deadline from caller cancellation after reaping flock. Credential deadlines are unchanged.",
-    "test": "tests/issue-4461-history-queue.test.mjs"
+    "digest": "52bd80e3768f423cbe8f6821",
+    "reason": "Treat lock errors as storage failures and retain the cause code without exposing credential paths. Only private history.lock permits a thirty minute wait. Distinguish deadline from caller cancellation after reaping flock. Credential deadlines are unchanged. Dispose deadlines and caller listeners on every exit, including synchronous spawn failure.",
+    "test": "tests/issue-3785-shared-refresh-lock.test.mjs"
   },
   "src/lib/automation/auto-iteration-limits.mjs": {
     "digest": "a6f86ffd0434cf8dbddd1123",

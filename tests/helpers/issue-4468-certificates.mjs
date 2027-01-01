@@ -6,7 +6,7 @@ import { settings } from '../../src/host-metrics/network.mjs';
 
 export async function credentials(cwd) {
   // System LibreSSL can encode explicit EC parameters rejected by Node TLS.
-  const openssl = (...args) => promisify(execFile)('openssl', args, { cwd });
+  const openssl = (...args) => promisify(execFile)(process.platform === 'darwin' ? '/usr/bin/openssl' : 'openssl', args, { cwd });
   await writeFile(join(cwd, 'ca.cnf'), '[req]\ndistinguished_name=dn\nx509_extensions=ca\n[dn]\n[ca]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\nsubjectKeyIdentifier=hash\n');
   await openssl('req', '-config', 'ca.cnf', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', 'ca.key', '-out', 'ca.crt', '-subj', '/CN=test-ca', '-days', '1', '-sha256');
   await writeFile(join(cwd, 'san'), 'authorityKeyIdentifier=keyid:always\nsubjectKeyIdentifier=hash\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nsubjectAltName=IP:127.0.0.1\n');

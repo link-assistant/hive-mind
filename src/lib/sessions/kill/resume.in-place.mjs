@@ -243,8 +243,8 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
       // operator resume intentionally re-enters a stopped retained container.
       if (cancelled()) return { success: false, cancelled: true };
       const dispatch = () => (cancelled() ? { success: false, cancelled: true } : runner.resumeIsolatedSession(decision.identifier, { command, verbose, executionUuid: sessionInfo.executionUuid, containerName: decision.containerName, ...(requireRetained || preserve || retainedWrapper ? { requireRetained: true } : {}) }));
-      if (!runner.resumeGeneration || !sessionInfo.observedContainerId) return dispatch();
-      return runner.resumeGeneration({ execution: sessionInfo.executionUuid, name: decision.containerName, containerId: sessionInfo.observedContainerId }, dispatch).catch(() => ({ success: false, uncertain: true }));
+      if (!runner.resumeGeneration) return dispatch();
+      return runner.resumeGeneration({ execution: sessionInfo.executionUuid, name: decision.containerName, containerId: sessionInfo.observedContainerId, explicit: requireRetained ? sessionInfo.explicitResumePending : undefined }, dispatch).catch(() => ({ success: false, uncertain: true }));
     }).catch(error => {
       if (error.capacity) return { success: false, capacity: true, error: error.message };
       throw error;

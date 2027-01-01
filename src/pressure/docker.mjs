@@ -2,13 +2,13 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 const run = promisify(execFile);
 const docker = async args => (await run('docker', args, { timeout: 3000, maxBuffer: 65536 })).stdout.trim();
-const format = '[' + ['.Id', '.Name', '(index .Config.Labels "start-command.uuid")', '.State.StartedAt', '.State.Status'].map(key => '{{json ' + key + '}}').join(',') + ']';
+const format = '[' + ['.Id', '.Name', '(index .Config.Labels "start-command.uuid")', '.State.StartedAt', '.State.Status', '.State.FinishedAt', '.State.ExitCode', '(index .Config.Labels "start-command.session")'].map(key => '{{json ' + key + '}}').join(',') + ']';
 
 export async function inspect(task, read = docker) {
   if (!/^[a-f0-9]{64}$/.test(task.containerId) || !task.execution) throw new Error('Missing immutable task identity');
-  const [id, name, uuid, started, state] = JSON.parse(await read(['inspect', '--type', 'container', '--format', format, '--', task.containerId]));
+  const [id, name, uuid, started, state, finished, exitCode, session] = JSON.parse(await read(['inspect', '--type', 'container', '--format', format, '--', task.containerId]));
   if (id !== task.containerId || name !== '/' + task.name || uuid !== task.execution || !(Date.parse(started) > 0) || (task.started && task.started !== started)) throw new Error('Task identity changed');
-  return { started, state };
+  return { started, state, ...(finished && { finished, exitCode, session }) };
 }
 
 export async function change(task, pause, { current, persist, read = docker }) {

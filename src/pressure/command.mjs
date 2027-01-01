@@ -32,7 +32,9 @@ if (['hold', 'release', 'inspect', 'status', 'plan', 'dry-run', 'verify'].includ
       console.error(describe(await readState('current'), true));
     }
     if (action === 'resume' && args.length) args[0] = await managerExecution(args[0]);
-    const dispatch = action === 'resume' ? () => resumeGeneration({ execution: args[0], manager: true }, run) : run;
-    await withCapacity({ recovery: true, supervised, execution: action === 'resume' ? args[0] : undefined }, dispatch);
+    const preview = action === 'resume' && flags.includes('--dry-run');
+    const dispatch = action === 'resume' ? () => resumeGeneration({ execution: args[0], manager: true, preview, replacement: separator === -1 ? [] : args.slice(args.indexOf('--') + 1) }, run) : run;
+    if (preview) console.log(JSON.stringify(await dispatch()));
+    else await withCapacity({ recovery: true, supervised, execution: action === 'resume' ? args[0] : undefined }, dispatch);
   }
 } else throw new Error('Use pressure status, inspect, hold, release, plan, dry-run, verify, unpause or resume.');

@@ -257,6 +257,19 @@ function matchesResume(parsed, identifier, executionUuid, containerName) {
   return !!attempt && snapshotImage === snapshotImageName(source, attempt);
 }
 
+export function retainedEnvironment(containerName, executionUuid) {
+  const dockerGuard = fileURLToPath(new URL('../../../docker-retained-resume/', import.meta.url));
+  const env = { ...process.env };
+  env.HIVE_MIND_RESUME_SOURCE = containerName || '';
+  env.HIVE_MIND_RESUME_IMAGE = containerName ? snapshotImageName(containerName, '').slice(0, -1) : '';
+  env.HIVE_MIND_RESUME_UUID = executionUuid || '';
+  env.HIVE_MIND_RESUME_ORIGINAL_PATH = env.PATH;
+  env.HIVE_MIND_RESUME_DOCKER_BIN = env.START_DOCKER_BIN || 'docker';
+  env.PATH = dockerGuard + delimiter + env.PATH;
+  env.START_DOCKER_BIN = join(dockerGuard, 'docker');
+  return env;
+}
+
 /**
  * Re-enter an existing execution via `$ --resume <identifier> [-- <command>]`.
  *
@@ -289,15 +302,7 @@ export async function resumeIsolatedSession(identifier, { command = null, verbos
   try {
     let raw;
     if (requireRetained) {
-      const dockerGuard = fileURLToPath(new URL('../../../docker-retained-resume/', import.meta.url));
-      const env = { ...process.env };
-      env.HIVE_MIND_RESUME_SOURCE = containerName || '';
-      env.HIVE_MIND_RESUME_IMAGE = containerName ? snapshotImageName(containerName, '').slice(0, -1) : '';
-      env.HIVE_MIND_RESUME_UUID = executionUuid || '';
-      env.HIVE_MIND_RESUME_ORIGINAL_PATH = env.PATH;
-      env.HIVE_MIND_RESUME_DOCKER_BIN = env.START_DOCKER_BIN || 'docker';
-      env.PATH = dockerGuard + delimiter + env.PATH;
-      env.START_DOCKER_BIN = join(dockerGuard, 'docker');
+      const env = retainedEnvironment(containerName, executionUuid);
       const args = ['--resume', identifier, '--output-format', 'json', ...(command ? ['--', command] : [])];
       raw = { code: 0, ...(await execFileAsync(binPath, args, { env, timeout: 120_000, maxBuffer: 1024 * 1024 })) };
     } else {

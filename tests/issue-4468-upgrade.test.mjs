@@ -130,3 +130,36 @@ test('manager and policy share one unpause allocation, honor independent holds a
   assert.equal((await manual()).success, true);
   assert.equal(sends, 1);
 });
+
+test('the manager CLI previews old aliases without writing and uses the retained-container guard on apply', { timeout: 10000 }, async t => {
+  const { execFile } = await import('node:child_process');
+  const { promisify } = await import('node:util');
+  const { dir, observed } = await legacy(t);
+  const { execution, containerId, name, started, finished, exitCode } = observed;
+  const script = (file, body) => writeFile(join(dir, file), '#!/bin/sh\nset -eu\n' + body + '\n', { mode: 0o700 });
+  await script(
+    'docker',
+    `case "$1" in
+  ps) echo '${containerId} ${name}' ;;
+  inspect) echo '${JSON.stringify([containerId, '/' + name, execution, started, 'exited', finished, exitCode, name])}' ;;
+  *) exit 20 ;;
+esac`
+  );
+  await script(
+    '$',
+    `test "$1" = --resume
+test "$2" = '${execution}'
+test "$HIVE_MIND_RESUME_SOURCE" = '${name}'
+test "$HIVE_MIND_RESUME_UUID" = '${execution}'
+test -x "$START_DOCKER_BIN"
+echo dispatch`
+  );
+  const run = (...args) => promisify(execFile)(process.execPath, ['src/pressure/command.mjs', 'resume', 'old-alias', ...args], { env: { ...process.env, PATH: dir + ':' + process.env.PATH } });
+  const preview = JSON.parse((await run('--dry-run')).stdout);
+  assert.equal(preview.legacy, true);
+  assert.equal(preview.containerId, containerId);
+  assert.ok(!(await readdir(dir)).includes('manager-resume'));
+  await assert.rejects(run('--', 'solve', '--working-directory', '/replacement'), /legacy Docker identity/);
+  assert.equal((await run('--', 'solve', '--working-directory', '/work')).stdout, 'dispatch\n');
+  await assert.rejects(run('--dry-run'), /already requested/);
+});

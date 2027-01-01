@@ -242,7 +242,7 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
       // A stop may arrive while waiting for the snapshot guard. An explicit
       // operator resume intentionally re-enters a stopped retained container.
       if (cancelled()) return { success: false, cancelled: true };
-      const dispatch = () => (cancelled() ? { success: false, cancelled: true } : runner.resumeIsolatedSession(decision.identifier, { command, verbose, executionUuid: sessionInfo.executionUuid, containerName: decision.containerName, ...(requireRetained || preserve || retainedWrapper ? { requireRetained: true } : {}) }));
+      const dispatch = () => (cancelled() ? { success: false, cancelled: true } : runner.resumeIsolatedSession(decision.identifier, { command, verbose, executionUuid: sessionInfo.executionUuid, containerName: decision.containerName, ...(requireRetained || preserve || retainedWrapper || (runner.resumeGeneration && !sessionInfo.observedContainerId) ? { requireRetained: true } : {}) }));
       if (!runner.resumeGeneration) return dispatch();
       return runner.resumeGeneration({ execution: sessionInfo.executionUuid, name: decision.containerName, containerId: sessionInfo.observedContainerId, explicit: requireRetained ? sessionInfo.explicitResumePending : undefined }, dispatch).catch(() => ({ success: false, uncertain: true }));
     }).catch(error => {

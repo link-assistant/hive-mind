@@ -38,7 +38,7 @@ export async function bindLegacy(root, entry, observed, { preview, explicit, rep
   if (info.pauseWorkingDirectory) workspaces.push(info.pauseWorkingDirectory);
   if (info.pauseWorkingDirectory && replacement.length && !replacement.some((arg, i) => (arg === '--working-directory' && replacement[i + 1] === info.pauseWorkingDirectory) || arg === '--working-directory=' + info.pauseWorkingDirectory)) throw uncertain();
   if (new Set(workspaces).size > 1 || workspaces.some(path => !path?.startsWith('/') || path.split('/').includes('..'))) throw uncertain();
-  const binding = { execution, containerId, name, started, finished, exitCode, number, start, end, context: digest([record.command, record.attemptHistory, info.url, info.tool, info.args, workspaces]) };
+  const binding = { execution, containerId, name, started, finished, exitCode, number, start, end, context: digest([record.command, record.attemptHistory, info.url, info.tool, info.args, info.pauseWorkingDirectory]) };
   const dir = join(root, 'bindings'),
     key = file(sessionName, info);
   if (!preview) {

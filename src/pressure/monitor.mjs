@@ -189,7 +189,7 @@ export function controller({ sessions, pause, unpause, signal, readDocker, previ
         growth[row.id] = automatic ? prior.growth?.[row.id] : resource.rate;
         peak[row.id] = automatic ? prior.peak?.[row.id] : resource.peak;
       }
-      return { id, execution, containerId, host, name: info.dockerContainerName || info.containerName || id, scopes: affected.map(row => row.id), growth, peak, automatic, started: automatic ? prior.started : undefined, paused: info.paused, stopped: info.stopRequestedByUser || info.stopPending, cooldown: prior?.outcome === 'unknown' && at - prior.at < 60000, since: prior?.at, footprint: info.containerFilesystemLastBytes };
+      return { id, execution, containerId, host, name: info.dockerContainerName || info.containerName || info.sessionId || id, scopes: affected.map(row => row.id), growth, peak, automatic, started: automatic ? prior.started : undefined, paused: info.paused, stopped: info.stopRequestedByUser || info.stopPending, cooldown: prior?.outcome === 'unknown' && at - prior.at < 60000, since: prior?.at, at: automatic ? prior.at : at, footprint: info.containerFilesystemLastBytes };
     });
     history.prune();
     const operator = await read('operator');
@@ -266,10 +266,10 @@ export function controller({ sessions, pause, unpause, signal, readDocker, previ
             .map(row => row.id + ' ' + (row.emergency ? 'emergency' : 'forecast'))
             .join(', ')
         : 'Stable capacity';
-      let confirmed = false;
+      let pending = false;
       const persist = async outcome => {
         await ledger.record({ ...task, host, reason, action: freeze ? 'pause' : 'unpause', outcome, at: now() }, sessions());
-        confirmed = outcome === 'confirmed';
+        pending = outcome === 'pending';
       };
       const current = () => !signal.aborted && sessions().some(({ sessionName, sessionInfo: i }) => sessionName === id && i.executionUuid === task.execution && i.observedContainerId === task.containerId && !i.terminalObservation && !i.stopRequestedByUser && !i.stopPending && !i.stopDeliveredAt && (freeze ? !i.paused : i.paused && i.pausedBy === 'capacity'));
       const control = () => (freeze ? pause : unpause)(id, { requestedBy: 'capacity', reason, transition: () => change(task, freeze, { current, persist, read: readDocker }) });
@@ -280,7 +280,7 @@ export function controller({ sessions, pause, unpause, signal, readDocker, previ
         // individual histories and wait for the next net measurement.
         for (const scope of task.scopes) history.reset(host + ':' + scope);
       } else {
-        if (!confirmed) await persist('unknown').catch(() => console.warn('[capacity] Cannot checkpoint outcome', id));
+        if (pending) await persist('unknown').catch(() => console.warn('[capacity] Cannot checkpoint outcome', id));
         console.warn('[capacity] Unverified action', id);
       }
     }

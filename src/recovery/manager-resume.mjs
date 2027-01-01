@@ -128,7 +128,7 @@ export async function resumeGeneration({ execution, containerId, name, manager =
       if (legacy && (await bindLegacy(root, entry, current, { explicit, replacement })).binding !== pinned.binding) throw new Error('Legacy identity changed');
     }
     if (manager) await recordManagerResume(execution, { probe: async () => ({ ...before, ...pinned }), now: () => request.at, root });
-    const result = await launch();
+    const result = await launch(before);
     if (result?.success) outcome = 'accepted';
     return result;
   } finally {

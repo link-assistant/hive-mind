@@ -846,9 +846,9 @@
     "test": "tests/dependabot-health-4430.test.mjs"
   },
   "scripts/detect-code-changes.mjs": {
-    "digest": "8142430c9438e22f2ab59b14",
-    "reason": "Retry transient fetches before comparing changes. Changes to CLI probes invalidate cached image evidence. Recheck isolated workflow probes, the handover image and dependency or review JSON even for an incremental change with no source edits. #4468 Require dispatch, matching exit and exclusive polling ownership through activation and rollback.",
-    "test": "tests/issue-4466-stop.test.mjs"
+    "digest": "f58211eb5b3179e334c31e09",
+    "reason": "#4468 Exercise the packaged handover when pressure, host metrics, SQLite or recovery changes alone. Preserve the real provider integration selector.",
+    "test": "tests/issue-3785-image-gate-selection.test.mjs"
   },
   "scripts/dind/clear-stale-dind-pids.sh": {
     "digest": "15052e06ddd0ecaad7f80f5d",
@@ -3422,9 +3422,9 @@
     "test": "tests/test-issue-2187-current-dependency-pins.mjs"
   },
   "src/lib/docker/isolation/resume.mjs": {
-    "digest": "6b62421321b8708255c1d839",
-    "reason": "Docker startup observations distinguish a current short shell failure from a later task exit or unavailable inspection. Verify failed replacement and original independently. Remove only by immutable IDs in order with explicit receipts and no destructive retries. Failed or missing receipts report the retained pair. A start-command launch response is distinct from successful task completion. Check the resume target and mode, then preserve uncertain acceptance across the launch boundary. Reject incomplete, malformed and duplicate resume-all records instead of treating them as zero unsupervised executions. Parser compatibility for raw display is separate from caller success. Validate the original identifier, UUID, derived name and image together. Treat unrelated argument errors as uncertain effects. Only an unsupported resume verb authorizes the compatibility fallback. Bound startup inspection and tie terminal 126/127 to one name, full ID, execution label and generation. An uncertain probe may only keep monitoring. Abort cleanup on an incomplete removal acknowledgement or if the tag now identifies a different snapshot. Reject incomplete or contradictory inspection output before considering another launch. Bound retained launches to the manager recovery deadline. A timeout leaves an uncertain effect and never authorizes a fresh launch.",
-    "test": "tests/issue-2630-resume-startup.test.mjs"
+    "digest": "eb829c2c0e7f9874f28a6215",
+    "reason": "#4468 Use the same retained filesystem guard for a manager invocation and bot restart. Refuse an unrelated run when the original container is lost.",
+    "test": "tests/issue-4468-upgrade.test.mjs"
   },
   "src/lib/docker/isolation/snapshot-proof.mjs": {
     "digest": "eb435f144b12392acd8e743b",
@@ -5515,9 +5515,9 @@
     "test": "tests/issue-3785-codex-rollout-preservation.test.mjs"
   },
   "src/lib/sessions/kill/resume.in-place.mjs": {
-    "digest": "0f4ee314e5869e0933755f8d",
-    "reason": "Freeze the effective request and stage before handoff. Reconcile the receipt, branch and remaining attempts before reusing a workspace. Recheck the pending stop and admission signal at both launch paths. An explicit retained resume can override the previous stop only. A reporting error cannot release the next snapshot. Pass independent recorded IDs to both cleanup paths. Synchronous removal errors retain the original without replaying the accepted launch. Propagate an uncertain launch separately from a known refusal. Pass the stopped name and separate execution UUID into the resume protocol so a different execution cannot be accepted under an alias. Bind queued cleanup to the observed Docker identity. Unknown final state prevents both in-place and fresh launches. Pass the observed ID on in-place restart and the expected execution on all modes. Surface uncertain startup without duplicating an accepted launch. #4468 Retain /task step results, bind the split plan to the original execution and reconcile reservations and publication receipts without resending. Require activity since the latest unpause.",
-    "test": "tests/issue-4461-split.test.mjs"
+    "digest": "803ac8e3fe2f8f991d111ff6",
+    "reason": "#4468 Route legacy sessions through the generation claim and retained launcher. Preserve the worker on identity or response uncertainty.",
+    "test": "tests/issue-4468-upgrade.test.mjs"
   },
   "src/lib/sessions/kill/resume.mjs": {
     "digest": "93f354fab539985bbff0d8f2",
@@ -5670,9 +5670,9 @@
     "test": "tests/unobserved-docker-exit-2303.test.mjs"
   },
   "src/lib/sessions/pause.mjs": {
-    "digest": "1b7cc6f3fa9c8526d12b6634",
-    "reason": "Surface persistence failure during launch as a sanitized restart warning. Keep pending intent distinct from stop delivery. Persist stop intent and attempt count before signalling. Reconcile execution, session and available container identity after a helper interruption. One retry only against the original live target, with observed exit separate from delivered stop. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. Keep signal authorization and dispatch receipts scoped to the requested resume attempt. #4468 Retain /task step results, bind the split plan to the original execution and reconcile reservations and publication receipts without resending. Require activity since the latest unpause.",
-    "test": "tests/issue-4461-split.test.mjs"
+    "digest": "34b988fbbd73f411c07c5cb7",
+    "reason": "#4468 Require the execution hold and selected capacity allocation before a Telegram unpause. Keep manual takeover separate from a policy freeze.",
+    "test": "tests/issue-4468-manager.test.mjs"
   },
   "src/lib/sessions/progress.mjs": {
     "digest": "f5a041325f634b7dd39ffbb6",
@@ -6405,14 +6405,14 @@
     "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/pressure/command.mjs": {
-    "digest": "ebedb7583e1f718d71f4d193",
-    "reason": " #4468 Resolve saved aliases before admission. Require matching retained Docker identity, verify generation and stop requests before dispatch and preserve a positively identified terminal backend.",
-    "test": "tests/issue-4468-manager.test.mjs"
+    "digest": "51127b92d103add7961ec286",
+    "reason": "#4468 Separate live checks and saved inspection. Resolve the target before admission, allow a read-only legacy restart preview and propagate launcher exit status.",
+    "test": "tests/issue-4468-upgrade.test.mjs"
   },
   "src/pressure/docker.mjs": {
-    "digest": "f385c63c18ee733bb265267f",
-    "reason": " #4468 Map explicitly dedicated physical pools to verified writable Docker mounts. Retain broad emergency coverage on ambiguous identity or mapping and defer admissions.",
-    "test": "tests/issue-4468-pressure.test.mjs"
+    "digest": "8605c9b9e54167d6ea40654a",
+    "reason": "#4468 Inspect the execution label, session, immutable ID, generation and exit data for retained upgrades. Recheck actual state after ambiguous effects.",
+    "test": "tests/issue-4468-upgrade.test.mjs"
   },
   "src/pressure/files.mjs": {
     "digest": "9a30545cef70269d67149a8a",
@@ -6420,24 +6420,34 @@
     "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/pressure/monitor.mjs": {
-    "digest": "aff2929c58f14c101b2acd4a",
-    "reason": " #4468 Prioritize emergencies, withhold credit for unverified actions and bound the joint selection of sustained contributors across storage and RAM. Require a new sample before further predictive controls.",
-    "test": "tests/issue-4468-pressure.test.mjs"
+    "digest": "056f8f11e2a2c7a8284e2d20",
+    "reason": "#4468 Keep disk and memory alarms independent, defer on missing evidence and identify mounts for stopped candidates. Recheck ambiguous pauses on escalation.",
+    "test": "tests/issue-4468-review.test.mjs"
+  },
+  "src/pressure/ownership.mjs": {
+    "digest": "a831db2c5766242d8237955e",
+    "reason": "#4468 Checkpoint active ownership before the diagnostic ring. Hold possibly manual freezes and allow emergency retries only after fresh running-state checks.",
+    "test": "tests/issue-4468-review.test.mjs"
   },
   "src/pressure/policy.mjs": {
-    "digest": "1a3ea7a6ff193a7177af11ee",
-    "reason": " #4468 Prioritize emergencies, withhold credit for unverified actions and bound the joint selection of sustained contributors across storage and RAM. Require a new sample before further predictive controls.",
-    "test": "tests/issue-4468-pressure.test.mjs"
+    "digest": "8940d4817f8f2b6b88861b84",
+    "reason": "#4468 Emergency pauses recheck writers during cooldown. Compare only eligible confirmed owners with bounded demand and select one thaw.",
+    "test": "tests/issue-4468-review.test.mjs"
   },
   "src/pressure/recovery.mjs": {
-    "digest": "57d3fa7af0e8b75a5d59b998",
-    "reason": " #4468 Wait for worker activity following the latest restart and unpause before reporting execution or allowing the next recovery. Preserve the Telegram card, avoid unpause PR comments and keep pending stops held.",
-    "test": "tests/issue-4468-manager.test.mjs"
+    "digest": "8bc58249a338e1ca1e217123",
+    "reason": "#4468 Compare paused and interrupted work by incremental demand and age. Do not charge retained storage twice or reward unknown growth.",
+    "test": "tests/issue-4468-review.test.mjs"
   },
   "src/pressure/state.mjs": {
-    "digest": "6595917821d4a528a54534b4",
-    "reason": " #4468 Map explicitly dedicated physical pools to verified writable Docker mounts. Retain broad emergency coverage on ambiguous identity or mapping and defer admissions.",
-    "test": "tests/issue-4468-pressure.test.mjs"
+    "digest": "fb32a97960ce343d5b93cf1c",
+    "reason": "#4468 Serialize capacity allocations and respect both operator holds and the selected unpause or restart after a fresh sample.",
+    "test": "tests/issue-4468-upgrade.test.mjs"
+  },
+  "src/pressure/verification.mjs": {
+    "digest": "7125301e4b713d29a69576d2",
+    "reason": "#4468 Report stale samples, mismatched receipts and failed effects without saving a plan. Guard dispatch with current stop intent, owner, generation and capacity.",
+    "test": "tests/issue-4468-upgrade.test.mjs"
   },
   "src/protect-branch.mjs": {
     "digest": "7f4a8e7417d67816450dcf60",
@@ -6474,10 +6484,15 @@
     "reason": "Claim Claude IDs once, check matching execution before naming a native conversation, and retain the stable handle on failure or malformed data. Launcher retries are idempotent.",
     "test": "tests/issue-3530-identity.test.mjs"
   },
+  "src/recovery/legacy-binding.mjs": {
+    "digest": "609bf87fb4c4e0089f071554",
+    "reason": "#4468 Require one compatible launcher attempt, labels, generation, workspace and exit evidence. Bind exclusively without overwriting bot state.",
+    "test": "tests/issue-4468-upgrade.test.mjs"
+  },
   "src/recovery/manager-resume.mjs": {
-    "digest": "f48288aabf78e282e16aa09f",
-    "reason": " #4468 Resolve saved aliases before admission. Require matching retained Docker identity, verify generation and stop requests before dispatch and preserve a positively identified terminal backend.",
-    "test": "tests/issue-4468-manager.test.mjs"
+    "digest": "883071723fceff0d58c0dcce",
+    "reason": "#4468 Distinguish legacy omission from a mismatch. Recheck the saved attempt and stop requests on both sides of the exclusive launch claim.",
+    "test": "tests/issue-4468-upgrade.test.mjs"
   },
   "src/recovery/oom.mjs": {
     "digest": "dc044bca6ae69e9e10e883ed",

@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import { settlementHealth } from '../codex-state/settlement.mjs';
 import { describe, readState, withCapacity } from './state.mjs';
 
+import { retainedEnvironment } from '../lib/docker/isolation/resume.mjs';
 import { taskUuidPattern } from '../lib/cli/tasks/launch-failure.mjs';
 import { guardedUnpause, livePlan, setHold } from './verification.mjs';
 
@@ -22,8 +23,9 @@ if (['hold', 'release', 'inspect', 'status', 'plan', 'dry-run', 'verify'].includ
     if (action === 'verify' && !live.verified) process.exitCode = 1;
   }
 } else if (['unpause', 'resume', 'resume-all'].includes(action)) {
-  const run = async () => {
-    const child = spawn('$', ['--' + action, ...args], { stdio: 'inherit' });
+  const run = async source => {
+    const env = source ? retainedEnvironment(source.name, source.execution) : process.env;
+    const child = spawn('$', ['--' + action, ...args], { stdio: 'inherit', env });
     const [code] = await once(child, 'exit');
     process.exitCode = code ?? 1;
     return { success: code === 0 };

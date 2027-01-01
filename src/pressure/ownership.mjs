@@ -33,8 +33,7 @@ export async function reconcileIntent(task, prior, read) {
   task.started = prior.started;
   try {
     const { state } = await inspect(task, read);
-    if (state === 'running' && prior.action === 'pause' && !task.paused) return;
-    if (state === 'running' && prior.action === 'unpause' && !task.paused) return;
+    if (state === 'running' && !task.paused) return;
     task.held = true;
     if (state === 'paused') {
       task.paused = true;

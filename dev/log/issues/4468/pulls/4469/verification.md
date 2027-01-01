@@ -200,6 +200,23 @@ On Linux with Node 26.15.1, the 1aa0ff5c4 merge rehearsal kept six additional ti
 
 The lock, cancellation, Codex state, history queue, settlement and both inventory selections passed 66/66. The packaged selection, mount and inventory checks passed 32/32 including the inventory overlap. Reviewed the new subprocess, imports and selection rules. Failure review found 1,292 files and no missing decisions. Bot blocking checked 588 modules.
 
+### Packaged settlement and freshness on [538cd2bcb](https://github.com/link-assistant/hive-mind/commit/538cd2bcb35d7d957936f61fa3dd1c7cc37f5ed8)
+
+The [test merge](https://github.com/link-assistant/hive-mind/commit/46c378529bbfaa7f7f7fb02b0abc904ea79ae22e) with main 494f27415 had the same tree as the branch. The 112-file comparison matched the case table exactly after restoring locale, shell, lint and test fixtures, including the calculator PR data for the Antigravity test. Candidate 1,067 passes, release 982 passes, original assertions on the candidate 885 passes and 80 failures. The Router 503 case used loopback. No new case differences.
+
+On Linux Node 26.15.1 with a disposable home and state directory, run `HIVE_MIND_CODEX_SQLITE_DEBUG=1 node --max-old-space-size=64 --input-type=module -e "import {verifyHistoryLoad} from './experiments/issue-4461/history-load.mjs'; console.log(await verifyHistoryLoad(true))"`. With a 305 s hold the two merges and a launch waited 305,007, 305,585 and 305,692 ms. All finished. Verified 67,203 rows, keys, integrity and replay. There were 2,987 ticks with a 122 ms maximum gap in 306,720 ms. Historical wait times on the affected host remain unverified.
+
+| Packaged root | RSS bytes at 20 → 200 | Heap bytes at 20 → 200 | Descriptors | Child peak KiB |
+| --- | --- | --- | --- | --- |
+| [Standard lines 3667–3702](https://github.com/link-assistant/hive-mind/actions/runs/53170617354/job/164653352624) | 72,933,376 → 84,164,608 | 7,364,720 → 7,697,208 | 19 | 61,160 |
+| [DinD lines 3826–3858](https://github.com/link-assistant/hive-mind/actions/runs/53170617354/job/164653352464) | 74,743,808 → 86,130,688 | 7,364,896 → 7,697,192 | 22 | 62,416 |
+
+Both installed roots passed the fixed population replay above, recovering 40 failures each. Every tenth cycle from 20 onward held at 21 filesystem entries, 212,992 allocated bytes and 139,264 database bytes with zero active children or exit listeners. RSS and heap still grew. The same roots passed bridge isolation, lock and launch controls and stable identity through rollback. Standard also passed three OOM checks. DinD lacked a delegated memory domain.
+
+All six source artifacts matched the test merge, with 1,156 unique default files and zero failures. The [inventory](https://github.com/link-assistant/hive-mind/actions/runs/53170617354/artifacts/18413353975) matched local output with 86,555 entries across 1,292 files. The [final gate](https://github.com/link-assistant/hive-mind/actions/runs/53170617354/job/164665907376) failed at lines 423–426 after [create-pull-request 8.1.6](https://github.com/peter-evans/create-pull-request/releases/tag/v8.1.6) and js-yaml 5.7.0 were published at 17:16 and 17:30 UTC during the builds. Verify with `node scripts/check-dependency-freshness.mjs`. The replacement pin uses the verified commit and the npm archive matched the lock integrity.
+
+Run `node --test --test-name-pattern='Secretlint can emit' tests/issue-4461-dependencies.test.mjs` with the new test. A 3 MiB synthetic rule ID in Secretlint TAP triggered RangeError at js-yaml 5.6.2 dist/js-yaml.mjs line 3067 under a 768 KiB JS stack and 64 MiB heap. See [nodeca/js-yaml#824](https://github.com/nodeca/js-yaml/issues/824). With 5.7.0 the complete diagnostic survived. Check the installed version after a lock-only update. The local hidden npm lock initially recorded the new version alongside the previous installed files. Rebuilding that cache installed the one changed package. All 61 dependency, inventory, release, stop and pin cases passed.
+
 ## December 31 retained containers and delayed recovery
 
 - At 20:47 UTC a read of the three open PRs returned [test-anywhere 155](https://github.com/link-foundation/test-anywhere/pull/155) at 1d29ffc4e83a98df66b38e7301bbe0fc1257937b, [JavaScript 427](https://github.com/link-foundation/js-ai-driven-development-pipeline-template/pull/427) at afe2d08c7215eb7881275c3209dafb0e59285d88 and [C# 157](https://github.com/link-foundation/csharp-ai-driven-development-pipeline-template/pull/157) at 186a1908486645cb2a49fd16ca0dba9065b400c3. These observations establish remote state only. The checkout, daemon outage records, original edit receipts and wrapper checkpoints are unavailable here. No live cleanup or replay was attempted.

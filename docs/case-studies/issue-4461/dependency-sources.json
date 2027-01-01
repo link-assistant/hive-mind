@@ -269,7 +269,7 @@
   "npm:ee-first": ["jonathanong/ee-first", "1.1.1"],
   "npm:emoji-regex": ["mathiasbynens/emoji-regex", "10.6.0"],
   "npm:encodeurl": ["pillarjs/encodeurl", "2.0.3"],
-  "npm:enhanced-resolve": ["webpack/enhanced-resolve", "5.27.3"],
+  "npm:enhanced-resolve": ["webpack/enhanced-resolve", "5.28.0"],
   "npm:es-define-property": ["ljharb/es-define-property", "1.0.1"],
   "npm:es-errors": ["ljharb/es-errors", "1.3.0"],
   "npm:es-object-atoms": ["ljharb/es-object-atoms", "1.1.2"],

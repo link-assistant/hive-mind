@@ -3324,9 +3324,9 @@
   },
   "webpack/enhanced-resolve": {
     "releases": [
+      ["v5.28.0", "8372bc0f6e5eea1400f3"],
       ["v5.27.3", "c74afd2887293ef755a3"],
-      ["v5.27.2", "8665dca0b988e646c72a"],
-      ["v5.27.1", "8a5ec7c515e3fc9c1129"]
+      ["v5.27.2", "8665dca0b988e646c72a"]
     ],
     "issues": [
       [273, "f981c6b2953f87123afc"],

@@ -1,5 +1,41 @@
 # @link-assistant/hive-mind
 
+## 2.67.0
+
+### Minor Changes
+
+- 84becdc: Report confirmed Docker stop dispatch separately from exit and isolate controller handover checks.
+
+  Recover queued commands interrupted by bot shutdown before dispatch. Use start-command 1.2.5, Agent 0.34.1 and Qwen Code 0.36.0 in packaged images.
+
+  Support optional read-only host metrics over mutual TLS through hive-manager.
+
+  Forecast disk and RAM pressure, defer conflicting allocations and pause verified Docker tasks with automatic recovery after stable relief.
+
+  Inspect and reconcile retained Codex databases through hive-manager with writer checks, quarantine status and settlement receipts.
+
+  Reject expired capacity readings after Docker inspection and suppress stale recovery recommendations in hive-manager and Telegram.
+
+  Use glob 15.0.15 for Sentry to address both reported advisories while preserving its source map filters.
+
+- d3c9ef2: Run the source tests in balanced jobs and verify every selected test file exited successfully before releasing.
+
+  Report subsequent push checks separately from PR checks and issue closure on GitHub. Avoid starting Docker Hub preflight uploads when cancellation scope is unavailable. Refresh agent and agent-commander to 0.31.0.
+
+- f7862de: Run Codex SQLite maintenance outside the bot event loop and keep composite keys indexed when merging concurrent task histories.
+
+  Release completed SQLite and credential lock deadlines immediately so repeated maintenance does not retain timers for the full wait period.
+
+  Keep Telegram task updates on one status message, verify completion receipts, and retain stopped Docker work until cleanup is safe. Reconcile older Codex SQLite forks after checking the writer and container identity.
+
+  Verify queued launch receipts and retry records, preserve command IDs through restarts, and reconcile interrupted memory reports with their original attempt.
+
+  Verify Git status, branch identity and remote publication across agent and recovery paths. Respect configured Codex executables and preserve legacy settings when version detection fails.
+
+  Reject incomplete provider settings and unverified workflow evidence. Preserve the sanitized cause when Claude credential parsing fails.
+
+  Keep Claude runtime inspection read-only. The obsolete runtime switching options now refuse to modify the installed Claude executable. Existing user backups stay in place.
+
 ## 2.66.0
 
 ### Minor Changes

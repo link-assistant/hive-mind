@@ -171,3 +171,50 @@ test('retained merge allows only its exact stopped generation, never a live alia
   assert.equal(await forkUnused(sessionId, inspect(own, [alias, [work, null], '/other', 'other', 'running']), owner), false);
   assert.equal(await forkUnused(sessionId, inspect(own), undefined), false);
 });
+
+test('one reconciliation covers 13 independent markerless histories across batches without losing shared rows', { timeout: 30000 }, async t => {
+  const homeDir = await mkdtemp(join(tmpdir(), 'legacy-batch-'));
+  t.after(() => rm(homeDir, { recursive: true, force: true }));
+  const { sqlite } = codexStatePaths(homeDir);
+  await mkdir(sqlite, { recursive: true });
+  const filename = 'facts_1.sqlite';
+  const initial = new DatabaseSync(join(sqlite, filename));
+  initial.exec("CREATE TABLE facts(id TEXT PRIMARY KEY); INSERT INTO facts VALUES('shared')");
+  initial.close();
+  const owners = new Map();
+  for (let n = 1; n <= 13; n++) {
+    const name = 'legacy-' + n;
+    owners.set(name, n.toString(16).padStart(64, '0'));
+    const work = await prepareTaskDatabases({ sessionId: name, sqlite });
+    const fork = new DatabaseSync(join(work, filename));
+    fork.exec('PRAGMA journal_mode=WAL');
+    fork.prepare('INSERT INTO facts VALUES(?)').run(name);
+    fork.close();
+  }
+  const options = {
+    homeDir,
+    runnerProvider: async () => ({
+      querySessionStatus: async name => ({ exists: true, uuid: 'exec-' + name, sessionName: name, status: name === 'legacy-13' ? 'killed' : Number(name.slice(7)) <= 8 ? 'failed' : 'executed', isolation: 'docker', processIds: { containerId: owners.get(name) } }),
+      inspectDockerContainerState: async target => (owners.has(target) || Array.from(owners.values()).includes(target) ? 'removed' : 'unknown'),
+      listRunningDockerNames: async () => [],
+      forkUnused: async name => owners.has(name),
+    }),
+  };
+  const dry = await reconcile(['--dry-run', '--all'], options);
+  assert.equal(dry.before.length, 13);
+  assert.ok(dry.before.every(entry => entry.status === 'unconfirmed' && entry.bytes > 0 && entry.ageMs >= 0));
+  const result = await reconcile(['--apply', '--all'], options);
+  assert.deepEqual(result.unverified, []);
+  assert.deepEqual(new Set(result.verified), new Set(owners.keys()));
+  assert.deepEqual(result.after, []);
+  assert.deepEqual((await reconcile(['--apply', '--all'], options)).before, []);
+  const final = new DatabaseSync(join(sqlite, filename), { readOnly: true });
+  t.after(() => final.close());
+  assert.deepEqual(
+    final
+      .prepare('SELECT id FROM facts ORDER BY id')
+      .all()
+      .map(row => row.id),
+    ['shared', ...owners.keys()].sort()
+  );
+});

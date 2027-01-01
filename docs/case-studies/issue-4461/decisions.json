@@ -167,22 +167,22 @@
     "test": "tests/issue-4461-ci-gates.test.mjs"
   },
   "Dockerfile": {
-    "digest": "592d8a9f3edc1cfc52619cf7",
-    "reason": "Pin the stock Qwen release alongside the other image agents. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.2 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. Require stock Qwen Code 0.35.1 with the same CLI and supported Node runtime. Track the reviewed opam release across all three images. Keep the Agent CLI at 0.32.0 across all image and runtime checks. #4468 Check compatible packaged versions and leave native watcher handling to the released launcher. Check stock Agent 0.33.0 and Qwen Code 0.36.0 for #4468.",
+    "digest": "9c2e0ca0cc8324a03ef77965",
+    "reason": "Pin the stock Qwen release alongside the other image agents. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.2 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. Require stock Qwen Code 0.35.1 with the same CLI and supported Node runtime. Track the reviewed opam release across all three images. Keep the Agent CLI at 0.32.0 across all image and runtime checks. #4468 Check compatible packaged versions and leave native watcher handling to the released launcher. Check stock Agent 0.34.0 and Qwen Code 0.36.0 for #4468.",
     "test": "tests/test-issue-2187-current-dependency-pins.mjs"
   },
   "Dockerfile.dind": {
-    "digest": "68a29448feb36ef1a7cb1644",
+    "digest": "725979378aeacddc0a9144ff",
     "upstream": "https://github.com/link-foundation/box/issues/133",
     "affected": "Older box-dind snapshots without PR 134 and standalone containerd PID files",
-    "reason": "Use the reviewed stock Qwen release. Only remove stale daemon PID records before boot, with the separate dind-stale-pid-cleanup-3214 regression. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.2 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release. Delegate the two managed PID files to the installed Box entrypoint when its upstream fix is present. Retain scoped compatibility cleanup for older bases and standalone containerd. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. Require stock Qwen Code 0.35.1 with the same CLI and supported Node runtime. Track the reviewed opam release across all three images. Keep the Agent CLI at 0.32.0 across all image and runtime checks. #4468 Check compatible packaged versions and leave native watcher handling to the released launcher. Check stock Agent 0.33.0 and Qwen Code 0.36.0 for #4468.",
+    "reason": "Use the reviewed stock Qwen release. Only remove stale daemon PID records before boot, with the separate dind-stale-pid-cleanup-3214 regression. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.2 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release. Delegate the two managed PID files to the installed Box entrypoint when its upstream fix is present. Retain scoped compatibility cleanup for older bases and standalone containerd. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. Require stock Qwen Code 0.35.1 with the same CLI and supported Node runtime. Track the reviewed opam release across all three images. Keep the Agent CLI at 0.32.0 across all image and runtime checks. #4468 Check compatible packaged versions and leave native watcher handling to the released launcher. Check stock Agent 0.34.0 and Qwen Code 0.36.0 for #4468.",
     "test": "tests/test-issue-2187-current-dependency-pins.mjs",
     "removeWhen": "Retire older custom bases and verify both restart and snapshot recovery for standalone as well as managed records without the wrapper.",
     "fixed": "https://github.com/link-foundation/box/blob/v2.10.7/ubuntu/24.04/dind/dind-entrypoint.sh#L372-L391"
   },
   "Dockerfile.e2e": {
-    "digest": "c71ddc8f984c3b5d26bd832b",
-    "reason": "Install stock packages across image variants. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. Keep the Agent CLI at 0.32.0 across all image and runtime checks. #4468 Check compatible packaged versions and leave native watcher handling to the released launcher. Check stock Agent 0.33.0 for #4468.",
+    "digest": "dc72a2fd3d0c640ac5c2ac6b",
+    "reason": "Install stock packages across image variants. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. Keep the Agent CLI at 0.32.0 across all image and runtime checks. #4468 Check compatible packaged versions and leave native watcher handling to the released launcher. Check stock Agent 0.34.0 for #4468.",
     "test": "tests/test-issue-2187-current-dependency-pins.mjs"
   },
   "Dockerfile.formal-ai": {
@@ -201,8 +201,8 @@
     "test": "tests/issue-4461-repository-operations.test.mjs"
   },
   "coolify/Dockerfile": {
-    "digest": "1ddfa6f6d3bc7fe226735f0e",
-    "reason": "Check the same reviewed Qwen distribution as standard and DinD. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.2 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. Require stock Qwen Code 0.35.1 with the same CLI and supported Node runtime. Track the reviewed opam release across all three images. Keep the Agent CLI at 0.32.0 across all image and runtime checks. #4468 Check compatible packaged versions and leave native watcher handling to the released launcher. Check stock Agent 0.33.0 and Qwen Code 0.36.0 for #4468.",
+    "digest": "8782a0ab4d83b34f9143b6bd",
+    "reason": "Check the same reviewed Qwen distribution as standard and DinD. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.2 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. Require stock Qwen Code 0.35.1 with the same CLI and supported Node runtime. Track the reviewed opam release across all three images. Keep the Agent CLI at 0.32.0 across all image and runtime checks. #4468 Check compatible packaged versions and leave native watcher handling to the released launcher. Check stock Agent 0.34.0 and Qwen Code 0.36.0 for #4468.",
     "test": "tests/test-issue-2187-current-dependency-pins.mjs"
   },
   "coolify/docker-compose.yml": {
@@ -6560,8 +6560,8 @@
     "test": "tests/issue-4452-traffic.test.mjs"
   },
   "src/verify-agent-runtime.mjs": {
-    "digest": "127211521c8d074f60aa9a30",
-    "reason": "Match the Qwen fallback to the reviewed image version. Validate installed agents and refuse deployment on missing, unknown or mismatched versions. Require stock Qwen Code 0.35.1 with the same CLI and supported Node runtime. Keep the Agent CLI at 0.32.0 across all image and runtime checks. #4468 Check compatible packaged versions and leave native watcher handling to the released launcher. Check stock Agent 0.33.0 and Qwen Code 0.36.0 for #4468.",
+    "digest": "fbf3234658aa131a745fb2fb",
+    "reason": "Match the Qwen fallback to the reviewed image version. Validate installed agents and refuse deployment on missing, unknown or mismatched versions. Require stock Qwen Code 0.35.1 with the same CLI and supported Node runtime. Keep the Agent CLI at 0.32.0 across all image and runtime checks. #4468 Check compatible packaged versions and leave native watcher handling to the released launcher. Check stock Agent 0.34.0 and Qwen Code 0.36.0 for #4468.",
     "test": "tests/test-issue-2187-current-dependency-pins.mjs"
   },
   "src/x-bot.mjs": {

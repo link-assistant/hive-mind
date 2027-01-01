@@ -13,7 +13,7 @@ RUN chmod +x /opt/hive-e2e/src/cli/solve.mjs && \
 USER box
 RUN npm --prefix /opt/hive-e2e ci --omit=dev --ignore-scripts
 # Match the inherited Bun CLI paths and keep every package cache owned by box.
-ARG AGENT_CLI_VERSION=0.33.0
+ARG AGENT_CLI_VERSION=0.34.0
 ARG START_COMMAND_VERSION=1.2.5
 ENV HIVE_MIND_AGENT_CLI_VERSION="${AGENT_CLI_VERSION}"
 RUN --mount=type=bind,source=experiments/issue-4271/start-command-list.mjs,target=/tmp/verify-start-command-list.mjs,readonly \

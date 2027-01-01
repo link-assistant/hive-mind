@@ -17,7 +17,7 @@ import { agentCliPrunesOrphanSnapshots } from './lib/agents/version-gates.mjs';
 export async function verifyToolDataRuntimeVersions({ homeDir, cwd, agentCommand = 'agent', opencodeCommand = 'opencode', geminiCommand = 'gemini', qwenCommand = 'qwen', rgCommand = 'rg', searchPath, env = {}, verifyImageVersions = false }) {
   const rolling = env.HIVE_MIND_IMAGE_NATIVE_BIN && !verifyImageVersions;
   for (const [command, expected] of [
-    [agentCommand, env.HIVE_MIND_AGENT_CLI_VERSION ?? '0.33.0'],
+    [agentCommand, env.HIVE_MIND_AGENT_CLI_VERSION ?? '0.34.0'],
     [opencodeCommand, env.HIVE_MIND_OPENCODE_VERSION ?? '2.7.0'],
     [geminiCommand, env.HIVE_MIND_GEMINI_CLI_VERSION ?? '0.74.1'],
     [qwenCommand, env.HIVE_MIND_QWEN_CODE_VERSION ?? '0.36.0'],

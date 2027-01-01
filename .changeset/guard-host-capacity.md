@@ -4,7 +4,7 @@
 
 Report confirmed Docker stop dispatch separately from exit and isolate controller handover checks.
 
-Recover queued commands interrupted by bot shutdown before dispatch. Use start-command 1.2.5, Agent 0.33.0 and Qwen Code 0.36.0 in packaged images.
+Recover queued commands interrupted by bot shutdown before dispatch. Use start-command 1.2.5, Agent 0.34.0 and Qwen Code 0.36.0 in packaged images.
 
 Support optional read-only host metrics over mutual TLS through hive-manager.
 

@@ -76,9 +76,9 @@
   },
   "QwenLM/qwen-code": {
     "releases": [
-      ["sdk-typescript-v0.1.66", "c97920162703259a0e06"],
-      ["v0.35.1", "36cada9caf74449dafcc"],
-      ["v0.35.0-nightly.20261230.f36ce0fa", "54b1b9958a0cabb9fb09"]
+      ["sdk-typescript-v0.1.67", "16d92abbfca95a4d140a"],
+      ["v0.36.0", "c4d9e2853b888c5d5a5e"],
+      ["v0.35.1-nightly.20270101.c0e750e1", "481f22a77645d4eb5504"]
     ],
     "issues": [
       [187, "56f224a33e782eec379e"],
@@ -1330,9 +1330,9 @@
   },
   "isaacs/node-lru-cache": {
     "releases": [
+      ["v11.6.9", "b4619ccc85d470f22b13"],
       ["v11.6.8", "b30d743b2c76363c10b5"],
-      ["v11.6.7", "b47c13fa333bb2bd5b1e"],
-      ["v11.6.6", "949975f343db93dd2e2f"]
+      ["v11.6.7", "b47c13fa333bb2bd5b1e"]
     ],
     "issues": []
   },
@@ -1775,16 +1775,15 @@
   },
   "link-assistant/agent": {
     "releases": [
-      ["js-v0.30.0", "d23c90b33cef57f7095c"],
-      ["rust-v0.11.3", "67ae89c9a98223c2a176"],
-      ["js-v0.29.0", "024ca42686e21465d142"]
+      ["js-v0.32.2", "56676d1044aaae2325bd"],
+      ["rust-v0.11.5", "7c7b290547f6f7658d67"],
+      ["rust-v0.11.4", "0c8ca2665539a31cfc6d"]
     ],
     "issues": [
       [6, "41f96c4fc37fff92448d"],
       [1, "66fd992c3616a63e07c0"],
       [164, "0f8a8655ce7372748f20"],
-      [353, "2fa4212c553a3c19fca2"],
-      [344, "60ec74c2911657889fb4"]
+      [366, "761c26b54122584ee015"]
     ]
   },
   "link-assistant/agent-commander": {

@@ -31,6 +31,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { $ as realDollar } from 'command-stream';
 import { withGeolocationPolicy } from '../src/lib/prompts/geolocation-policy.mjs';
+import { stablePrompt } from './helpers/stable-prompt.mjs';
 import { withTaskMemory } from '../src/lib/prompts/task-memory.mjs';
 
 process.env.HIVE_MIND_MAX_TRANSIENT_ERROR_RETRIES = '1';
@@ -121,10 +122,6 @@ async function run(t, argv, { beforeExecution = async () => {}, onNative = () =>
   const flag = (args, name) => args[args.indexOf(name) + 1];
   return { result, logs, template, systemPrompt: withTaskMemory(withGeolocationPolicy(systemPrompt, argv)), prompt, marker, fakeClaude, received, flag, dir };
 }
-
-// Managed workers prepend a RAM instruction. Only its live headroom can
-// change between samples. Keep the entire caller prompt and policy verbatim.
-const stablePrompt = text => text.replace(/^(Task RAM limit [^\n]+Current headroom )(?:[0-9]+\.[0-9]{2} GiB|unknown)\./, '$1<sample>.');
 
 test('the spawned claude gets the system prompt verbatim, with nothing executed', { timeout: 30_000 }, async t => {
   const { result, template, systemPrompt, prompt, marker, fakeClaude, received, flag } = await run(t, {});

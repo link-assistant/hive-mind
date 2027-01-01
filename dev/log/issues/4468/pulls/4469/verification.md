@@ -184,6 +184,22 @@ node --expose-gc --max-old-space-size=64 experiments/issue-4468-settlement.mjs 3
 
 At sample points the parent retained zero active child processes and zero exit listeners. Final child peak was 61,816 KiB in the normal case and 61,660 KiB in the fault case. The database stayed at 139,264 bytes. Settlement receipts persist by design. RSS and heap increased even in the control. A bounded plateau has not been demonstrated.
 
+### Repeated lock deadlines on January 1
+
+On Linux with Node 26.15.1, the 1aa0ff5c4 merge rehearsal kept six additional timeout objects and six abort signals per completed prepare and merge. We compared V8 heap snapshots at cycles 10 and 70 in a credential-free disposable process. Timeout and AbortSignal counts both grew by 360. Each call used a long AbortSignal.timeout through a composite signal. Completed waits could retain those deadlines even after flock exited. This observation covers the wait window, not indefinite retention or a historical OOM diagnosis.
+
+[The lock fix](https://github.com/link-assistant/hive-mind/commit/e31003d07b8669a005b93094d8bebd1fc074d7ae) clears its timer and caller listener in finally. With the new test on 1aa0ff5c4, `node --test --test-name-pattern='completed history' tests/issue-3785-shared-refresh-lock.test.mjs` found three remaining timers after three locks. It now finds zero. Both object counts stopped increasing between the two snapshots. The same three 300-cycle commands above gave these results before adding the extra receipt and disk checks.
+
+| Mode | Parent RSS bytes at 30 → 300 | Heap used bytes at 30 → 300 | Open descriptors | Recovered failures |
+| --- | --- | --- | --- | --- |
+| Direct control | 61,882,368 → 67,944,448 | 6,142,272 → 6,262,624 | 18 | 0 |
+| Merge | 71,557,120 → 82,546,688 | 7,088,592 → 7,464,664 | 19 | 0 |
+| Merge with faults | 75,493,376 → 83,361,792 | 7,122,712 → 7,491,680 | 19 | 60 |
+
+[The packaged check](https://github.com/link-assistant/hive-mind/commit/0c77a15b4de7cd0a9a034ea050d3a96c26dfe5fb) runs `node --expose-gc --max-old-space-size=64 experiments/issue-4468-settlement.mjs 200 --errors --reuse` against installed code in each daemon fixture. The local run with an 8 MiB stack recovered 40 faults across 13 reused identities. Every merge checked the durable revision, a matching device, inode and session receipt, empty replay and no residual forks. Samples from cycle 20 to 200 held at 19 descriptors, 21 filesystem entries, 212,992 allocated bytes below the temporary root and 139,264 database bytes, with zero active children and exit listeners. RSS rose from 71,409,664 to 83,472,384 bytes and heap from 7,116,064 to 7,440,784. This demonstrates stable disk and descriptor counts for the fixed population. Receipts for distinct identities still consume space. A long-term RSS plateau and full-size upgrade with the historical databases remain unverified.
+
+The lock, cancellation, Codex state, history queue, settlement and both inventory selections passed 66/66. The packaged selection, mount and inventory checks passed 32/32 including the inventory overlap. Reviewed the new subprocess, imports and selection rules. Failure review found 1,292 files and no missing decisions. Bot blocking checked 588 modules.
+
 ## December 31 retained containers and delayed recovery
 
 - At 20:47 UTC a read of the three open PRs returned [test-anywhere 155](https://github.com/link-foundation/test-anywhere/pull/155) at 1d29ffc4e83a98df66b38e7301bbe0fc1257937b, [JavaScript 427](https://github.com/link-foundation/js-ai-driven-development-pipeline-template/pull/427) at afe2d08c7215eb7881275c3209dafb0e59285d88 and [C# 157](https://github.com/link-foundation/csharp-ai-driven-development-pipeline-template/pull/157) at 186a1908486645cb2a49fd16ca0dba9065b400c3. These observations establish remote state only. The checkout, daemon outage records, original edit receipts and wrapper checkpoints are unavailable here. No live cleanup or replay was attempted.

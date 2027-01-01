@@ -866,7 +866,7 @@
   "src/lib/sessions/kill/recovery.mjs": "59a3f99d5ed1be35 attachment=18 dependency=3 hosting=1 http=4 identity=3 process=9",
   "src/lib/sessions/kill/resume.disk-retry.mjs": "0f954f67c9e3f178 image=2",
   "src/lib/sessions/kill/resume.fresh-session.mjs": "9a154b565fa0729b dependency=3 image=4",
-  "src/lib/sessions/kill/resume.in-place.mjs": "c6ab954adbaaedd1 attachment=1 dependency=1 identity=32 image=13 process=2",
+  "src/lib/sessions/kill/resume.in-place.mjs": "4fe7e1ed8acd81e6 attachment=1 dependency=1 identity=32 image=14 process=2",
   "src/lib/sessions/kill/resume.mjs": "3584e4e88637ad68 dependency=1 identity=6 image=4",
   "src/lib/sessions/live-pr-link.mjs": "6f06496123c399e4 bot=7 dependency=1 http=2 process=1",
   "src/lib/sessions/log-path.mjs": "90b7e0fad7fe7c90 dependency=1",

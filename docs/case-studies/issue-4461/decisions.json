@@ -341,8 +341,8 @@
     "test": "tests/orchestrator.test.mjs"
   },
   "experiments/issue-2530-pause-resume.mjs": {
-    "digest": "a2b6613cc88c7635dd545762",
-    "reason": "A stale target cannot satisfy pause or resume. Verify the observed process transition in the Docker task job. The disposable paused worker must prove the TERM grace, retained workspace and verified exit. #4468 Defer new allocations when readings expire. Check the task generation before control and preserve manual pauses and holds.",
+    "digest": "77a445f3be0bf7589dfcbd21",
+    "reason": "A stale target cannot satisfy pause or resume. Verify the observed process transition in the Docker task job. The disposable paused worker must prove the TERM grace, retained workspace and verified exit. #4468 Defer new allocations when readings expire. Check the task generation before control and preserve manual pauses and holds. Confirm the checkpoint, immutable ID, adopted generation and cleared stop state using the real store.",
     "test": "tests/issue-4468-pressure.test.mjs"
   },
   "experiments/issue-3785/native-codex/stock-cli/package-lock.json": {
@@ -5520,8 +5520,8 @@
     "test": "tests/issue-3785-codex-rollout-preservation.test.mjs"
   },
   "src/lib/sessions/kill/resume.in-place.mjs": {
-    "digest": "803ac8e3fe2f8f991d111ff6",
-    "reason": "#4468 Route legacy sessions through the generation claim and retained launcher. Preserve the worker on identity or response uncertainty.",
+    "digest": "f223763245bf3a348fb3478d",
+    "reason": "#4468 Route legacy sessions through the generation claim and retained launcher. Preserve the worker on identity or response uncertainty. Distinguish rejection before dispatch from a lost reply and keep both paths fenced against duplicate launch.",
     "test": "tests/issue-4468-upgrade.test.mjs"
   },
   "src/lib/sessions/kill/resume.mjs": {

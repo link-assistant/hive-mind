@@ -242,9 +242,19 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
       // A stop may arrive while waiting for the snapshot guard. An explicit
       // operator resume intentionally re-enters a stopped retained container.
       if (cancelled()) return { success: false, cancelled: true };
-      const dispatch = () => (cancelled() ? { success: false, cancelled: true } : runner.resumeIsolatedSession(decision.identifier, { command, verbose, executionUuid: sessionInfo.executionUuid, containerName: decision.containerName, ...(requireRetained || preserve || retainedWrapper || (runner.resumeGeneration && !sessionInfo.observedContainerId) ? { requireRetained: true } : {}) }));
+      let dispatched = false;
+      const dispatch = () => {
+        if (cancelled()) return { success: false, cancelled: true };
+        dispatched = true;
+        return runner.resumeIsolatedSession(decision.identifier, { command, verbose, executionUuid: sessionInfo.executionUuid, containerName: decision.containerName, ...(requireRetained || preserve || retainedWrapper || (runner.resumeGeneration && !sessionInfo.observedContainerId) ? { requireRetained: true } : {}) });
+      };
       if (!runner.resumeGeneration) return dispatch();
-      return runner.resumeGeneration({ execution: sessionInfo.executionUuid, name: decision.containerName, containerId: sessionInfo.observedContainerId, explicit: requireRetained ? sessionInfo.explicitResumePending : undefined }, dispatch).catch(() => ({ success: false, uncertain: true }));
+      return runner.resumeGeneration({ execution: sessionInfo.executionUuid, name: decision.containerName, containerId: sessionInfo.observedContainerId, explicit: requireRetained ? sessionInfo.explicitResumePending : undefined }, dispatch).catch(() => {
+        // Another controller may already own the generation. Keep the no-replay
+        // result even when this request never reached the launcher.
+        if (verbose) console.log('[VERBOSE] Retained resume failed ' + (dispatched ? 'after dispatch' : 'before dispatch during generation verification'));
+        return { success: false, uncertain: true, withheld: !dispatched };
+      });
     }).catch(error => {
       if (error.capacity) return { success: false, capacity: true, error: error.message };
       throw error;
@@ -278,7 +288,7 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
   if (guarded.skipped) return { ...miss(IN_PLACE_SKIP_REASONS.INSUFFICIENT_DISK), error: guarded.detail, unverifiedDisk: !guarded.evaluation.known };
   const result = guarded.result;
   if (result?.capacity) return { ...miss('capacity'), error: result.error };
-  if (result?.uncertain) return { ...miss('resume-unconfirmed'), error: 'The previous resume may have started. Check the execution before retrying.' };
+  if (result?.uncertain) return { ...miss('resume-unconfirmed'), error: result.withheld ? 'Resume blocked before dispatch. Verify the saved intent, Docker identity and any earlier attempt before retrying.' : 'The previous resume may have started. Check the execution before retrying.' };
   if (!result?.success) {
     const reason = result?.unsupported ? IN_PLACE_SKIP_REASONS.UNSUPPORTED : IN_PLACE_SKIP_REASONS.REFUSED;
     if (verbose) console.log(`[VERBOSE] In-place resume of ${sessionName} was not possible (${reason}): ${result?.error || 'no reason given'}`);

@@ -163,3 +163,32 @@ echo dispatch`
   assert.equal((await run('--', 'solve', '--working-directory', '/work')).stdout, 'dispatch\n');
   await assert.rejects(run('--dry-run'), /already requested/);
 });
+
+test('a missing persisted resume intent is rejected before dispatch and a lost acknowledgement blocks replay', async t => {
+  const { resumeKilledSessionInPlace } = await import('../src/lib/sessions/kill/resume.in-place.mjs');
+  const { info, opts, save, observed } = await legacy(t);
+  const explicitResumePending = { resumeCount: 0, logStartBytes: 0 };
+  const sessionInfo = { ...info, stopRequestedByUser: true, explicitResumePending };
+  let calls = 0;
+  const runner = {
+    checkDockerContainerExists: async () => true,
+    resumeGeneration: (target, launch) => resumeGeneration(target, launch, opts),
+    resumeIsolatedSession: async () => {
+      calls++;
+      throw new Error('private launcher output');
+    },
+  };
+  const resume = () => resumeKilledSessionInPlace({ sessionName: info.sessionId, sessionInfo, runner, requireRetained: true });
+  const blocked = await resume();
+  assert.equal(blocked.reason, 'resume-unconfirmed');
+  assert.equal(calls, 0);
+  assert.match(blocked.error, /before dispatch/);
+  await save(sessionInfo);
+  const lost = await resume();
+  assert.equal(calls, 1);
+  assert.match(lost.error, /may have started/);
+  assert.doesNotMatch(lost.error, /private/);
+  sessionInfo.observedContainerId = observed.containerId;
+  assert.equal((await resume()).reason, 'resume-unconfirmed');
+  assert.equal(calls, 1);
+});

@@ -9,6 +9,27 @@ The acceptance ledger includes the following existing tables by reference. Each 
 - [Ten merges and twenty source issues](https://github.com/link-assistant/hive-mind/blob/494f274156ac6f9a67fa83983254a85938eeab83/dev/log/issues/4466/pulls/4467/coverage.md#L60-L85) and [original carry-forward details](../../../4461/pulls/4462/carry-forward.md). #4443 has a fresh read-only count below. The other rows still need their original environments, including real billing, TTY, hosted cancellation, wrapper interruptions, upgrade and launch identity cases.
 - [All 31 #4440 controls](https://github.com/link-assistant/hive-mind/blob/494f274156ac6f9a67fa83983254a85938eeab83/dev/log/issues/4466/pulls/4467/coverage.md#L87-L123) and [task-control evidence](../../../4461/pulls/4462/task-control.md). The controls remain open wherever real provider, administrator or chat confirmation is missing.
 
+## January 1 dependency and lifecycle recheck on [c860074a3](https://github.com/link-assistant/hive-mind/commit/c860074a36dad85ae58e48c35276d4b8baffb065)
+
+The [9a9573ef3 dependency job](https://github.com/link-assistant/hive-mind/actions/runs/53149873768/job/164589746558) failed at lines 4811–4813. [enhanced-resolve 5.28.0](https://github.com/webpack/enhanced-resolve/releases/tag/v5.28.0) was published at 14:20 UTC, after the push. npm update changed the version, URL and integrity of the development resolver for eslint-plugin-n. Checked the registry integrity, repository and release, refreshed the upstream snapshot, verified the installed 5.28.0 and reran the original freshness gate. No stale locks remained. Six model sources passed with the existing Router exception. Inventory and dependency cases passed 8/8. Skipped jobs on the previous run supply no image or release evidence.
+
+- The final default list includes the standalone stable-prompt helper, which passed separately, for 1,156 paths. In the wider diagnostic below, importing the current offline models.dev fixture before the unchanged 2.63.3 Antigravity tests removed all six timeouts and gave 22/22. With the corrected resume command, the two original Codex files passed 97/99. The remaining cases lack a process stop method and check the old inline kill implementation. All 21 current guard cases passed. Substituting those three file runs leaves 1,442 passes and 408 failures in the diagnostic across 224 affected sources. Keep the original counts for comparison.
+- The Linux resource and host service selection passed 19/19 including installation, repeated starts, restart, two upgrades, rollback, stop and repeated removal. The new case uses disposable files and real certificates. It intercepts the user service manager and tests a failed status query, unsafe key permissions and a linked unit. Privileged environments exercise the refusal path. [Earlier macOS job](https://github.com/link-assistant/hive-mind/actions/runs/53149873640/job/164586403982) lines 295 and 311–318 passed 18/18 including stock TLS before adding this lifecycle case.
+- On Linux with Node 26.15.1, node --max-old-space-size=128 experiments/issue-4468-metrics.mjs measured 0.136% of one core over 25 seconds idle and 69,040 KiB peak RSS. Forty loopback requests took 157 ms, 110.3% CPU including the client and 72,368 KiB peak. Six samples used 25,531 bytes and the latest used 4,488. This does not measure the operator's VM or deployed network.
+
+### Operation observations
+
+The following focused run passed 210/210 in 21.13 s. Node reported 92.07% lines and 87.22% branches on loaded modules matching the filter. For each inventory record in those three module directories, match the file and start line to an LCOV DA entry with a positive count in any corresponding SF record. Count missing files and lines as unobserved. This identified 1,474 of 1,570 JavaScript records, including 154/156 callback, 34/35 catch, 232/262 discarded result, 472/480 fallback, 180/192 returned value, 104/108 throw and 9/14 warning locations. Several records can share a line. This measures execution of the line only. Fault injection, individual branch outcomes, unsupported systems and live effects still need separate evidence. The 96 unobserved records include service and CLI entry points, recovery and checkpoint error paths.
+
+```sh
+node scripts/failure-inventory.mjs --detail | gzip -1 > operations.jsonl.gz
+node --max-old-space-size=192 --test --test-concurrency=1 --experimental-test-coverage \
+  --test-coverage-include='src/{pressure,host-metrics,recovery}/**/*.mjs' \
+  --test-reporter=lcov --test-reporter-destination=checks.lcov \
+  --test-reporter=tap --test-reporter-destination=checks.tap \
+  tests/issue-4468-*.test.mjs tests/{issue-3530-identity,issue-4439-run-evidence,issue-4461-attachment-coverage,issue-4461-attempt-log,issue-4461-event-index,issue-4461-memory-evidence,issue-4461-monitor,issue-4461-split,issue-4461-terminal,issue-4461-workspace-removal,oom-recovery-4347,oom-recovery-4421}.test.mjs
+```
+
 ## January 1 recheck on [470281c36](https://github.com/link-assistant/hive-mind/commit/470281c36fdab0a5deb92a22543c5fa7b10417b1)
 
 [Review request](https://github.com/link-assistant/hive-mind/pull/4469#issuecomment-8282132413) and [revised findings](https://github.com/link-assistant/hive-mind/pull/4469#issuecomment-8279344302). These measurements include d9e72dc50 and both dependency updates. The earlier tables retain their original revisions. Compare against main 494f274156ac6f9a67fa83983254a85938eeab83.

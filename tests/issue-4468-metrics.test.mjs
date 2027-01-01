@@ -72,6 +72,20 @@ test('reject conflicting host scopes, future counters, malformed capacity and du
   for (const change of [{ timestamp: Date.now() + 60000 }, { volumes: [disk, disk] }, { volumes: [{ ...disk, roles: ['untrusted\nlabel'] }] }, { volumes: [{ ...disk, availableBytes: disk.totalBytes + 1 }] }, { memory: { ...input.memory, usedBytes: -1 } }, { memoryPressure: 101 }, { gaps: 'unavailable' }]) assert.throws(() => validateSample({ ...input, ...change }, 'node'));
 });
 
+test('a disk summary must identify the measured limiting device and its own counters', () => {
+  const disk = { id: 'a', roles: ['system'], totalBytes: 100, availableBytes: 1, usedBytes: 99 };
+  const other = { ...disk, id: 'b', roles: ['logs'], availableBytes: 50, usedBytes: 50 };
+  const value = { version: 1, scope: 'host', host: 'h', timestamp: Date.now(), sequence: 1, volumes: [disk, other], disk, gaps: [] };
+  assert.equal(validateSample(value, 'h'), value);
+  for (const change of [{ volumes: [] }, { disk: { ...disk, id: 'b' } }, { disk: { ...disk, totalBytes: 101 } }, { disk: { ...disk, usedBytes: 98 } }, { disk: other }, { memory: 0 }]) {
+    assert.throws(() => validateSample({ ...value, ...change }, 'h'), /host disk summary|host RAM/);
+  }
+});
+
+test('reject ambiguous GPU identities and unsafe byte counters', () => {
+  for (const raw of ['-1,0,1,0', '1.2,0,1,0', '0,0,1,0\n0,60,2,1', '0,0,9000000000,0']) assert.throws(() => gpuCounters(raw), /GPU/);
+});
+
 test('same device can have distinct restrictive byte and inode quotas', async () => {
   const { volumes } = await filesystems({ image: '/a', logs: '/b' }, async path => [{ dev: 1 }, { blocks: 50, bfree: 40, bavail: path === '/a' ? 1 : 20, bsize: 4096, files: 100, ffree: path === '/a' ? 100 : 0 }]);
   assert.equal(volumes.length, 1);

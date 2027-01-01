@@ -2169,13 +2169,13 @@
     "test": "tests/issue-4468-metrics.test.mjs"
   },
   "src/host-metrics/network.mjs": {
-    "digest": "56297d13cff5c3751f71647a",
-    "reason": " #4468 Map explicitly dedicated physical pools to verified writable Docker mounts. Retain broad emergency coverage on ambiguous identity or mapping and defer admissions.",
-    "test": "tests/issue-4468-pressure.test.mjs"
+    "digest": "2b5331948c722d337227c518",
+    "reason": "Reject malformed RAM and disk summaries whose device or capacity disagrees with the limiting volume. Keep partial readings for independent alarms.",
+    "test": "tests/issue-4468-metrics.test.mjs"
   },
   "src/host-metrics/sample.mjs": {
-    "digest": "3cea346d2bdce44c6450dc14",
-    "reason": " #4468 Reject stale, public or untrusted host readings. Preserve independent capacity and report missing counters.",
+    "digest": "5b684913811e10569c2e5f31",
+    "reason": "Retain independent capacity and report missing counters. Reject duplicate or invalid GPU indices and unsafe byte values.",
     "test": "tests/issue-4468-metrics.test.mjs"
   },
   "src/install-native-codex.mjs": {

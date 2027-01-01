@@ -76,8 +76,12 @@ export function validateSample(value, host, now = Date.now()) {
       roles.add(role);
     }
   }
-  if (value.volumes.length && (!capacity(value.disk) || !devices.has(value.disk.id) || value.disk.availableBytes !== Math.min(...value.volumes.map(row => row.availableBytes)))) throw new Error('Inconsistent host disk summary');
-  if (value.memory && (!capacity(value.memory) || value.memory.usedBytes + value.memory.availableBytes !== value.memory.totalBytes)) throw new Error('Invalid host RAM counters');
+  const disk = value.disk;
+  if (devices.size || disk !== undefined) {
+    const row = value.volumes.find(volume => volume.id === disk?.id);
+    if (!row || disk.totalBytes !== row.totalBytes || disk.usedBytes !== row.usedBytes || disk.availableBytes !== row.availableBytes || value.volumes.some(volume => volume.availableBytes < row.availableBytes)) throw new Error('Inconsistent host disk summary');
+  }
+  if (value.memory !== undefined && (!capacity(value.memory) || value.memory.usedBytes + value.memory.availableBytes !== value.memory.totalBytes)) throw new Error('Invalid host RAM counters');
   for (const pressure of [value.ioPressure, value.memoryPressure, value.cpu?.psi]) if (pressure != null && (!Number.isFinite(pressure) || pressure < 0 || pressure > 100)) throw new Error('Invalid host pressure');
   return value;
 }

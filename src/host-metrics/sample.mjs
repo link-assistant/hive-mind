@@ -44,10 +44,14 @@ export function counters(raw, network) {
 }
 
 export function gpuCounters(raw) {
+  const devices = new Set();
   const rows = raw.split('\n').map(line => {
     const [index, percent, total, used] = line.split(',').map(value => Number(value.trim() || NaN));
-    if (![index, percent, total, used].every(Number.isFinite) || percent < 0 || percent > 100 || used > total || used < 0 || total <= 0) throw new Error('Invalid GPU counters');
-    return { index, percent, totalBytes: total * 2 ** 20, usedBytes: used * 2 ** 20 };
+    const totalBytes = total * 2 ** 20;
+    const usedBytes = used * 2 ** 20;
+    if (!Number.isSafeInteger(index) || index < 0 || devices.has(index) || !Number.isSafeInteger(totalBytes) || !Number.isSafeInteger(usedBytes) || !Number.isFinite(percent) || percent < 0 || percent > 100 || used > total || used < 0 || total <= 0) throw new Error('Invalid GPU counters');
+    devices.add(index);
+    return { index, percent, totalBytes, usedBytes };
   });
   if (rows.length > 32) throw new Error('GPU limit');
   return rows;

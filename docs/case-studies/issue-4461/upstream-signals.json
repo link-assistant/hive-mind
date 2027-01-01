@@ -1759,15 +1759,14 @@
   },
   "link-assistant/agent": {
     "releases": [
-      ["js-v0.32.2", "56676d1044aaae2325bd"],
-      ["rust-v0.11.5", "7c7b290547f6f7658d67"],
-      ["rust-v0.11.4", "0c8ca2665539a31cfc6d"]
+      ["js-v0.34.1", "57105f90863a73d464e8"],
+      ["rust-v0.11.6", "7762ee56be3a89f51343"],
+      ["js-v0.34.0", "0bf2afe4cc2b53bc1e91"]
     ],
     "issues": [
       [6, "41f96c4fc37fff92448d"],
       [1, "66fd992c3616a63e07c0"],
-      [164, "0f8a8655ce7372748f20"],
-      [366, "761c26b54122584ee015"]
+      [164, "0f8a8655ce7372748f20"]
     ]
   },
   "link-assistant/agent-commander": {

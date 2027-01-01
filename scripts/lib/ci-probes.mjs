@@ -65,4 +65,6 @@ export const ciProbes = new Set([
   'experiments/issue-4466/bounded-stream.mjs',
   'experiments/issue-4466/docker-admission.mjs',
   'experiments/issue-4466/docker-inspect.mjs',
+  'experiments/issue-4468-bridge.mjs',
+  'tests/helpers/issue-4468-certificates.mjs',
 ]);

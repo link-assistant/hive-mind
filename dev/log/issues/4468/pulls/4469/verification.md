@@ -287,3 +287,15 @@ node --test --test-concurrency=1 tests/{issue-4468-*,issue-4466-*,issue-4461-mer
 - The 4 GB dedicated host pool regression originally selected all five workers. It now selects three eligible writers including the parent bind and shared named volume. A read-only bind and a sibling directory are excluded. Malformed mappings, changed Docker identity, partial inspection and a shared system pool retain emergency protection. The Linux pause experiment also inspects a disposable container with two real binds. Operators must verify every alias before narrowing the scope. This identifies write access, without inferring per-writer byte rates for a shared cache.
 - At 17 GB on two pools losing 1.15 GB/min each, independent ranking selected two 0.60 GB/min workers. One 0.55 GB/min shared writer now suffices for both. The fixed-clock overlap test also covers a simultaneous emergency. A bounded 18-worker case checks the search-limit warning and per-resource fallback.
 - Before the terminal identity correction, a lookup of meta-language PR 196 supplied issue 195 and the mock publisher received a duplicate warning. Both the issue-2408 late OOM test and a direct decision read failed with an injected lookup. PR navigation now leaves the saved decision intact. Telegram retains the count, with zero PR comments and zero launches. Five contradictory inputs including an explicit issue and a changed PR still reject the decision. The Git lock test also passed in isolation and in the serial group after an overlapping Git process exited. Its live-writer guard remains in place.
+
+## Host service integrity and Docker bridge
+
+At [95987c849](https://github.com/link-assistant/hive-mind/commit/95987c84914eef4aac973065420a1c66d0dca0ce), both new counter regressions failed with missing exceptions. The summary could pair the least free bytes with a different device. The GPU parser accepted an invalid index. [bddad2b2e](https://github.com/link-assistant/hive-mind/commit/bddad2b2e) checks the limiting device and byte counters, rejects invalid RAM and GPU data, and retains independent alarms when only part of the sample is available.
+
+On Linux with Node 26.15.1 the following run passed 78 cases in 11.23 seconds with zero skips.
+
+```sh
+node --test --test-concurrency=1 tests/issue-4468-{metrics,review,pressure}.test.mjs tests/issue-3785-{image-gate-selection,packaged-mount-gate}.test.mjs tests/issue-44{52,61}-inventory.test.mjs
+```
+
+The local manager connected over loopback, matched host memory and the system filesystem, rejected the wrong identity and stale server pin, detected an outage and read a new history after restart. The standard and DinD gates additionally require the installed client inside the existing root to perform those checks over the outer Linux bridge and a sibling with the same ephemeral key to be rejected. See [PR checks](https://github.com/link-assistant/hive-mind/pull/4469/checks) for the two image runs. Operator routes, Desktop NAT and private daemon hosts still need deployment evidence.

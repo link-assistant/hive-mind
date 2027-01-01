@@ -1,4 +1,5 @@
 /** @hive-mind-test-suite default */
+import { verify } from '../experiments/issue-4468-bridge.mjs';
 import { installedHiveSource } from '../scripts/lib/mounted-native-runtime.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -9,6 +10,11 @@ import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 const execute = promisify(execFile);
+
+test('bridge gate exercises the real manager on loopback through an outage and restart', { timeout: 45000 }, async () => {
+  const manager = fileURLToPath(new URL('../src/hive-manager/cli.sh', import.meta.url));
+  await verify({ address: '127.0.0.1', peer: '127.0.0.1', root: { command: ['bash'], manager } });
+});
 
 for (const [selection, failed, verbose] of [
   ['all', false],

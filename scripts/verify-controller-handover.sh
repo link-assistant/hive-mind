@@ -40,6 +40,7 @@ else
 fi
 HIVE_HANDOVER_CONTAINER="$container" node --test experiments/issue-4452-container.mjs
 if [[ ${1:-} == --daemon ]]; then
+  node experiments/issue-4468-bridge.mjs "$container"
   docker exec -i "$container" sh -ec '
     cat >/tmp/replay/experiments/launch.mjs
     node /tmp/replay/experiments/launch.mjs --daemon

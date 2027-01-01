@@ -653,6 +653,11 @@
     "reason": "A disposable Unix socket supplies absent, null, empty and multiple aliases to the installed Docker CLI. A failed inspection or incorrect digest fails the task control job. No daemon or registry writes.",
     "test": "tests/issue-4461-task-controls.test.mjs"
   },
+  "experiments/issue-4468-bridge.mjs": {
+    "digest": "7236d6b7a2fbc036102e2525",
+    "reason": "Run the installed manager against a private host listener. Require correct independent capacity and fresh history, denial of a sibling using the same disposable credentials, mismatched identities, stale pins and interruption. Close the listener and remove test keys.",
+    "test": "tests/issue-3785-packaged-mount-gate.test.mjs"
+  },
   "gitpod-backup-auth.sh": {
     "digest": "c80d497b066f478779a29eb0",
     "reason": "A failed local GitHub identity check or an unverified private copy stops before the single Claude profile store attempt. A store error propagates and must be reconciled before retrying.",
@@ -846,7 +851,7 @@
     "test": "tests/dependabot-health-4430.test.mjs"
   },
   "scripts/detect-code-changes.mjs": {
-    "digest": "f58211eb5b3179e334c31e09",
+    "digest": "90fc9ee56ae2a15202ab4dcc",
     "reason": "#4468 Exercise the packaged handover when pressure, host metrics, SQLite or recovery changes alone. Preserve the real provider integration selector.",
     "test": "tests/issue-3785-image-gate-selection.test.mjs"
   },
@@ -1035,7 +1040,7 @@
     "test": "tests/issue-4461-ci-gates.test.mjs"
   },
   "scripts/lib/ci-probes.mjs": {
-    "digest": "38ab27adb926d419d9d02615",
+    "digest": "75025c3e3633149e8c67a134",
     "reason": "Keep tracked CI executables and their helpers in the review and change detection paths. Reject new workflow and script references absent from the list.",
     "test": "tests/issue-4461-inventory.test.mjs"
   },
@@ -1270,8 +1275,8 @@
     "test": "tests/helm-release-2082.test.mjs"
   },
   "scripts/verify-controller-handover.sh": {
-    "digest": "46be1226725f711c907baaa3",
-    "reason": "CI checks a fresh root or the isolated daemon with strict shell exits. The probe asserts one supervisor and advancing workers across activation and rollback. Compare PID, start and restart counts after the replay and remove only the disposable root. SSH requires an unprivileged runner with sshd. Reject unidentified launches before arming cleanup. Refuse a missing, stopped or mismatched root before exec and fail on any change after the replay.",
+    "digest": "159d695e407179b7d9007c21",
+    "reason": "CI checks a fresh root or the isolated daemon with strict shell exits. The probe asserts one supervisor and advancing workers across activation and rollback. Compare PID, start and restart counts after the replay and remove only the disposable root. SSH requires an unprivileged runner with sshd. Reject unidentified launches before arming cleanup. Refuse a missing, stopped or mismatched root before exec and fail on any change after the replay. Exercise the installed metrics client over the Linux bridge in both daemon fixtures.",
     "test": "tests/issue-3785-packaged-mount-gate.test.mjs"
   },
   "scripts/verify-dind-exec-defaults.sh": {
@@ -6603,5 +6608,10 @@
     "digest": "b8b442ead1bd34b4bb955e7d",
     "reason": "Missing configuration blocks the requested CLI path. Hold stage changes on unconfirmed comments and return a distinct failure after rejected updates.",
     "test": "tests/issue-4461-youtrack.test.mjs"
+  },
+  "tests/helpers/issue-4468-certificates.mjs": {
+    "digest": "461a1c72a1a85e7c1373d4e8",
+    "reason": "Generate private, ephemeral TLS fixtures for a validated private address. Propagate certificate failures.",
+    "test": "tests/issue-4468-metrics.test.mjs"
   }
 }

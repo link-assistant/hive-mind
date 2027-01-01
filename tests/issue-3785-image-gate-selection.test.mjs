@@ -20,6 +20,11 @@ test('the real detector requires image checks for packaged runtime and gate upda
   const base = (await git(['rev-parse', 'HEAD'])).stdout.trim();
   for (const [file, docker, otherOutputs = {}] of [
     ['src/lib/docker/isolation/index.mjs', true],
+    ['src/pressure/monitor.mjs', true, { handover: true }],
+    ['src/recovery/manager-resume.mjs', true, { handover: true }],
+    ['src/host-metrics/network.mjs', true, { handover: true }],
+    ['src/host-metrics.mjs', true, { handover: true }],
+    ['src/codex-state/settlement.mjs', true, { handover: true }],
     ['src/codex-stock-skills-0.164.0.json', true],
     ['src/codex-stock-skills-0.172.0.json', true],
     ['package.json', true],

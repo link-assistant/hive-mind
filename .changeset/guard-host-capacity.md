@@ -13,3 +13,5 @@ Forecast disk and RAM pressure, defer conflicting allocations and pause verified
 Inspect and reconcile retained Codex databases through hive-manager with writer checks, quarantine status and settlement receipts.
 
 Reject expired capacity readings after Docker inspection and suppress stale recovery recommendations in hive-manager and Telegram.
+
+Use glob 15.0.15 for Sentry to address both reported advisories while preserving its source map filters.

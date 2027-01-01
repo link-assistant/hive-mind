@@ -138,6 +138,9 @@
     "@peggyjs/from-mem": {
       "semver": "$semver"
     },
+    "@sentry/bundler-plugins": {
+      "glob": "15.0.15"
+    },
     "minimatch": "^11.0.5"
   }
 }

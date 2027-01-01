@@ -1302,14 +1302,6 @@
     "releases": [["v11.0.7", "7dd22099104acd263821"]],
     "issues": [[371, "a642f614e8af2fbd7f16"]]
   },
-  "isaacs/minipass": {
-    "releases": [],
-    "issues": [
-      [57, "bc63502a49957964f954"],
-      [56, "f4064e67b80fa7666f0c"],
-      [60, "1de89cca858d11fde5c4"]
-    ]
-  },
   "isaacs/node-glob": {
     "releases": [
       ["v15.0.20", "e4f96934729d333ffebe"],
@@ -1327,14 +1319,6 @@
       [104, "6ce8430c1f6607e4ae9e"],
       [223, "45f27f68a46c3bf0dbd3"]
     ]
-  },
-  "isaacs/node-lru-cache": {
-    "releases": [
-      ["v11.6.9", "b4619ccc85d470f22b13"],
-      ["v11.6.8", "b30d743b2c76363c10b5"],
-      ["v11.6.7", "b47c13fa333bb2bd5b1e"]
-    ],
-    "issues": []
   },
   "isaacs/node-which": {
     "releases": [

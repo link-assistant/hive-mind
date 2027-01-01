@@ -4,12 +4,37 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { gte } from 'semver';
 
 const script = fileURLToPath(new URL('../scripts/upload-sourcemaps.mjs', import.meta.url));
+
+test('Sentry uses patched glob and excludes ignored source maps both in memory and on disk', { timeout: 5000 }, async t => {
+  const sentry = createRequire(createRequire(import.meta.url).resolve('@sentry/node'));
+  const plugin = createRequire(sentry.resolve('@sentry/bundler-plugins/package.json'));
+  // The plugin relies on Ignore as well as glob(). Exercise its actual callers
+  // when upgrading across glob majors for GHSA-w4g8-mp59-hhc3 and GHSA-ph72-6qx5-m2gq.
+  const { globFiles } = plugin('./build/cjs/core/glob.js');
+  const { createUploadFilter } = plugin('./build/cjs/core/upload-filter.js');
+  const root = mkdtempSync(join(tmpdir(), 'sentry-assets-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const keep = join(root, 'app.js.map');
+  const skip = join(root, 'private.js.map');
+  const assets = [join(root, '*.map')];
+  const ignore = [skip];
+  const include = createUploadFilter({ sourcemaps: { assets, ignore } });
+  assert.ok(include(keep));
+  assert.ok(!include(skip));
+  assert.ok(!include(join(root, 'app.js')));
+  for (const path of [keep, skip]) writeFileSync(path, '{}');
+  assert.deepEqual(await globFiles(assets, { ignore }), [keep]);
+  const { version } = plugin('glob/package.json');
+  assert.ok(gte(version, '15.0.14'), `Sentry resolves glob ${version}`);
+});
 
 test('Sentry uploads the released checkout with the pinned v3 commands', { timeout: 5000 }, t => {
   const root = mkdtempSync(join(tmpdir(), 'sentry-release-'));

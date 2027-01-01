@@ -193,28 +193,40 @@ function sortedGroups(groups, limit) {
   return { groups: [...groups.values()].sort((a, b) => b.count - a.count).slice(0, limit) };
 }
 
+function executionOutcome(task) {
+  if (stoppedAttempt(task)) return 'stopped';
+  if (infrastructureCause(task)) return 'interrupted';
+  if (task.status === 'executing') return task.paused === true ? 'paused' : 'running';
+  if (isFailedAttempt(task)) return 'failed';
+  return task.status === 'executed' && task.exitCode === 0 ? 'succeeded' : 'unknown';
+}
+
 export function inspectTasks(tasks, { limit = 25 } = {}) {
   validateReportLimit(limit);
   const counts = { running: 0, paused: 0, succeeded: 0, failed: 0, unknown: 0 };
   const failures = [],
     previous = [];
-  const add = (list, task, attempt, multiple) => {
-    if (isFailedAttempt(attempt)) list.push({ id: task.uuid, ...(multiple && { attempt: attempt.number }), exitCode: attempt.exitCode ?? null, finishedAt: finishEvidence(attempt).endedAt, ...((attempt.exitCode === 255 || infrastructureCause(attempt) || attempt.endTimeSource === 'observed-at') && { finish: finishEvidence(attempt) }), memoryExhausted: memoryFailure(attempt), reason: attempt.exitReason ?? null });
-  };
   for (const task of mergeLaunchFailures(tasks)) {
     const attempts = taskAttempts(task);
     const latest = latestAttempt(task);
-    for (const entry of attempts.values()) if (entry.number !== latest) add(previous, task, entry, true);
-    if (stoppedAttempt(task)) counts.stopped = (counts.stopped || 0) + 1;
-    else if (infrastructureCause(task)) {
-      counts.interrupted = (counts.interrupted || 0) + 1;
-      add(failures, task, attempts.get(latest), attempts.size > 1);
-    } else if (task.status === 'executing') counts[task.paused === true ? 'paused' : 'running']++;
-    else if (isFailedAttempt(task)) {
-      counts.failed++;
-      add(failures, task, attempts.get(latest), attempts.size > 1);
-    } else if (task.status === 'executed' && task.exitCode === 0) counts.succeeded++;
-    else counts.unknown++;
+    const latestOutcome = executionOutcome(task);
+    counts[latestOutcome] = (counts[latestOutcome] || 0) + 1;
+    for (const attempt of attempts.values()) {
+      if (!isFailedAttempt(attempt)) continue;
+      const current = attempt.number === latest;
+      if (current && !['failed', 'interrupted'].includes(latestOutcome)) continue;
+      const finish = finishEvidence(attempt);
+      const list = current ? failures : previous;
+      list.push({
+        id: task.uuid,
+        ...(latest > 1 && { attempt: attempt.number, attemptRole: current ? 'latest' : 'earlier', latestOutcome }),
+        exitCode: attempt.exitCode ?? null,
+        finishedAt: finish.endedAt,
+        ...((attempt.exitCode === 255 || infrastructureCause(attempt) || attempt.endTimeSource === 'observed-at') && { finish }),
+        memoryExhausted: memoryFailure(attempt),
+        reason: attempt.exitReason ?? null,
+      });
+    }
   }
   // Counts describe executions. The limit applies to executions with failures,
   // so even --limit 1 keeps the original cause alongside the failed retry.

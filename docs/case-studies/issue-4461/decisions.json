@@ -1946,7 +1946,7 @@
   },
   "src/hive-manager/task/lib/evidence.mjs": {
     "digest": "68cb5f2a5cd6be10edec195d",
-    "reason": "Treat a terminal solver log as an observation. Missing independent proof stays incomplete even on exit zero. An executing or truncated solve marker on zero exit leaves missing decision evidence even alongside a no-change warning. Collect only structured worker limits and local native observations. Missing or inconsistent history cannot prove zero activity. #4468 Separate observation time from confirmed exits and receipt-backed completion. Reject synthetic signals and stale attempts.",
+    "reason": "Treat a terminal solver log as an observation. Missing independent proof stays incomplete even on exit zero. An executing or truncated solve marker on zero exit leaves missing decision evidence even alongside a no-change warning. Collect only structured worker limits and local native observations. Missing or inconsistent history cannot prove zero activity. #4468 Separate observation time from confirmed exits and receipt-backed completion. Reject synthetic signals and stale attempts. Distinguish earlier failures from the latest execution outcome.",
     "test": "tests/issue-4468-terminal.test.mjs"
   },
   "src/hive-manager/task/lib/incident-audit.mjs": {
@@ -1956,7 +1956,7 @@
   },
   "src/hive-manager/task/lib/incident-batch.mjs": {
     "digest": "09c25779cb7666451d014ed3",
-    "reason": "Report bounded evidence as incomplete, retain verified events across rotation and avoid double counting cumulative worker metrics. Keep the laterSucceeded launcher flag for API compatibility. Publication states only the observed exit code because execution status cannot establish delivery or merge. #4468 Separate observation time from confirmed exits and receipt-backed completion. Reject synthetic signals and stale attempts.",
+    "reason": "Report bounded evidence as incomplete, retain verified events across rotation and avoid double counting cumulative worker metrics. Keep the laterSucceeded launcher flag for API compatibility. Publication states only the observed exit code because execution status cannot establish delivery or merge. #4468 Separate observation time from confirmed exits and receipt-backed completion. Reject synthetic signals and stale attempts. Distinguish earlier failures from the latest execution outcome.",
     "test": "tests/issue-4468-terminal.test.mjs"
   },
   "src/hive-manager/task/lib/incident-routes.mjs": {
@@ -1970,8 +1970,8 @@
     "test": "tests/hive-manager-4132.test.mjs"
   },
   "src/hive-manager/task/lib/inspection.mjs": {
-    "digest": "168faaef9b093368b29ff22a",
-    "reason": "Only promote an observed success after a matching decision receipt. Unreadable or mismatched evidence stays incomplete. Refuse contradictory current and historical attempt identities before selecting log offsets, grouping or publishing. Missing attempt numbers require repair of the input evidence. Consult the matching attempt receipt during grouping as well as inspection so a prior child failure cannot displace a merge decision. An incomplete log receipt cannot confirm full success. Do not confirm overall success from the watcher when the development log failed. Keep a no-change warning and require a matching merged decision with a checked head to clear it. A later provider state or mergeable decision cannot clear it. Collect only structured worker limits and local native observations. Missing or inconsistent history cannot prove zero activity. #4468 Separate observation time from confirmed exits and receipt-backed completion. Reject synthetic signals and stale attempts.",
+    "digest": "c2efd4a5b3fa050f86ea67d6",
+    "reason": "Only promote an observed success after a matching decision receipt. Unreadable or mismatched evidence stays incomplete. Refuse contradictory current and historical attempt identities before selecting log offsets, grouping or publishing. Missing attempt numbers require repair of the input evidence. Consult the matching attempt receipt during grouping as well as inspection so a prior child failure cannot displace a merge decision. An incomplete log receipt cannot confirm full success. Do not confirm overall success from the watcher when the development log failed. Keep a no-change warning and require a matching merged decision with a checked head to clear it. A later provider state or mergeable decision cannot clear it. Collect only structured worker limits and local native observations. Missing or inconsistent history cannot prove zero activity. #4468 Separate observation time from confirmed exits and receipt-backed completion. Reject synthetic signals and stale attempts. Distinguish earlier failures from the latest execution outcome.",
     "test": "tests/issue-4468-terminal.test.mjs"
   },
   "src/hive-manager/task/lib/launch-failures.mjs": {
@@ -2031,7 +2031,7 @@
   },
   "src/hive-manager/task/lib/worker-observations.mjs": {
     "digest": "90334ad611aa036e0ca4bb0f",
-    "reason": "Separate turns, drops, quota recovery and command results by private thread key. Use independent scopes for unnamed threads and report only segment offsets, counts and fixed labels. #4468 Separate observation time from confirmed exits and receipt-backed completion. Reject synthetic signals and stale attempts.",
+    "reason": "Separate turns, drops, quota recovery and command results by private thread key. Use independent scopes for unnamed threads and report only segment offsets, counts and fixed labels. #4468 Separate observation time from confirmed exits and receipt-backed completion. Reject synthetic signals and stale attempts. Distinguish earlier failures from the latest execution outcome.",
     "test": "tests/issue-4468-terminal.test.mjs"
   },
   "src/hive-manager/task/lifecycle.mjs": {
@@ -2066,7 +2066,7 @@
   },
   "src/hive-manager/task/report.mjs": {
     "digest": "8f89db331c140ace50b8e125",
-    "reason": "Report bounded evidence as incomplete, retain verified events across rotation and avoid double counting cumulative worker metrics. #4468 Separate observation time from confirmed exits and receipt-backed completion. Reject synthetic signals and stale attempts.",
+    "reason": "Report bounded evidence as incomplete, retain verified events across rotation and avoid double counting cumulative worker metrics. #4468 Separate observation time from confirmed exits and receipt-backed completion. Reject synthetic signals and stale attempts. Distinguish earlier failures from the latest execution outcome.",
     "test": "tests/issue-4468-terminal.test.mjs"
   },
   "src/hive-manager/task/start-command-0.48.0-store.patch": {
@@ -5461,7 +5461,7 @@
   },
   "src/lib/sessions/finish-evidence.mjs": {
     "digest": "a2cad83f19867fda05f00ffd",
-    "reason": " #4468 Separate observation time from confirmed exits and receipt-backed completion. Reject synthetic signals and stale attempts.",
+    "reason": " #4468 Separate observation time from confirmed exits and receipt-backed completion. Reject synthetic signals and stale attempts. Distinguish earlier failures from the latest execution outcome.",
     "test": "tests/issue-4468-terminal.test.mjs"
   },
   "src/lib/sessions/force-killed-comment.mjs": {
@@ -5491,7 +5491,7 @@
   },
   "src/lib/sessions/kill/diagnostics.mjs": {
     "digest": "ba2cf612ae84b5a2e6a43990",
-    "reason": "Only use normalized refusal markers from abnormal runs. Exclude quoted command output, redact file operands and distinguish quota errors from exhausted volume space. Warn about missing push confirmation after SIGKILL even without an operator stop marker. A malformed counter cannot establish a killed process in sampled telemetry. #4468 Separate observation time from confirmed exits and receipt-backed completion. Reject synthetic signals and stale attempts.",
+    "reason": "Only use normalized refusal markers from abnormal runs. Exclude quoted command output, redact file operands and distinguish quota errors from exhausted volume space. Warn about missing push confirmation after SIGKILL even without an operator stop marker. A malformed counter cannot establish a killed process in sampled telemetry. #4468 Separate observation time from confirmed exits and receipt-backed completion. Reject synthetic signals and stale attempts. Distinguish earlier failures from the latest execution outcome.",
     "test": "tests/issue-4468-terminal.test.mjs"
   },
   "src/lib/sessions/kill/policy.mjs": {
@@ -5611,7 +5611,7 @@
   },
   "src/lib/sessions/monitor/kill-sections.mjs": {
     "digest": "42f8c6c3dca4fc40e4003119",
-    "reason": "Known infrastructure exits use the last heartbeat or exit time and keep survived OOMs separate. The detection clock is independent of the launcher and any earlier heartbeat. Missing or observational exit times never imply a measured lag. Require verified byte boundaries for direct notice uploads as well as monitor handoffs. Terminal kill notices use the durable lifecycle outbox so the same authored marker can reconcile a lost create response across restarts. Propagate child exit evidence separately from container memory observations so an ordinary failure alone never authorizes recovery. #4468 Separate observation time from confirmed exits and receipt-backed completion. Reject synthetic signals and stale attempts.",
+    "reason": "Known infrastructure exits use the last heartbeat or exit time and keep survived OOMs separate. The detection clock is independent of the launcher and any earlier heartbeat. Missing or observational exit times never imply a measured lag. Require verified byte boundaries for direct notice uploads as well as monitor handoffs. Terminal kill notices use the durable lifecycle outbox so the same authored marker can reconcile a lost create response across restarts. Propagate child exit evidence separately from container memory observations so an ordinary failure alone never authorizes recovery. #4468 Separate observation time from confirmed exits and receipt-backed completion. Reject synthetic signals and stale attempts. Distinguish earlier failures from the latest execution outcome.",
     "test": "tests/issue-4468-terminal.test.mjs"
   },
   "src/lib/sessions/monitor/launch-state.mjs": {
@@ -5716,7 +5716,7 @@
   },
   "src/lib/sessions/status.mjs": {
     "digest": "2b38769cd7f81192cfcbce9e",
-    "reason": "The status classifier accepts an integer or decimal string, preserving zero and negative sentinels. Reject absent, boolean, nonnumeric or fractional input as unknown. Signal decoding describes an exit convention and cannot identify an OOM victim. #4468 Separate observation time from confirmed exits and receipt-backed completion. Reject synthetic signals and stale attempts.",
+    "reason": "The status classifier accepts an integer or decimal string, preserving zero and negative sentinels. Reject absent, boolean, nonnumeric or fractional input as unknown. Signal decoding describes an exit convention and cannot identify an OOM victim. #4468 Separate observation time from confirmed exits and receipt-backed completion. Reject synthetic signals and stale attempts. Distinguish earlier failures from the latest execution outcome.",
     "test": "tests/issue-4468-terminal.test.mjs"
   },
   "src/lib/sessions/stop-outcome.mjs": {
@@ -5756,7 +5756,7 @@
   },
   "src/lib/sessions/terminal-ledger.mjs": {
     "digest": "d78c40b5b6fc82447ec4e092",
-    "reason": " #4468 Separate observation time from confirmed exits and receipt-backed completion. Reject synthetic signals and stale attempts.",
+    "reason": " #4468 Separate observation time from confirmed exits and receipt-backed completion. Reject synthetic signals and stale attempts. Distinguish earlier failures from the latest execution outcome.",
     "test": "tests/issue-4468-terminal.test.mjs"
   },
   "src/lib/sessions/worker-progress.mjs": {

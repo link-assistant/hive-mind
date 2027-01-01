@@ -184,3 +184,29 @@ test('immediate OOM warning distinguishes a fresh Docker observation from a synt
     assert.equal(edits.length, expected);
   }
 });
+
+test('January 1 inventory shape separates historical failures from current outcomes and successful retries', () => {
+  // Synthetic relationships matching the published totals. No private IDs.
+  const tasks = Array.from({ length: 226 }, (_, index) => {
+    const uuid = 'record-' + index;
+    if (index >= 223) return { uuid, status: 'executing' };
+    if (index >= 203) return { uuid, status: 'launch-failed', exitReason: 'preparation failed' };
+    const exitCode = index < 187 ? 0 : 1;
+    const retries = index < 12 ? 1 : index === 187 || index === 188 ? 3 : 0;
+    const attemptHistory = Array.from({ length: retries }, (_, i) => ({ number: i + 1, exitCode: 137, oomKilled: true }));
+    return { uuid, status: 'executed', exitCode, oomKilled: index < 14, attemptHistory };
+  });
+  const { counts, failures } = inspectTasks(tasks, { limit: 226 });
+  assert.deepEqual(counts, { running: 3, paused: 0, succeeded: 187, failed: 36, unknown: 0 });
+  assert.equal(failures.length, 54);
+  assert.equal(new Set(failures.map(row => row.id)).size, 48);
+  assert.equal(failures.filter(row => row.attempt).length, 20);
+  const previous = failures.filter(row => row.attemptRole === 'earlier');
+  assert.equal(previous.length, 18);
+  assert.equal(previous.filter(row => row.latestOutcome === 'succeeded').length, 12);
+  assert.ok(previous.every(row => row.memoryExhausted));
+  assert.equal(failures.filter(row => row.attemptRole === 'latest').length, 2);
+  const first = inspectTasks(tasks, { limit: 1 }).failures;
+  assert.equal(first.length, 4);
+  assert.ok(first.every(row => row.latestOutcome === 'failed' && row.id === 'record-187'));
+});

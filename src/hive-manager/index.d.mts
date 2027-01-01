@@ -36,8 +36,8 @@ export interface TaskReportOptions {
 }
 
 export interface TaskReport {
-  counts: { running: number; paused: number; succeeded: number; failed: number; stopped?: number; unknown: number };
-  failures: { id: string; attempt?: number; exitCode: number | null; finishedAt: string | null; memoryExhausted: boolean; reason: string | null }[];
+  counts: { running: number; paused: number; succeeded: number; failed: number; stopped?: number; interrupted?: number; unknown: number };
+  failures: { id: string; attempt?: number; attemptRole?: 'earlier' | 'latest'; latestOutcome?: keyof TaskReport['counts']; exitCode: number | null; finishedAt: string | null; memoryExhausted: boolean; reason: string | null }[];
 }
 
 export interface TaskFailureGroups {

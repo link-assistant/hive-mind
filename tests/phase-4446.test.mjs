@@ -76,7 +76,7 @@ test('unconfirmed GitHub delivery survives restart without masking a wait or for
       now,
       readTail: async () => lines.join('\n'),
       editMessage: async () => {
-        throw new Error('400 message is not modified');
+        throw Object.assign(new Error('400 message is not modified'), { response: { error_code: 400, description: 'Bad Request: message is not modified' } });
       },
     });
   const stamp = n => new Date(now - n).toISOString();
@@ -128,7 +128,7 @@ test('a failed link redraw follows the newest worker phase after restart and res
         assert.equal(msg, 5);
         edits.push(text);
         if (edits.length === 1) throw Object.assign(new Error('429'), { response: { error_code: 429, parameters: { retry_after: 120 } } });
-        throw new Error('400 message is not modified');
+        throw Object.assign(new Error('400 message is not modified'), { response: { error_code: 400, description: 'Bad Request: message is not modified' } });
       },
     });
   await report();
@@ -228,4 +228,22 @@ test('progress honors Telegram retry_after across restart and coalesces newer st
   await tick(100000);
   assert.equal(edits.length, 2);
   assert.match(edits[1], /verified access/);
+});
+
+test('a transport message quoting an unchanged response cannot acknowledge progress', async () => {
+  const now = Date.now();
+  const sessionInfo = { command: 'solve', chatId: 1, messageId: 2, logPath: 'unused' };
+  let attempts = 0;
+  await reportSolveProgress({
+    sessionInfo,
+    bot: { telegram: {} },
+    now,
+    readTail: async () => solveProgressLogLine({ phase: 'executing', at: new Date(now).toISOString() }),
+    editMessage: async () => {
+      attempts++;
+      throw new Error('400 message is not modified');
+    },
+  });
+  assert.equal(attempts, 1);
+  assert.equal(currentProgress(sessionInfo).deliveredAt, undefined);
 });

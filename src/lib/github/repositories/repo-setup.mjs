@@ -134,7 +134,7 @@ async function setupPrForkRemote(tempDir, argv, prForkOwner, repo, isContinueMod
  *   `git status --porcelain` reports afterwards.
  * @returns {Promise<string>} the default branch
  */
-export async function verifyDefaultBranchAndStatus({ needsClone = true, tempDir, log, formatAligned, $, argv, owner, repo, issueUrl, onCloneStatus }) {
+export async function verifyDefaultBranchAndStatus({ needsClone = true, tempDir, log, formatAligned, $, argv, owner, repo, issueUrl, onCloneStatus, canInitialize = async () => (await import('../index.mjs')).checkRepositoryWritePermission(owner, repo, { initializingEmptyRepository: true }) }) {
   // Verify we're on the default branch and get its name
   const defaultBranchResult = await $({ cwd: tempDir })`git branch --show-current`;
 
@@ -259,7 +259,7 @@ export async function verifyDefaultBranchAndStatus({ needsClone = true, tempDir,
       await log('     Cannot create branches or pull requests on an empty repository.');
       await log('');
       await log('  💡 How to fix:');
-      if (owner && repo && !isInstallationToken() && (await (await import('../index.mjs')).checkRepositoryWritePermission(owner, repo, { initializingEmptyRepository: true }))) {
+      if (owner && repo && !isInstallationToken() && (await canInitialize())) {
         await log('     Use the --auto-init-repository flag to automatically create a README.md');
         await log(`              solve <issue-url> --auto-init-repository`);
       }

@@ -4588,8 +4588,8 @@
     "test": "tests/issue-4461-git-transport.test.mjs"
   },
   "src/lib/github/repositories/repo-setup.mjs": {
-    "digest": "850a0ded4f750a913fd89e03",
-    "reason": "Report cloning while it is in progress. End progress on failure and bound remote output without hiding the final status. #4468 Distinguish an empty repository from a denied fork. Require a first commit and offer setup advice only on verified permissions.",
+    "digest": "12249e1a0c3c4b8830b52be2",
+    "reason": "Report cloning while it is in progress. End progress on failure and bound remote output without hiding the final status. #4468 Distinguish an empty repository from a denied fork. Require a first commit and offer setup advice only on verified permissions. #4468 Distinguish an empty repository from a denied fork. Require a first commit and offer setup advice only on verified permissions.",
     "test": "tests/issue-4468-audit.test.mjs"
   },
   "src/lib/github/repositories/repository-mode.mjs": {
@@ -5615,8 +5615,8 @@
     "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/monitor/index.mjs": {
-    "digest": "26252f01635a16d896979eb1",
-    "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification. Completion and stop corrections edit a known task card. A missing receipt cannot advance the delivery latch. Skip tracked launches during legacy reconciliation. Read immutable preservation evidence before offering automatic Docker cleanup. The terminal probe is timestamped before diagnostics, persisted by attempt and correlated with the notification latch. Pass the current log offset to all three diagnostic replays. Only link a confirmed memory comment for its recorded target. Quota checks discard measurements superseded by a new execution or container. An unverified sample cannot authorize a stop by mutable name and produces a retry warning. Delegate bounded filesystem sampling to the monitor filesystem module, passing the live session map and persistence hook to recheck ownership after asynchronous probes. The pre-launch log capture requires known resume bounds even when timestamp-based footer checks are available. Persist the terminal notice and retry uncertain comment effects on retained sessions even while the container remains stopped. Memory policy recovery requires a valid kill count or independent evidence. Retained tasks retry the outstanding range even after a confirmed warning. They never reopen an unfrozen log. Save the matched PR with the bounded terminal receipt before lookup. Only a confirmed interruption spends a restart. Retain the existing blocker notice. Report history finalization separately from terminal detection and notification. Include the observed execution, queue and attempt on launch failure and removal so history can reject ambiguous matches. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. #4468 Allow a retained merge only with the exact stopped owner. Block other bind aliases and require removal before retirement. #4468 Measure poll, delivery and cleanup separately. Resume deferred history on a confirmed card without replaying removal.",
+    "digest": "ea08005998f55d4e47d0d7d1",
+    "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification. Completion and stop corrections edit a known task card. A missing receipt cannot advance the delivery latch. Skip tracked launches during legacy reconciliation. Read immutable preservation evidence before offering automatic Docker cleanup. The terminal probe is timestamped before diagnostics, persisted by attempt and correlated with the notification latch. Pass the current log offset to all three diagnostic replays. Only link a confirmed memory comment for its recorded target. Quota checks discard measurements superseded by a new execution or container. An unverified sample cannot authorize a stop by mutable name and produces a retry warning. Delegate bounded filesystem sampling to the monitor filesystem module, passing the live session map and persistence hook to recheck ownership after asynchronous probes. The pre-launch log capture requires known resume bounds even when timestamp-based footer checks are available. Persist the terminal notice and retry uncertain comment effects on retained sessions even while the container remains stopped. Memory policy recovery requires a valid kill count or independent evidence. Retained tasks retry the outstanding range even after a confirmed warning. They never reopen an unfrozen log. Save the matched PR with the bounded terminal receipt before lookup. Only a confirmed interruption spends a restart. Retain the existing blocker notice. Report history finalization separately from terminal detection and notification. Include the observed execution, queue and attempt on launch failure and removal so history can reject ambiguous matches. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. #4468 Allow a retained merge only with the exact stopped owner. Block other bind aliases and require removal before retirement. #4468 Measure poll, delivery and cleanup separately. Resume deferred history on a confirmed card without replaying removal. #4468 Measure poll, delivery and cleanup separately. Resume deferred history on a confirmed card without replaying removal.",
     "test": "tests/issue-4468-audit.test.mjs"
   },
   "src/lib/sessions/monitor/isolation-state.mjs": {
@@ -6622,6 +6622,11 @@
   "src/lib/github/repositories/empty-fork.mjs": {
     "digest": "194322d1c1da012d3be4ad70",
     "reason": "#4468 Distinguish an empty repository from a denied fork. Require a first commit and offer setup advice only on verified permissions.",
+    "test": "tests/issue-4468-audit.test.mjs"
+  },
+  "src/lib/sessions/monitor/poll.mjs": {
+    "digest": "64aa5aac77112d3cc85f1c1b",
+    "reason": "#4468 Measure poll, delivery and cleanup separately. Resume deferred history on a confirmed card without replaying removal.",
     "test": "tests/issue-4468-audit.test.mjs"
   }
 }

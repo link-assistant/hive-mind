@@ -1,3 +1,5 @@
+import { databaseCapacity } from './capacity.mjs';
+import { withSharedAuthRefreshLock } from '../lib/auth/shared-auth-refresh-lock.mjs';
 import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs/promises';
@@ -21,6 +23,35 @@ export async function readSettlement(root) {
   } finally {
     await handle.close();
   }
+}
+
+// A periodic poll may wake a known admission failure before its retry
+// deadline. Arbitrary write failures, pending operations and SQLite errors
+// still observe the full backoff. Admission and owner checks run again.
+export async function settlementDue(root, record, now = Date.now()) {
+  if (!record) return true;
+  if (['exhausted', 'quarantined'].includes(record.status)) return false;
+  if (record.retryAt <= now) return true;
+  if (record.status !== 'failed' || !(now >= record.startedAt + 5000)) return false;
+  const parent = path.dirname(root);
+  if (!parent.endsWith('-forks')) return false;
+  const sqlite = parent.slice(0, -'-forks'.length);
+  try {
+    if (record.waitFor === 'capacity') {
+      const work = path.join(root, 'work');
+      if ((await fs.realpath(work)) !== work || (await fs.realpath(sqlite)) !== sqlite) return false;
+      await databaseCapacity(sqlite, work);
+      return true;
+    }
+    if (record.waitFor === 'history.lock') {
+      const directory = path.join(sqlite, '.maintenance');
+      if ((await fs.readdir(directory)).some(name => name.startsWith('ticket-'))) return false;
+      return await withSharedAuthRefreshLock({ directory, lockName: 'history.lock', waitMs: 50 }, async () => true);
+    }
+  } catch {
+    // Missing or inconclusive evidence never shortens the delay.
+  }
+  return false;
 }
 
 async function write(root, record) {
@@ -57,8 +88,9 @@ export async function settle(root, owner, kind, operation, legacyIdentity) {
   } catch (error) {
     const cause = error.errcode != null ? 'SQLITE_' + error.errcode : error.code || (/Incompatible Codex schemas/.test(error.message) ? 'SCHEMA_MISMATCH' : 'UNVERIFIED');
     const transient = ['EAGAIN', 'EIO', 'ENOSPC', 'EBUSY', 'ETIMEDOUT', 'SQLITE_BUSY', 'SQLITE_LOCKED', 'SQLITE_5', 'SQLITE_6'].includes(cause);
+    const waitFor = error.capacity ? 'capacity' : error.category === 'contention' && error.lock === 'history.lock' && cause === 'ETIMEDOUT' ? 'history.lock' : undefined;
     const delay = Math.min(3600000, Math.ceil(30000 * (1 + Math.random() * 0.2) * 2 ** Math.min(7, attempt - 1)));
-    await write(root, { ...record, status: !transient && attempt >= attempts ? 'exhausted' : 'failed', cause, retryAt: Date.now() + delay }).catch(() => {});
+    await write(root, { ...record, waitFor, status: !transient && attempt >= attempts ? 'exhausted' : 'failed', cause, retryAt: Date.now() + delay }).catch(() => {});
     throw error;
   }
 }

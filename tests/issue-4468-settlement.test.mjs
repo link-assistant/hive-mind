@@ -218,3 +218,37 @@ test('one reconciliation covers 13 independent markerless histories across batch
     ['shared', ...owners.keys()].sort()
   );
 });
+
+test('retry early only when a measured capacity or history lock obstruction clears', { timeout: 10000 }, async t => {
+  const { readSettlement, settle, settlementDue } = await import('../src/codex-state/settlement.mjs');
+  const { withCodexStorage } = await import('../src/codex-state/storage-lock.mjs');
+  const { saveState } = await import('../src/pressure/state.mjs');
+  const { sqlite, work, homeDir } = await setup(t);
+  const root = join(work, '..');
+  const previous = process.env.HIVE_MIND_STATE_DIR;
+  process.env.HIVE_MIND_STATE_DIR = join(homeDir, 'state');
+  t.after(() => {
+    if (previous === undefined) delete process.env.HIVE_MIND_STATE_DIR;
+    else process.env.HIVE_MIND_STATE_DIR = previous;
+  });
+  async function fail(fields) {
+    await assert.rejects(
+      settle(root, sessionId, 'docker', async () => {
+        throw Object.assign(new Error('fixture'), fields);
+      })
+    );
+    return readSettlement(root);
+  }
+  const capacity = await fail({ code: 'EAGAIN', capacity: true });
+  const due = record => settlementDue(root, record, record.startedAt + 6000);
+  await saveState('operator', { hold: true });
+  assert.equal(await due(capacity), false);
+  await saveState('operator', { hold: false });
+  assert.equal(await settlementDue(root, capacity, capacity.startedAt + 100), false);
+  assert.equal(await due(capacity), true);
+  const lock = await fail({ code: 'ETIMEDOUT', category: 'contention', lock: 'history.lock' });
+  await withCodexStorage(sqlite, async () => assert.equal(await due(lock), false));
+  assert.equal(await due(lock), true);
+  assert.equal(await due(await fail({ code: 'ENOSPC' })), false);
+  assert.equal(await due(await fail({ code: 'EIO' })), false);
+});

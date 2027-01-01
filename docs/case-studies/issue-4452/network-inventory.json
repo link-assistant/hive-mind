@@ -183,7 +183,7 @@
   "src/codex-state/router-config.mjs": "f4346d1daf6bd7e8 dependency=6 hosting=5",
   "src/codex-state/schema.mjs": "7b30c684194c2659 dependency=1 identity=2 image=13",
   "src/codex-state/scope.mjs": "0ab17974782e62a4 dependency=2",
-  "src/codex-state/settlement.mjs": "6ef096eb9949f460 dependency=5",
+  "src/codex-state/settlement.mjs": "edfe3170e8546731 dependency=5 identity=2",
   "src/codex-state/shared.mjs": "b8b0fef7e55e00c7 attachment=1 dependency=6 identity=58",
   "src/codex-state/sqlite.mjs": "2bd9d1982abbe43c dependency=4 image=1 process=1",
   "src/codex-state/storage-lock.mjs": "b45c7da2dbe464b6 dependency=2",

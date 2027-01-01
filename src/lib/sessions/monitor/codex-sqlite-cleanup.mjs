@@ -1,6 +1,6 @@
 /** Codex SQLite fork settlement for retained and launch-unobserved tasks. */
 import { basename } from 'node:path';
-import { readSettlement } from '../../../codex-state/settlement.mjs';
+import { readSettlement, settlementDue } from '../../../codex-state/settlement.mjs';
 import { finishCodexTask } from '../../../codex-state/forks.mjs';
 import { awaitForkRemoval, dockerForkRoot, writerMayBeAlive } from '../../docker/isolation/failed-launch-cleanup.mjs';
 
@@ -30,7 +30,7 @@ export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, s
   const blocked = async () => (runner.forkUnused && !(await runner.forkUnused(basename(root), undefined, owner))) || (await writerMayBeAlive(action.containerName, runner));
   if (await blocked()) return false;
   const previous = await readSettlement(root);
-  if (previous && (['exhausted', 'quarantined'].includes(previous.status) || previous.retryAt > Date.now())) return false;
+  if (!(await settlementDue(root, previous))) return false;
   // Only edit the original task card. A monitor restart may repeat the
   // merge, but must never send another message or overwrite a final receipt.
   const observed = sessionInfo?.terminalObservation;

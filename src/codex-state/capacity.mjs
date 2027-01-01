@@ -17,7 +17,7 @@ export async function databaseCapacity(sqlite, work) {
   const bytes = Math.max(await size(sqlite), work ? await size(work) : 0);
   const extra = 4 * bytes + 16 * 1024 * 1024;
   const { bavail, bsize } = await statfs(sqlite);
-  if (bavail * bsize < extra) throw Object.assign(new Error('Insufficient space for database copies, WAL and staging'), { code: 'ENOSPC' });
+  if (bavail * bsize < extra) throw Object.assign(new Error('Insufficient space for database copies, WAL and staging'), { code: 'ENOSPC', capacity: true });
   await requireCapacity({ extra });
 }
 

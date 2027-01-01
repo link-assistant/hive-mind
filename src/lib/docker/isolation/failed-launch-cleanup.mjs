@@ -1,4 +1,4 @@
-import { readSettlement, settle } from '../../../codex-state/settlement.mjs';
+import { readSettlement, settle, settlementDue } from '../../../codex-state/settlement.mjs';
 /** Only the host can mark a fork for settlement after Docker removal. */
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -93,7 +93,7 @@ export async function settleRemovedForks({ homeDir = os.homedir(), verbose, runn
           if (!identity || identity.ino !== current.ino || identity.dev !== current.dev) continue;
         }
         const record = await readSettlement(root);
-        if (record && (['exhausted', 'quarantined'].includes(record.status) || record.retryAt > now())) continue;
+        if (!(await settlementDue(root, record, now()))) continue;
         if (record?.kind === 'local') {
           if (record.status === 'retained' || record.owner !== entry.name || !/^local-[a-f0-9-]{36}$/u.test(record.owner)) continue;
           await settle(root, record.owner, 'local', () => mergeTaskDatabases({ sqlite: codexStatePaths(homeDir).sqlite, sessionId: record.owner, verbose }));

@@ -1462,8 +1462,8 @@
     "test": "tests/issue-4461-entrypoints.test.mjs"
   },
   "src/codex-state/capacity.mjs": {
-    "digest": "1c28f88b9855279a2afac5c2",
-    "reason": " #4468 Gate recovery on a writer-verified settlement. Respect backoff and avoid invalidating fresh samples for an unchanged merge.",
+    "digest": "2f7067cd2105702b2895eb5c",
+    "reason": "#4468 Gate recovery on a writer-verified settlement. Respect backoff and avoid invalidating fresh samples for an unchanged merge. Shorten backoff only after a known admission barrier clears. Keep full delay on uncertain writes.",
     "test": "tests/issue-4468-settlement.test.mjs"
   },
   "src/codex-state/checkpoint.mjs": {
@@ -1567,8 +1567,8 @@
     "test": "tests/issue-4461-storage.test.mjs"
   },
   "src/codex-state/settlement.mjs": {
-    "digest": "8e3525e11bd8e9a4c89aca76",
-    "reason": "Verify settlement before dropping forks. Preserve incompatible databases, bound transient recovery and avoid replaying already published changes. Unknown owners degrade health. Preserve immutable legacy ownership on locked retries independent of task success. #4468 Keep incomplete pairs visible. Check the original fork identity and require a fresh generation receipt for each CLI settlement.",
+    "digest": "e1ec0a4b57ce706f50fd685a",
+    "reason": "Verify settlement before dropping forks. Preserve incompatible databases, bound transient recovery and avoid replaying already published changes. Unknown owners degrade health. Preserve immutable legacy ownership on locked retries independent of task success. #4468 Keep incomplete pairs visible. Check the original fork identity and require a fresh generation receipt for each CLI settlement. Shorten backoff only after a known admission barrier clears. Keep full delay on uncertain writes.",
     "test": "tests/issue-4468-settlement.test.mjs"
   },
   "src/codex-state/shared.mjs": {
@@ -3367,8 +3367,8 @@
     "test": "tests/issue-4461-docker.test.mjs"
   },
   "src/lib/docker/isolation/failed-launch-cleanup.mjs": {
-    "digest": "4bfb96d10174d49e8e0fa514",
-    "reason": "Include setup stage and safe error code while withholding private operands. Confirm cleanup before permitting a launch retry. Reconcile untracked legacy forks only after confirming Docker ownership, both removal probes and no live resume. Bind retries to the execution and full container ID. Missing live inventory leaves ownership unresolved, even when the original name disappeared. #4468 Keep incomplete pairs visible. Check the original fork identity and require a fresh generation receipt for each CLI settlement.",
+    "digest": "fd73592df3a3072bf92a40fc",
+    "reason": "Include setup stage and safe error code while withholding private operands. Confirm cleanup before permitting a launch retry. Reconcile untracked legacy forks only after confirming Docker ownership, both removal probes and no live resume. Bind retries to the execution and full container ID. Missing live inventory leaves ownership unresolved, even when the original name disappeared. #4468 Keep incomplete pairs visible. Check the original fork identity and require a fresh generation receipt for each CLI settlement. Shorten backoff only after a known admission barrier clears. Keep full delay on uncertain writes.",
     "test": "tests/issue-4468-settlement.test.mjs"
   },
   "src/lib/docker/isolation/gate-control.mjs": {
@@ -5550,8 +5550,8 @@
     "test": "tests/issue-4461-memory-evidence.test.mjs"
   },
   "src/lib/sessions/monitor/codex-sqlite-cleanup.mjs": {
-    "digest": "6138e247b7edbe2871dc30bd",
-    "reason": "The monitor may merge stopped history for resume while retaining the fork. Reinspect the original container after delivery and check for resume writers before final disposal. On unavailable evidence persist the removal marker and retry from the monitor. Attach the original terminal attempt, launch and execution to both the retained and post-removal merge observations. #4468 Allow a retained merge only with the exact stopped owner. Block other bind aliases and require removal before retirement.",
+    "digest": "abc12995a084fb1ac1b0c12e",
+    "reason": "The monitor may merge stopped history for resume while retaining the fork. Reinspect the original container after delivery and check for resume writers before final disposal. On unavailable evidence persist the removal marker and retry from the monitor. Attach the original terminal attempt, launch and execution to both the retained and post-removal merge observations. #4468 Allow a retained merge only with the exact stopped owner. Block other bind aliases and require removal before retirement. Shorten backoff only after a known admission barrier clears. Keep full delay on uncertain writes.",
     "test": "tests/issue-4468-settlement.test.mjs"
   },
   "src/lib/sessions/monitor/delivery.mjs": {

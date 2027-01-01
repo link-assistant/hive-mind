@@ -34,9 +34,89 @@ export function trend(samples, key = 'bytes', direction = 1) {
   return { rate: Math.max(long, short), short, long, peak, confidence: valid.length >= 4 && last.time - valid[0].time >= 15000 ? 'sustained' : 'low' };
 }
 
+// First cover emergencies. A shared writer can protect more than one
+// remaining resource. The largest single-resource minimum is a lower
+// bound, and the union of fastest-first selections is a safe upper bound.
+function choosePauses(reports, tasks, config, alerts) {
+  const active = tasks.filter(task => !task.paused && !task.stopped && !task.held);
+  const mandatory = new Set();
+  for (const report of reports.filter(row => row.emergency)) {
+    report.selected = active.filter(task => task.scopes.includes(report.id)).map(task => task.id);
+    for (const id of report.selected) mandatory.add(id);
+  }
+  const limits = [];
+  const scores = new Map();
+  const union = new Set();
+  let minimum = 0;
+  for (const row of reports) {
+    if (!row.predicted || row.emergency || config.mode !== 'predictive') continue;
+    const growth = new Map();
+    let rate = row.rate;
+    for (const task of active) {
+      const value = task.growth?.[row.id];
+      if (!(value > 0) || !task.scopes.includes(row.id)) continue;
+      if (mandatory.has(task.id)) {
+        row.selected.push(task.id);
+        rate = Math.max(0, rate - value);
+      } else growth.set(task.id, value);
+    }
+    row.remaining = rate;
+    const safe = remaining => remaining <= 0 || row.free - remaining * config.horizon - row.peak > row.threshold;
+    if (safe(rate) || !growth.size) continue;
+    let count = 0;
+    for (const [id, value] of [...growth].sort(([a, x], [b, y]) => y - x || a.localeCompare(b))) {
+      scores.set(id, (scores.get(id) || 0) + value / rate);
+      if (!safe(row.remaining)) {
+        union.add(id);
+        row.remaining = Math.max(0, row.remaining - value);
+        count++;
+      }
+    }
+    minimum = Math.max(minimum, count);
+    // If even all known writers fall short, require all of them and
+    // escalate the remaining external pressure independently.
+    const sufficient = safe(row.remaining) ? safe : remaining => remaining <= row.remaining;
+    limits.push({ row, growth, safe: sufficient, rate });
+  }
+  let chosen = [...union];
+  // A finite search keeps the control loop responsive even when many
+  // heterogeneous resources and tasks compete during a single tick.
+  if (minimum < union.size && scores.size < limits.reduce((sum, limit) => sum + limit.growth.size, 0)) {
+    const ranked = [...scores.keys()].sort((a, b) => scores.get(b) - scores.get(a) || a.localeCompare(b));
+    let budget = 4096;
+    outer: for (let size = minimum; size < union.size; size++) {
+      const indices = Array.from({ length: size }, (_, i) => i);
+      for (;;) {
+        if (--budget < 0) {
+          alerts.push('Pause search limit reached. Recheck after the next sample.');
+          break outer;
+        }
+        const trial = indices.map(index => ranked[index]);
+        if (limits.every(({ growth, safe, rate }) => safe(trial.reduce((left, id) => left - (growth.get(id) || 0), rate)))) {
+          chosen = trial;
+          break outer;
+        }
+        let index = size - 1;
+        while (index >= 0 && indices[index] === ranked.length - size + index) index--;
+        if (index < 0) break;
+        indices[index]++;
+        for (let i = index + 1; i < size; i++) indices[i] = indices[i - 1] + 1;
+      }
+    }
+  }
+  for (const { row, growth, rate } of limits) {
+    row.remaining = rate;
+    for (const id of chosen) {
+      if (!growth.has(id)) continue;
+      row.selected.push(id);
+      row.remaining = Math.max(0, row.remaining - growth.get(id));
+    }
+  }
+  return [...mandatory, ...chosen];
+}
+
 export function forecast(rows, tasks, { now = Date.now(), config = policy(), hold = false, recovering = false, stable = false, incomplete = false, reserved = 0, ramReserved = 0 } = {}) {
   const reports = [];
-  const pauses = new Set();
   const alerts = [];
   let ready = !hold && !incomplete && rows.length > 0;
   let canResume = ready && stable;
@@ -63,31 +143,21 @@ export function forecast(rows, tasks, { now = Date.now(), config = policy(), hol
     const minutes = rate > 0 ? Math.max(0, free - threshold) / rate : null;
     const emergency = !memory && (free < floor || (rate > 0 && free - rate / 4 <= floor) || (peak > 0 && free - peak <= floor) || (files > 0 && freeFiles <= Math.max(1, files * 0.001)));
     const predicted = free < warning || (rate > 0 && free - rate * config.horizon <= warning) || free - peak < warning || (files > 0 && freeFiles < files * 0.01);
-    const affected = tasks.filter(task => task.scopes.includes(id));
     const growth = task => Math.max(0, task.growth?.[id] || 0);
-    const active = affected.filter(task => !task.paused && !task.stopped && !task.held);
-    const selected = [];
-    let remaining = rate;
-    if (emergency) selected.push(...active);
-    else if (predicted && config.mode === 'predictive') {
-      const sorted = active.filter(task => growth(task) > 0).sort((a, b) => growth(b) - growth(a) || a.id.localeCompare(b.id));
-      for (const task of sorted) {
-        if (remaining === 0 || free - remaining * config.horizon - peak > threshold) break;
-        selected.push(task);
-        remaining = Math.max(0, remaining - growth(task));
-      }
-    }
-    for (const task of selected) pauses.add(task.id);
     const projected = free - startup - Math.max(peak, rate * config.horizon);
     if (emergency || predicted || projected <= (staged ? exit : warning)) ready = false;
     if (emergency || predicted || projected <= exit) canResume = false;
-    if (emergency || (predicted && (memory || !selected.length || free - remaining * config.horizon <= threshold))) alerts.push(id + (memory ? ' RAM reserve threatened. Frozen processes retain RAM.' : ' Verify external writes and capacity.'));
     for (const task of candidates.filter(task => task.scopes.includes(id))) {
       const cost = (growth(task) * config.horizon + (task.peak?.[id] || 0)) / Math.max(1, projected - exit);
       rank.set(task.id, Math.max(rank.get(task.id), cost));
     }
-    reports.push({ id, roles: row.roles, ...(row.writers && { writerCount: row.writers.size }), kind, free, at, rate, short: row.short, long: row.long, peak, minutes, threshold, freeFiles, confidence: row.confidence, emergency, predicted, remaining, selected: selected.map(task => task.id) });
+    reports.push({ id, roles: row.roles, ...(row.writers && { writerCount: row.writers.size }), kind, free, at, rate, short: row.short, long: row.long, peak, minutes, threshold, freeFiles, confidence: row.confidence, emergency, predicted, remaining: rate, selected: [] });
   }
-  const resume = canResume && ready && !pauses.size ? candidates.filter(task => task.scopes.length && task.scopes.every(key => scopes.has(key)) && rank.get(task.id) < 1).sort((a, b) => rank.get(a.id) - rank.get(b.id) || a.since - b.since || a.id.localeCompare(b.id))[0]?.id : undefined;
-  return { ready, staged, hold, reports, alerts, pause: [...pauses], resume };
+  const pause = choosePauses(reports, tasks, config, alerts);
+  for (const { id, kind, emergency, predicted, selected, free, remaining, threshold, peak } of reports) {
+    const memory = kind === 'memory';
+    if (emergency || (predicted && (memory || !selected.length || free - remaining * config.horizon - peak <= threshold))) alerts.push(id + (memory ? ' RAM reserve threatened. Frozen processes retain RAM.' : ' Verify external writes and capacity.'));
+  }
+  const resume = canResume && ready && !pause.length ? candidates.filter(task => task.scopes.length && task.scopes.every(key => scopes.has(key)) && rank.get(task.id) < 1).sort((a, b) => rank.get(a.id) - rank.get(b.id) || a.since - b.since || a.id.localeCompare(b.id))[0]?.id : undefined;
+  return { ready, staged, hold, reports, alerts, pause, resume };
 }

@@ -222,7 +222,9 @@ export function controller({ sessions, pause, unpause, signal, collect = measure
     const alert = JSON.stringify([plan.pause, plan.alerts, plan.ready, host]);
     if (alert !== lastAlert && (!plan.ready || plan.alerts.length)) console.warn('[capacity]', describe(state, false, at));
     lastAlert = alert;
-    for (const id of plan.pause.length ? plan.pause : [plan.resume].filter(Boolean)) {
+    const urgent = new Set(plan.reports.filter(row => row.emergency).flatMap(row => row.selected));
+    const actions = urgent.size ? [...urgent] : plan.pause.length ? plan.pause.slice(0, 1) : [plan.resume].filter(Boolean);
+    for (const id of actions) {
       const task = tasks.find(t => t.id === id);
       if (task.held || !task.containerId || signal.aborted) continue;
       const freeze = plan.pause.length > 0;
@@ -244,14 +246,11 @@ export function controller({ sessions, pause, unpause, signal, collect = measure
       if (result?.success) {
         // A changed writer set invalidates the aggregate slope. Keep the
         // individual histories and wait for the next net measurement.
-        for (const row of rows) history.reset(host + ':' + row.id);
+        for (const scope of task.scopes) history.reset(host + ':' + scope);
       } else {
         await persist('unknown');
         console.warn('[capacity] Unverified action', id);
       }
-      // Re-sample before choosing the next contributor. At the emergency
-      // floor protect all affected tasks without waiting another interval.
-      if (!plan.reports.some(row => row.emergency && row.selected.includes(id))) break;
     }
     return state;
   };

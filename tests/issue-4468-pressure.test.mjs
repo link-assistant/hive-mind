@@ -576,3 +576,30 @@ test('never exclude unknown writers on partial inspect, wrong identity, invalid 
 test('an unconfirmed action in cooldown cannot contribute forecast relief', () => {
   assert.deepEqual(decide(row(16, 1.6), [{ ...task('held', 1), held: true }, task('next', 0.6)]).pause, ['next']);
 });
+
+test('one shared writer can protect two pools and emergency pauses always come first', () => {
+  const shared = { id: 'shared', scopes: ['host', 'other'], growth: { host: 0.55 * GB, other: 0.55 * GB } };
+  const writers = [task('first', 0.6), task('second', 0.6, 'other'), shared];
+  for (const disks of [
+    [row(17, 1.15), row(17, 1.15, 'other')],
+    [row(17, 1.15), row(4, 1.15, 'other')],
+  ]) {
+    const plan = forecast(disks, writers, { now });
+    assert.deepEqual(plan.pause, disks[1].free === 4 * GB ? ['second', 'shared'] : ['shared']);
+    assert.deepEqual(plan.reports[0].selected, ['shared']);
+    assert.equal(plan.reports[0].remaining, 0.6 * GB);
+  }
+});
+
+test('overlapping pressure across task groups keeps a bounded fallback', () => {
+  const work = Array.from({ length: 18 }, (_, i) => task(String(i), 0.1, i % 2 ? 'left' : 'right'));
+  work[0].scopes.push('left');
+  work[0].growth.left = 1;
+  const plan = forecast([row(14.5, 0.9, 'left'), row(14.5, 0.9, 'right')], work, { now });
+  assert.equal(plan.pause.length, 10);
+  assert.ok(plan.alerts.some(note => note.includes('search limit')));
+  assert.deepEqual(
+    plan.reports.map(r => r.remaining),
+    [0.4 * GB - 1, 0.4 * GB]
+  );
+});

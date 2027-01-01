@@ -6420,13 +6420,13 @@
     "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/pressure/monitor.mjs": {
-    "digest": "afea12281ac13db640b21c31",
-    "reason": " #4468 Map explicitly dedicated physical pools to verified writable Docker mounts. Retain broad emergency coverage on ambiguous identity or mapping and defer admissions.",
+    "digest": "aff2929c58f14c101b2acd4a",
+    "reason": " #4468 Prioritize emergencies, withhold credit for unverified actions and bound the joint selection of sustained contributors across storage and RAM. Require a new sample before further predictive controls.",
     "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/pressure/policy.mjs": {
-    "digest": "aaab0bf06ab1cb02638d30c7",
-    "reason": " #4468 Map explicitly dedicated physical pools to verified writable Docker mounts. Retain broad emergency coverage on ambiguous identity or mapping and defer admissions.",
+    "digest": "1a3ea7a6ff193a7177af11ee",
+    "reason": " #4468 Prioritize emergencies, withhold credit for unverified actions and bound the joint selection of sustained contributors across storage and RAM. Require a new sample before further predictive controls.",
     "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/pressure/recovery.mjs": {

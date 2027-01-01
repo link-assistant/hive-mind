@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { credentials } from './helpers/issue-4468-certificates.mjs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { registerHooks } from 'node:module';
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { metricsServer, privateAddress, requestMetrics, validateSample } from '../src/host-metrics/network.mjs';
@@ -76,4 +77,102 @@ test('same device can have distinct restrictive byte and inode quotas', async ()
   assert.equal(volumes.length, 1);
   assert.equal(volumes[0].availableBytes, 4096);
   assert.equal(volumes[0].freeFiles, 0);
+});
+
+// Only the isolated import below sees these bindings. Never talk to the
+// runner's service manager or write a unit into the runner's home.
+export const inContainer = false;
+export let homedir, execFile;
+test('host service installation, restart, upgrade and rollback preserve the last version and refuse unsafe files', { timeout: 30000 }, async t => {
+  const home = await mkdtemp(join(tmpdir(), 'service-'));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const config = join(home, '.config', 'hive-mind-metrics');
+  const mac = process.platform === 'darwin';
+  const unit = mac ? join(home, 'Library', 'LaunchAgents', 'org.hivemind.metrics.plist') : join(home, '.config', 'systemd', 'user', 'org.hivemind.metrics.service');
+  const start = mac ? 'bootstrap' : 'enable';
+  const stop = mac ? 'bootout' : 'disable';
+  const calls = [];
+  let active = false;
+  let broken = true;
+  homedir = () => home;
+  execFile = (command, args, options, done) => {
+    assert.equal(command, mac ? '/bin/launchctl' : 'systemctl');
+    if (!mac) assert.equal(args[0], '--user');
+    const action = args[mac ? 0 : 1];
+    const status = mac ? 'print' : 'is-active';
+    if (mac) {
+      const domain = 'gui/' + process.getuid();
+      assert.ok([status, start, stop].includes(action));
+      assert.deepEqual(args.slice(1), action === start ? [domain, unit] : [domain + '/org.hivemind.metrics']);
+    } else {
+      assert.ok([status, start, stop, 'daemon-reload'].includes(action));
+      const service = 'org.hivemind.metrics.service';
+      assert.deepEqual(args.slice(2), action === 'daemon-reload' ? [] : action === status ? [service] : ['--now', service]);
+    }
+    assert.equal(options.timeout, 10000);
+    calls.push(action);
+    if (broken || (action === status && !active)) return done(Object.assign(new Error('service status'), { code: broken ? 1 : mac ? 113 : 3 }));
+    if (action === start || action === stop) active = action === start;
+    done(null, '');
+  };
+  const mocks = new Set(['node:os', 'node:child_process', '../lib/resources/resource-probes.mjs']);
+  const target = new URL('../src/host-metrics/manage.mjs?fixture', import.meta.url).href;
+  const intercepted = new Set();
+  const hooks = registerHooks({
+    resolve(id, context, next) {
+      if (context.parentURL === target && mocks.has(id)) {
+        intercepted.add(id);
+        return { url: import.meta.url, shortCircuit: true };
+      }
+      return next(id, context);
+    },
+  });
+  t.after(() => hooks.deregister());
+  const { manage } = await import(target);
+  assert.deepEqual(intercepted, mocks);
+  if (!process.getuid?.() || (!mac && process.platform !== 'linux')) {
+    await assert.rejects(manage('install'), /unprivileged host user/);
+    assert.deepEqual(calls, []);
+    return;
+  }
+  await mkdir(config, { recursive: true, mode: 0o700 });
+  await credentials(config);
+  await assert.rejects(manage('status'), /manager unavailable/);
+  broken = false;
+  await manage('install');
+  assert.equal(active, false);
+  const installed = await readFile(unit, 'utf8');
+  const info = await stat(unit);
+  assert.equal(info.mode & 0o777, 0o600);
+  await manage('install');
+  assert.equal((await stat(unit)).ino, info.ino);
+  await manage('start');
+  await manage('start');
+  assert.equal(calls.filter(action => action === start).length, 1);
+  await manage('restart');
+  assert.deepEqual(calls.slice(-2), [stop, start]);
+  await chmod(join(config, 'server.key'), 0o644);
+  await assert.rejects(manage('upgrade'), /private/);
+  assert.equal(active, true);
+  await chmod(join(config, 'server.key'), 0o600);
+  const previous = installed.replace('host-metrics.mjs', 'previous/host-metrics.mjs');
+  assert.notEqual(previous, installed);
+  await writeFile(unit, previous);
+  await manage('upgrade');
+  assert.equal(await readFile(unit, 'utf8'), installed);
+  await manage('upgrade');
+  assert.equal(await readFile(unit + '.previous', 'utf8'), previous);
+  await manage('rollback');
+  assert.deepEqual(calls.slice(-2), [stop, start]);
+  assert.equal(await readFile(unit, 'utf8'), previous);
+  assert.equal(active, true);
+  await manage('stop');
+  assert.equal(active, false);
+  await manage('remove');
+  await manage('remove');
+  await assert.rejects(stat(unit), { code: 'ENOENT' });
+  await assert.rejects(stat(unit + '.previous'), { code: 'ENOENT' });
+  await symlink(join(config, 'server.json'), unit);
+  await assert.rejects(manage('install'), /Could not read service definition/);
+  assert.equal(active, false);
 });

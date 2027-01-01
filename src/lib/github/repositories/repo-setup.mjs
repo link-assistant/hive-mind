@@ -10,7 +10,8 @@ import { currentHost } from '../../git-hosting/context.mjs';
 import { interruptibleDelay } from '../../runtime/interruptible-sleep.mjs';
 import { checkSetupFetch, repositoryFailure, RepositorySetupError } from '../../runtime/errors/repository-setup-failure.mjs';
 import { commandOutput } from '../../runtime/errors/transient-errors.mjs';
-import { REPOSITORY_INITIALIZATION_REQUIRED_MARKER, findCommentWithMarker, postTrackedComment } from '../comments/tool-comments.mjs';
+import { isInstallationToken } from './write-access.mjs';
+import { tryCommentOnIssueAboutEmptyRepo } from './empty-fork.mjs';
 import { QUIET_PROBE } from '../../runtime/quiet-probe.mjs'; // issue #2130: keep read-only probe payloads out of the attached log
 // Issue #2192: a credential helper is never consulted for a *public* clone
 // (github.com answers 200, so git never asks), which is why an authenticated
@@ -243,14 +244,7 @@ export async function verifyDefaultBranchAndStatus({ needsClone = true, tempDir,
         await log('     You may not have write access to create files in the repository.');
         await log('');
         await log('  💡 How to fix:');
-        await log('     Option 1: Ask repository owner to add initial content');
-        await log('              Even a simple README.md file would allow branch creation');
-        await log('');
-        await log(`     Option 2: Manually initialize: gh api repos/${owner}/${repo}/contents/README.md \\`);
-        await log('                --method PUT --field message="Initialize repository" \\');
-        await log('                --field content="$(echo "# repo" | base64)"');
-        await log('');
-
+        await log('     Ask a maintainer with write access to make the first commit.');
         // Post a comment on the issue informing about the empty repository
         await tryCommentOnIssueAboutEmptyRepo({ issueUrl, owner, repo, log, formatAligned, $ });
 
@@ -265,17 +259,19 @@ export async function verifyDefaultBranchAndStatus({ needsClone = true, tempDir,
       await log('     Cannot create branches or pull requests on an empty repository.');
       await log('');
       await log('  💡 How to fix:');
-      await log('     Option 1: Use --auto-init-repository flag to automatically create a README.md');
-      await log(`              solve <issue-url> --auto-init-repository`);
+      if (owner && repo && !isInstallationToken() && (await (await import('../index.mjs')).checkRepositoryWritePermission(owner, repo, { initializingEmptyRepository: true }))) {
+        await log('     Use the --auto-init-repository flag to automatically create a README.md');
+        await log(`              solve <issue-url> --auto-init-repository`);
+      }
       await log('');
-      await log('     Option 2: Ask repository owner to add initial content');
+      await log('     Ask repository owner to add initial content');
       await log('              Even a simple README.md file would allow branch creation');
       await log('');
 
       // Post a comment on the issue informing about the empty repository
       await tryCommentOnIssueAboutEmptyRepo({ issueUrl, owner, repo, log, formatAligned, $ });
 
-      throw new Error('Empty repository detected - use --auto-init-repository to initialize');
+      throw new Error('Repository setup failed - no initial commit');
     }
   } else if (!defaultBranch) {
     await log('');
@@ -324,61 +320,6 @@ export async function verifyDefaultBranchAndStatus({ needsClone = true, tempDir,
   }
 
   return defaultBranch;
-}
-
-/**
- * Try to post a comment on the issue informing the user about the empty repository.
- * This is a non-critical operation - errors are silently ignored.
- * When --auto-init-repository succeeds, no comment is posted (no action needed from the user).
- */
-async function tryCommentOnIssueAboutEmptyRepo({ issueUrl, owner, repo, log, formatAligned, $ }) {
-  if (!issueUrl) return;
-
-  try {
-    const issueMatch = issueUrl.match(/\/issues\/(\d+)/);
-    if (!issueMatch) return;
-
-    const issueNumber = issueMatch[1];
-    // Issue #3684: a repeated run does not ask a second time.
-    const existingId = await findCommentWithMarker({ $, owner, repo, targetNumber: issueNumber, marker: REPOSITORY_INITIALIZATION_REQUIRED_MARKER });
-    if (existingId) {
-      await log(`${formatAligned('ℹ️', 'Comment exists:', `Issue #${issueNumber} already asks to initialize the repository (id=${existingId}); not posting again`)}`);
-      return;
-    }
-    await log(`${formatAligned('💬', 'Creating comment:', 'Informing about empty repository...')}`);
-
-    const commentBody = `## ⚠️ ${REPOSITORY_INITIALIZATION_REQUIRED_MARKER}
-
-Hello! I attempted to work on this issue, but encountered a problem:
-
-**Issue**: The repository is empty (no commits) and branches cannot be created.
-**Reason**: Git cannot create branches in a repository with no commits.
-
-### 🔧 How to resolve:
-
-**Option 1: Use \`--auto-init-repository\` flag**
-Re-run the solver with the \`--auto-init-repository\` flag to automatically create a simple README.md:
-\`\`\`
-solve ${issueUrl} --auto-init-repository
-\`\`\`
-
-**Option 2: Initialize the repository yourself**
-Please add initial content to the repository. Even a simple README.md (even if it is empty or contains just the title) file would make it possible to create branches and work on this issue.
-
-Once the repository contains at least one commit with any file, I'll be able to proceed with solving this issue.
-
-Thank you!`;
-
-    const posted = await postTrackedComment({ $, owner, repo, targetNumber: issueNumber, targetType: 'issue', body: commentBody });
-    if (posted.ok) {
-      await log(`${formatAligned('✅', 'Comment created:', `Posted to issue #${issueNumber}${posted.commentId ? ` (id=${posted.commentId})` : ''}`)}`);
-    } else {
-      await log(`${formatAligned('⚠️', 'Note:', 'Could not post comment to issue (this is not critical)')}`);
-    }
-  } catch {
-    // Silently ignore comment creation errors - not critical to the process
-    await log(`${formatAligned('⚠️', 'Note:', 'Could not post comment to issue (this is not critical)')}`);
-  }
 }
 
 /**

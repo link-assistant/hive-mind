@@ -233,7 +233,7 @@ const defaultUnlink = async filePath => {
  * @param {boolean} [options.verbose]
  * @returns {Promise<{posted: boolean, url: string|null, error: string|null}>}
  */
-export async function postKillRecoveryNotice({ pullRequestUrl, commentUrl = null, receipt, reconcile, body, runCommand = spawnCapture, tempDir = '/tmp', fileSuffix = 'notice', writeFile = defaultWriteFile, unlink = defaultUnlink, verbose = false }) {
+export async function postKillRecoveryNotice({ pullRequestUrl, commentUrl = null, receipt, reconcile, onAction, body, runCommand = spawnCapture, tempDir = '/tmp', fileSuffix = 'notice', writeFile = defaultWriteFile, unlink = defaultUnlink, verbose = false }) {
   if (!pullRequestUrl) return { posted: false, url: null, error: 'no pull request url' };
   if (typeof runCommand !== 'function') return { posted: false, url: null, error: 'no command runner' };
 
@@ -267,6 +267,7 @@ export async function postKillRecoveryNotice({ pullRequestUrl, commentUrl = null
       const url = recoveryOutput(result);
       if (!/^[1-9]\d*$/.test(commentIdFor(pullRequestUrl, url)) || (canEdit && url !== commentUrl)) throw new Error('Unconfirmed recovery comment receipt');
       if (verbose) console.log(`[VERBOSE] Confirmed session outcome notice ${action} on ${pullRequestUrl}${url ? ` (${url})` : ''}`);
+      onAction?.(canEdit ? 'edited' : 'created');
       return { posted: true, url, error: null };
     }
     const error = diagnoseFailure('Session outcome notice', commandOutput(result) || describeChildExit({ command: 'gh pr comment', code: result?.code, signal: result?.signal })).causes[0].detail;

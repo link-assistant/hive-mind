@@ -96,12 +96,12 @@ export const ensureConnectedPlaywrightMcpServer = async ({ list, add, hasPackage
     // connect on demand and the working session should proceed.
     if (!isCommandResultSuccess(result)) {
       const packageAvailable = await hasPackage({ log });
-      await diag(`⚠️  Playwright MCP 'mcp list' probe was inconclusive (exit=${code === null ? 'timeout' : code}); @playwright/mcp package ${packageAvailable ? 'is installed, so Tool Search can connect it on demand — preflight passes' : 'is NOT installed — preflight fails'}`);
+      await diag(`⚠️  Playwright MCP 'mcp list' probe was inconclusive (exit=${code === null ? 'timeout' : code}); @playwright/mcp package ${packageAvailable ? 'is installed, connection unverified — preflight passes' : 'is NOT installed — preflight fails'}`);
       return packageAvailable;
     }
 
     if (hasConnectedPlaywrightMcpServer(output)) {
-      await diag('🎭 Playwright MCP reported as connected by mcp list');
+      await diag('🎭 Playwright MCP registration confirmed by mcp list');
       return true;
     }
 
@@ -124,7 +124,7 @@ export const ensureConnectedPlaywrightMcpServer = async ({ list, add, hasPackage
     if (!isCommandResultSuccess(registration)) await diag('⚠️  Registration was not acknowledged. Checking the server list before proceeding.');
     const retryResult = await list().catch(() => null);
     const connected = isCommandResultSuccess(retryResult) && hasConnectedPlaywrightMcpServer(getCommandResultOutput(retryResult));
-    await diag(`🎭 Playwright MCP registration ${connected ? 'succeeded and is now connected' : 'did not report connected after add'}`);
+    await diag(`🎭 Playwright MCP registration ${connected ? 'confirmed on the second list probe' : 'did not report connected after add'}`);
     return connected;
   } catch {
     await diag('⚠️  Playwright MCP preflight probe failed. Check the installed provider.');
@@ -181,7 +181,7 @@ export const ensureSolvePlaywrightMcpReady = async ({ argv = {}, log = async () 
 
   try {
     if (await checkFn({ log })) {
-      await log(`🎭 Playwright MCP ready for ${label}`, { verbose: true });
+      await log(`🎭 Playwright MCP preflight passed for ${label}`, { verbose: true });
       return { ok: true, checkedTools: [tool], skipped: false };
     }
   } catch {

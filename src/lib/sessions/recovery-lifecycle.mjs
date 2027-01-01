@@ -130,7 +130,7 @@ export async function reportRecoveryLifecycle({ bot, sessionName, sessionInfo, s
       state.pendingSince ||= now;
       await persist();
     }
-    logEvent('session_recovery_lifecycle', report);
+    // Count the confirmed GitHub effect independently of the observation.
     if (logPath) await fs.appendFile(logPath, `\n${recoveryLogLine({ ...report, kind: 'container' })}\n`).catch(error => console.warn(`[session-recovery] Could not append lifecycle report: ${error?.message || error}`));
     let pr = pullRequestUrl || sessionInfo.resolvedPullRequestUrl || (sessionInfo.urlContext?.type === 'pull' ? sessionInfo.urlContext.normalized || sessionInfo.url : null);
     const localOnly = state.manager || state.kind === 'unpause';
@@ -156,10 +156,12 @@ export async function reportRecoveryLifecycle({ bot, sessionName, sessionInfo, s
       memory.pending = true;
     }
     if (memory) githubDelivered = true;
+    const actions = [];
     if (pr && !memory && !localOnly) {
       if (state.commentUrl && !state.commentUrl.startsWith(pr + '#')) state.commentUrl = null;
-      githubDelivered = await sendRecoveryNotice(sessionInfo, { state, target: pr, body: `${RECOVERY_LIFECYCLE_MARKER}\n${text}`, persist, runCommand: options.runCommand, verbose });
+      githubDelivered = await sendRecoveryNotice(sessionInfo, { state, target: pr, onAction: action => actions.push(action), body: `${RECOVERY_LIFECYCLE_MARKER}\n${text}`, persist, runCommand: options.runCommand, verbose });
     }
+    logEvent('session_recovery_lifecycle', { ...report, ...(actions.length && { githubActions: actions }) });
     // Keep the full interrupted-run evidence on the PR. The task card has
     // one budget and already contains the current attempt's diagnostics.
     const previous = diagnostics?.split('\n', 1)[0];

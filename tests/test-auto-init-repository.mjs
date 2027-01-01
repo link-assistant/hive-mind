@@ -107,7 +107,7 @@ runTest('Error message suggests --auto-init-repository when empty repo detected 
 runTest('handleBranchCreationError detects "is not a commit" empty repo pattern', () => {
   const branchErrorsContent = readFileSync(join(srcDir, 'lib/github/repositories/branch-errors.mjs'), 'utf-8');
   assert(branchErrorsContent.includes("errorOutput.includes('is not a commit')"), 'Should detect "is not a commit" error pattern');
-  assert(branchErrorsContent.includes('--auto-init-repository'), 'Should suggest --auto-init-repository in branch creation error');
+  assert(!branchErrorsContent.includes('--auto-init-repository'), 'A branch error cannot establish write permission or emptiness');
   assert(branchErrorsContent.includes('repository appears to be empty'), 'Should identify root cause as empty repository');
 });
 
@@ -158,11 +158,11 @@ runTest('Case study documentation created for issue #1230', () => {
 // Test 13: tryCommentOnIssueAboutEmptyRepo helper function exists
 // =============================================
 runTest('tryCommentOnIssueAboutEmptyRepo helper function is implemented', () => {
-  const repoSetupContent = readFileSync(join(srcDir, 'lib/github/repositories/repo-setup.mjs'), 'utf-8');
+  const repoSetupContent = readFileSync(join(srcDir, 'lib/github/repositories/empty-fork.mjs'), 'utf-8');
   assert(repoSetupContent.includes('async function tryCommentOnIssueAboutEmptyRepo'), 'tryCommentOnIssueAboutEmptyRepo helper should exist');
   assert(repoSetupContent.includes('postTrackedComment'), 'Should use tracked comments to post to the issue');
   assert(repoSetupContent.includes('REPOSITORY_INITIALIZATION_REQUIRED_MARKER'), 'Comment body should explain the issue clearly');
-  assert(repoSetupContent.includes('--auto-init-repository'), 'Comment should suggest --auto-init-repository flag');
+  assert(repoSetupContent.includes('maintainer with write access') && !repoSetupContent.includes('solve <issue-url>'), 'Ask an authorized maintainer for the first commit');
 });
 
 // =============================================
@@ -172,7 +172,7 @@ runTest('Issue comment is posted when empty repo detected without --auto-init-re
   const repoSetupContent = readFileSync(join(srcDir, 'lib/github/repositories/repo-setup.mjs'), 'utf-8');
   // Find the "else if (isEmptyRepo)" block and verify it calls tryCommentOnIssueAboutEmptyRepo
   const emptyRepoBlock = repoSetupContent.indexOf('EMPTY REPOSITORY DETECTED');
-  const throwAfterBlock = repoSetupContent.indexOf("throw new Error('Empty repository detected - use --auto-init-repository to initialize');");
+  const throwAfterBlock = repoSetupContent.indexOf("throw new Error('Repository setup failed - no initial commit');");
   assert(emptyRepoBlock !== -1, 'Should have EMPTY REPOSITORY DETECTED block');
   assert(throwAfterBlock !== -1, 'Should throw error after empty repo detection');
   const blockContent = repoSetupContent.substring(emptyRepoBlock, throwAfterBlock);
@@ -211,7 +211,7 @@ runTest('No issue comment is posted when auto-init succeeds', () => {
 // Test 17: Comment function handles missing issueUrl gracefully
 // =============================================
 runTest('tryCommentOnIssueAboutEmptyRepo handles missing issueUrl gracefully', () => {
-  const repoSetupContent = readFileSync(join(srcDir, 'lib/github/repositories/repo-setup.mjs'), 'utf-8');
+  const repoSetupContent = readFileSync(join(srcDir, 'lib/github/repositories/empty-fork.mjs'), 'utf-8');
   // Find the function definition
   const funcStart = repoSetupContent.indexOf('async function tryCommentOnIssueAboutEmptyRepo');
   assert(funcStart !== -1, 'Function should exist');

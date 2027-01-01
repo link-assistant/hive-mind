@@ -176,10 +176,11 @@ test('recovery heartbeats distinguish real output from quiet runs and edit one d
     now += RECOVERY_HEARTBEAT_MS;
     await report();
     assert.match(h.comments.at(-1), /No new execution output/);
-    assert.ok(commands.at(-1).includes('PATCH'), 'heartbeat edits the original status comment');
+    assert.equal(commands.length, 1, 'unchanged heartbeat leaves the confirmed comment alone');
     await fs.appendFile(log, 'Writing the regression test\n');
     now += RECOVERY_HEARTBEAT_MS;
     await report();
+    assert.ok(commands.at(-1).includes('PATCH'), 'new activity edits the original status comment');
     assert.match(h.comments.at(-1), /Execution log output observed/);
     assert.match(h.comments.at(-1), /does not establish commits or task progress/);
     assert.equal(h.edits.length, 3);
@@ -207,7 +208,8 @@ test('a tool outcome and its enclosing run outcome are both reported, even when 
     assert.match(h.comments[0], /enclosing solve run is still under monitoring/);
     now += RECOVERY_HEARTBEAT_MS;
     await reportRecoveryLifecycle({ bot: h.bot, sessionName: 'original', sessionInfo: h.info, options: h.options });
-    assert.equal(h.comments.length, 2, 'monitoring continues while the enclosing run is pending');
+    assert.equal(h.comments.length, 1, 'the tool outcome has not changed');
+    assert.equal(h.edits.length, 2, 'Telegram monitoring continues while the enclosing run is pending');
     await fs.appendFile(log, `\n${'Further enclosing-run output\n'.repeat(1600)}`);
     h.info.recoveryLifecycle = JSON.parse(JSON.stringify(h.info.recoveryLifecycle));
     now += RECOVERY_HEARTBEAT_MS;
@@ -216,8 +218,8 @@ test('a tool outcome and its enclosing run outcome are both reported, even when 
     assert.match(h.comments.at(-1), /exited with code 1/);
     assert.match(h.comments.at(-1), /authentication failed/);
     await reportRecoveryLifecycle({ bot: h.bot, sessionName: 'original', sessionInfo: h.info, options: h.options, running: false, exitCode: 1 });
-    assert.equal(h.comments.length, 4);
-    assert.match(h.comments[3], /final outcome of the enclosing solve run/);
+    assert.equal(h.comments.length, 2);
+    assert.match(h.comments[1], /final outcome of the enclosing solve run/);
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }

@@ -203,13 +203,14 @@ export const checkRepositoryWritePermission = async (owner, repo, options = {}) 
       await log(`⚠️  Warning: Could not check repository permissions: ${cleanErrorMessage(errorOutput)}`, {
         level: 'warning',
       });
-      return true;
+      return !initializingEmptyRepository;
     }
     // Parse permissions
     const permissions = JSON.parse(permResult.stdout.toString().trim());
     // Check if user has push (write) access
     const hasWriteAccess = repositoryWriteAccess(permissions);
     if (hasWriteAccess === null) {
+      if (initializingEmptyRepository && !isInstallationToken()) return false;
       await log('ℹ️ User roles do not establish token write access; GitHub will enforce token permissions on write');
       return true;
     }
@@ -264,6 +265,7 @@ export const checkRepositoryWritePermission = async (owner, repo, options = {}) 
     });
     // On unexpected errors, warn but allow to continue (better than blocking)
     await log(`⚠️  Warning: Error checking repository permissions: ${cleanErrorMessage(error)}`, { level: 'warning' });
+    if (initializingEmptyRepository) return false;
     await log('   Continuing anyway - will fail later if permissions are insufficient', { level: 'warning' });
     return true;
   }

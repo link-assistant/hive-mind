@@ -12,7 +12,7 @@ import { gateDiagnosis, persistenceWarning, startupEvidence } from '../../../lib
 import { readExitMarkers, stripSessionLogPrefix } from '../../../lib/runtime/child-exit.mjs';
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
-import { classifyTaskFailure, hasCodexUpdateFailure } from '../../../lib/cli/tasks/failure-signature.mjs';
+import { emptyRepositoryStop, classifyTaskFailure, hasCodexUpdateFailure } from '../../../lib/cli/tasks/failure-signature.mjs';
 
 const evidenceBytes = 4 * 1024 * 1024;
 
@@ -178,6 +178,7 @@ export function summarizeTaskEvidence({ available, bounded, text = '', initialLi
   if (worker) launch.worker = worker;
   if (attempt.terminalObservation) launch.terminalObservation = sessionEvidence(attempt).terminalObservation;
   if (attempt.memoryReports) launch.memoryReports = sessionEvidence(attempt).memoryReports;
+  if (signature === 'repository-empty') launch.stopOutcome = emptyRepositoryStop(text);
   if (attempt.stopOutcome) launch.stopOutcome = sessionEvidence(attempt).stopOutcome;
   if (!launch.stopOutcome && ['merge-prerequisite', 'merge-prerequisite-unverified'].includes(signature)) launch.stopOutcome = { reason: signature.replaceAll('-', '_') };
   if (attempt.exitCode === 0 && (attempt.cgroupMemory?.oomEvents > 0 || attempt.cgroupMemory?.oomKills > 0 || launch.memoryReports?.some(report => report.kills > 0))) launch.memoryWarning = 'Cgroup memory event observed during a successful execution. Recovery unknown.';

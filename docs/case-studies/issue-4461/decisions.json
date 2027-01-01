@@ -1955,14 +1955,14 @@
     "test": "tests/issue-4452-codex-agents.test.mjs"
   },
   "src/hive-manager/task/lib/correlated-events.mjs": {
-    "digest": "69ef7ddf68b8dce23c21798c",
-    "reason": "Correlate attempts and destinations. Verify uncertain publications and preserve the warning receipt before announcing recovery.",
-    "test": "tests/issue-4461-notices.test.mjs"
+    "digest": "4c1bc896efd000db6a6e086a",
+    "reason": "Correlate attempts and destinations. Verify uncertain publications and preserve the warning receipt before announcing recovery. #4468 Measure poll, delivery and cleanup separately. Resume deferred history on a confirmed card without replaying removal.",
+    "test": "tests/issue-4468-audit.test.mjs"
   },
   "src/hive-manager/task/lib/evidence.mjs": {
-    "digest": "68cb5f2a5cd6be10edec195d",
-    "reason": "Treat a terminal solver log as an observation. Missing independent proof stays incomplete even on exit zero. An executing or truncated solve marker on zero exit leaves missing decision evidence even alongside a no-change warning. Collect only structured worker limits and local native observations. Missing or inconsistent history cannot prove zero activity. #4468 Separate observation time from confirmed exits and receipt-backed completion. Reject synthetic signals and stale attempts.",
-    "test": "tests/issue-4468-terminal.test.mjs"
+    "digest": "f94a52dd75dd113aa474602e",
+    "reason": "Treat a terminal solver log as an observation. Missing independent proof stays incomplete even on exit zero. An executing or truncated solve marker on zero exit leaves missing decision evidence even alongside a no-change warning. Collect only structured worker limits and local native observations. Missing or inconsistent history cannot prove zero activity. #4468 Separate observation time from confirmed exits and receipt-backed completion. Reject synthetic signals and stale attempts. #4468 Distinguish an empty repository from a denied fork. Require a first commit and offer setup advice only on verified permissions.",
+    "test": "tests/issue-4468-audit.test.mjs"
   },
   "src/hive-manager/task/lib/incident-audit.mjs": {
     "digest": "f068848eec68e27f234b341f",
@@ -2045,9 +2045,9 @@
     "test": "tests/hive-manager-auto-fix-4131.test.mjs"
   },
   "src/hive-manager/task/lib/worker-observations.mjs": {
-    "digest": "90334ad611aa036e0ca4bb0f",
-    "reason": "Separate turns, drops, quota recovery and command results by private thread key. Use independent scopes for unnamed threads and report only segment offsets, counts and fixed labels. #4468 Separate observation time from confirmed exits and receipt-backed completion. Reject synthetic signals and stale attempts.",
-    "test": "tests/issue-4468-terminal.test.mjs"
+    "digest": "ad74965254472a18a41dcf9c",
+    "reason": "Separate turns, drops, quota recovery and command results by private thread key. Use independent scopes for unnamed threads and report only segment offsets, counts and fixed labels. #4468 Separate observation time from confirmed exits and receipt-backed completion. Reject synthetic signals and stale attempts. #4468 Distinguish transcript lines, catalogue fallback, unavailable hooks and inconclusive MCP probes from final worker outcomes.",
+    "test": "tests/issue-4468-audit.test.mjs"
   },
   "src/hive-manager/task/lifecycle.mjs": {
     "digest": "2194d887fc09e1fdcfd9bac1",
@@ -2440,9 +2440,9 @@
     "test": "tests/issue-3785-codex-preflight-authority.test.mjs"
   },
   "src/lib/agents/codex/capability-preflight.mjs": {
-    "digest": "6598834ea14d0a6a2162f5a5",
-    "reason": "Hive checks instruction provenance before execution and rechecks the scoped skills after any payload repair. Bound subprocess duration and instruction reads, preserve argv paths containing spaces, report skipped files and sanitize command failures. Reject invalid discovery payloads. Strict, explicit and provenance failures stop the run per policy. Advisory failures enter a fresh scoped catalog and legacy unsupported prompt probes retain a warning.",
-    "test": "tests/issue-3785-scoped-codex-config.test.mjs"
+    "digest": "e871c4a8c4bea714b5023758",
+    "reason": "Hive checks instruction provenance before execution and rechecks the scoped skills after any payload repair. Bound subprocess duration and instruction reads, preserve argv paths containing spaces, report skipped files and sanitize command failures. Reject invalid discovery payloads. Strict, explicit and provenance failures stop the run per policy. Advisory failures enter a fresh scoped catalog and legacy unsupported prompt probes retain a warning. #4468 Distinguish transcript lines, catalogue fallback, unavailable hooks and inconclusive MCP probes from final worker outcomes.",
+    "test": "tests/issue-4468-audit.test.mjs"
   },
   "src/lib/agents/codex/cli-flags.mjs": {
     "digest": "db1486e5e01659d80fe17480",
@@ -3152,9 +3152,9 @@
     "test": "tests/issue-4283-codex-provider.test.mjs"
   },
   "src/lib/cli/solve/pre-pr-failure-notifier.mjs": {
-    "digest": "e026059193b1bb5a0b1dbbb5",
-    "reason": "Notification chooses a verified target, records uploaded or already reported failures before any fallback and surfaces upload errors. Suppression uses target identity to avoid duplicate comments.",
-    "test": "tests/repository-network-4419.test.mjs"
+    "digest": "f3c9c1c8393093dc4e64719b",
+    "reason": "Notification chooses a verified target, records uploaded or already reported failures before any fallback and surfaces upload errors. Suppression uses target identity to avoid duplicate comments. #4468 Distinguish an empty repository from a denied fork. Require a first commit and offer setup advice only on verified permissions.",
+    "test": "tests/issue-4468-audit.test.mjs"
   },
   "src/lib/cli/solve/process-memory.mjs": {
     "digest": "16f847b9ab8d9f6c2ba665b9",
@@ -3262,9 +3262,9 @@
     "test": "tests/issue-4461-task-controls.test.mjs"
   },
   "src/lib/cli/tasks/failure-signature.mjs": {
-    "digest": "be8152b67aa2bb1a43edcf72",
-    "reason": "Prefer independent host and daemon evidence over sticky memory flags in task failure groups. Task attribution requires positive integer counters for sampled OOM evidence. Separate the child interruption from subsequent solver decisions within the execution interval. Preserve the merge stop category after a survived OOM.",
-    "test": "tests/issue-4461-memory-evidence.test.mjs"
+    "digest": "c53bcfaff1c21e5e434344d8",
+    "reason": "Prefer independent host and daemon evidence over sticky memory flags in task failure groups. Task attribution requires positive integer counters for sampled OOM evidence. Separate the child interruption from subsequent solver decisions within the execution interval. Preserve the merge stop category after a survived OOM. #4468 Distinguish an empty repository from a denied fork. Require a first commit and offer setup advice only on verified permissions.",
+    "test": "tests/issue-4468-audit.test.mjs"
   },
   "src/lib/cli/tasks/image-languages.mjs": {
     "digest": "1737e95c2874b263e01b6f34",
@@ -3928,9 +3928,9 @@
     "test": "tests/issue-4461-hive-evidence.test.mjs"
   },
   "src/lib/github/ci/actions-availability.mjs": {
-    "digest": "024b1fa0845ef8cad3b9e3df",
-    "reason": "Probe API and public pages for Actions or pipelines with separate short unknown caching. Network failures without sufficient evidence remain unknown. Availability never certifies check execution.",
-    "test": "tests/issue-4258-ci-state.test.mjs"
+    "digest": "d82d2e92c6e52d51d76d257e",
+    "reason": "Probe API and public pages for Actions or pipelines with separate short unknown caching. Network failures without sufficient evidence remain unknown. Availability never certifies check execution. #4468 Public page access cannot confirm Actions permission or carry a queued run verdict across heads.",
+    "test": "tests/issue-4468-audit.test.mjs"
   },
   "src/lib/github/ci/branch-ci-health.mjs": {
     "digest": "0f8ab7e47c187cff3624fad7",
@@ -4148,9 +4148,9 @@
     "test": "tests/issue-4461-attachment-coverage.test.mjs"
   },
   "src/lib/github/index.mjs": {
-    "digest": "929529f417d57c37d727ce79",
-    "reason": "Load only the required reporting helpers and keep filesystem checks off the bot event loop. Enforce this boundary on indirect imports. Suppress repeat publication on an uncertain receipt across multiple pending log targets. Report lack of evidence even when the uploader exited zero. Capture the host, work generation and usage before the first await. Share simultaneous requests and require a matching comment receipt or authenticated readback. A missing receipt cannot authorize another POST. Issue and PR views also reject interrupted, mismatched or malformed records before routing. Unknown visibility preserves work and supplies no publication evidence. Failure of either upload memory sample, including its diagnostic logger, cannot stop publication or invalidate a verified receipt. The closing sample is still attempted on exit. Pass failed preparation through to the notice even for a watchdog or disk failure.",
-    "test": "tests/issue-4461-attachment-coverage.test.mjs"
+    "digest": "4a0c3810a500ae9a7d712b6d",
+    "reason": "Load only the required reporting helpers and keep filesystem checks off the bot event loop. Enforce this boundary on indirect imports. Suppress repeat publication on an uncertain receipt across multiple pending log targets. Report lack of evidence even when the uploader exited zero. Capture the host, work generation and usage before the first await. Share simultaneous requests and require a matching comment receipt or authenticated readback. A missing receipt cannot authorize another POST. Issue and PR views also reject interrupted, mismatched or malformed records before routing. Unknown visibility preserves work and supplies no publication evidence. Failure of either upload memory sample, including its diagnostic logger, cannot stop publication or invalidate a verified receipt. The closing sample is still attempted on exit. Pass failed preparation through to the notice even for a watchdog or disk failure. #4468 Distinguish an empty repository from a denied fork. Require a first commit and offer setup advice only on verified permissions.",
+    "test": "tests/issue-4468-audit.test.mjs"
   },
   "src/lib/github/issue-branch.mjs": {
     "digest": "0fe76e2b5ef54b5db0c78a1d",
@@ -4548,9 +4548,9 @@
     "test": "tests/issue-4461-divergence.test.mjs"
   },
   "src/lib/github/repositories/branch-errors.mjs": {
-    "digest": "c1fdec8fb260e53596c72347",
-    "reason": "After Git failure keep diagnostics bounded and redact remote credentials. PR and fork reads share a 15 second deadline. A partial response, denied access, mismatched parent or bad ref cannot prove absence or authorize initialization. Confirm the exact fork and branch before reporting it. Verification failure keeps its original outcome even if listing local branches fails.",
-    "test": "tests/issue-4461-branch-proof.test.mjs"
+    "digest": "6c099498a0683f0ef65c4df3",
+    "reason": "After Git failure keep diagnostics bounded and redact remote credentials. PR and fork reads share a 15 second deadline. A partial response, denied access, mismatched parent or bad ref cannot prove absence or authorize initialization. Confirm the exact fork and branch before reporting it. Verification failure keeps its original outcome even if listing local branches fails. #4468 Distinguish an empty repository from a denied fork. Require a first commit and offer setup advice only on verified permissions.",
+    "test": "tests/issue-4468-audit.test.mjs"
   },
   "src/lib/github/repositories/branch.mjs": {
     "digest": "8045e3af982b196e30b92fa7",
@@ -4588,9 +4588,9 @@
     "test": "tests/issue-4461-git-transport.test.mjs"
   },
   "src/lib/github/repositories/repo-setup.mjs": {
-    "digest": "ab2dfb91b70391a4a9bbe44b",
-    "reason": "Report cloning while it is in progress. End progress on failure and bound remote output without hiding the final status.",
-    "test": "tests/issue-4461-checkout.test.mjs"
+    "digest": "850a0ded4f750a913fd89e03",
+    "reason": "Report cloning while it is in progress. End progress on failure and bound remote output without hiding the final status. #4468 Distinguish an empty repository from a denied fork. Require a first commit and offer setup advice only on verified permissions.",
+    "test": "tests/issue-4468-audit.test.mjs"
   },
   "src/lib/github/repositories/repository-mode.mjs": {
     "digest": "82f777ab7f4e5c15bcd9e829",
@@ -4608,10 +4608,10 @@
     "test": "tests/issue-4461-fork-evidence.test.mjs"
   },
   "src/lib/github/repositories/repository.mjs": {
-    "digest": "f6422863776dad278c377590",
-    "reason": "Keep the existing guidance for a fork of a fork. Validate the checkout root and HEAD after the bounded transfer and preserve partial work on cancellation or interruption. Deny replacement on unknown identity, failed parent lookup, redirect or incomplete read even with a force flag. Verify the login, provider namespace and fork parent before accepting a new fork. A deletion acknowledgement alone is not a replacement receipt. On verified recovery, keep a single bounded sanitized first cause and the distinct retry categories in the session log.",
+    "digest": "6ffeb25aeff7622137672d63",
+    "reason": "Keep the existing guidance for a fork of a fork. Validate the checkout root and HEAD after the bounded transfer and preserve partial work on cancellation or interruption. Deny replacement on unknown identity, failed parent lookup, redirect or incomplete read even with a force flag. Verify the login, provider namespace and fork parent before accepting a new fork. A deletion acknowledgement alone is not a replacement receipt. On verified recovery, keep a single bounded sanitized first cause and the distinct retry categories in the session log. #4468 Distinguish an empty repository from a denied fork. Require a first commit and offer setup advice only on verified permissions.",
     "localPolicy": true,
-    "test": "tests/network-clone-4335.test.mjs"
+    "test": "tests/issue-4468-audit.test.mjs"
   },
   "src/lib/github/repositories/write-access.mjs": {
     "digest": "972408d32ecea5f1f1b7bafe",
@@ -5059,9 +5059,9 @@
     "test": "tests/bot-import-closure-3206.test.mjs"
   },
   "src/lib/playwright/mcp.mjs": {
-    "digest": "8bf6e0f490623823101bc140",
-    "reason": "Preflight checks exit status, leaves existing rows untouched and rechecks registration without a second add. Timeouts fall back to local availability per #1943. Disable probes redact command arguments and reject missing explicit config. Codex tries listing for five seconds then warns and reads the selected home. Project and managed registrations remain unverified on that fallback.",
-    "test": "tests/issue-4461-claude-settings.test.mjs"
+    "digest": "96b0539feb0046e0466afae0",
+    "reason": "Preflight checks exit status, leaves existing rows untouched and rechecks registration without a second add. Timeouts fall back to local availability per #1943. Disable probes redact command arguments and reject missing explicit config. Codex tries listing for five seconds then warns and reads the selected home. Project and managed registrations remain unverified on that fallback. #4468 Distinguish transcript lines, catalogue fallback, unavailable hooks and inconclusive MCP probes from final worker outcomes.",
+    "test": "tests/issue-4468-audit.test.mjs"
   },
   "src/lib/playwright/skill.mjs": {
     "digest": "b73916a80e6bb20adeadb387",
@@ -5470,9 +5470,9 @@
     "test": "tests/issue-4468-manager.test.mjs"
   },
   "src/lib/sessions/delivery.mjs": {
-    "digest": "aba02e70b88b1f38a4cc4acd",
-    "reason": "Correlate attempts and destinations. Verify uncertain publications and preserve the warning receipt before announcing recovery.",
-    "test": "tests/issue-4461-notices.test.mjs"
+    "digest": "577830b39f9c9695ad9e4cd6",
+    "reason": "Correlate attempts and destinations. Verify uncertain publications and preserve the warning receipt before announcing recovery. #4468 Record confirmed edits and suppress redundant writes only on a matching receipt.",
+    "test": "tests/issue-4468-audit.test.mjs"
   },
   "src/lib/sessions/finish-evidence.mjs": {
     "digest": "a2cad83f19867fda05f00ffd",
@@ -5515,9 +5515,9 @@
     "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/kill/recovery.mjs": {
-    "digest": "7c1c275b3de430c5e34cec83",
-    "reason": "Name quota refusals separately from capacity failures in the original and recovered notices. PR kill facts separate the exit from first detection and skip delay under clock skew. Validate pull targets and explicit uploader replies. Missing acknowledgements, invalid links and errors cannot establish publication or disclose private diagnostics. Validate each part of multi-link traces. Resolve the provider and target before staging a private exclusive body. Check receipt and edited handle against the target and sanitize diagnostics. A silent exit leaves the operation unconfirmed.",
-    "test": "tests/issue-4461-notice-receipts.test.mjs"
+    "digest": "811b91c7091ec685f18055ab",
+    "reason": "Name quota refusals separately from capacity failures in the original and recovered notices. PR kill facts separate the exit from first detection and skip delay under clock skew. Validate pull targets and explicit uploader replies. Missing acknowledgements, invalid links and errors cannot establish publication or disclose private diagnostics. Validate each part of multi-link traces. Resolve the provider and target before staging a private exclusive body. Check receipt and edited handle against the target and sanitize diagnostics. A silent exit leaves the operation unconfirmed. #4468 Record confirmed edits and suppress redundant writes only on a matching receipt.",
+    "test": "tests/issue-4468-audit.test.mjs"
   },
   "src/lib/sessions/kill/resume.disk-retry.mjs": {
     "digest": "3104629214b59e8ebaf6b289",
@@ -5615,9 +5615,9 @@
     "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/monitor/index.mjs": {
-    "digest": "12f19e88a727778f8b11ef0f",
-    "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification. Completion and stop corrections edit a known task card. A missing receipt cannot advance the delivery latch. Skip tracked launches during legacy reconciliation. Read immutable preservation evidence before offering automatic Docker cleanup. The terminal probe is timestamped before diagnostics, persisted by attempt and correlated with the notification latch. Pass the current log offset to all three diagnostic replays. Only link a confirmed memory comment for its recorded target. Quota checks discard measurements superseded by a new execution or container. An unverified sample cannot authorize a stop by mutable name and produces a retry warning. Delegate bounded filesystem sampling to the monitor filesystem module, passing the live session map and persistence hook to recheck ownership after asynchronous probes. The pre-launch log capture requires known resume bounds even when timestamp-based footer checks are available. Persist the terminal notice and retry uncertain comment effects on retained sessions even while the container remains stopped. Memory policy recovery requires a valid kill count or independent evidence. Retained tasks retry the outstanding range even after a confirmed warning. They never reopen an unfrozen log. Save the matched PR with the bounded terminal receipt before lookup. Only a confirmed interruption spends a restart. Retain the existing blocker notice. Report history finalization separately from terminal detection and notification. Include the observed execution, queue and attempt on launch failure and removal so history can reject ambiguous matches. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. #4468 Allow a retained merge only with the exact stopped owner. Block other bind aliases and require removal before retirement.",
-    "test": "tests/issue-4468-settlement.test.mjs"
+    "digest": "26252f01635a16d896979eb1",
+    "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification. Completion and stop corrections edit a known task card. A missing receipt cannot advance the delivery latch. Skip tracked launches during legacy reconciliation. Read immutable preservation evidence before offering automatic Docker cleanup. The terminal probe is timestamped before diagnostics, persisted by attempt and correlated with the notification latch. Pass the current log offset to all three diagnostic replays. Only link a confirmed memory comment for its recorded target. Quota checks discard measurements superseded by a new execution or container. An unverified sample cannot authorize a stop by mutable name and produces a retry warning. Delegate bounded filesystem sampling to the monitor filesystem module, passing the live session map and persistence hook to recheck ownership after asynchronous probes. The pre-launch log capture requires known resume bounds even when timestamp-based footer checks are available. Persist the terminal notice and retry uncertain comment effects on retained sessions even while the container remains stopped. Memory policy recovery requires a valid kill count or independent evidence. Retained tasks retry the outstanding range even after a confirmed warning. They never reopen an unfrozen log. Save the matched PR with the bounded terminal receipt before lookup. Only a confirmed interruption spends a restart. Retain the existing blocker notice. Report history finalization separately from terminal detection and notification. Include the observed execution, queue and attempt on launch failure and removal so history can reject ambiguous matches. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. #4468 Allow a retained merge only with the exact stopped owner. Block other bind aliases and require removal before retirement. #4468 Measure poll, delivery and cleanup separately. Resume deferred history on a confirmed card without replaying removal.",
+    "test": "tests/issue-4468-audit.test.mjs"
   },
   "src/lib/sessions/monitor/isolation-state.mjs": {
     "digest": "e83f41b6cb6bb004c1a91039",
@@ -5700,14 +5700,14 @@
     "test": "tests/issue-4461-attempt-log.test.mjs"
   },
   "src/lib/sessions/recovery-lifecycle.mjs": {
-    "digest": "eafdc1fbacb2b1acc304ea7e",
-    "reason": "Separate execution identity from launch attempt and show confirmed recovery once per attempt. Active recovery updates edit the same task reply and retry a failed publication on a later tick. A failed report remains pending. Keep prior samples on the PR under their own heading and only the prior exit summary on the current Telegram card. #4468 Wait for worker activity following the latest restart and unpause before reporting execution or allowing the next recovery. Preserve the Telegram card, avoid unpause PR comments and keep pending stops held.",
-    "test": "tests/issue-4468-manager.test.mjs"
+    "digest": "4076de471c92231d47fcb9f3",
+    "reason": "Separate execution identity from launch attempt and show confirmed recovery once per attempt. Active recovery updates edit the same task reply and retry a failed publication on a later tick. A failed report remains pending. Keep prior samples on the PR under their own heading and only the prior exit summary on the current Telegram card. #4468 Wait for worker activity following the latest restart and unpause before reporting execution or allowing the next recovery. Preserve the Telegram card, avoid unpause PR comments and keep pending stops held. #4468 Record confirmed edits and suppress redundant writes only on a matching receipt.",
+    "test": "tests/issue-4468-audit.test.mjs"
   },
   "src/lib/sessions/recovery-notice.mjs": {
-    "digest": "02da43e4f1ad4df302e0754a",
-    "reason": "Correlate attempts and destinations. Verify uncertain publications and preserve the warning receipt before announcing recovery. Serialize controller sends and retries per session. Remember the terminal comment after a successful acknowledgement and keep failed saves replayable. A changed terminal body edits the known receipt.",
-    "test": "tests/issue-4461-notice-receipts.test.mjs"
+    "digest": "ccf0f9772f4f8c41a463e929",
+    "reason": "Correlate attempts and destinations. Verify uncertain publications and preserve the warning receipt before announcing recovery. Serialize controller sends and retries per session. Remember the terminal comment after a successful acknowledgement and keep failed saves replayable. A changed terminal body edits the known receipt. #4468 Record confirmed edits and suppress redundant writes only on a matching receipt.",
+    "test": "tests/issue-4468-audit.test.mjs"
   },
   "src/lib/sessions/restart-evidence.mjs": {
     "digest": "76187ed49ecc04391c04bb71",
@@ -5735,9 +5735,9 @@
     "test": "tests/issue-4468-terminal.test.mjs"
   },
   "src/lib/sessions/stop-outcome.mjs": {
-    "digest": "7f608809b97c562b06d218f8",
-    "reason": "Merge reconciliation advances only on independent PR evidence, durable intent and a verified edit to the same attempt and route. Missing cards stay pending and edit errors propagate to the monitor for retry.",
-    "test": "tests/issue-4452-merge.test.mjs"
+    "digest": "6ae1fe923a54e09d503c9e75",
+    "reason": "Merge reconciliation advances only on independent PR evidence, durable intent and a verified edit to the same attempt and route. Missing cards stay pending and edit errors propagate to the monitor for retry. #4468 Distinguish an empty repository from a denied fork. Require a first commit and offer setup advice only on verified permissions.",
+    "test": "tests/issue-4468-audit.test.mjs"
   },
   "src/lib/sessions/stop-request.mjs": {
     "digest": "2e663a97a04f6073b45e1652",
@@ -5805,9 +5805,9 @@
     "test": "tests/issue-4452-traffic.test.mjs"
   },
   "src/lib/telegram/ci-stop-telegram.mjs": {
-    "digest": "b9b096878680b1424a052f85",
-    "reason": "Bound waits and surface runner failures before merge or resumption. Do not classify capacity exhaustion as a source regression. Only a stop recorded within the current log range may schedule reconciliation. Unreadable logs cannot establish a stop.",
-    "test": "tests/issue-4461-monitor.test.mjs"
+    "digest": "e32b81a244f8b98325fa3572",
+    "reason": "Bound waits and surface runner failures before merge or resumption. Do not classify capacity exhaustion as a source regression. Only a stop recorded within the current log range may schedule reconciliation. Unreadable logs cannot establish a stop. #4468 Distinguish an empty repository from a denied fork. Require a first commit and offer setup advice only on verified permissions.",
+    "test": "tests/issue-4468-audit.test.mjs"
   },
   "src/lib/telegram/commands/telegram-auth-command.mjs": {
     "digest": "b9dd377156f332cf94f83d83",
@@ -6370,9 +6370,9 @@
     "test": "tests/issue-4283-codex-provider.test.mjs"
   },
   "src/models/index.mjs": {
-    "digest": "029057f68932d76723679d12",
-    "reason": "An interrupted CLI, invalid catalogue or provider error does not publish partial model IDs. Invalidate the failed in-flight entry for a future probe. Optional metadata is nullable without implying a free model and invalid launch selections exit through the caller.",
-    "test": "tests/issue-4283-codex-provider.test.mjs"
+    "digest": "08d6933937dd3cb642df444c",
+    "reason": "An interrupted CLI, invalid catalogue or provider error does not publish partial model IDs. Invalidate the failed in-flight entry for a future probe. Optional metadata is nullable without implying a free model and invalid launch selections exit through the caller. #4468 Distinguish transcript lines, catalogue fallback, unavailable hooks and inconclusive MCP probes from final worker outcomes.",
+    "test": "tests/issue-4468-audit.test.mjs"
   },
   "src/models/provider-env.mjs": {
     "digest": "51b172a00a525bdb86322735",
@@ -6618,5 +6618,10 @@
     "digest": "461a1c72a1a85e7c1373d4e8",
     "reason": "Generate private, ephemeral TLS fixtures for a validated private address. Propagate certificate failures.",
     "test": "tests/issue-4468-metrics.test.mjs"
+  },
+  "src/lib/github/repositories/empty-fork.mjs": {
+    "digest": "194322d1c1da012d3be4ad70",
+    "reason": "#4468 Distinguish an empty repository from a denied fork. Require a first commit and offer setup advice only on verified permissions.",
+    "test": "tests/issue-4468-audit.test.mjs"
   }
 }

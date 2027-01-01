@@ -21,6 +21,10 @@ export function mergeEvidence(state) {
 
 export function describeStopOutcome(outcome) {
   if (!/^[a-z0-9_]{1,80}$/.test(outcome?.reason || '')) return '';
+  if (['empty_fork_403', 'repository_empty'].includes(outcome.reason)) {
+    const cause = outcome.reason === 'empty_fork_403' ? 'GitHub HTTP 403. Empty repositories cannot be forked.' : 'Repository has no commits.';
+    return cause + ' Ask a maintainer with write access to make the first commit. Retry after verifying it on GitHub.';
+  }
   const merge = mergeEvidence(outcome);
   return 'Recorded stop (' + outcome.reason.replaceAll('_', ' ') + ')' + (merge ? ' · PR merged at ' + merge.mergedAt : '');
 }
@@ -30,7 +34,7 @@ export function describeStopOutcome(outcome) {
 export async function reconcileStop(info, { lookup, edit, record, persist, now = Date.now() }) {
   const stop = info.stopOutcome;
   const target = taskLink(info.resolvedPullRequestUrl || info.url);
-  if (!stop || target?.type !== 'pull' || stop.delivered || now < stop.nextCheck) return;
+  if (!stop || ['empty_fork_403', 'repository_empty'].includes(stop.reason) || target?.type !== 'pull' || stop.delivered || now < stop.nextCheck) return;
   const route = () => JSON.stringify([info.executionUuid, info.launchAttempt, info.resolvedPullRequestUrl || info.url, info.chatId, info.messageThreadId, info.businessConnectionId, info.messageId]);
   const original = route();
   const current = () => info.stopOutcome === stop && route() === original;

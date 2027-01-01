@@ -6,7 +6,7 @@ import { readAttemptEvidence } from './evidence.mjs';
 
 // Only these event names and allowlisted observations cross the publication boundary.
 // Neither the message, the identifiers used to join it, nor arbitrary metadata do.
-const categories = /\b(session_(?:terminal_observed|history_finalized|finalization_edit_failed|tracked|untracked|killed|completed|completion_notified|completion_unlatched|resumed|explicitly_resumed|launched|persistence_failed|delivery_failed|stop_requested|stop_failed|stop_delivered|oom_observed|kill_recovery_decision|kill_recovery_launched|kill_not_recovered|kill_report_skipped|recovery_lifecycle)|sessions_resumed|intake_received|queue_(?:added|pending|dispatched|started|completed|failed)|handler_(?:slow|stalled|failed)|background_(?:started|failed)|transport_warning|transport_reconciled|bot_(?:starting|launched|started|stopped|shutdown)|orchestrator_(?:started|stopped|queued|completed|failed)|heartbeat|ECONNRESET|getUpdates|sendMessage|editMessageText|OOM|SIGTERM|SIGKILL|ERROR|WARN)\b/i;
+const categories = /\b(session_(?:terminal_observed|cleanup_finished|history_finalized|finalization_edit_failed|tracked|untracked|killed|completed|completion_notified|completion_unlatched|resumed|explicitly_resumed|launched|persistence_failed|delivery_failed|stop_requested|stop_failed|stop_delivered|oom_observed|kill_recovery_decision|kill_recovery_launched|kill_not_recovered|kill_report_skipped|recovery_lifecycle)|sessions_resumed|intake_received|queue_(?:added|pending|dispatched|started|completed|failed)|handler_(?:slow|stalled|failed)|background_(?:started|failed)|transport_warning|transport_reconciled|bot_(?:starting|launched|started|stopped|shutdown)|orchestrator_(?:started|stopped|queued|completed|failed)|heartbeat|ECONNRESET|getUpdates|sendMessage|editMessageText|OOM|SIGTERM|SIGKILL|ERROR|WARN)\b/i;
 const lifecycle = /^(?:heartbeat|transport_warning|transport_reconciled|sessions_resumed|bot_|orchestrator_(?:started|stopped)|handler_|background_|getUpdates)/i;
 const timePattern = /^\[?(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?Z)\]?(?:\s|$)/;
 const maxEvents = 32;
@@ -22,10 +22,10 @@ function matches(value, line) {
   return false;
 }
 
-const finalization = /^session_(terminal_observed|history_finalized|completion_notified|finalization_edit_failed)$/;
+const finalization = /^session_(terminal_observed|cleanup_finished|history_finalized|completion_notified|finalization_edit_failed)$/;
 function timingFields(data, entry) {
   for (const key of ['endedAt', 'detectedAt', 'notifiedAt']) if (typeof data[key] === 'string' && Number.isFinite(Date.parse(data[key]))) entry[key] = new Date(data[key]).toISOString();
-  for (const key of ['detectionDelayMs', 'queueMs', 'ticketMs', 'lockWaitMs', 'holdMs', 'elapsedMs', 'deliveryMs']) if (Number.isSafeInteger(data[key]) && data[key] >= 0) entry[key] = data[key];
+  for (const key of ['detectionDelayMs', 'queueMs', 'ticketMs', 'lockWaitMs', 'holdMs', 'elapsedMs', 'monitorQueueMs', 'probeMs', 'preparationMs', 'deliveryMs', 'cleanupQueueMs', 'cleanupMs']) if (Number.isSafeInteger(data[key]) && data[key] >= 0) entry[key] = data[key];
   if (['merged', 'unchanged', 'failed', 'absent'].includes(data.outcome)) entry.outcome = data.outcome;
   if (entry.endedAt && entry.notifiedAt && entry.endedAt <= entry.notifiedAt) entry.notificationDelayMs = Date.parse(entry.notifiedAt) - Date.parse(entry.endedAt);
   if (Array.isArray(data.databases))
@@ -71,6 +71,7 @@ function describe(line, task, attempt) {
   // Recovery numbering is separate from start-command's execution attempts.
   if (event === 'session_recovery_lifecycle') {
     if (['waiting', 'launching', 'running', 'completed', 'failed', 'stopped', 'cancelled', 'unknown', 'superseded'].includes(data?.phase)) observation.phase = data.phase;
+    if (owned && Array.isArray(data.githubActions)) observation.githubActions = data.githubActions.filter(action => ['created', 'edited', 'retry', 'unchanged'].includes(action)).slice(0, 2);
     if (['container', 'tool'].includes(data?.kind)) observation.kind = data.kind;
   }
   if (recovery && Number.isSafeInteger(data?.attempt)) observation.recovery = data.attempt;

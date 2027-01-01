@@ -1,10 +1,12 @@
 /** @hive-mind-test-suite default */
 import assert from 'node:assert/strict';
+import { createHook } from 'node:async_hooks';
+import { getEventListeners } from 'node:events';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { setTimeout as delay } from 'node:timers/promises';
+import { setImmediate, setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { withSharedAuthRefreshLock } from '../src/lib/auth/shared-auth-refresh-lock.mjs';
@@ -84,6 +86,31 @@ test('a rejected refresh releases its descriptor before another attempt', { time
     /synthetic refresh refused/u
   );
   assert.equal(await withSharedAuthRefreshLock({ directory }, async () => 'next'), 'next');
+});
+
+test('completed history locks dispose long deadlines and caller listeners', { timeout: 8000 }, async t => {
+  const directory = path.join(await fixture(t), '.maintenance');
+  await fs.mkdir(directory, { mode: 0o700 });
+  const { signal } = new AbortController();
+  const timers = new Set();
+  const hook = createHook({
+    init(id, type) {
+      if (type === 'Timeout') timers.add(id);
+    },
+    destroy(id) {
+      timers.delete(id);
+    },
+  }).enable();
+  try {
+    for (const caller of [undefined, signal, signal]) {
+      await withSharedAuthRefreshLock({ directory, lockName: 'history.lock', waitMs: 1_800_000, signal: caller }, async () => {});
+    }
+    await setImmediate();
+    assert.equal(timers.size, 0);
+    assert.equal(getEventListeners(signal, 'abort').length, 0);
+  } finally {
+    hook.disable();
+  }
 });
 
 for (const cancellation of ['deadline', 'abort']) {

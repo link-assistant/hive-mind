@@ -10,6 +10,8 @@ import fs from 'node:fs/promises';
 import { constants } from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { addAbortListener } from 'node:events';
+import { clearTimeout, setTimeout } from 'node:timers';
 
 const refused = () => new Error('The shared authentication refresh lock is unavailable or unsafe; refresh is refused.');
 const identity = info => `${info.dev}:${info.ino}`;
@@ -37,17 +39,26 @@ function safeLockFile(info) {
  * GNU and BusyBox flock support this FD form; no PID/mtime stale-lock heuristic.
  */
 export async function lockDescriptor(handle, waitMs, signal) {
-  const deadline = AbortSignal.timeout(waitMs);
-  const signals = [deadline, ...(signal ? [signal] : [])];
-  const child = spawn('flock', ['-x', '3'], { env: { PATH: '/usr/bin:/bin' }, stdio: ['ignore', 'ignore', 'ignore', handle.fd], signal: AbortSignal.any(signals) });
-  let failure;
-  child.once('error', error => {
-    failure = error;
-  });
-  const code = await new Promise(resolve => child.once('close', resolve));
-  if (failure?.name === 'AbortError' && deadline.aborted && !signal?.aborted) throw Object.assign(refused(), { code: 'ETIMEDOUT' });
-  if (failure?.code === 'ENOENT') throw failure;
-  if (failure || code !== 0) throw refused();
+  if (signal?.aborted) throw refused();
+  // A history wait can last 30 minutes. Dispose its timer as soon as flock
+  // finishes, including on cancellation or a synchronous spawn failure.
+  const controller = new AbortController();
+  const cancellation = signal && addAbortListener(signal, () => controller.abort());
+  const deadline = setTimeout(() => controller.abort(), waitMs).unref();
+  try {
+    const child = spawn('flock', ['-x', '3'], { env: { PATH: '/usr/bin:/bin' }, stdio: ['ignore', 'ignore', 'ignore', handle.fd], signal: controller.signal });
+    let failure;
+    child.once('error', error => {
+      failure = error;
+    });
+    const code = await new Promise(resolve => child.once('close', resolve));
+    if (failure?.name === 'AbortError' && controller.signal.aborted && !signal?.aborted) throw Object.assign(refused(), { code: 'ETIMEDOUT' });
+    if (failure?.code === 'ENOENT') throw failure;
+    if (failure || code !== 0) throw refused();
+  } finally {
+    clearTimeout(deadline);
+    cancellation?.[Symbol.dispose]();
+  }
 }
 
 export async function withSharedAuthRefreshLock({ directory, lockName = '.hive-mind-refresh.lock', waitMs = 60_000, signal } = {}, operation) {

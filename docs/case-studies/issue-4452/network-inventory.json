@@ -401,7 +401,7 @@
   "src/lib/agents/version-gates.mjs": "027aa78c88af0c93 dependency=1",
   "src/lib/auth/auth-failure-retry.mjs": "972bcca4adca08d1 http=4 identity=13",
   "src/lib/auth/canonical-auth-file.mjs": "29db27328b496461 dependency=4 identity=9",
-  "src/lib/auth/shared-auth-refresh-lock.mjs": "f6a1dcf89cd64bd3 dependency=4 identity=2 process=3",
+  "src/lib/auth/shared-auth-refresh-lock.mjs": "4858f5dc37181477 dependency=6 identity=2 process=3",
   "src/lib/automation/auto-restart-budget.mjs": "a127915158a01d5e identity=1",
   "src/lib/automation/auto-restart-exhaustion.mjs": "3d8931e4887014a5 telemetry=1",
   "src/lib/automation/auto-resume-uncommitted.mjs": "a73e5dcc2a5cffba identity=14",

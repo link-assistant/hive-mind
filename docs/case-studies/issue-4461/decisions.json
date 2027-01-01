@@ -1722,9 +1722,9 @@
     "test": "tests/hive-manager-4311.test.mjs"
   },
   "src/hive-manager/index.d.mts": {
-    "digest": "c8e38e703ec066695f1527a6",
-    "reason": "Report bounded evidence as incomplete, retain verified events across rotation and avoid double counting cumulative worker metrics. IncidentBatchEntry.laterSucceeded only reports a later executed attempt with a zero launcher exit. The manager must retain failures and separate delivery and merge evidence. Expose the two precise prerequisite stop categories returned during task inspection.",
-    "test": "tests/issue-4461-terminal.test.mjs"
+    "digest": "8b2f9f9647264ed562b18a71",
+    "reason": "Report bounded evidence as incomplete, retain verified events across rotation and avoid double counting cumulative worker metrics. IncidentBatchEntry.laterSucceeded only reports a later executed attempt with a zero launcher exit. The manager must retain failures and separate delivery and merge evidence. Expose the two precise prerequisite stop categories returned during task inspection. #4468 Type historical attempt roles and current execution outcomes including infrastructure interruption.",
+    "test": "tests/issue-4468-terminal.test.mjs"
   },
   "src/hive-manager/index.mjs": {
     "digest": "bdbb45f48789439e9fad1e75",

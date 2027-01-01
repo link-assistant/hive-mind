@@ -101,7 +101,7 @@
     "@sentry/node": "^11.30.0",
     "@sentry/profiling-node": "^11.30.0",
     "agent-commander": "^0.31.0",
-    "command-stream": "4.1.0",
+    "command-stream": "4.1.1",
     "dayjs": "^1.11.23",
     "decimal.js-light": "^2.5.1",
     "getenv": "2.0.0",

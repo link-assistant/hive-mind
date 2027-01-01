@@ -34,8 +34,9 @@ Run the upstream-agents test and the scanner before accepting a dependency chang
 
 ## Command ownership
 
-The lock selects command-stream 4.1.0. The following tests exercise that installation on Linux.
+The lock selects command-stream 4.1.1. The following tests exercise that installation on Linux.
 
+- [Interrupted output](https://github.com/link-foundation/command-stream/issues/279) disappeared on 4.1.0. The timeout in issue-4461-commands now retains both diagnostic streams and rejects the partial output for Git decisions.
 - [Inherited terminal input](https://github.com/link-foundation/command-stream/issues/272) affected 4.0.2. The PTY and pipe controls in probes-4446 pass for direct calls and the noninteractive probe. Keep background stdin disabled because those probes have no interactive user.
 - [Abort listeners](https://github.com/link-foundation/command-stream/issues/274) accumulated on 4.0.2. The shared-signal control in issue-4461-commands observes zero listeners after normal and cancelled runs. Direct arguments preserve spaces, quotes, empty strings and shell characters. Hive still needs a detached child and independent shutdown forwarding. Literal arguments alone do not verify those responsibilities.
 - [Worker cleanup](https://github.com/link-foundation/command-stream/issues/275) was unavailable on 4.0.2. OpenCode opts into cleanupWorkers for its short-lived command and probes. The regression uses a worker that clears the task marker and exits on its own after three seconds if cleanup fails. Keep marker-based cleanup for separate groups until ownership can be established across that boundary.

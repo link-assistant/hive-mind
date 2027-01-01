@@ -1835,11 +1835,11 @@
   },
   "link-foundation/command-stream": {
     "releases": [
-      ["rust-v3.1.0", "b43431316a2234cc85e4"],
-      ["js-v4.1.0", "c6dbf4c5a9963f2bc58d"],
-      ["js-v4.0.3", "309b96896b0147c1d928"]
+      ["js-v4.1.1", "1cbe3a8b787c5644ba92"],
+      ["rust-v3.1.1", "e27837dbcacb0b0984cb"],
+      ["rust-v3.1.0", "b43431316a2234cc85e4"]
     ],
-    "issues": []
+    "issues": [[281, "40caec10b6bdc3cbf8f2"]]
   },
   "link-foundation/gh-setup-git-identity": {
     "releases": [

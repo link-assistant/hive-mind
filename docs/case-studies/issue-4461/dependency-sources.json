@@ -251,7 +251,7 @@
   "npm:call-bound": ["ljharb/call-bound", "1.0.4"],
   "npm:cifrante": ["sanyok12345/cifrante", "0.8.1"],
   "npm:cliui": ["yargs/cliui", "9.0.1"],
-  "npm:command-stream": ["link-foundation/command-stream", "4.1.0"],
+  "npm:command-stream": ["link-foundation/command-stream", "4.1.1"],
   "npm:commander": ["tj/commander.js", "14.0.3"],
   "npm:content-disposition": ["jshttp/content-disposition", "2.0.1"],
   "npm:content-type": ["jshttp/content-type", "2.1.0"],

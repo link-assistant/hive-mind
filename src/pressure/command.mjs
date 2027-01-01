@@ -15,7 +15,7 @@ if (['hold', 'release'].includes(action)) {
 }
 if (['hold', 'release', 'inspect', 'status', 'plan', 'dry-run', 'verify'].includes(action)) {
   const [state, operator, actions, owners] = await Promise.all(['current', 'operator', 'actions', 'owners'].map(readState));
-  if (action === 'status') console.log(describe(state, true) || 'No measurements. Check host-metrics probe.', operator?.hold ? 'Administrator hold' : '');
+  if (action === 'status') console.log(describe(state, true, Date.now(), operator?.hold) || 'No measurements. Check host-metrics probe.');
   else {
     const { backlog, oldestMs, unavailable } = await settlementHealth();
     const live = ['plan', 'dry-run', 'verify'].includes(action) ? await livePlan() : undefined;

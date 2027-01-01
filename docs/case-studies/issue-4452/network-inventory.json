@@ -1030,7 +1030,7 @@
   "src/pressure/ownership.mjs": "3b9ffbfacee15203 image=2",
   "src/pressure/policy.mjs": "cb0cf798fa7e4f1e identity=5",
   "src/pressure/recovery.mjs": "bc3e338fda9d4346 identity=1",
-  "src/pressure/state.mjs": "c87aece9f81c4013 dependency=3 manager=3",
+  "src/pressure/state.mjs": "0d6516e1ed43ee2d dependency=3 manager=3",
   "src/pressure/verification.mjs": "ea919113107e6ac7 hosting=1 http=1 image=11",
   "src/recovery/attach-log.mjs": "3833561fb07a47fc attachment=2 dependency=1",
   "src/recovery/attempt-log.mjs": "026ec4bcda9613a8 agent=4 attachment=3 dependency=5 http=1 identity=1",

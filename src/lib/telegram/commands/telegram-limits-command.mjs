@@ -80,7 +80,8 @@ export async function formatTelegramLimitsMessage(limits, queue, { locale, tool,
   const notices = [];
   if (!tool) {
     const { describe, readState } = await import('../../../pressure/state.mjs');
-    const summary = describe(await readState('current').catch(() => null), detailed);
+    const [state, operator] = await Promise.all(['current', 'operator'].map(name => readState(name).catch(() => null)));
+    const summary = describe(state, detailed, Date.now(), operator?.hold);
     if (summary) notices.push(escapeMarkdown(summary));
   }
   for (const name of accessibleTools) {

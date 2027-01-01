@@ -29,12 +29,17 @@ export async function beginMonitoring() {
   await saveState('managed', { at: monitoringSince }).catch(error => console.warn('[capacity] Startup marker unavailable', error.code || error.name));
 }
 
+export function freshMeasurements(state, now = Date.now()) {
+  const fresh = at => Number.isFinite(at) && now >= at && now - at <= 15000;
+  return fresh(state?.at) && Array.isArray(state.reports) && state.reports.length > 0 && state.reports.every(row => fresh(row?.at));
+}
+
 export async function barrier({ recovery = false, extra = 0, execution, unpause = false, supervised = false } = {}) {
   const [state, operator, allocation, managed] = await Promise.all([readState('current'), readState('operator'), readState('allocation'), readState('managed')]);
   if (operator?.hold || (execution && operator?.executions?.includes(execution))) return 'Administrator hold. Check hive-manager pressure status.';
   if ((managed || monitoringSince) && !(state?.at >= Math.max(monitoringSince ?? 0, managed ? managed.at : 0))) return 'Waiting for fresh capacity measurements.';
   if (!state && !process.env.HIVE_MIND_METRICS_CLIENT && !process.env.HIVE_MIND_PRESSURE_REQUIRED) return null;
-  if (!state?.reports?.length || !(Date.now() >= state.at && Date.now() - state.at <= 15000)) return 'Waiting for fresh capacity measurements.';
+  if (!freshMeasurements(state)) return 'Waiting for fresh capacity measurements.';
   if (allocation && state.reports.some(row => row.at <= allocation.at)) return 'Waiting for a sample after the last allocation.';
   if (recovery && state.recovery?.waiting) return 'Waiting for verified worker activity before another recovery.';
   if (unpause && (state.recovery?.next || ((unpause === true || state.thaw) && execution !== state.thaw?.execution))) return 'Waiting for the selected unpause.';
@@ -42,7 +47,6 @@ export async function barrier({ recovery = false, extra = 0, execution, unpause 
   const automatic = !supervised && (recovery || state.staged || Boolean(state.recovery?.waiting));
   if (!state.ready || (automatic && !state.stable)) return 'Waiting for stable disk and RAM headroom.';
   for (const report of state.reports) {
-    if (!(Date.now() - report.at <= 15000 && Date.now() >= report.at)) return 'Waiting for fresh capacity measurements.';
     const { config } = state;
     const projected = report.free - Math.max(report.peak, report.rate * config.horizon);
     if (report.kind === 'disk') {
@@ -81,12 +85,14 @@ export async function withCapacity(options, operation) {
   );
 }
 
-export function describe(state, detailed = false, now = Date.now()) {
-  if (!state) return '';
+export function describe(state, detailed = false, now = Date.now(), operatorHold = false) {
+  const held = operatorHold || state?.hold;
+  if (!state) return held ? 'Administrator hold' : '';
+  if (!freshMeasurements(state, now)) return [held && 'Administrator hold', 'Waiting for fresh capacity measurements.', ...(!state.reports?.length ? (state.alerts ?? []).slice(0, 4) : [])].filter(Boolean).join('\n');
   const rows = state.reports.filter(row => detailed || row.predicted || row.emergency);
   const text = rows.slice(0, 8).map(row => row.id + ' ' + (row.free / GB).toFixed(2) + ' GB free · ' + (row.rate / GB).toFixed(3) + ' GB/min · ' + (row.minutes == null ? 'flat' : row.minutes.toFixed(1) + ' min to ' + row.threshold / GB + ' GB') + ' · ' + Math.ceil((now - row.at) / 1000) + 's old · ' + row.confidence + (row.writerCount == null ? '' : ' · writable by ' + row.writerCount));
-  if (!state.ready || detailed) text.push(state.hold ? 'Administrator hold' : state.ready ? 'Capacity available' : 'Waiting for capacity. Check hive-manager pressure status.');
-  if (detailed && state.recovery?.candidates?.length) text.push('Interrupted ' + state.recovery.candidates.length + ' · next ' + (state.recovery.next || 'waiting'));
+  if (held || !state.ready || detailed) text.push(held ? 'Administrator hold' : state.ready ? 'Capacity available' : 'Waiting for capacity. Check hive-manager pressure status.');
+  if (!held && detailed && state.recovery?.candidates?.length) text.push('Interrupted ' + state.recovery.candidates.length + ' · next ' + (state.recovery.next || 'waiting'));
   if (state.pause.length)
     text.push(
       'Pause ' +

@@ -229,3 +229,37 @@ test('a reconciled manager unpause supersedes only an earlier pause on the same 
   owner.started = new Date(2000).toISOString();
   assert.match((await verify()).discrepancies.join(), /generation/);
 });
+
+test('capacity status never advertises stale headroom or a recovery selection during a hold', async () => {
+  const { describe } = await import('../src/pressure/state.mjs');
+  const state = { ...forecast([pool()], [], { now: 60000 }), at: 60000, recovery: { candidates: [{}], next: 'worker' } };
+  assert.match(describe(state, true, 75000), /Capacity available/);
+  for (const at of [59999, 75001]) {
+    assert.match(describe(state, false, at), /fresh/);
+    assert.doesNotMatch(describe(state, true, at), /Capacity available|next worker/);
+  }
+  for (const reports of [[], [{ ...state.reports[0], at: 44999 }]]) {
+    assert.match(describe({ ...state, reports }, true, 60000), /fresh/);
+  }
+  assert.match(describe({ ...state, reports: [], alerts: ['Host unavailable'] }), /Host unavailable/);
+  const held = describe(state, true, 60000, true);
+  assert.match(held, /Administrator hold/);
+  assert.doesNotMatch(held, /Capacity available|next worker/);
+});
+
+test('verification rejects a monitor snapshot that expires during Docker inspection', async () => {
+  const { livePlan } = await import('../src/pressure/verification.mjs');
+  const f = dockerFixture();
+  await f.start()();
+  f.advance();
+  f.advance();
+  f.advance();
+  const readDocker = async args => {
+    const result = await f.options.readDocker(args);
+    f.advance();
+    return result;
+  };
+  const result = await livePlan({ ...f.options, sessions: f.sessions, readDocker });
+  assert.equal(result.verified, false);
+  assert.match(result.discrepancies.join(), /Stale/);
+});

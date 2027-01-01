@@ -5815,9 +5815,9 @@
     "test": "tests/issue-4461-telegram-commands.test.mjs"
   },
   "src/lib/telegram/commands/telegram-limits-command.mjs": {
-    "digest": "5d1e620d01da4798d818d61f",
-    "reason": "Keep delegated and local filters consistent and avoid probing irrelevant tools. Preserve stale active subscriptions when a lookup fails. #4468 Defer new allocations when readings expire. Check the task generation before control and preserve manual pauses and holds.",
-    "test": "tests/issue-4468-pressure.test.mjs"
+    "digest": "5010a9a0daed0e3eb6edd11d",
+    "reason": "Keep delegated and local filters consistent and avoid probing irrelevant tools. Preserve stale active subscriptions when a lookup fails. #4468 Defer new allocations when readings expire. Check the task generation before control and preserve manual pauses and holds. Read the operator hold alongside the cached plan so expired measurements cannot advertise availability.",
+    "test": "tests/issue-4468-review.test.mjs"
   },
   "src/lib/telegram/commands/telegram-log-command.mjs": {
     "digest": "bfc5dea63ced1470fe51160d",
@@ -6405,9 +6405,9 @@
     "test": "tests/issue-4468-pressure.test.mjs"
   },
   "src/pressure/command.mjs": {
-    "digest": "51127b92d103add7961ec286",
-    "reason": "#4468 Separate live checks and saved inspection. Resolve the target before admission, allow a read-only legacy restart preview and propagate launcher exit status.",
-    "test": "tests/issue-4468-upgrade.test.mjs"
+    "digest": "c404fb96162f19e4d5f2460a",
+    "reason": "#4468 Separate live checks and saved inspection. Resolve the target before admission, allow a read-only legacy restart preview and propagate launcher exit status. Honor the current global hold before displaying a cached recommendation.",
+    "test": "tests/issue-4468-review.test.mjs"
   },
   "src/pressure/docker.mjs": {
     "digest": "8605c9b9e54167d6ea40654a",
@@ -6440,14 +6440,14 @@
     "test": "tests/issue-4468-review.test.mjs"
   },
   "src/pressure/state.mjs": {
-    "digest": "fb32a97960ce343d5b93cf1c",
-    "reason": "#4468 Serialize capacity allocations and respect both operator holds and the selected unpause or restart after a fresh sample.",
-    "test": "tests/issue-4468-upgrade.test.mjs"
+    "digest": "acd5dd241f327904668f9342",
+    "reason": "#4468 Serialize capacity allocations and respect both operator holds and the selected unpause or restart after a fresh sample. Use the same clock and age bound for all samples before reporting capacity or admitting work.",
+    "test": "tests/issue-4468-review.test.mjs"
   },
   "src/pressure/verification.mjs": {
-    "digest": "476bdf4d9bec0aa90a0f07d8",
-    "reason": "#4468 Compare the reconciled unpause time against the confirmed pause and live generation. Reject missing samples and failed effects. Guard dispatch with current stop intent, owner, generation and capacity.",
-    "test": "tests/issue-4468-upgrade.test.mjs"
+    "digest": "ed836c0883f6984876ee9219",
+    "reason": "#4468 Compare the reconciled unpause time against the confirmed pause and live generation. Reject missing samples and failed effects. Guard dispatch with current stop intent, owner, generation and capacity. Recheck the saved and live timestamps after all Docker inspections.",
+    "test": "tests/issue-4468-review.test.mjs"
   },
   "src/protect-branch.mjs": {
     "digest": "7f4a8e7417d67816450dcf60",

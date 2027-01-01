@@ -6,7 +6,7 @@ import { savedTarget } from '../recovery/manager-resume.mjs';
 import { inspect } from './docker.mjs';
 import { ownership, sameOwner } from './ownership.mjs';
 import { controller } from './monitor.mjs';
-import { readState, saveState, requireCapacity, withCapacity } from './state.mjs';
+import { freshMeasurements, readState, saveState, requireCapacity, withCapacity } from './state.mjs';
 
 export function setHold(hold, execution) {
   if (execution !== undefined && !taskUuidPattern.test(execution)) throw new Error('Specify an execution UUID for a task hold.');
@@ -29,7 +29,6 @@ export function setHold(hold, execution) {
 function identity({ sessionName, sessionInfo: info }, host) {
   return { host, execution: info.executionUuid, containerId: info.observedContainerId, name: info.dockerContainerName || info.containerName || info.sessionId || sessionName };
 }
-const stale = (at, now) => !(at <= now && now - at <= 15000);
 
 // Reuse the controller without publishing a decision, recording an action,
 // acquiring an allocation or modifying the bot's sessions.
@@ -40,7 +39,6 @@ export async function livePlan({ sessions, read = readState, readDocker, now = D
   const state = await controller({ ...options, sessions: () => sessions, preview: true, read, readDocker, now })();
   const discrepancies = [];
   const at = now();
-  if (!previous?.reports?.length || stale(previous.at, at) || previous.reports.some(row => stale(row.at, at))) discrepancies.push('Stale or missing monitor sample. Check the bot and host-metrics service.');
   if (previous && previous.host !== state.host) discrepancies.push('Host identity changed. Verify the metrics client.');
   for (const gap of state.gaps) discrepancies.push('Unavailable probe: ' + gap);
   const checked = new Set();
@@ -67,8 +65,10 @@ export async function livePlan({ sessions, read = readState, readDocker, now = D
     }
   }
   for (const row of owners) if (!checked.has(row) && row.action === 'pause' && sessions.some(({ sessionInfo: i }) => i.executionUuid === row.execution && !i.retainedForResume && !i.stopDeliveredAt)) discrepancies.push(row.execution + ' unmatched pause receipt. Verify the host and container.');
+  const finished = now();
+  if (!freshMeasurements(previous, at) || !freshMeasurements(previous, finished)) discrepancies.push('Stale or missing monitor sample. Check the bot and host-metrics service.');
   if (!state.reports.length) discrepancies.push('No live measurements. Check the monitor and host-metrics service.');
-  if (state.reports.some(row => stale(row.at, now()))) discrepancies.push('Measurement expired during verification. Retry.');
+  else if (!freshMeasurements(state, finished)) discrepancies.push('Measurement expired during verification. Retry.');
   return { state, discrepancies, verified: discrepancies.length === 0 };
 }
 

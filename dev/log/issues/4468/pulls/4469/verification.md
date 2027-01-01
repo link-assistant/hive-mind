@@ -11,6 +11,8 @@ The acceptance ledger includes the following existing tables by reference. Each 
 
 ## January 1 review and release gate
 
+The follow-up to 0636fa631 reproduces two incorrect success signals in tests/issue-4468-review.test.mjs. A cached plan could advertise capacity after its 15-second validity window or during an administrator hold. Docker inspection could finish after the saved sample expired and still return verified. The manager, Telegram limits and admission checks now use the same freshness test. Verification checks both the saved and live measurements at completion.
+
 [Review at 3f8d2bbaa](https://github.com/link-assistant/hive-mind/pull/4469#issuecomment-8279344302) and [release follow-up](https://github.com/link-assistant/hive-mind/pull/4469#issuecomment-8281098782). **Acceptance remains open.** The matrix above still applies. These observations supersede only the corresponding earlier checks. Local work used Linux, Node 26.15.1, one test process at a time, no Docker daemon or production credentials. Source at 754e75e0f549e5f67bf9db93347533706ea5dc17 passed 82 tests, zero skipped, in 11.7 s. The review inventory on 011690beb821dcf034a8791401265c91e1109e9a covers 1,288 files. A review entry does not prove every operation in its file.
 
 ```sh
@@ -125,7 +127,11 @@ The [earlier image probe](https://github.com/link-assistant/hive-mind/actions/ru
 
 ## Handoff
 
-Keep the PR unmerged while acceptance remains open. Only after a verified release provides both host monitoring and pressure control should the control-center maintainer update the existing hive-control-center deployment script alone, use hive-manager and verify access from the root. No change to that repository is part of this implementation.
+Decide merge readiness from the candidate revision, its required checks and unresolved code defects. Run the local suites above and review failures on that revision. A passing fixture establishes only the tested behavior.
+
+After merge, verify the main push workflow, publishing credentials, package version, image digests and Helm artifacts against the merged SHA. After authorized deployment, verify real host measurements, gradual recovery, original Telegram message updates and rollback. Record these results separately. Neither phase is a prerequisite for merging the PR. Keep unavailable historical evidence explicitly unknown.
+
+Only after a verified release provides both host monitoring and pressure control should the control-center maintainer update the existing hive-control-center deployment script alone, use hive-manager and verify access from the root. No change to that repository is part of this implementation.
 
 ## Concurrent admission follow-up
 

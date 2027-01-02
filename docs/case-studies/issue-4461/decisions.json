@@ -1532,10 +1532,10 @@
     "test": "tests/issue-4356-codex-failure.test.mjs"
   },
   "src/codex-state/forks.mjs": {
-    "digest": "5df3db31dfee39e82f921227",
-    "reason": "Verify settlement before dropping forks. Preserve incompatible databases, bound transient recovery and avoid replaying already published changes. Revalidate the last writer and directory under the history lock before a legacy merge. Refusal retains work. Check task generation under the lock even for deferred cleanup, accept only a completed worker generation and leave ambiguous changes recoverable. Identify the fork and distinguish reused generations from real merges, absent roots and failures in post-lock observations. #4468 Gate recovery on a writer-verified settlement. Respect backoff and avoid invalidating fresh samples for an unchanged merge. #4471 Require verified task identity and isolated mounts. Preserve private history before deleting any fork.",
+    "digest": "fc367ad0d93b3f36a5189eba",
+    "reason": "Verify settlement before dropping forks. Preserve incompatible databases, bound transient recovery and avoid replaying already published changes. Revalidate the last writer and directory under the history lock before a legacy merge. Refusal retains work. Check task generation under the lock even for deferred cleanup, accept only a completed worker generation and leave ambiguous changes recoverable. Identify the fork and distinguish reused generations from real merges, absent roots and failures in post-lock observations. #4468 Gate recovery on a writer-verified settlement. Respect backoff and avoid invalidating fresh samples for an unchanged merge. #4471 Check settlement on restart, rotate host writer identity and verify the final archive before completion.",
     "test": "tests/issue-4468-settlement.test.mjs",
-    "regression": "tests/issue-4471-private.test.mjs"
+    "regression": "tests/issue-4471-dispatch.test.mjs"
   },
   "src/codex-state/limit-recovery.mjs": {
     "digest": "30278bc98460f73dd545b0a9",
@@ -1548,9 +1548,10 @@
     "test": "tests/issue-4461-storage.test.mjs"
   },
   "src/codex-state/maintenance/generation.mjs": {
-    "digest": "5e9e89fbd51d258ef2c9aa9a",
-    "reason": "Only an unchanged private receipt covering stopped work, baseline and canonical regular files permits skipping an acknowledged merge. Recheck work after repairs and stop on continuing mutations. #4468 Reserve staging and WAL space, recheck writers before retirement and retain uncertain or quarantined forks with receipts.",
-    "test": "tests/issue-4468-settlement.test.mjs"
+    "digest": "a285660b9ed90c244eb61caa",
+    "reason": "Only an unchanged private receipt covering stopped work, baseline and canonical regular files permits skipping an acknowledged merge. Recheck work after repairs and stop on continuing mutations. #4468 Reserve staging and WAL space, recheck writers before retirement and retain uncertain or quarantined forks with receipts. #4471 Check settlement on restart, rotate host writer identity and verify the final archive before completion.",
+    "test": "tests/issue-4468-settlement.test.mjs",
+    "regression": "tests/issue-4471-dispatch.test.mjs"
   },
   "src/codex-state/maintenance/integrity.mjs": {
     "digest": "beacd523c4535cb9a4a25974",
@@ -1601,18 +1602,18 @@
     "test": "tests/issue-4356-codex-sqlite.test.mjs"
   },
   "src/codex-state/private.mjs": {
-    "digest": "69974f6ca42654910f0da15c",
-    "reason": "Require verified task identity and isolated mounts. Preserve private history before deleting any fork.",
-    "test": "tests/issue-4471-private.test.mjs"
+    "digest": "df6d9fc5772d5fb931351aa0",
+    "reason": "Check settlement on restart, rotate host writer identity and verify the final archive before completion.",
+    "test": "tests/issue-4471-dispatch.test.mjs"
   },
   "src/codex-state/receipt.mjs": {
-    "digest": "10fe3fcc82c828fdd21d50d4",
-    "reason": "Identify settled forks by durable matching receipts and keep unverified storage for inspection.",
+    "digest": "7dd39a3c81b112abed75c4f3",
+    "reason": "Check settlement on restart, rotate host writer identity and verify the final archive before completion.",
     "test": "tests/issue-4471-dispatch.test.mjs"
   },
   "src/codex-state/reconcile.mjs": {
-    "digest": "fd4936e13420eeed94c579f8",
-    "reason": " #4468 Keep incomplete pairs visible. Check the original fork identity and require a fresh generation receipt for each CLI settlement. #4471 Identify settled forks by durable matching receipts and keep unverified storage for inspection.",
+    "digest": "42e30357ad705be7c1352801",
+    "reason": " #4468 Keep incomplete pairs visible. Check the original fork identity and require a fresh generation receipt for each CLI settlement. #4471 Check settlement on restart, rotate host writer identity and verify the final archive before completion.",
     "test": "tests/issue-4468-settlement.test.mjs",
     "regression": "tests/issue-4471-dispatch.test.mjs"
   },
@@ -1632,8 +1633,8 @@
     "test": "tests/issue-4461-storage.test.mjs"
   },
   "src/codex-state/settlement.mjs": {
-    "digest": "67d1bc28ef84e70305c777a8",
-    "reason": "Verify settlement before dropping forks. Preserve incompatible databases, bound transient recovery and avoid replaying already published changes. Unknown owners degrade health. Preserve immutable legacy ownership on locked retries independent of task success. #4468 Keep incomplete pairs visible. Check the original fork identity and require a fresh generation receipt for each CLI settlement. Shorten backoff only after a known admission barrier clears. Keep full delay on uncertain writes. #4471 Identify settled forks by durable matching receipts and keep unverified storage for inspection.",
+    "digest": "307d8672a4c28af79a95f884",
+    "reason": "Verify settlement before dropping forks. Preserve incompatible databases, bound transient recovery and avoid replaying already published changes. Unknown owners degrade health. Preserve immutable legacy ownership on locked retries independent of task success. #4468 Keep incomplete pairs visible. Check the original fork identity and require a fresh generation receipt for each CLI settlement. Shorten backoff only after a known admission barrier clears. Keep full delay on uncertain writes. #4471 Check settlement on restart, rotate host writer identity and verify the final archive before completion.",
     "test": "tests/issue-4468-settlement.test.mjs",
     "regression": "tests/issue-4471-dispatch.test.mjs"
   },
@@ -1651,6 +1652,11 @@
     "digest": "2fbf671f6259e9826991060f",
     "reason": "Verify settlement before dropping forks. Preserve incompatible databases, bound transient recovery and avoid replaying already published changes. Track queue and elapsed time separately. Label admission, cancellation, contention, storage and worker faults with safe history details. Measure admission, hold and total time independently. Report failures after release without allowing a broken sink to change the operation result.",
     "test": "tests/issue-4461-history-queue.test.mjs"
+  },
+  "src/codex-state/writer.mjs": {
+    "digest": "2378cf30e66e79e2d780d215",
+    "reason": "Check settlement on restart, rotate host writer identity and verify the final archive before completion.",
+    "test": "tests/issue-4471-dispatch.test.mjs"
   },
   "src/configure-claude.mjs": {
     "digest": "fd38b8ff92e12c342a2eddf9",
@@ -2014,9 +2020,10 @@
     "test": "tests/issue-4452-codex-agents.test.mjs"
   },
   "src/hive-manager/task/lib/correlated-events.mjs": {
-    "digest": "4c1bc896efd000db6a6e086a",
-    "reason": "Correlate attempts and destinations. Verify uncertain publications and preserve the warning receipt before announcing recovery. #4468 Measure poll, delivery and cleanup separately. Resume deferred history on a confirmed card without replaying removal.",
-    "test": "tests/issue-4468-audit.test.mjs"
+    "digest": "b96557fd761cb5652fd895af",
+    "reason": "Correlate attempts and destinations. Verify uncertain publications and preserve the warning receipt before announcing recovery. #4468 Measure poll, delivery and cleanup separately. Resume deferred history on a confirmed card without replaying removal. #4471 Reconcile only confirmed Telegram routing retries under the original receipt lease.",
+    "test": "tests/issue-4468-audit.test.mjs",
+    "regression": "tests/issue-4452-membership.test.mjs"
   },
   "src/hive-manager/task/lib/evidence.mjs": {
     "digest": "f94a52dd75dd113aa474602e",
@@ -2120,9 +2127,10 @@
     "test": "tests/issue-4439-task-control.test.mjs"
   },
   "src/hive-manager/task/recover-failed.mjs": {
-    "digest": "13fab331e3c17f6e345b7d23",
-    "reason": "Select an idle attributed family only within the attempt cap. Refuse changed failures and low snapshot space. A retained resume needs a matching launcher receipt and a unique successor in history. Do not replay on a lost acknowledgement. A bounded follow can report the exact exit separately from launch. Recovery planning requires terminal memory evidence before resuming. A positive sticky counter with exit one cannot authorize a retry. #4468 Scope recovery to an idle task without stop intent. Recheck shared capacity, snapshot space and Docker generation before dispatch.",
-    "test": "tests/hive-manager-4110.test.mjs"
+    "digest": "ad1e712f744b796cb31d49d4",
+    "reason": "Select an idle attributed family only within the attempt cap. Refuse changed failures and low snapshot space. A retained resume needs a matching launcher receipt and a unique successor in history. Do not replay on a lost acknowledgement. A bounded follow can report the exact exit separately from launch. Recovery planning requires terminal memory evidence before resuming. A positive sticky counter with exit one cannot authorize a retry. #4468 Scope recovery to an idle task without stop intent. Recheck shared capacity, snapshot space and Docker generation before dispatch. #4471 Check settlement on restart, rotate host writer identity and verify the final archive before completion.",
+    "test": "tests/hive-manager-4110.test.mjs",
+    "regression": "tests/issue-4471-dispatch.test.mjs"
   },
   "src/hive-manager/task/recover-queue.mjs": {
     "digest": "2b9ef782df41cffac2c39501",
@@ -3358,9 +3366,10 @@
     "test": "tests/issue-4461-task-controls.test.mjs"
   },
   "src/lib/cli/tasks/worker-checkpoint.mjs": {
-    "digest": "d72f54a41904203f42844286",
-    "reason": "The task worker coalesces probes, observes typed waits and stops its timer before draining writes. A rejected log sink sends the bounded public record to stderr, without command text or exception detail. The fallback does not prove persistent delivery. The task exit stays independent of diagnostic write failures.",
-    "test": "tests/issue-4452-worker.test.mjs"
+    "digest": "87fc21c00092442777039c0e",
+    "reason": "The task worker coalesces probes, observes typed waits and stops its timer before draining writes. A rejected log sink sends the bounded public record to stderr, without command text or exception detail. The fallback does not prove persistent delivery. The task exit stays independent of diagnostic write failures. #4471 Require typed activity after recovery independent of Git, launcher and original Telegram card receipts.",
+    "test": "tests/issue-4452-worker.test.mjs",
+    "regression": "tests/issue-4452-worker.test.mjs"
   },
   "src/lib/cli/yargs-factory.mjs": {
     "digest": "8496a612ef573923447082f3",
@@ -5649,10 +5658,10 @@
     "test": "tests/issue-3785-codex-rollout-preservation.test.mjs"
   },
   "src/lib/sessions/kill/resume.in-place.mjs": {
-    "digest": "519bda1cf0a59d21c3bdd88c",
-    "reason": "#4468 Route legacy sessions through the generation claim and retained launcher. Preserve the worker on identity or response uncertainty. Distinguish rejection before dispatch from a lost reply and keep both paths fenced against duplicate launch. #4471 Require verified task identity and isolated mounts. Preserve private history before deleting any fork.",
+    "digest": "3899c208138150f16eae91a0",
+    "reason": "#4468 Route legacy sessions through the generation claim and retained launcher. Preserve the worker on identity or response uncertainty. Distinguish rejection before dispatch from a lost reply and keep both paths fenced against duplicate launch. #4471 Check settlement on restart, rotate host writer identity and verify the final archive before completion.",
     "test": "tests/issue-4468-upgrade.test.mjs",
-    "regression": "tests/issue-4471-private.test.mjs"
+    "regression": "tests/issue-4471-dispatch.test.mjs"
   },
   "src/lib/sessions/kill/resume.mjs": {
     "digest": "c1ca83393a537859f3965b47",
@@ -5686,8 +5695,8 @@
     "test": "tests/issue-4461-memory-evidence.test.mjs"
   },
   "src/lib/sessions/monitor/codex-sqlite-cleanup.mjs": {
-    "digest": "b02eab676d5357924845e38b",
-    "reason": "The monitor may merge stopped history for resume while retaining the fork. Reinspect the original container after delivery and check for resume writers before final disposal. On unavailable evidence persist the removal marker and retry from the monitor. Attach the original terminal attempt, launch and execution to both the retained and post-removal merge observations. #4468 Allow a retained merge only with the exact stopped owner. Block other bind aliases and require removal before retirement. Shorten backoff only after a known admission barrier clears. Keep full delay on uncertain writes. #4471 Probe existing history locks without creating or unlinking files before dispatch and hold fallback launches during settlement. Release only verified intentional retentions.",
+    "digest": "478e94c5ce38be9734b43e76",
+    "reason": "The monitor may merge stopped history for resume while retaining the fork. Reinspect the original container after delivery and check for resume writers before final disposal. On unavailable evidence persist the removal marker and retry from the monitor. Attach the original terminal attempt, launch and execution to both the retained and post-removal merge observations. #4468 Allow a retained merge only with the exact stopped owner. Block other bind aliases and require removal before retirement. Shorten backoff only after a known admission barrier clears. Keep full delay on uncertain writes. #4471 Check settlement on restart, rotate host writer identity and verify the final archive before completion.",
     "test": "tests/issue-4468-settlement.test.mjs",
     "regression": "tests/issue-4471-dispatch.test.mjs"
   },
@@ -5702,9 +5711,10 @@
     "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/monitor/docker-completion.mjs": {
-    "digest": "cdcb28f75d987e0c7fd3ecb5",
-    "reason": "Require explicit terminal success and preservation, recheck the stopped generation after notification and remove only by full ID. Only forward the verified execution to snapshot cleanup following confirmed container removal. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061.",
-    "test": "tests/issue-4466-stop.test.mjs"
+    "digest": "ff81b37acebc584c00cbd074",
+    "reason": "Require explicit terminal success and preservation, recheck the stopped generation after notification and remove only by full ID. Only forward the verified execution to snapshot cleanup following confirmed container removal. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. #4471 Check settlement on restart, rotate host writer identity and verify the final archive before completion.",
+    "test": "tests/issue-4466-stop.test.mjs",
+    "regression": "tests/issue-4471-dispatch.test.mjs"
   },
   "src/lib/sessions/monitor/docker-preservation.mjs": {
     "digest": "88f95b4f912e14ab9ef23fa1",
@@ -5738,8 +5748,8 @@
     "regression": "tests/issue-4471-private.test.mjs"
   },
   "src/lib/sessions/monitor/index.mjs": {
-    "digest": "21647a5bab17a21543677d66",
-    "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification. Completion and stop corrections edit a known task card. A missing receipt cannot advance the delivery latch. Skip tracked launches during legacy reconciliation. Read immutable preservation evidence before offering automatic Docker cleanup. The terminal probe is timestamped before diagnostics, persisted by attempt and correlated with the notification latch. Pass the current log offset to all three diagnostic replays. Only link a confirmed memory comment for its recorded target. Quota checks discard measurements superseded by a new execution or container. An unverified sample cannot authorize a stop by mutable name and produces a retry warning. Delegate bounded filesystem sampling to the monitor filesystem module, passing the live session map and persistence hook to recheck ownership after asynchronous probes. The pre-launch log capture requires known resume bounds even when timestamp-based footer checks are available. Persist the terminal notice and retry uncertain comment effects on retained sessions even while the container remains stopped. Memory policy recovery requires a valid kill count or independent evidence. Retained tasks retry the outstanding range even after a confirmed warning. They never reopen an unfrozen log. Save the matched PR with the bounded terminal receipt before lookup. Only a confirmed interruption spends a restart. Retain the existing blocker notice. Report history finalization separately from terminal detection and notification. Include the observed execution, queue and attempt on launch failure and removal so history can reject ambiguous matches. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. #4468 Allow a retained merge only with the exact stopped owner. Block other bind aliases and require removal before retirement. #4468 Measure poll, delivery and cleanup separately. Resume deferred history on a confirmed card without replaying removal. #4471 Report command exit on the original card during settlement and count confirmed phases separately.",
+    "digest": "d292a05fb80a8ab383efd188",
+    "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification. Completion and stop corrections edit a known task card. A missing receipt cannot advance the delivery latch. Skip tracked launches during legacy reconciliation. Read immutable preservation evidence before offering automatic Docker cleanup. The terminal probe is timestamped before diagnostics, persisted by attempt and correlated with the notification latch. Pass the current log offset to all three diagnostic replays. Only link a confirmed memory comment for its recorded target. Quota checks discard measurements superseded by a new execution or container. An unverified sample cannot authorize a stop by mutable name and produces a retry warning. Delegate bounded filesystem sampling to the monitor filesystem module, passing the live session map and persistence hook to recheck ownership after asynchronous probes. The pre-launch log capture requires known resume bounds even when timestamp-based footer checks are available. Persist the terminal notice and retry uncertain comment effects on retained sessions even while the container remains stopped. Memory policy recovery requires a valid kill count or independent evidence. Retained tasks retry the outstanding range even after a confirmed warning. They never reopen an unfrozen log. Save the matched PR with the bounded terminal receipt before lookup. Only a confirmed interruption spends a restart. Retain the existing blocker notice. Report history finalization separately from terminal detection and notification. Include the observed execution, queue and attempt on launch failure and removal so history can reject ambiguous matches. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. #4468 Allow a retained merge only with the exact stopped owner. Block other bind aliases and require removal before retirement. #4468 Measure poll, delivery and cleanup separately. Resume deferred history on a confirmed card without replaying removal. #4471 Check settlement on restart, rotate host writer identity and verify the final archive before completion.",
     "test": "tests/issue-4468-audit.test.mjs",
     "regression": "tests/issue-4471-dispatch.test.mjs"
   },
@@ -5831,9 +5841,10 @@
     "test": "tests/issue-4461-attempt-log.test.mjs"
   },
   "src/lib/sessions/recovery-lifecycle.mjs": {
-    "digest": "4076de471c92231d47fcb9f3",
-    "reason": "Separate execution identity from launch attempt and show confirmed recovery once per attempt. Active recovery updates edit the same task reply and retry a failed publication on a later tick. A failed report remains pending. Keep prior samples on the PR under their own heading and only the prior exit summary on the current Telegram card. #4468 Wait for worker activity following the latest restart and unpause before reporting execution or allowing the next recovery. Preserve the Telegram card, avoid unpause PR comments and keep pending stops held. #4468 Record confirmed edits and suppress redundant writes only on a matching receipt.",
-    "test": "tests/issue-4468-audit.test.mjs"
+    "digest": "b6fcb6da3794890730a0bc88",
+    "reason": "Separate execution identity from launch attempt and show confirmed recovery once per attempt. Active recovery updates edit the same task reply and retry a failed publication on a later tick. A failed report remains pending. Keep prior samples on the PR under their own heading and only the prior exit summary on the current Telegram card. #4468 Wait for worker activity following the latest restart and unpause before reporting execution or allowing the next recovery. Preserve the Telegram card, avoid unpause PR comments and keep pending stops held. #4468 Record confirmed edits and suppress redundant writes only on a matching receipt. #4471 Require typed activity after recovery independent of Git, launcher and original Telegram card receipts.",
+    "test": "tests/issue-4468-audit.test.mjs",
+    "regression": "tests/issue-4452-worker.test.mjs"
   },
   "src/lib/sessions/recovery-notice.mjs": {
     "digest": "ccf0f9772f4f8c41a463e929",
@@ -6096,9 +6107,10 @@
     "regression": "tests/issue-4471-dispatch.test.mjs"
   },
   "src/lib/telegram/messages/telegram-command-routing.mjs": {
-    "digest": "d0c5b71c1c9aded1a767079c",
-    "reason": "Defer bare commands on unreadable peer snapshots or incomplete membership, even with a prior failure. Retry pending writes and preserve the server retry floor (also tests/issue-4452-membership.test.mjs). Serialize the optional mirror with one pending snapshot. Verify terminal edits and route cancellation by exact task, preserving local pacing and resource diagnostics.",
-    "test": "tests/issue-4466-telegram.test.mjs"
+    "digest": "9ee8a6c34a1df1392a68dfd3",
+    "reason": "Defer bare commands on unreadable peer snapshots or incomplete membership, even with a prior failure. Retry pending writes and preserve the server retry floor (also tests/issue-4452-membership.test.mjs). Serialize the optional mirror with one pending snapshot. Verify terminal edits and route cancellation by exact task, preserving local pacing and resource diagnostics. #4471 Reconcile only confirmed Telegram routing retries under the original receipt lease.",
+    "test": "tests/issue-4466-telegram.test.mjs",
+    "regression": "tests/issue-4452-membership.test.mjs"
   },
   "src/lib/telegram/messages/telegram-command-text.mjs": {
     "digest": "959ff993881dd170d65ceb44",
@@ -6306,9 +6318,10 @@
     "regression": "tests/issue-4471-dispatch.test.mjs"
   },
   "src/lib/telegram/state/intake-background.mjs": {
-    "digest": "b3872914f73a0dfa440344b4",
-    "reason": "Persist before polling advances. Preserve distinct request identities, surface worker failure and keep queued recovery independent of membership stalls. Await the cancellation receipt and preserve local deferrals without reviving obsolete queue edits. #4468 Keep confirmed pre-dispatch shutdown distinct from user cancellation and unknown launch outcomes.",
-    "test": "tests/issue-4468-reload.test.mjs"
+    "digest": "631e48bf7f6418f4a440e9b9",
+    "reason": "Persist before polling advances. Preserve distinct request identities, surface worker failure and keep queued recovery independent of membership stalls. Await the cancellation receipt and preserve local deferrals without reviving obsolete queue edits. #4468 Keep confirmed pre-dispatch shutdown distinct from user cancellation and unknown launch outcomes. #4471 Reconcile only confirmed Telegram routing retries under the original receipt lease.",
+    "test": "tests/issue-4468-reload.test.mjs",
+    "regression": "tests/issue-4452-membership.test.mjs"
   },
   "src/lib/telegram/state/intake-client.mjs": {
     "digest": "d5dab1025f8b4000f9ff0649",
@@ -6336,9 +6349,10 @@
     "test": "tests/issue-4461-intake.test.mjs"
   },
   "src/lib/telegram/state/intake.mjs": {
-    "digest": "8cc6bb52a0208948c006123c",
-    "reason": "Allow delayed preflight only on its lease and never replay ambiguous launches. Preserve per-target reservations. Scope receipt uniqueness, edits and migration to their business connection so separate conversations cannot cancel or suppress work. Await the cancellation receipt and preserve local deferrals without reviving obsolete queue edits. #4468 Keep confirmed pre-dispatch shutdown distinct from user cancellation and unknown launch outcomes.",
-    "test": "tests/issue-4468-reload.test.mjs"
+    "digest": "00385be5c0dd31794c10c2a2",
+    "reason": "Allow delayed preflight only on its lease and never replay ambiguous launches. Preserve per-target reservations. Scope receipt uniqueness, edits and migration to their business connection so separate conversations cannot cancel or suppress work. Await the cancellation receipt and preserve local deferrals without reviving obsolete queue edits. #4468 Keep confirmed pre-dispatch shutdown distinct from user cancellation and unknown launch outcomes. #4471 Reconcile only confirmed Telegram routing retries under the original receipt lease.",
+    "test": "tests/issue-4468-reload.test.mjs",
+    "regression": "tests/issue-4452-membership.test.mjs"
   },
   "src/lib/telegram/state/interrupted-start.mjs": {
     "digest": "b73052b47eacf664d1a6a96a",
@@ -6376,10 +6390,10 @@
     "test": "tests/issue-4452-recovery.test.mjs"
   },
   "src/lib/telegram/state/root-events.mjs": {
-    "digest": "9d5c4457b4a0c4c6ec7fbdfb",
-    "reason": "The controller records allowlisted operations and transport failures. Incomplete structured messages, unchanged edits, successes and quoted previews cannot establish failures. Correlation IDs and payloads stay out of event fields. Delivery owners independently verify effects before retry. #4471 Treat unchanged edits as confirmed and avoid recounting repeated snapshots.",
+    "digest": "285ce076febe5eb22db10c9c",
+    "reason": "The controller records allowlisted operations and transport failures. Incomplete structured messages, unchanged edits, successes and quoted previews cannot establish failures. Correlation IDs and payloads stay out of event fields. Delivery owners independently verify effects before retry. #4471 Reconcile only confirmed Telegram routing retries under the original receipt lease.",
     "test": "tests/issue-4452-events.test.mjs",
-    "regression": "tests/issue-4471-dispatch.test.mjs"
+    "regression": "tests/issue-4452-membership.test.mjs"
   },
   "src/lib/telegram/state/state-links.mjs": {
     "digest": "feda415f2f20820948e98be9",
@@ -6601,8 +6615,8 @@
     "test": "tests/issue-4468-review.test.mjs"
   },
   "src/pressure/state.mjs": {
-    "digest": "f7b34fde9021c66a9188f2b6",
-    "reason": "#4468 Serialize capacity allocations and respect both operator holds and the selected unpause or restart after a fresh sample. Use the same clock and age bound for all samples before reporting capacity or admitting work. #4471 Gate launch on confirmed startup pacing, backing storage and settlement. Keep intake and status independent.",
+    "digest": "c5128e21ab92c54257c301f3",
+    "reason": "#4468 Serialize capacity allocations and respect both operator holds and the selected unpause or restart after a fresh sample. Use the same clock and age bound for all samples before reporting capacity or admitting work. #4471 Check settlement on restart, rotate host writer identity and verify the final archive before completion.",
     "test": "tests/issue-4468-review.test.mjs",
     "regression": "tests/issue-4471-dispatch.test.mjs"
   },
@@ -6652,9 +6666,10 @@
     "test": "tests/issue-4468-upgrade.test.mjs"
   },
   "src/recovery/manager-resume.mjs": {
-    "digest": "883071723fceff0d58c0dcce",
-    "reason": "#4468 Distinguish legacy omission from a mismatch. Recheck the saved attempt and stop requests on both sides of the exclusive launch claim.",
-    "test": "tests/issue-4468-upgrade.test.mjs"
+    "digest": "05b10a305c5a7c6a4f4f040b",
+    "reason": "#4468 Distinguish legacy omission from a mismatch. Recheck the saved attempt and stop requests on both sides of the exclusive launch claim. #4471 Check settlement on restart, rotate host writer identity and verify the final archive before completion.",
+    "test": "tests/issue-4468-upgrade.test.mjs",
+    "regression": "tests/issue-4471-dispatch.test.mjs"
   },
   "src/recovery/oom.mjs": {
     "digest": "dc044bca6ae69e9e10e883ed",

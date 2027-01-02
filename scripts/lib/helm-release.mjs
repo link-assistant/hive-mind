@@ -28,6 +28,7 @@
  * The CLI supplies its YAML parser via the same bootstrap as the argument parser.
  */
 
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 
@@ -182,11 +183,11 @@ export async function releaseHelmChart({ parseYaml, version, helmRepoUrl, github
 
   let expected;
   const digest = createHash('sha256').update(fs.readFileSync(archivePath)).digest('hex');
-  const verifyIndex = yaml => {
+  const verifyIndex = (yaml, checksum = digest) => {
     const entries = parse(yaml)?.entries?.[chartName];
     const matches = Array.isArray(entries) ? entries.filter(entry => entry?.version === version) : [];
     const url = helmRepoUrl.replace(/\/$/u, '') + '/' + archive;
-    if (matches.length !== 1 || matches[0].digest !== digest || !Array.isArray(matches[0].urls) || matches[0].urls[0] !== url) {
+    if (matches.length !== 1 || matches[0].digest !== checksum || !Array.isArray(matches[0].urls) || matches[0].urls[0] !== url) {
       throw new Error('Helm release verification failed for ' + chartName + '@' + version);
     }
   };
@@ -204,6 +205,17 @@ export async function releaseHelmChart({ parseYaml, version, helmRepoUrl, github
         if (error.code !== 'ENOENT') throw error;
       }
     }
+    if (fs.existsSync(destination)) {
+      // Helm records packaging times. Compare the member names, lengths,
+      // modes and exact payloads, then reuse the published bytes for GitHub.
+      const stored = createHash('sha256').update(fs.readFileSync(destination)).digest('hex');
+      verifyIndex(fs.readFileSync(indexPath, 'utf8'), stored);
+      if (stored !== digest && chartContent(destination) !== chartContent(archivePath)) throw new Error('Existing Helm package content differs from release source');
+      fs.copyFileSync(destination, archivePath);
+      logger.log('Verified existing Helm package ' + archive + ' sha256:' + stored);
+      return { published: true, version, chartName, archive };
+    }
+    if (fs.existsSync(indexPath) && parse(fs.readFileSync(indexPath, 'utf8'))?.entries?.[chartName]?.some(entry => entry.version === version)) throw new Error('Helm index points at a missing package');
     fs.copyFileSync(archivePath, destination);
     const indexArgs = ['repo', 'index', worktreeDir, '--url', helmRepoUrl];
     if (fs.existsSync(indexPath)) {
@@ -237,4 +249,19 @@ export async function releaseHelmChart({ parseYaml, version, helmRepoUrl, github
   if (fetched !== expected) throw new Error('Helm release verification failed for ' + version + ' on gh-pages');
   logger.log(`Helm chart version ${version} released successfully!`);
   return { published: true, version, chartName, archive };
+}
+
+// GNU tar on the release runner. Read to stdout only, never extract paths.
+function chartContent(path) {
+  const read = flags => execFileSync('tar', [flags, path], { maxBuffer: 16 * 1024 * 1024, timeout: 30000, env: { ...process.env, LC_ALL: 'C' } });
+  const listing = read('-tvzf')
+    .toString()
+    .trimEnd()
+    .split('\n')
+    .map(line => {
+      const row = /^(-[rwx-]{9})\s+\S+\s+(\d+) \d{4}-\d{2}-\d{2} \d{2}:\d{2} ([\w./-]+)$/u.exec(line);
+      if (!row) throw new Error('Unsupported Helm archive member');
+      return [row[1], row[2], row[3]];
+    });
+  return createHash('sha256').update(JSON.stringify(listing)).update(read('-xOzf')).digest('hex');
 }

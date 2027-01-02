@@ -27,6 +27,12 @@ async function main() {
   const sentry = (...args) => runStrict('npm', [...cli, ...args], { cwd: root });
   console.log(`Uploading source maps for ${name}@${version}`);
   await sentry('--version');
+  if (process.env.SENTRY_RECOVERY === 'true') {
+    const { recoverSentry } = await import('./lib/recover-sentry.mjs');
+    const git = await runStrict('git', ['rev-parse', '--verify', 'HEAD'], { cwd: root });
+    if (git.stdout.trim() !== process.env.RELEASE_COMMIT || name !== '@link-assistant/hive-mind') throw new Error('Wrong Sentry source checkout');
+    return recoverSentry({ version, head: process.env.RELEASE_COMMIT, token: process.env.SENTRY_AUTH_TOKEN, sentry });
+  }
   await sentry('releases', 'new', version, ...target);
   for (const dir of ['src', 'tests']) {
     if (existsSync(join(root, dir))) {

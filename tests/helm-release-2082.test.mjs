@@ -293,3 +293,19 @@ test('the chart structure check rejects duplicates, empty values and comments in
     await assert.rejects(run(CHART_YAML + field + ': duplicate\n'));
   }
 });
+
+test('recovery reuses a verified chart after interruption and rejects corrupt or orphaned receipts', async () => {
+  const h = createHarness();
+  await release(h);
+  const archive = 'hive-mind-2.8.3.tgz';
+  const recover = () => {
+    h.files.delete('.helm-packages/' + archive);
+    return release(h);
+  };
+  await recover();
+  h.files.set('.helm-gh-pages/' + archive, 'different');
+  await assert.rejects(recover(), /verification failed/);
+  h.files.delete('.helm-gh-pages/' + archive);
+  await assert.rejects(recover(), /missing package/);
+  assert.equal(h.calls.filter(line => line.includes(' push ')).length, 1);
+});

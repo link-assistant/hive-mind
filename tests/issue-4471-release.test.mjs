@@ -8,7 +8,7 @@ import { readDelivery, deliverySection } from '../src/lib/github/merge/delivery-
 const repository = 'link-assistant/hive-mind';
 const head = '2d8499940bd2ad0c64cee934f79ffe0fbd0c54c5';
 const tag = 'v2.67.0';
-const service = () => new Response('001f# service=git-receive-pack\n00000000', { headers: { 'content-type': 'application/x-git-receive-pack-advertisement' } });
+const service = () => new globalThis.Response('001f# service=git-receive-pack\n00000000', { headers: { 'content-type': 'application/x-git-receive-pack-advertisement' } });
 
 test('resolved workflow credentials verify push advertisement with absent user permissions', async () => {
   for (const key of ['appToken', 'defaultToken', 'token']) {
@@ -43,7 +43,7 @@ test('repository errors and explicit denials cannot authorize a missing release'
   for (const status of [401, 403, 404, 429, 503, 200, 0]) {
     const request = async () => {
       if (!status) throw new Error('private diagnostic');
-      return new Response('private diagnostic', { status });
+      return new globalThis.Response('private diagnostic', { status });
     };
     await assert.rejects(verifyReleaseAccess(repository, { token: 'ghs_example', api: async () => ({ full_name: repository }), request }), error => !/private|example/.test(error.message) && /denied|Invalid|interrupted/.test(error.message));
   }
@@ -87,7 +87,7 @@ test('repair uses npm gitHead and archive integrity and refuses unrelated versio
     assert.equal(arg, head + ':CHANGELOG.md');
     return '## 2.67.0\n\n- Changes';
   };
-  const run = (fields, archive = 'package') => publishedSource(version, { read, expected: head, fetchImpl: async url => (url === dist.tarball ? new Response(archive) : Response.json({ gitHead: head, name, version, dist, ...fields })) });
+  const run = (fields, archive = 'package') => publishedSource(version, { read, expected: head, fetchImpl: async url => (url === dist.tarball ? new globalThis.Response(archive) : globalThis.Response.json({ gitHead: head, name, version, dist, ...fields })) });
   assert.equal((await run({})).head, head);
   for (const fields of [{ version: '2.66.0' }, { name: 'other' }, { gitHead: '1'.repeat(40) }, { dist: {} }]) await assert.rejects(run(fields), /npm/);
   await assert.rejects(run({}, 'corrupt'), /integrity/);

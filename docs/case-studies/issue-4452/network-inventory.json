@@ -543,7 +543,7 @@
   "src/lib/git-hosting/index.mjs": "a4eb23dae4898801 attachment=5 hosting=3 process=1",
   "src/lib/git-hosting/merge.mjs": "2fffd9ef0fd2bb5f hosting=16 http=4",
   "src/lib/git-hosting/organize.mjs": "75ddd21138d334bb attachment=1 hosting=5 http=4 identity=1",
-  "src/lib/git-hosting/provider.mjs": "9a0bd473b54e408e attachment=4 dependency=2 git=2 hosting=54 http=31 identity=11",
+  "src/lib/git-hosting/provider.mjs": "ea148b8dc08acadf attachment=4 dependency=2 git=2 hosting=54 http=31 identity=11",
   "src/lib/git-hosting/push-repository.mjs": "91b6f5d0a4c76fcb git=2 manager=10 process=1",
   "src/lib/git-hosting/records.mjs": "adb0e82f0b8c26c5 agent=2 identity=6",
   "src/lib/git-hosting/reviews.mjs": "693b4640944c87d1 hosting=6 http=1 identity=10 process=1",

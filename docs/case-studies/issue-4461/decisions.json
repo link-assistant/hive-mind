@@ -674,7 +674,7 @@
     "test": "tests/issue-4468-settlement.test.mjs"
   },
   "experiments/issue-4471-docker.mjs": {
-    "digest": "d1e163fc473eda5d0d1c3169",
+    "digest": "00db4d87f80943ff200933c7",
     "reason": "Exercise fresh private bind mounts, isolated artifacts and zombie reaping on the task controls runner.",
     "test": "experiments/issue-4471-docker.mjs"
   },
@@ -3703,9 +3703,10 @@
     "test": "tests/issue-4461-hosting-validation.test.mjs"
   },
   "src/lib/git-hosting/provider.mjs": {
-    "digest": "50127d7fc7fafbdfab3a51f3",
-    "reason": "Hosting provider validates numeric routes, user or installation identity, project cursors, comment edit receipts and merge outcomes. Missing CLI availability is distinct from failed authentication. Local archive reads and fresh clones propagate failure. Explicit 404 handles absent files and group fallback. Assignment failure after PR creation reports the PR without replay. The hosting workflow, forks and review state tests cover provider-specific options and permission reads. Archive lookups require a matching repository and typed state. A Bitbucket repository without an archive field uses the existing non-archive convention only after identity confirmation.",
-    "test": "tests/issue-4461-hive-evidence.test.mjs"
+    "digest": "b3ea68cce32b41afd509177e",
+    "reason": "Hosting provider validates numeric routes, user or installation identity, project cursors, comment edit receipts and merge outcomes. Missing CLI availability is distinct from failed authentication. Local archive reads and fresh clones propagate failure. Explicit 404 handles absent files and group fallback. Assignment failure after PR creation reports the PR without replay. The hosting workflow, forks and review state tests cover provider-specific options and permission reads. Archive lookups require a matching repository and typed state. A Bitbucket repository without an archive field uses the existing non-archive convention only after identity confirmation. #4471 Require the intended project and native issue or PR number after a write and never infer success from a display URL.",
+    "test": "tests/issue-4461-hive-evidence.test.mjs",
+    "regression": "tests/issue-4471-hosting.test.mjs"
   },
   "src/lib/git-hosting/push-repository.mjs": {
     "digest": "7be2ae59502a2b9f574c6ccc",
@@ -3713,9 +3714,10 @@
     "test": "tests/issue-4461-hosting-validation.test.mjs"
   },
   "src/lib/git-hosting/records.mjs": {
-    "digest": "8e35eb611b7a8532b92d0867",
-    "reason": "Display defaults must never turn unknown pull state, local identity or missing descriptions into absence. Keep explicit null descriptions valid. Organizer readback requires an explicit component or GitLab labels and state so a truncated response cannot confirm label removal. Task issue receipts require a matching provider web link and local ID before follow-up edits, including nested GitLab projects and Bitbucket permalinks. Do not substitute a generated URL or empty labels for missing native merge candidate data. Bitbucket labels are read separately under the account identity. Reject inconsistent raw merge flags, missing URLs and mismatched local numbers on session reads before inferring display fields. Validate observed state and PR web identity for worker discovery. Unknown states cannot prove the absence of blocking work.",
-    "test": "tests/issue-4461-hive-evidence.test.mjs"
+    "digest": "b102c0500a6ec9ce2ba3e62f",
+    "reason": "Display defaults must never turn unknown pull state, local identity or missing descriptions into absence. Keep explicit null descriptions valid. Organizer readback requires an explicit component or GitLab labels and state so a truncated response cannot confirm label removal. Task issue receipts require a matching provider web link and local ID before follow-up edits, including nested GitLab projects and Bitbucket permalinks. Do not substitute a generated URL or empty labels for missing native merge candidate data. Bitbucket labels are read separately under the account identity. Reject inconsistent raw merge flags, missing URLs and mismatched local numbers on session reads before inferring display fields. Validate observed state and PR web identity for worker discovery. Unknown states cannot prove the absence of blocking work. #4471 Require the intended project and native issue or PR number after a write and never infer success from a display URL.",
+    "test": "tests/issue-4461-hive-evidence.test.mjs",
+    "regression": "tests/issue-4471-hosting.test.mjs"
   },
   "src/lib/git-hosting/reviews.mjs": {
     "digest": "c95c931d95eb935f4a8e8474",

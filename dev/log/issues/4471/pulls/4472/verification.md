@@ -130,51 +130,7 @@ At 70341b40b the expanded command above with `tests/test-issue-4143-instance-sta
 
 ## Hosting mutation follow-up
 
-On Linux with Node 26.15.1 at 70b867217, the hosting, intake and transport command above passed 243 tests. An additional 37 passed with ✔ review new network boundaries, provider imports and missing recovery checks (940.098917ms)
-✔ GitHub discovery rejects partial GraphQL inventories, errors and repeated cursors before fallback (1.192334ms)
-✔ timeouts are failures and missing baseline evidence never proves an existing failure (0.130917ms)
-✔ gitlab merge status probes never merge or mutate the target (1.465584ms)
-✔ gitlab comment readback is scoped to one ID and wrong methods cannot create replies (0.31ms)
-✔ bitbucket merge status probes never merge or mutate the target (0.214875ms)
-✔ bitbucket comment readback is scoped to one ID and wrong methods cannot create replies (0.128917ms)
-✔ provider shims keep issue creation and never promote an issue command to a PR mutation (2.143583ms)
-✔ push repository is unique, validated before normalization and read from a successful probe (0.7735ms)
-✔ GitHub API fallback rejects duplicate IDs, wrong branches and stale runs (0.342ms)
-✔ a passed Bitbucket check cannot conceal a contradictory check (0.128ms)
-✔ invalid pipeline and job identities prevent log access and retries (0.527375ms)
-✔ adapter sanitizes unknown command diagnostics (182.061291ms)
-✔ gitlab organizer verifies permission, issue identity and resulting labels (0.480167ms)
-✔ bitbucket organizer verifies permission, issue identity and resulting labels (0.084709ms)
-✔ a job cannot override its native identity or refer to a different pipeline (0.13575ms)
-✔ a successful pipeline row with a partial result never becomes CI evidence (0.299209ms)
-✔ changed silent failures need a decision, exact digest and test even when the original catch line is unchanged (3.869459ms)
-✔ distinguish rejections, fallback, empty outcomes, detached work and exit without leaking literals (1.11275ms)
-✔ fingerprint transitive packages and require upstream ownership for backports (0.347541ms)
-✔ deleting the last failure path requires evidence, even when the file survives (0.162167ms)
-✔ a reference to an empty or skipped test cannot justify a new silent fallback (1.308458ms)
-✔ the base review cannot disappear by restoring a fallback or deleting a post-baseline module (0.19475ms)
-✔ every decision references a selected default test or a launcher or stock-package probe in CI (120.465584ms)
-✔ the first inventory checks paths already removed from the PR against the Git base (0.773625ms)
-✔ the lifecycle gate rejects omitted, skipped, pending and duplicate cases despite unrelated passes (7.29775ms)
-✔ an old decision cannot approve a different operation with the same catch (0.357292ms)
-✔ no-direct-gh-exec requires a real line comment with a reason local to the operation (75.578666ms)
-✔ no-unretried-git-network requires a real line comment with a reason local to the operation (3.672625ms)
-✔ require-network-retry requires a real line comment with a reason local to the operation (2.87725ms)
-✔ no-slow-await-in-telegram-handler requires a real line comment with a reason local to the operation (5.351334ms)
-✔ command diagnostics cannot discard a stream behind a computed conversion or an overridden success flag (2.74575ms)
-✔ acceptance ledgers link to existing evidence relative to their own directory (2.047792ms)
-✔ a wrapper without error markers still needs review when its operation changes (0.298958ms)
-✔ entry helpers preserve literal argv, the default agent and independent placeholder checks (2.210167ms)
-✔ workflow and release probe references stay in change detection and failure review (20.986958ms)
-✔ operation detail indexes callbacks, returned values and ignored outcomes without source text (1.016708ms)
-ℹ tests 37
-ℹ suites 0
-ℹ pass 37
-ℹ fail 0
-ℹ cancelled 0
-ℹ skipped 0
-ℹ todo 0
-ℹ duration_ms 1682.503334.
+On Linux with Node 26.15.1 at 70b867217, the hosting, intake and transport command above passed 243 tests. An additional 37 passed with `node --test --test-concurrency=1 tests/issue-{4452-inventory,4461-inventory,4461-hosting-inventory,4461-hosting-methods,4461-hosting-validation}.test.mjs`.
 
 - Reproduce by returning a malformed private token or HTTP error with private status text or CLI stderr. The eight original mutations plus fork, snippet and ready now cover eight faults each, adding malformed JSON to truncation. All 264 REST and 176 CLI cases checked for a single write and private diagnostics. The CLI cases cover gh and glab. Bitbucket uses REST.
 - Before a9d81e9f4, alternate URL fields could hide an unrelated repository and unchanged draft receipts could pass. Before 70b867217, returning the wrong label set or Bitbucket author could signal success. The new tests exercise draft and ready, label ownership, lost acknowledgements and a fresh client reading the accepted state before retrying on each host.

@@ -39,7 +39,13 @@ export async function taskCredentials(provider, env, run = execute) {
 export const missingFeature = error => error.code === 'ENOENT' || /^\s*(?:error:\s*)?(?:unknown (?:command|flag|shorthand flag)|unrecognized option|unsupported (?:command|flag)|unknown JSON field)\b/i.test(error.stderr || '');
 
 function parseReply(text, diagnostic) {
-  const value = text.trim() ? JSON.parse(text) : null;
+  let value;
+  try {
+    value = text.trim() ? JSON.parse(text) : null;
+  } catch {
+    // JSON.parse can include the server's private response in its message.
+    throw new SyntaxError(`${diagnostic} returned malformed JSON`);
+  }
   if (value?.error != null || (value?.errors != null && (!Array.isArray(value.errors) || value.errors.length))) throw new Error(`${diagnostic} returned an API error envelope`);
   return value;
 }
@@ -140,7 +146,7 @@ export class Transport {
       }
       const tracker = name === 'bitbucket' && path.includes('/issues') && [404, 410].includes(response.status);
       const retryAfter = response.headers?.get?.('retry-after');
-      throw Object.assign(new Error(`${diagnostic} HTTP ${response.status} ${response.statusText || ''}${tracker ? ' (check Bitbucket issue tracker availability and permissions)' : ''}`), { status: response.status, ...(retryAfter && { response: { status: response.status, headers: { 'retry-after': retryAfter } } }) });
+      throw Object.assign(new Error(`${diagnostic} HTTP ${response.status}${tracker ? ' (check Bitbucket issue tracker availability and permissions)' : ''}`), { status: response.status, ...(retryAfter && { response: { status: response.status, headers: { 'retry-after': retryAfter } } }) });
     }
     return value;
   }

@@ -3726,8 +3726,8 @@
     "test": "tests/issue-4461-hosting-validation.test.mjs"
   },
   "src/lib/git-hosting/provider.mjs": {
-    "digest": "b3ea68cce32b41afd509177e",
-    "reason": "Hosting provider validates numeric routes, user or installation identity, project cursors, comment edit receipts and merge outcomes. Missing CLI availability is distinct from failed authentication. Local archive reads and fresh clones propagate failure. Explicit 404 handles absent files and group fallback. Assignment failure after PR creation reports the PR without replay. The hosting workflow, forks and review state tests cover provider-specific options and permission reads. Archive lookups require a matching repository and typed state. A Bitbucket repository without an archive field uses the existing non-archive convention only after identity confirmation. #4471 Require the intended project and native issue or PR number after a write and never infer success from a display URL.",
+    "digest": "f326fb299a1f5be3f31eb6c3",
+    "reason": "Hosting provider validates numeric routes, user or installation identity, project cursors, comment edit receipts and merge outcomes. Missing CLI availability is distinct from failed authentication. Local archive reads and fresh clones propagate failure. Explicit 404 handles absent files and group fallback. Assignment failure after PR creation reports the PR without replay. The hosting workflow, forks and review state tests cover provider-specific options and permission reads. Archive lookups require a matching repository and typed state. A Bitbucket repository without an archive field uses the existing non-archive convention only after identity confirmation. #4471 Require original native draft identity and verify transition across restart. Sanitize malformed replies for CLI and REST.",
     "test": "tests/issue-4461-hive-evidence.test.mjs",
     "regression": "tests/issue-4471-hosting.test.mjs"
   },
@@ -3737,8 +3737,8 @@
     "test": "tests/issue-4461-hosting-validation.test.mjs"
   },
   "src/lib/git-hosting/records.mjs": {
-    "digest": "b102c0500a6ec9ce2ba3e62f",
-    "reason": "Display defaults must never turn unknown pull state, local identity or missing descriptions into absence. Keep explicit null descriptions valid. Organizer readback requires an explicit component or GitLab labels and state so a truncated response cannot confirm label removal. Task issue receipts require a matching provider web link and local ID before follow-up edits, including nested GitLab projects and Bitbucket permalinks. Do not substitute a generated URL or empty labels for missing native merge candidate data. Bitbucket labels are read separately under the account identity. Reject inconsistent raw merge flags, missing URLs and mismatched local numbers on session reads before inferring display fields. Validate observed state and PR web identity for worker discovery. Unknown states cannot prove the absence of blocking work. #4471 Require the intended project and native issue or PR number after a write and never infer success from a display URL.",
+    "digest": "1b1ce9a2680e2730a0aaad2c",
+    "reason": "Display defaults must never turn unknown pull state, local identity or missing descriptions into absence. Keep explicit null descriptions valid. Organizer readback requires an explicit component or GitLab labels and state so a truncated response cannot confirm label removal. Task issue receipts require a matching provider web link and local ID before follow-up edits, including nested GitLab projects and Bitbucket permalinks. Do not substitute a generated URL or empty labels for missing native merge candidate data. Bitbucket labels are read separately under the account identity. Reject inconsistent raw merge flags, missing URLs and mismatched local numbers on session reads before inferring display fields. Validate observed state and PR web identity for worker discovery. Unknown states cannot prove the absence of blocking work. #4471 Require original native draft identity and verify transition across restart. Sanitize malformed replies for CLI and REST.",
     "test": "tests/issue-4461-hive-evidence.test.mjs",
     "regression": "tests/issue-4471-hosting.test.mjs"
   },
@@ -3753,9 +3753,10 @@
     "test": "tests/issue-4461-checkout.test.mjs"
   },
   "src/lib/git-hosting/transport.mjs": {
-    "digest": "68851c1bcf15b0d083435af9",
-    "reason": "Provider transport bounds CLI execution and HTTP reads, only falls back for missing features or auth before dispatch, rejects partial API errors without replay and scopes pagination to the selected endpoint. Preserve API status and retry hints without response bodies. Signed job logs omit credentials and Bitbucket redirects recheck origin.",
-    "test": "tests/issue-4461-hosting-receipts.test.mjs"
+    "digest": "d22d61dd2aa5bf071e67f8c8",
+    "reason": "Provider transport bounds CLI execution and HTTP reads, only falls back for missing features or auth before dispatch, rejects partial API errors without replay and scopes pagination to the selected endpoint. Preserve API status and retry hints without response bodies. Signed job logs omit credentials and Bitbucket redirects recheck origin. #4471 Require original native draft identity and verify transition across restart. Sanitize malformed replies for CLI and REST.",
+    "test": "tests/issue-4461-hosting-receipts.test.mjs",
+    "regression": "tests/issue-4471-hosting.test.mjs"
   },
   "src/lib/git-hosting/urls.mjs": {
     "digest": "c41e9ca0ad00f70d392c1370",

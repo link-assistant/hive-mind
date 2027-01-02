@@ -330,14 +330,20 @@ export class GitHostingProvider {
   async savePull(target) {
     const { head, base, body, draft, state, labels } = target;
     let { title } = target;
-    const request = { ...target, type: 'pull' };
+    // A previous attempt may have committed before its response was lost.
+    const transition = !!target.number && draft !== undefined;
+    const request = { ...target, type: 'pull', requireDraftState: transition };
+    const previous = transition ? await this.getPullRequest({ ...request, draft: undefined, requirePullReceipt: true }) : null;
+    const draftOnly = title === undefined && body === undefined && !base && !head && !state && !labels && !target.assignee;
+    if (previous && previous.isDraft === draft && draftOnly) return previous;
     const [branch, fork] = head?.split(':').reverse() || [];
     if (this.gl) {
       // GitLab encodes draft state in the title. Preserve it across ordinary
       // title edits until the caller explicitly marks the review ready.
       const marker = /^(?:draft:|\[draft\]|\(draft\))\s*/i;
       if (draft !== undefined) {
-        title ??= (await this.getPullRequest(target)).title;
+        title ??= previous?.title;
+        if (!title) throw new Error('Missing native draft title');
         while (marker.test(title)) title = title.replace(marker, '');
         if (draft) title = 'Draft: ' + title;
       } else if (target.number && title && !marker.test(title) && (await this.getPullRequest(target)).isDraft) {
@@ -353,16 +359,20 @@ export class GitHostingProvider {
     }
     if (this.bb) {
       if (state === 'closed') return entity(await this.client.request(`${this.route(request)}/decline`, { method: 'POST' }), { ...request, provider: this.name, requirePullReceipt: true });
-      if (target.number) title ??= (await this.getPullRequest(target)).title;
+      if (target.number) title ??= (previous || (await this.getPullRequest(target))).title;
+      if (transition && !title) throw new Error('Missing native draft title');
       return this.save(request, { title, description: body, source: branch ? { branch: { name: branch }, repository: fork ? { full_name: `${fork}/${target.forkRepo || target.repo}` } : undefined } : undefined, destination: base ? { branch: { name: base } } : undefined, draft });
     }
-    if (target.number && draft !== undefined) {
-      const existing = await this.getPullRequest(target);
+    if (previous && previous.isDraft !== draft) {
+      const id = previous.node_id;
+      if (typeof id !== 'string' || !id.trim()) throw new Error('Missing native GitHub node ID');
       const operation = draft ? 'convertPullRequestToDraft' : 'markPullRequestReadyForReview';
       const query = `mutation($id:ID!){ ${operation}(input:{pullRequestId:$id}) { pullRequest { id } } }`;
-      const result = await this.client.request('graphql', { method: 'POST', body: { query, variables: { id: existing.node_id } } });
-      if (!result.data?.[operation]?.pullRequest) throw new Error('GitHub rejected draft state update');
-      if (!title && body === undefined && !base && !state) return this.getPullRequest(target);
+      const result = await this.client.request('graphql', { method: 'POST', body: { query, variables: { id } } });
+      if (result?.data?.[operation]?.pullRequest?.id !== id) throw new Error('GitHub rejected draft state update');
+      const observed = await this.getPullRequest({ ...request, requirePullReceipt: true });
+      if (observed.node_id !== id) throw new Error('Mismatched native GitHub node ID');
+      if (draftOnly) return observed;
     }
     return this.save(request, { title, body, head, base, draft: target.number ? undefined : draft, state });
   }

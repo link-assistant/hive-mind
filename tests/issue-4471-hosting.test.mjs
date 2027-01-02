@@ -13,6 +13,9 @@ const mutations = [
   ['commentOnIssue', { number: 7, commentId: 9 }],
   ['commentOnPullRequest', { number: 7 }],
   ['commentOnPullRequest', { number: 7, commentId: 9 }],
+  ['createGist', { filename: 'log', content: 'private' }],
+  ['forkRepository', { name: 'other' }],
+  ['markPullRequestReady', { number: 7, body: undefined }],
 ];
 for (const host of ['github', 'gitlab', 'bitbucket']) {
   const make = fetch => new GitHostingProvider(host, { apiOnly: true, env: {}, fetch });
@@ -26,24 +29,90 @@ for (const host of ['github', 'gitlab', 'bitbucket']) {
       const execute = reply => make(async (_, options) => globalThis.Response.json(options.method === 'GET' ? native(type) : reply))[method]({ ...target, ...args });
       const good = await execute(native(type));
       assert.equal(good.number, 7);
-      for (const invalid of [{ id: 7 }, native(type, 7, 'unrelated'), ...(args.number ? [native(type, 8)] : [])]) await assert.rejects(execute(invalid), /native/i, method);
+      const alternate = host === 'github' ? { number: 7, web_url: good.url } : { ...native(type, 7, 'other'), html_url: good.url };
+      for (const invalid of [{ id: 7 }, alternate, native(type, 7, 'unrelated'), ...(args.number ? [native(type, 8)] : [])]) await assert.rejects(execute(invalid), /native/i, method);
     }
   });
-  test(host + ' issues, PRs and comments do not replay ambiguous mutations or accept incomplete receipts', { timeout: 10000 }, async () => {
+  const pending = () => ({ ...native('pull'), title: 'Draft: change', draft: true, node_id: 'node-7' });
+  const ready = client => client.markPullRequestReady({ owner: target.owner, repo: target.repo, number: 7 });
+  test(host + ' verifies the draft before writing and observes accepted transitions across restart', async () => {
+    let writes = 0;
+    let row;
+    const restart = () =>
+      ready(
+        make(async (_, options) => {
+          if (options.method === 'GET') return globalThis.Response.json(row);
+          writes++;
+          row = { ...pending(), draft: false, title: 'change' };
+          throw Object.assign(new Error('lost acknowledgement'), { code: 'ETIMEDOUT' });
+        })
+      );
+    for (row of [{ ...pending(), ...native('pull', 7, 'other') }, { ...pending(), draft: undefined }, ...(host === 'github' ? [{ ...pending(), node_id: undefined }] : [])]) await assert.rejects(restart(), /native/i);
+    assert.equal(writes, 0);
+    row = pending();
+    await assert.rejects(restart(), /lost acknowledgement/);
+    assert.equal((await restart()).isDraft, false);
+    assert.equal(writes, 1);
+  });
+  test(host + ' observes both ready and draft transitions', async () => {
+    let row = pending();
+    const client = make(async (_, options) => {
+      if (options.method === 'GET') return globalThis.Response.json(row);
+      const payload = JSON.parse(options.body);
+      const draft = !row.draft;
+      row = { ...row, draft, title: draft ? 'Draft: change' : 'change' };
+      if (host === 'github') {
+        const operation = draft ? 'convertPullRequestToDraft' : 'markPullRequestReadyForReview';
+        assert.ok(payload.query.includes(operation));
+        assert.equal(payload.variables.id, row.node_id);
+        return globalThis.Response.json({ data: { [operation]: { pullRequest: { id: row.node_id } } } });
+      }
+      if (host === 'bitbucket') assert.equal(payload.draft, draft);
+      assert.equal(payload.title, host === 'gitlab' ? row.title : draft ? 'change' : 'Draft: change');
+      return globalThis.Response.json(row);
+    });
+    assert.equal((await ready(client)).isDraft, false);
+    assert.equal((await client.updatePullRequest({ owner: target.owner, repo: target.repo, number: 7, draft: true })).isDraft, true);
+  });
+  test(host + ' rejects unrelated or unchanged draft receipts', async () => {
+    for (const id of ['node-7', 'other']) {
+      const client = make(async (_, options) => globalThis.Response.json(options.method === 'GET' ? pending() : host === 'github' ? { data: { markPullRequestReadyForReview: { pullRequest: { id } } } } : { ...pending(), ...(id === 'other' ? native('pull', 8) : {}) }));
+      await assert.rejects(ready(client), /draft|native/i);
+    }
+  });
+  if (host !== 'bitbucket')
+    test(host + ' malformed CLI mutation receipts stay private and never fall back to REST', async () => {
+      for (const [method, args] of mutations) {
+        let writes = 0;
+        const client = new GitHostingProvider(host, {
+          env: {},
+          run: async (_, argv) => {
+            if (argv[argv.indexOf('--method') + 1] === 'GET') return JSON.stringify(pending());
+            writes++;
+            return 'private-diagnostic';
+          },
+          fetch: () => assert.fail('unexpected fallback'),
+        });
+        await assert.rejects(client[method]({ ...target, ...args }), /returned malformed JSON/, method);
+        assert.equal(writes, 1, method);
+      }
+    });
+  test(host + ' mutations do not replay ambiguous mutations or accept incomplete receipts', { timeout: 10000 }, async () => {
     for (const [method, args] of mutations) {
-      for (const fault of ['timeout-before', 'timeout-after', 'reset', 'truncated', 401, 403, 429]) {
+      for (const fault of ['timeout-before', 'timeout-after', 'reset', 'truncated', 'malformed', 401, 403, 429]) {
         const writes = [];
         const effects = [];
         const client = make(async (url, options) => {
-          if (options.method === 'GET') return globalThis.Response.json(native('pull'));
+          if (options.method === 'GET') return globalThis.Response.json(pending());
           writes.push(url);
-          if (typeof fault === 'number') return new globalThis.Response('private diagnostic', { status: fault, headers: { 'Retry-After': '1' } });
+          if (typeof fault === 'number') return new globalThis.Response('private diagnostic', { status: fault, statusText: 'private', headers: { 'Retry-After': '1' } });
           if (fault !== 'timeout-before') effects.push(url);
+          if (fault === 'malformed') return new globalThis.Response('private-diagnostic');
           if (fault === 'truncated') return new globalThis.Response('{"private diagnostic":');
           const code = fault === 'reset' ? 'ECONNRESET' : 'ETIMEDOUT';
           throw Object.assign(new Error(code), { code });
         });
-        await assert.rejects(client[method]({ ...target, ...args }), error => !error.message.includes('private diagnostic') && (typeof fault !== 'number' || error.status === fault), method + ' ' + fault);
+        await assert.rejects(client[method]({ ...target, ...args }), error => !error.message.includes('private') && (typeof fault !== 'number' || error.status === fault), method + ' ' + fault);
         assert.equal(writes.length, 1, method + ' ' + fault);
         assert.equal(effects.length, Number(typeof fault === 'string' && fault !== 'timeout-before'));
       }

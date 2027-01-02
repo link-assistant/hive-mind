@@ -361,3 +361,36 @@ test('manual retirement refuses a stale inventory and direct merge cannot bypass
   const result = await reconcile(['--apply', sessionId], { homeDir, runnerProvider: async () => runner });
   assert.deepEqual(result.verified, [sessionId]);
 });
+
+import { getActiveSessionCount, getSessionPhases, getActiveSessions } from '../src/lib/sessions/monitor/index.mjs';
+
+test('Translator counts one in-place execution through recovery without discarding either monitor record', async t => {
+  await fixture(t);
+  await initI18n();
+  resetSessionMonitorForTests();
+  t.after(() => resetSessionMonitorForTests());
+  const original = { sessionId: 'original', executionUuid: 'exec', isolationBackend: 'docker', observedContainerId: 'a'.repeat(64), startTime: new Date() };
+  const recovered = { ...original, sessionId: 'recovery', dockerContainerName: 'original', observedContainerId: undefined, killRecoveryOfSession: 'original', recoveryLifecycle: { kind: 'container', startedAt: new Date().toISOString() } };
+  trackSession('original', original);
+  trackSession('recovery', recovered);
+  const queue = { processing: new Map([['q', { id: 'q', sessionName: 'original' }]]) };
+  assert.equal(getActiveSessions().length, 2);
+  assert.equal(getActiveSessionCount(), 1);
+  assert.equal(getSessionPhases().tracked, 1);
+  assert.equal(getSessionPhases().recovering, 1);
+  for (const sessions of [getActiveSessions(), getActiveSessions().reverse()]) {
+    const tasks = snapshotTasks({ sessions, queue });
+    assert.deepEqual(Object.keys(tasks), ['recovery']);
+    const { counts, busy } = describeInstanceState({ tasks });
+    assert.equal(busy, 1);
+    assert.equal(counts.running, 0);
+    assert.equal(counts.starting, 1);
+  }
+  recovered.observedContainerId = original.observedContainerId;
+  assert.equal(getActiveSessionCount(), 1);
+  recovered.observedContainerId = 'b'.repeat(64);
+  assert.equal(getActiveSessionCount(), 2);
+  recovered.observedContainerId = original.observedContainerId;
+  recovered.executionUuid = 'another';
+  assert.equal(getActiveSessionCount(), 2);
+});

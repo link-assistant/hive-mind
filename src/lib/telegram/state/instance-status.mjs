@@ -23,8 +23,8 @@ import { DEFAULT_STATE_HEARTBEAT_MS, DEFAULT_STATE_PUBLISH_INTERVAL_MS } from '.
 import { interruptibleSleep } from '../../runtime/interruptible-sleep.mjs';
 import { currentLockOwner, processIsAlive } from '../../runtime/state-lock.mjs';
 
-const RUNNING_STATUSES = new Set(['running', 'resuming', 'started']);
-const STARTING_STATUSES = new Set(['starting']);
+const RUNNING_STATUSES = new Set(['running', 'started']);
+const STARTING_STATUSES = new Set(['starting', 'resuming']);
 const QUEUED_STATUSES = new Set(['queued', 'waiting']);
 
 const ageMs = (at, now) => (at ? now - new Date(at).getTime() : Infinity);

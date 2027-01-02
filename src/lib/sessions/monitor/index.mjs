@@ -1,3 +1,4 @@
+import { executionView } from '../execution-view.mjs';
 import { sessionPhases, warnInterruption } from './terminal-progress.mjs';
 import { attemptKey } from '../terminal-ledger.mjs';
 import { createDockerInventory } from './docker-work.mjs';
@@ -333,9 +334,10 @@ export function untrackSession(sessionName, verbose = false, details = {}) {
  * @param {boolean} verbose - Whether to log verbose output
  * @returns {number} Number of active sessions
  */
-export const getSessionPhases = () => sessionPhases(activeSessions.values());
+const trackedExecutionsView = () => executionView(getActiveSessions()).map(session => session.sessionInfo);
+export const getSessionPhases = () => sessionPhases(trackedExecutionsView());
 export function getActiveSessionCount(verbose = false) {
-  const count = [...activeSessions.values()].filter(info => info.explicitResumePending || (!isSessionPaused(info) && !info.retainedForResume && !pendingCompletion(info))).length;
+  const count = trackedExecutionsView().filter(info => info.explicitResumePending || (!isSessionPaused(info) && !info.retainedForResume && !pendingCompletion(info))).length;
   if (verbose) console.log(`[VERBOSE] Active sessions: ${count}`);
   return count;
 }

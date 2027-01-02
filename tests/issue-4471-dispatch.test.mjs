@@ -1,0 +1,108 @@
+/** @hive-mind-test-suite default,pr-essential */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { dispatchHold, withDispatch, confirmDispatch, reconcileDispatch } from '../src/lib/queue/dispatch.mjs';
+import { readState, saveState } from '../src/pressure/state.mjs';
+import { prepareCodexForkCompletionCleanup } from '../src/lib/sessions/monitor/codex-sqlite-cleanup.mjs';
+import { prepareTaskDatabases, mergeTaskDatabases } from '../src/codex-state/forks.mjs';
+import { codexStatePaths } from '../src/codex-state/shared.mjs';
+import { reconcile } from '../src/codex-state/reconcile.mjs';
+import { snapshotTasks } from '../src/lib/telegram/state/instance-state.mjs';
+import { describeInstanceState } from '../src/lib/telegram/state/instance-status.mjs';
+import { observeRootOutput } from '../src/lib/telegram/state/root-events.mjs';
+
+async function fixture(t) {
+  const homeDir = await mkdtemp(join(tmpdir(), 'dispatch-'));
+  const old = process.env.HIVE_MIND_STATE_DIR;
+  process.env.HIVE_MIND_STATE_DIR = join(homeDir, 'state');
+  t.after(async () => {
+    if (old === undefined) delete process.env.HIVE_MIND_STATE_DIR;
+    else process.env.HIVE_MIND_STATE_DIR = old;
+    await rm(homeDir, { recursive: true, force: true });
+  });
+  const { sqlite } = codexStatePaths(homeDir);
+  await mkdir(sqlite, { recursive: true });
+  return { homeDir, sqlite, sessionId: 'test', interval: 300000, measure: async () => ({ bavail: 24 * 2 ** 18, frsize: 4096 }) };
+}
+
+test('one of six consumers, 300s from confirmation, uncertain restart and physical reserve', { timeout: 15000 }, async t => {
+  const options = await fixture(t);
+  const start = async () => {
+    await confirmDispatch();
+    return { success: true };
+  };
+  const results = await Promise.allSettled(Array.from({ length: 6 }, () => withDispatch(options, start)));
+  assert.equal(results.filter(r => r.status === 'fulfilled').length, 1, results[0].reason?.message);
+  const { at } = await readState('dispatch');
+  assert.match(await dispatchHold({ ...options, now: at + 299999 }), /minimum/);
+  assert.equal(await dispatchHold({ ...options, now: at + 300000 }), undefined);
+  await assert.rejects(withDispatch({ ...options, interval: 0, measure: async () => ({ bavail: 19 * 2 ** 18, frsize: 4096, bsize: 1048576 }) }, start), /19.00/);
+  await saveState('dispatch', { at, sessionId: 'test', pending: true });
+  const id = 'f'.repeat(64),
+    info = { executionUuid: 'x', observedContainerId: id };
+  await reconcileDispatch('other', info, id);
+  await reconcileDispatch('test', info, '0'.repeat(64));
+  assert.match(await dispatchHold({ ...options, now: at + 999999 }), /ownership/);
+  await reconcileDispatch('test', info, id);
+  assert.match(await dispatchHold(options), /minimum/);
+});
+
+test('original exit card and durable barrier through retained merge and removal, idempotent operator retry', { timeout: 20000 }, async t => {
+  const options = await fixture(t);
+  const { homeDir, sessionId, sqlite } = options;
+  await prepareTaskDatabases({ sessionId, sqlite, env: {} });
+  const action = { applies: true, containerName: sessionId, shouldRemove: true };
+  const sessionInfo = { tool: 'codex', messageId: 42, terminalObservation: { exitCode: 0 } };
+  let state = 'exited';
+  const edits = [];
+  const ready = await prepareCodexForkCompletionCleanup({
+    sessionInfo,
+    homeDir,
+    action,
+    runner: { inspectDockerContainerState: async () => state, listRunningDockerNames: async () => [] },
+    onFinalizing: async text => {
+      edits.push(text);
+      assert.match(await dispatchHold(options), /settlement/);
+    },
+  });
+  assert.equal(ready, true);
+  assert.match(edits[0], /code 0\nMerging codex data\.\.\. 0 bytes .*lock wait/);
+  assert.equal(sessionInfo.terminalObservation.database, 'settled');
+  await assert.rejects(
+    withDispatch(options, () => assert.fail()),
+    /settlement/
+  );
+  state = 'removed';
+  await action.removeCodexFork();
+  assert.equal(await dispatchHold(options), undefined);
+  assert.equal(await mergeTaskDatabases({ sessionId, sqlite }), false);
+  assert.deepEqual((await reconcile(['--apply', sessionId], { homeDir })).verified, [sessionId]);
+  await writeFile(join(sqlite, '.maintenance', 'settled', sessionId + '.json'), '{}\n');
+  assert.deepEqual((await reconcile([sessionId], { homeDir })).missing, [sessionId]);
+  assert.equal(await mergeTaskDatabases({ sessionId, sqlite }), false);
+});
+
+test('eight paused attempts and two previously notified cards survive restart without inflating working totals', () => {
+  const sessions = Array.from({ length: 10 }, (_, i) => ({ sessionName: 'task' + i, sessionInfo: { sessionId: 'task' + i, chatId: 100, messageId: i + 1, messageThreadId: 2, executionUuid: 'attempt' + i, isolationBackend: 'docker', ...(i < 8 ? { paused: true } : { completionNotifiedAt: new Date().toISOString(), completionExitCode: 0 }) } }));
+  const status = () => describeInstanceState({ tasks: JSON.parse(JSON.stringify(snapshotTasks({ sessions }))) });
+  assert.equal(status().counts.running, 0);
+  assert.equal(status().counts.paused, 8);
+  sessions[0].sessionInfo.paused = false;
+  assert.equal(status().counts.running, 1);
+  assert.equal(status().counts.paused, 7);
+  assert.equal(status().tasks[0].messageId, 1);
+  sessions[1].sessionInfo.terminalObservation = { database: 'waiting' };
+  sessions[2].sessionInfo.terminalObservation = { database: 'finalizing' };
+  assert.equal(status().counts.waitingForMerge, 1);
+  assert.equal(status().counts.merging, 1);
+});
+
+test('unchanged HTTP 400 and eleven repeated getUpdates snapshots yield only one incident', () => {
+  const events = [],
+    logger = { event: (...event) => events.push(event) };
+  observeRootOutput(logger, '[VERBOSE] Telegram Bot API editMessageText unchanged (HTTP 400) (message is not modified)\n' + 'getUpdates HTTP 429 observedAt=1234567890123\n'.repeat(11));
+  assert.deepEqual(events, [['transport_warning', { operation: 'getUpdates', reason: '429' }]]);
+});

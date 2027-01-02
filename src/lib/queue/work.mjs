@@ -210,8 +210,8 @@ export function mergeToolWork({ jobs = [], sessionItems = [], processingItems = 
     if (!matched) items.push(job);
     else Object.assign(matched, { pid: job.pid, ppid: job.ppid, state: job.state, startTicks: job.startTicks });
   }
-  const paused = items.filter(item => item.status === 'paused');
-  const running = items.filter(item => item.status !== 'paused');
+  const paused = items.filter(item => item.paused || item.status === 'paused');
+  const running = items.filter(item => !item.paused && item.status !== 'paused');
   const byTool = Object.fromEntries(tools.map(tool => [tool, running.filter(item => item.tool === tool).length]));
   return { items: running, ...(paused.length ? { paused } : {}), byTool, total: Object.values(byTool).reduce((sum, count) => sum + count, 0) };
 }
@@ -238,7 +238,7 @@ export async function getQueueWorkSnapshot(queue, tools) {
   for (const session of sessionItems) {
     if (seen.some(item => sameExecution(item, session))) continue;
     seen.push(session);
-    if (session.isolationBackend && session.status !== 'paused') isolatedByTool[session.tool || 'claude'] = (isolatedByTool[session.tool || 'claude'] || 0) + 1;
+    if (session.isolationBackend && !session.paused && session.status !== 'paused') isolatedByTool[session.tool || 'claude'] = (isolatedByTool[session.tool || 'claude'] || 0) + 1;
   }
   // These maps bridge dispatch only. Long-running work lives in the registry or process snapshot.
   const processingItems = [];

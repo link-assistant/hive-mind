@@ -8,7 +8,7 @@ import { codexTaskStorage, DOCKER_ISOLATION_TOOL_MOUNTS, toolMountSource } from 
 
 function projection({ sessionName, sessionInfo: i }, homeDir, env) {
   const sessionId = (i.dockerContainerName || i.containerName || sessionName).replace(/(?:-resume-\d+)+$/, '');
-  return codexTaskStorage({ sessionId, homeDir, env });
+  return codexTaskStorage({ sessionId, homeDir, env: i.privateCodex ? { ...env, HIVE_MIND_CODEX_SQLITE_MODE: 'changes' } : env });
 }
 
 // Inspect bot-visible paths only. Group identical paths before statfs and
@@ -31,7 +31,7 @@ export async function localFilesystems(sessions, paths, env = process.env, inspe
     try {
       if (typeof i.logPath === 'string' && isAbsolute(i.logPath)) add('logs', dirname(i.logPath), i.executionUuid);
       for (const entry of DOCKER_ISOLATION_TOOL_MOUNTS[tool] || []) {
-        if (entry.role === 'sessions') add('history', toolMountSource(entry, tool, env, paths.home), i.executionUuid);
+        if (entry.role === 'sessions' && !i.privateCodex) add('history', toolMountSource(entry, tool, env, paths.home), i.executionUuid);
       }
       if (tool === 'codex') {
         const { sqlite, audit } = projection(session, paths.home, env);

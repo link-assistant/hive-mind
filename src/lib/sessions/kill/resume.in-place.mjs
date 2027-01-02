@@ -243,7 +243,14 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
       // operator resume intentionally re-enters a stopped retained container.
       if (cancelled()) return { success: false, cancelled: true };
       let dispatched = false;
-      const dispatch = () => {
+      const dispatch = async () => {
+        if (sessionInfo.privateCodex) {
+          const { privateAttempt } = await import('../../../codex-state/private.mjs');
+          const { codexStatePaths } = await import('../../../codex-state/shared.mjs');
+          const { homedir } = await import('node:os');
+          if (!sessionInfo.requesterUserId || !(await privateAttempt(codexStatePaths(homedir()).sqlite, decision.containerName.replace(/(?:-resume-\d+)+$/u, ''), sessionInfo.requesterUserId))) return { success: false, withheld: true, uncertain: true };
+        }
+        await (await import('../../queue/dispatch.mjs')).checkDispatch();
         if (cancelled()) return { success: false, cancelled: true };
         dispatched = true;
         return runner.resumeIsolatedSession(decision.identifier, { command, verbose, executionUuid: sessionInfo.executionUuid, containerName: decision.containerName, ...(requireRetained || preserve || retainedWrapper || (runner.resumeGeneration && !sessionInfo.observedContainerId) ? { requireRetained: true } : {}) });

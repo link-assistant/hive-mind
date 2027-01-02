@@ -510,7 +510,7 @@ function ensureQueueExecuteCallback(queue) {
   queue.executeCallback = createIsolationAwareQueueCallback(ISOLATION_BACKEND, isolationRunner, _t, createQueueExecuteCallback(executeStartScreen, _t), VERBOSE, CONTAINER_RESOURCE_LIMITS, untrackSession, {
     signal: launchAbortController.signal,
     sessionStore,
-    onLaunching: (item, sessionName, info) => queue.updateItemMessage(item, formatStartingWorkSessionMessage({ sessionName, isolationBackend: info.isolationBackend, infoBlock: item.infoBlock, locale: item.locale })),
+    onLaunching: (item, sessionName, info) => queue.updateItemMessage(item, formatStartingWorkSessionMessage({ sessionName, isolationBackend: info.isolationBackend, infoBlock: item.infoBlock, locale: item.locale }) + (info.tool === 'codex' && info.isolationBackend === 'docker' ? (info.privateCodex ? '\nPreparing private Codex data...' : '\nCopying Codex data...') : '')),
     onLaunched: async (item, sessionId, sessionInfo) => {
       if (AUTO_WATCH_MESSAGE && sessionInfo.command === 'solve' && item.ctx) {
         try {

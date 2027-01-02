@@ -115,7 +115,8 @@ export function createIsolationAwareQueueCallback(botIsolationBackend, botIsolat
         args: item.args?.slice(),
         urlContext: item.urlContext || null,
         ...(item.urlContext?.resolvedIssueUrl && { resolvedIssueUrl: item.urlContext.resolvedIssueUrl }),
-        requesterUserId: item.requesterUserId ?? null,
+        requesterUserId: item.requesterUserId ?? item.ctx?.from?.id ?? null,
+        privateCodex: tool === 'codex' && iso.backend === 'docker',
         locale: item.locale,
         showLimits: item.showLimits,
         limitsAtStart: item.limitsAtStart,
@@ -136,7 +137,7 @@ export function createIsolationAwareQueueCallback(botIsolationBackend, botIsolat
         if (item.shutdownInterrupted) return { cancelled: true };
         // Only the native runner promises the synchronous pre-spawn fence.
         if (!iso.runner.supportsDispatchFence) delete item.beforeLaunch;
-        r = await observeLaunch(() => iso.runner.executeWithIsolation(item.command || 'solve', item.args, { backend: iso.backend, sessionId: sid, tool, verbose, signal, onDispatch, recordGate: gateRecorder(sessionStore, sid, info), stopPending: () => Boolean(info.stopPending || info.stopDeliveredAt), containerResourceLimits: selectContainerResourceLimitsForBackend(iso.backend, containerResourceLimits) }), verbose);
+        r = await observeLaunch(() => iso.runner.executeWithIsolation(item.command || 'solve', item.args, { backend: iso.backend, sessionId: sid, requesterUserId: info.requesterUserId, controllerLaunch: true, privateCodex: info.privateCodex, tool, verbose, signal, onDispatch, recordGate: gateRecorder(sessionStore, sid, info), stopPending: () => Boolean(info.stopPending || info.stopDeliveredAt), containerResourceLimits: selectContainerResourceLimitsForBackend(iso.backend, containerResourceLimits) }), verbose);
       } finally {
         delete item.beforeLaunch;
         delete info.launchOwned;

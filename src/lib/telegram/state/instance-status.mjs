@@ -23,7 +23,7 @@ import { DEFAULT_STATE_HEARTBEAT_MS, DEFAULT_STATE_PUBLISH_INTERVAL_MS } from '.
 import { interruptibleSleep } from '../../runtime/interruptible-sleep.mjs';
 import { currentLockOwner, processIsAlive } from '../../runtime/state-lock.mjs';
 
-const RUNNING_STATUSES = new Set(['running', 'resuming', 'paused', 'started']);
+const RUNNING_STATUSES = new Set(['running', 'resuming', 'started']);
 const STARTING_STATUSES = new Set(['starting']);
 const QUEUED_STATUSES = new Set(['queued', 'waiting']);
 
@@ -49,17 +49,21 @@ export function describeInstanceState(state, { now = Date.now(), self = currentL
   else if (heartbeatAge > heartbeatMs * 3) [alive, reason] = [false, `no heartbeat for ${Math.round(heartbeatAge / 1000)}s`];
   else if (instance.hostname === self.hostname && (instance.pidNamespace ?? '') === (self.pidNamespace ?? '') && instance.pid && !isAlive(Number(instance.pid))) [alive, reason] = [false, `process ${instance.pid} is gone`];
   const tasks = Object.entries(state.tasks || {}).map(([id, task]) => ({ id, ...task }));
-  const counts = { running: 0, starting: 0, queued: 0, other: 0, launching: validCount ? launching : null, isolated: 0 };
+  const counts = { running: 0, paused: 0, waitingForMerge: 0, merging: 0, settled: 0, starting: 0, queued: 0, other: 0, launching: validCount ? launching : null, isolated: 0 };
   for (const task of tasks) {
-    if (RUNNING_STATUSES.has(task.status)) counts.running++;
+    if (task.status === 'paused' || task.paused) counts.paused++;
+    else if (task.status === 'waiting-for-merge') counts.waitingForMerge++;
+    else if (task.status === 'merging') counts.merging++;
+    else if (task.status === 'settled') counts.settled++;
+    else if (RUNNING_STATUSES.has(task.status)) counts.running++;
     else if (STARTING_STATUSES.has(task.status)) counts.starting++;
     else if (QUEUED_STATUSES.has(task.status)) counts.queued++;
     else counts.other++;
-    if (task.isolation && task.isolation !== 'none' && RUNNING_STATUSES.has(task.status)) counts.isolated++;
+    if (task.isolation && task.isolation !== 'none' && !task.paused && RUNNING_STATUSES.has(task.status)) counts.isolated++;
   }
   const intake = state.intake || { state: 'accepting' };
   const drainAcknowledged = intake.state === 'draining' && Boolean(instance.id && intake.acknowledgedAt) && intake.acknowledgedBy === instance.id && new Date(intake.acknowledgedAt) >= new Date(intake.requestedAt || 0);
-  const busy = validCount ? counts.running + counts.starting + launching : null;
+  const busy = validCount ? counts.running + counts.paused + counts.waitingForMerge + counts.merging + counts.starting + launching : null;
   return {
     instance: { ...instance, alive, reason, invalidTiming, heartbeatAgeSeconds: Number.isFinite(heartbeatAge) ? Math.round(heartbeatAge / 1000) : null },
     intake: { ...intake, acknowledged: drainAcknowledged },
@@ -88,7 +92,7 @@ export function formatStatusText(description, { paths } = {}) {
   let intakeLine = `Intake: ${intake.state}`;
   if (intake.state === 'draining') intakeLine += `${intake.reason ? ` (${intake.reason})` : ''}, requested ${intake.requestedAt}${intake.requestedBy ? ` by ${intake.requestedBy}` : ''}, ${intake.acknowledged ? `acknowledged ${intake.acknowledgedAt}` : 'not acknowledged yet'}`;
   lines.push(intakeLine);
-  lines.push(`Tasks: ${counts.running} running (${counts.isolated} isolated), ${counts.starting} starting, ${counts.launching ?? 'unknown'} launching, ${counts.queued} queued or waiting`);
+  lines.push(`Tasks: ${counts.running} running (${counts.isolated} isolated), ${counts.paused} paused, ${counts.waitingForMerge} waiting for merge, ${counts.merging} merging, ${counts.settled} settled, ${counts.starting} starting, ${counts.launching ?? 'unknown'} launching, ${counts.queued} queued or waiting`);
   for (const task of description.tasks) lines.push(taskLine(task));
   lines.push(description.busy === null ? 'Unknown launch count. Cannot confirm idle.' : description.idle ? 'Idle: no running or starting tasks' : `Busy: ${description.busy} task(s) running or starting`);
   if (paths) lines.push(`State: ${paths.lino}`);

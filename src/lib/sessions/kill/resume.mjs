@@ -231,6 +231,7 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
     let freshResume = null;
 
     if (!inPlace.resumed) {
+      if (sessionInfo.privateCodex) return fail('private-resume-unverified');
       if (inPlace.reason === 'capacity') {
         sessionInfo.recoveryWait = { attempt: plan.attempt, notBefore: Date.now() };
         await persistSnapshot?.();
@@ -269,7 +270,7 @@ export async function startKillRecoverySession({ sessionName, sessionInfo, plan,
       newSessionId = runner.generateSessionId();
       const tool = sessionInfo?.tool || 'claude';
       if (await check()) return sessionInfo.stopRequestedByUser ? stopped() : fail('task-active');
-      const result = await runner.executeWithIsolation(launchCommand.binary || sessionInfo?.command || 'solve', launchCommand.args, { backend, sessionId: newSessionId, previousExecutionUuid: sessionInfo.executionUuid, tool, verbose, killRecovery: true, rootSessionName: sessionInfo.rootSessionName || sessionName, containerResourceLimits: sessionInfo?.containerResourceLimits?.requested || null });
+      const result = await runner.executeWithIsolation(launchCommand.binary || sessionInfo?.command || 'solve', launchCommand.args, { backend, sessionId: newSessionId, requesterUserId: sessionInfo.requesterUserId, controllerLaunch: true, privateCodex: sessionInfo.privateCodex, previousExecutionUuid: sessionInfo.executionUuid, tool, verbose, killRecovery: true, rootSessionName: sessionInfo.rootSessionName || sessionName, containerResourceLimits: sessionInfo?.containerResourceLimits?.requested || null });
       if (result?.capacity) {
         sessionInfo.recoveryWait = { attempt: plan.attempt, notBefore: Date.now() };
         await persistSnapshot?.();

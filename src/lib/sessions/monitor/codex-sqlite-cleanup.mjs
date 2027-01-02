@@ -1,8 +1,19 @@
+import { join } from 'node:path';
+import { unlink } from 'node:fs/promises';
+import { databaseBytes } from '../../../codex-state/capacity.mjs';
+import { writeEvidence } from '../../../recovery/evidence-file.mjs';
 /** Codex SQLite fork settlement for retained and launch-unobserved tasks. */
 import { basename } from 'node:path';
 import { readSettlement, settlementDue } from '../../../codex-state/settlement.mjs';
 import { finishCodexTask } from '../../../codex-state/forks.mjs';
 import { awaitForkRemoval, dockerForkRoot, writerMayBeAlive } from '../../docker/isolation/failed-launch-cleanup.mjs';
+
+export async function markFinalizing(sessionInfo, sessionName, homeDir) {
+  if (sessionInfo.isolationBackend !== 'docker' || (sessionInfo.tool && sessionInfo.tool !== 'codex')) return;
+  const sessionId = sessionInfo.dockerContainerName || sessionInfo.containerName || sessionName;
+  const root = await dockerForkRoot({ sessionId, homeDir });
+  if (root) await writeEvidence(root, '.finalizing', { sessionId, execution: sessionInfo.executionUuid });
+}
 
 export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, statusResult, logEvent, onFinalizing, persist, launchUnobserved = false, homeDir, verbose = false, runner = {} }) {
   if (!action?.applies || (sessionInfo?.tool && sessionInfo.tool !== 'codex')) return;
@@ -26,6 +37,7 @@ export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, s
     return finishCodexTask({ ...options, verifyWriter: async () => (await inspect()) === 'removed' && !(await writerMayBeAlive(action.containerName, runner, true)) });
   };
   if (launchUnobserved || !['created', 'exited', 'dead', 'removed'].includes(state)) return false;
+  await writeEvidence(root, '.finalizing', { sessionId: action.containerName, execution: sessionInfo?.executionUuid });
   const owner = state === 'removed' ? undefined : { name: action.containerName, containerId: sessionInfo?.observedContainerId || statusResult?.processIds?.containerId, execution: sessionInfo?.executionUuid, state };
   const blocked = async () => (runner.forkUnused && !(await runner.forkUnused(basename(root), undefined, owner))) || (await writerMayBeAlive(action.containerName, runner));
   if (await blocked()) return false;
@@ -34,14 +46,25 @@ export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, s
   // Only edit the original task card. A monitor restart may repeat the
   // merge, but must never send another message or overwrite a final receipt.
   const observed = sessionInfo?.terminalObservation;
-  if (observed && !observed.finalizationNotice && sessionInfo.messageId && !sessionInfo.completionNotifiedAt && !sessionInfo.completionDelivery && onFinalizing) {
+  const start = Date.now();
+  const bytes = await databaseBytes(join(root, 'work'));
+  const update = async retry => {
+    if (!observed || !sessionInfo.messageId || sessionInfo.completionNotifiedAt || sessionInfo.completionDelivery || !onFinalizing) return;
+    const now = Date.now();
+    const elapsed = now - start;
+    const result = 'Task exited' + (Number.isInteger(observed.exitCode) ? ' with code ' + observed.exitCode : '') + (observed.endedAt ? ' at ' + observed.endedAt : '');
+    const links = [sessionInfo.resolvedIssueUrl, sessionInfo.resolvedPullRequestUrl].filter(Boolean);
+    const progress = 'Merging codex data... ' + bytes + ' bytes · ' + Math.floor(elapsed / 1000) + 's elapsed · lock wait ' + Math.floor((observed.waitMs ?? elapsed) / 1000) + 's · last progress ' + new Date(start + (observed.waitMs ?? 0)).toISOString();
     try {
-      await onFinalizing('Task exited' + (Number.isInteger(observed.exitCode) ? ' with code ' + observed.exitCode : '') + (observed.endedAt ? ' at ' + observed.endedAt : '') + '. Finalizing Codex history.');
+      await onFinalizing([result, progress, ...links, retry].filter(Boolean).join('\n'));
       observed.finalizationNotice = true;
       await persist?.();
     } catch {
       logEvent?.('session_finalization_edit_failed', identity);
     }
+  };
+  if (!observed?.finalizationNotice) {
+    await update();
     if (await blocked()) return false;
   }
   // Merge for a potential recovery. Recheck the delta after removal, since
@@ -49,16 +72,30 @@ export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, s
   if (observed) {
     observed.database = 'waiting';
     observed.waitStartedAt = Date.now();
+    delete observed.waitMs;
     await persist?.();
   }
   const verifyWriter = async () => {
     if (observed && observed.database === 'waiting') {
       observed.database = 'finalizing';
       observed.waitMs = Date.now() - observed.waitStartedAt;
+      await persist?.();
     }
     return (await inspect()) === state && !(await blocked());
   };
-  const merged = await finishCodexTask({ ...options, retain: true, verifyWriter });
+  let pending, merged;
+  const timer = setInterval(() => {
+    pending ??= update().finally(() => {
+      pending = null;
+    });
+  }, 30000);
+  timer.unref();
+  try {
+    merged = await finishCodexTask({ ...options, retain: true, verifyWriter });
+  } finally {
+    clearInterval(timer);
+    await pending;
+  }
   const receipt = await readSettlement(root);
   const ready = merged && receipt?.status === 'retained' && receipt.owner === action.containerName && (await verifyWriter());
   if (observed) {
@@ -67,8 +104,10 @@ export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, s
     await persist?.();
   }
   if (!ready) {
+    await update('Settlement pending. ' + (receipt?.retryAt ? 'Retry after ' + new Date(receipt.retryAt).toISOString() + '. ' : '') + 'Inspect with hive-manager sqlite-reconcile --dry-run ' + action.containerName);
     delete action.removeCodexFork;
     delete action.deferCodexFork;
   }
+  if (ready && !action.shouldRemove && !action.containerRemoved) await unlink(join(root, '.finalizing'));
   return ready;
 }

@@ -521,6 +521,8 @@ export class SolveQueue {
     }
   }
   async readAdmission(options, signal) {
+    const pending = await (await import('../../queue/dispatch.mjs')).dispatchHold().catch(() => 'Waiting for dispatch evidence.');
+    if (pending) return { canStart: false, reason: pending, reasons: [pending] };
     const blocked = await (await import('../../../pressure/state.mjs')).barrier({ recovery: options.recovery, execution: options.execution }).catch(() => 'Waiting for capacity evidence.');
     if (blocked) return { canStart: false, reason: blocked, reasons: [blocked] };
     const tool = options.tool || 'claude';
@@ -1012,6 +1014,7 @@ export class SolveQueue {
           console.error(`[solve_queue] Item ${item.id} was not launched (session ${sessionName}): ${item.error}`);
         } else {
           // Update to Started status (terminal - forgets message tracking)
+          this.recordStart(item.tool);
           item.setStarted(sessionName);
           this.audit?.('queue_started', item, result?.executionUuid);
           try {

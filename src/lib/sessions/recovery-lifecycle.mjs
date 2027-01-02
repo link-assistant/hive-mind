@@ -80,7 +80,7 @@ export async function reportRecoveryLifecycle({ bot, sessionName, sessionInfo, s
       persist();
     }
     const sample = latestWorker(tail, sessionInfo, now);
-    if (sample && sample.at !== sessionInfo.worker?.at) {
+    if (sample && (sample.at !== sessionInfo.worker?.at || sample.activity !== sessionInfo.worker?.activity)) {
       sessionInfo.worker = sample;
       if (sample.ahead > 0) sessionInfo.retainedHead = sample.local;
       else if (sample.local && sample.local === sample.pushed) delete sessionInfo.retainedHead;

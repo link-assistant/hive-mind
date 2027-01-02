@@ -76,9 +76,9 @@
   },
   "QwenLM/qwen-code": {
     "releases": [
-      ["sdk-typescript-v0.1.67", "16d92abbfca95a4d140a"],
-      ["v0.36.0", "c4d9e2853b888c5d5a5e"],
-      ["v0.35.1-nightly.20270101.c0e750e1", "481f22a77645d4eb5504"]
+      ["v0.36.1-preview.0", "be53c364f9435fddb2de"],
+      ["sdk-typescript-v0.1.68", "85f7f9432f9519999ced"],
+      ["v0.36.1", "8dde1bde54a2d4a3bb61"]
     ],
     "issues": [
       [187, "56f224a33e782eec379e"],
@@ -1146,14 +1146,6 @@
       [28, "81f5888bb1d2718ba004"]
     ]
   },
-  "hildjj/source-map-generator": {
-    "releases": [
-      ["v2.0.8", "9e4755e29d0c2667494f"],
-      ["v2.0.7", "4ec2dffbf04f9f5a995b"],
-      ["v2.0.6", "95bfbb99d0a23cfc8e89"]
-    ],
-    "issues": []
-  },
   "holepunchto/b4a": {
     "releases": [
       ["v1.9.1", null],
@@ -1865,9 +1857,9 @@
   },
   "link-foundation/links-notation": {
     "releases": [
-      ["csharp_0.36.0", "9683a69a8a9cdcc17bde"],
-      ["js_0.36.0", "5ea3ba5aa3537184ede0"],
-      ["python_0.36.0", "53a848e9831c432c9d79"]
+      ["kotlin_0.36.0", "49b5fe81a35eea3593a4"],
+      ["java_0.36.0", "0ca472801cf5c47ef6d4"],
+      ["csharp_0.36.0", "9683a69a8a9cdcc17bde"]
     ],
     "issues": []
   },
@@ -1923,9 +1915,9 @@
   },
   "link-foundation/sensitive-data-sanitizer": {
     "releases": [
+      ["v2.4.0", "c9fac95b213d1ebbce70"],
       ["v2.3.3", "7e2d6698b4d44db3edf9"],
-      ["v2.3.2", "b03cd58ed27b00cc0f7a"],
-      ["v2.3.1", "bdc663bf182ac9559ceb"]
+      ["v2.3.2", "b03cd58ed27b00cc0f7a"]
     ],
     "issues": []
   },
@@ -2524,33 +2516,11 @@
       [10549, "3de1e3be333598f6b602"]
     ]
   },
-  "peggyjs/from-mem": {
-    "releases": [
-      ["v4.0.2", "8e3ee3ac3a3b57a35cd2"],
-      ["v4.0.1", "c6cf4c21dd96dbc2dd0d"],
-      ["v4.0.0", "51475ca768f0cb4317dc"]
-    ],
-    "issues": []
-  },
-  "peggyjs/peggy": {
-    "releases": [
-      ["v5.1.1", "e3c961e4daf21ce5c570"],
-      ["v5.1.0", "199161edc4c79c943925"],
-      ["v5.0.6", "dae71c01e800380fede1"]
-    ],
-    "issues": [
-      [193, "23e4bf296fe7a9e6d5d1"],
-      [302, "ea97ed07c809fa376f45"],
-      [584, "5fb9f833ede996c527c9"],
-      [179, "54efa06020cb1bc06185"],
-      [634, "3a36c270228fbc5b3d51"]
-    ]
-  },
   "peter-evans/create-pull-request": {
     "releases": [
+      ["v8.1.7", "7aa5e872816d0b31fee7"],
       ["v8.1.6", "b105379890f362ccaaed"],
-      ["v8.1.5", "fecf32e499b3ee47dc53"],
-      ["v8.1.4", "90c6f2ad13751693cf24"]
+      ["v8.1.5", "fecf32e499b3ee47dc53"]
     ],
     "issues": [
       [4198, "055ed57f8f5a1ec218ea"],
@@ -2798,9 +2768,9 @@
   },
   "secretlint/secretlint": {
     "releases": [
+      ["v15.6.0", "f9ddac8b919ed56d12f6"],
       ["v15.5.0", "341bd67d64af7e39c90f"],
-      ["v15.4.0", "22a0142c515243e9448e"],
-      ["v15.3.0", "276084654807cd03ec88"]
+      ["v15.4.0", "22a0142c515243e9448e"]
     ],
     "issues": [
       [105, "9767ab81ec7428161839"],
@@ -3203,20 +3173,6 @@
       [203, "05323068438467713ce4"]
     ]
   },
-  "tj/commander.js": {
-    "releases": [
-      ["v16.0.0-alpha.0", "184024a60d307c9c6c85"],
-      ["v15.1.0", "a38c30c5c9fbaaede0e5"],
-      ["v15.0.0", "ca93d0fdbb2ad0a075aa"]
-    ],
-    "issues": [
-      [2346, "13cf947d98f7419dbab8"],
-      [2718, "0830815ad468ebc4bf4b"],
-      [2583, "0d39c5fece78b12693b2"],
-      [2549, "cb25e2e1c94df7509d9a"],
-      [2645, "b1d24f39286e4482ba7f"]
-    ]
-  },
   "toyobayashi/emnapi": {
     "releases": [
       ["v2.0.0-rc.2", "cbb6a784b69c34dcb207"],
@@ -3330,9 +3286,9 @@
   },
   "webpack/enhanced-resolve": {
     "releases": [
+      ["v5.29.0", "8b0cd3910c30e830aba5"],
       ["v5.28.0", "8372bc0f6e5eea1400f3"],
-      ["v5.27.3", "c74afd2887293ef755a3"],
-      ["v5.27.2", "8665dca0b988e646c72a"]
+      ["v5.27.3", "c74afd2887293ef755a3"]
     ],
     "issues": [
       [273, "f981c6b2953f87123afc"],

@@ -233,8 +233,14 @@ export async function executeStartScreen(command, args, options = {}) {
       console.log(`[VERBOSE] Found start-screen at: ${whichPath}`);
     }
 
-    return await executeWithCommand(whichPath, command, args, verbose);
+    const { withDispatch } = await import('../../queue/dispatch.mjs');
+    const { randomUUID } = await import('node:crypto');
+    return await withDispatch({ backend: 'screen', sessionId: 'screen-' + randomUUID() }, () => executeWithCommand(whichPath, command, args, verbose));
   } catch (error) {
+    if (error.capacity) {
+      const { preparationFailure } = await import('../../docker/isolation/start-gate.mjs');
+      return { success: false, capacity: true, preparation: preparationFailure('mounts', error, true), error: error.message };
+    }
     console.error('Error executing start-screen:', error);
     return {
       success: false,

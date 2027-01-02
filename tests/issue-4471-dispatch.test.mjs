@@ -199,3 +199,37 @@ test('an unmarked maintenance lock or queued writer blocks even final dispatch, 
   }
   assert.deepEqual((await readdir(directory)).sort(), ['history.lock', ticket]);
 });
+
+test('a verified intentionally kept Docker fork permits dispatch and still settles on later removal', { timeout: 15000 }, async t => {
+  const { applyDockerTaskContainerCompletionAction } = await import('../src/lib/sessions/monitor/docker-completion.mjs');
+  const { settleRemovedForks } = await import('../src/lib/docker/isolation/failed-launch-cleanup.mjs');
+  const options = await fixture(t);
+  const { homeDir, sessionId, sqlite } = options;
+  await prepareTaskDatabases({ sessionId, sqlite, env: {} });
+  const action = { applies: true, containerName: sessionId, shouldRemove: false };
+  const sessionInfo = { tool: 'codex', terminalObservation: { exitCode: 0 } };
+  let state = 'exited';
+  const runner = { inspectDockerContainerState: async () => state, listRunningDockerNames: async () => [] };
+  assert.equal(await prepareCodexForkCompletionCleanup({ sessionInfo, homeDir, action, runner }), true);
+  await applyDockerTaskContainerCompletionAction(action, { sessionInfo });
+  assert.equal(await dispatchHold(options), undefined);
+  state = 'removed';
+  await settleRemovedForks({ homeDir, runnerProvider: async () => runner });
+  assert.deepEqual((await reconcile([sessionId], { homeDir })).alreadySettled, [sessionId]);
+});
+
+test('legacy screen launcher checks pending settlement before starting the worker', { timeout: 15000 }, async t => {
+  const { executeStartScreen } = await import('../src/lib/telegram/messages/telegram-command-execution.mjs');
+  const { homeDir, sqlite } = await fixture(t);
+  const previous = { HOME: process.env.HOME, PATH: process.env.PATH };
+  t.after(() => Object.assign(process.env, previous));
+  process.env.HOME = homeDir;
+  process.env.PATH = homeDir + ':' + previous.PATH;
+  await mkdir(sqlite + '-forks/task', { recursive: true });
+  await writeFile(sqlite + '-forks/task/.finalizing', '{}');
+  await writeFile(join(homeDir, 'start-screen'), '#!/bin/sh\nexit 0\n', { mode: 0o700 });
+  const result = await executeStartScreen('solve', []);
+  assert.equal(result.success, false);
+  assert.equal(result.capacity, true);
+  assert.match(result.error, /settlement/);
+});

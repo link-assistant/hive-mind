@@ -38,7 +38,12 @@ export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, s
   if (sessionInfo?.privateCodex) {
     const { privateAttempt } = await import('../../../codex-state/private.mjs');
     const { dirname } = await import('node:path');
-    if (!sessionInfo.requesterUserId || !(await privateAttempt(dirname(root).slice(0, -'-forks'.length), basename(root), sessionInfo.requesterUserId))) return false;
+    await writeEvidence(root, '.finalizing', { sessionId: action.containerName, execution: sessionInfo.executionUuid });
+    if (!sessionInfo.requesterUserId || !(await privateAttempt(dirname(root).slice(0, -'-forks'.length), basename(root), sessionInfo.requesterUserId).catch(() => null))) {
+      logEvent?.('session_history_blocked', { ...identity, cause: 'UNVERIFIED_PRIVATE_OWNER' });
+      await onFinalizing?.('Merging codex data... Cannot verify private storage ownership. Inspect with hive-manager sqlite-reconcile --dry-run ' + action.containerName);
+      return false;
+    }
   }
   const inspect = async () => runner.inspectDockerContainerState?.(action.containerName, verbose);
   const state = await inspect().catch(() => null);
@@ -52,7 +57,7 @@ export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, s
     return finishCodexTask({ ...options, verifyWriter: async () => (await inspect()) === 'removed' && !(await writerMayBeAlive(action.containerName, runner, true)) });
   };
   if (launchUnobserved || !['created', 'exited', 'dead', 'removed'].includes(state)) return false;
-  await writeEvidence(root, '.finalizing', { sessionId: action.containerName, execution: sessionInfo?.executionUuid });
+  if (!sessionInfo?.privateCodex) await writeEvidence(root, '.finalizing', { sessionId: action.containerName, execution: sessionInfo?.executionUuid });
   const owner = state === 'removed' ? undefined : { name: action.containerName, containerId: sessionInfo?.observedContainerId || statusResult?.processIds?.containerId, execution: sessionInfo?.executionUuid, state };
   const blocked = async () => (runner.forkUnused && !(await runner.forkUnused(basename(root), undefined, owner))) || (await writerMayBeAlive(action.containerName, runner));
   if (await blocked()) return false;
@@ -123,6 +128,15 @@ export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, s
     delete action.removeCodexFork;
     delete action.deferCodexFork;
   }
-  if (ready && !action.shouldRemove && !action.containerRemoved) await unlink(join(root, '.finalizing'));
+  if (ready && !action.shouldRemove && !action.containerRemoved) {
+    // The retained receipt keeps this fork discoverable for a later removal.
+    // Only an outstanding removal should block unrelated launches.
+    delete action.deferCodexFork;
+    delete action.removeCodexFork;
+    await unlink(join(root, '.await-removal')).catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+    await unlink(join(root, '.finalizing'));
+  }
   return ready;
 }

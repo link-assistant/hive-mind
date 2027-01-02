@@ -96,3 +96,35 @@ test('silent Git transfers show only new pack growth and retain the deadline aft
   progress.begin(3);
   assert.equal(events.at(-1).packBytes, undefined);
 });
+
+import { cloneRetryWindow } from '../src/lib/github/repositories/clone-transfer.mjs';
+test('charge active transfer and backoff, exclude a verified long freeze and still respect the task deadline', async t => {
+  const original = process.env.HIVE_MIND_DEADLINE_AT_MS;
+  t.after(() => {
+    if (original === undefined) delete process.env.HIVE_MIND_DEADLINE_AT_MS;
+    else process.env.HIVE_MIND_DEADLINE_AT_MS = original;
+  });
+  for (const mode of ['freeze', 'missing', 'rollback', 'deadline']) {
+    let now = 1000,
+      frozen = 200000;
+    const options = { now: () => now, networkRetryBudgetMs: 15000, readFrozen: async () => 'frozen_usec ' + frozen + '\n' };
+    if (mode === 'deadline') process.env.HIVE_MIND_DEADLINE_AT_MS = '90000';
+    else delete process.env.HIVE_MIND_DEADLINE_AT_MS;
+    const window = await cloneRetryWindow(options);
+    now += 3603000;
+    frozen = mode === 'rollback' ? 100 : mode === 'missing' ? undefined : frozen + 3600000000;
+    await window.sample();
+    if (mode !== 'freeze') {
+      assert.equal(window.next(2), null);
+      continue;
+    }
+    assert.equal(window.remaining(), 12000);
+    assert.equal(window.next(2), 4000);
+    now += 4000;
+    await window.sample();
+    assert.equal(window.remaining(), 8000);
+    now += 8001;
+    await window.sample();
+    assert.equal(window.next(3), null);
+  }
+});

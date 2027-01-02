@@ -1,4 +1,5 @@
 // The task control job has already pulled Alpine. No provider or user data.
+import console from 'node:console';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';

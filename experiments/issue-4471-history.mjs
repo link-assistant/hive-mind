@@ -1,5 +1,8 @@
 // node --max-old-space-size=96 experiments/issue-4471-history.mjs [--large]
 // Only synthetic records in a private, disposable home. Fixed upper bounds.
+import process from 'node:process';
+import console from 'node:console';
+import { setInterval, setTimeout, clearTimeout, clearInterval } from 'node:timers';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdtemp, rm, statfs, stat, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';

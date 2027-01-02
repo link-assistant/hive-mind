@@ -79,3 +79,17 @@ esac
 } finally {
   await rm(fixture, { recursive: true, force: true });
 }
+
+// A successful command is still retained until the controller verifies the
+// archive. Standalone launchers keep their interactive instructions.
+const cleanup = await import(pathToFileURL(join(startCommand, 'lib/docker-cleanup.js')).href);
+const watcher = (options = {}) => cleanup.buildDetachedDockerCompletionScript('probe', 'keep', '/tmp/probe.log', null, options);
+delete process.env.HIVE_MIND_MANAGED_CLEANUP;
+assert.match(watcher(), /Container kept for investigation/);
+assert.match(watcher({ hiveManaged: true }), /Container retained pending Hive Mind/);
+process.env.HIVE_MIND_MANAGED_CLEANUP = '1';
+for (const text of [watcher(), cleanup.getDockerContainerCleanupInstructions('probe')]) {
+  assert.match(text, /Container retained pending Hive Mind/);
+  assert.doesNotMatch(text, /kept for investigation|docker rm -f/);
+}
+assert.match(watcher(), /exitCode=\$__start_command_exit/);

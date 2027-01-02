@@ -54,11 +54,13 @@ export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, s
   const state = await inspect().catch(() => null);
   // A stale footer or an observation timestamp alone cannot prove removal.
   action.containerRemoved = state === 'removed';
+  let removed = action.containerRemoved;
   action.deferCodexFork = () => awaitForkRemoval(options);
   action.removeCodexFork = async () => {
     // The callback can run after a long delivery wait, across a restart
     // or after another container claimed the name.
     if ((await inspect().catch(() => null)) !== 'removed' || (await writerMayBeAlive(action.containerName, runner))) return action.deferCodexFork();
+    removed = true;
     const verifyRemoved = async current => current.dev === dev && current.ino === ino && writer === (await writerGeneration(root)) && (await inspect()) === 'removed' && !(await writerMayBeAlive(action.containerName, runner, true));
     if (observed) {
       observed.database = 'waiting';
@@ -96,7 +98,7 @@ export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, s
     const links = [sessionInfo.resolvedIssueUrl, sessionInfo.resolvedPullRequestUrl].filter(Boolean);
     const progress = 'Merging codex data... ' + bytes + ' bytes · ' + Math.floor(elapsed / 1000) + 's elapsed · lock wait ' + Math.floor((observed.waitMs ?? elapsed) / 1000) + 's · last progress ' + new Date(start + (observed.waitMs ?? 0)).toISOString();
     try {
-      await onFinalizing([result, progress, ...links, retry].filter(Boolean).join('\n'));
+      await onFinalizing([result, progress, !removed && 'Container retained pending history merge and cleanup decision.', ...links, retry].filter(Boolean).join('\n'));
       observed.finalizationNotice = true;
       await persist?.();
     } catch {

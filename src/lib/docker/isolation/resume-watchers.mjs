@@ -67,12 +67,12 @@ export function reconcileWatchers(store, followers, resumeAllExecutions, startWa
       startWatcher(name, policy, logPath, uuid, options) {
         const record = byUuid.get(uuid);
         if (!record || record.options?.sessionName !== name || (record.logPath || null) !== logPath) throw new Error('Inconsistent watcher identity');
-        if (followers === null) return startWatcher(name, policy, logPath, uuid, options);
+        if (followers === null) return startWatcher(name, policy, logPath, uuid, { ...options, hiveManaged: true });
         if (isFollowed(record, followers)) {
           outcomes.set(uuid, { action: 'running', message: 'Existing log follower retained' });
           return true;
         }
-        const started = startWatcher(name, policy, logPath, uuid, options);
+        const started = startWatcher(name, policy, logPath, uuid, { ...options, hiveManaged: true });
         if (started !== true) outcomes.set(uuid, { action: 'unknown', message: 'Completion watcher start unconfirmed' });
         return started;
       },

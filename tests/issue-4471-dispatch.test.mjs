@@ -70,6 +70,7 @@ test('original exit card and durable barrier through retained merge and removal,
   });
   assert.equal(ready, true);
   assert.match(edits[0], /code 0\nMerging codex data\.\.\. 0 bytes .*lock wait/);
+  assert.match(edits[0], /Container retained pending history merge/);
   assert.equal(sessionInfo.terminalObservation.database, 'finalizing');
   await assert.rejects(
     withDispatch(options, () => assert.fail()),

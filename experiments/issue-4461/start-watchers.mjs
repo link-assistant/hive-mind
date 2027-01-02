@@ -13,7 +13,7 @@ import { URL, fileURLToPath, pathToFileURL } from 'node:url';
 import { reconcileInstalled } from '../../src/lib/docker/isolation/resume-watchers.mjs';
 
 const pkg = JSON.parse(await readFile(resolve(process.argv[2], 'package.json'), 'utf8'));
-const native = ['1.2.2', '1.2.3', '1.2.4', '1.2.5'].includes(pkg.version);
+const native = ['1.2.2', '1.2.3', '1.2.4', '1.2.5', '1.3.0'].includes(pkg.version);
 const load = name => import(pathToFileURL(resolve(process.argv[2], 'src/lib', name + '.js')));
 const { resumeAllExecutions } = await load('execution-resume-all');
 const { buildResumePlan } = await load('execution-resume');
@@ -85,7 +85,8 @@ const summary = await reconcileInstalled(
       probe: ({ uuid }) => ({ sessionName: uuid, backend: 'docker', state: ['stopped', 'paused'].includes(uuid) ? uuid : 'running', alive: uuid !== 'stopped' }),
       reconcile: r => ({ ...r, status: 'executed', exitCode: 0 }),
     }),
-  name => {
+  (name, policy, logPath, uuid, options) => {
+    assert.equal(options.hiveManaged, true);
     if (name === 'retained' && native) return 'running';
     spawned.push(name);
     return name === 'new';

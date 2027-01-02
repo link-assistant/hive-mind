@@ -41,6 +41,7 @@ export async function applyTaskRecordRepair(uuids, { expected, hasWatcher } = {}
       if (sameAttempt(saved) && saved.status === 'executing') {
         const attached = start.startDetachedDockerCompletionWatcher(name, start.getDockerContainerCleanupPolicy(updated.options), updated.logPath, uuid, {
           since: attempt.startedAt,
+          hiveManaged: true,
           attemptNumber: attempt.number,
           ownerAttempt: attempt.number,
           containerId: id,

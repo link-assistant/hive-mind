@@ -257,9 +257,11 @@ function matchesResume(parsed, identifier, executionUuid, containerName) {
   return !!attempt && snapshotImage === snapshotImageName(source, attempt);
 }
 
+const managedEnvironment = () => ({ ...process.env, HIVE_MIND_MANAGED_CLEANUP: '1' });
+
 export function retainedEnvironment(containerName, executionUuid) {
   const dockerGuard = fileURLToPath(new URL('../../../docker-retained-resume/', import.meta.url));
-  const env = { ...process.env };
+  const env = managedEnvironment();
   env.HIVE_MIND_RESUME_SOURCE = containerName || '';
   env.HIVE_MIND_RESUME_IMAGE = containerName ? snapshotImageName(containerName, '').slice(0, -1) : '';
   env.HIVE_MIND_RESUME_UUID = executionUuid || '';
@@ -307,7 +309,8 @@ export async function resumeIsolatedSession(identifier, { command = null, verbos
       raw = { code: 0, ...(await execFileAsync(binPath, args, { env, timeout: 120_000, maxBuffer: 1024 * 1024 })) };
     } else {
       const $ = await getCommandStreamDollar();
-      raw = command ? await $({ mirror: false, stdin: 'ignore', interactive: false })`${binPath} --resume ${identifier} --output-format json -- ${command}` : await $({ mirror: false, stdin: 'ignore', interactive: false })`${binPath} --resume ${identifier} --output-format json`;
+      const launch = $({ env: managedEnvironment(), mirror: false, stdin: 'ignore', interactive: false });
+      raw = command ? await launch`${binPath} --resume ${identifier} --output-format json -- ${command}` : await launch`${binPath} --resume ${identifier} --output-format json`;
     }
     const { ok, stdout, message, unsupported } = interpretStartCommandResult(raw);
     if (!ok) {
@@ -363,7 +366,7 @@ export async function resumeAllIsolationSessions({ verbose = false } = {}) {
       raw = { code: 0, stdout };
     } catch (error) {
       if (error.code !== 78) throw error;
-      raw = await probeCommand($, { mirror: false, signal: AbortSignal.timeout(60000) })`${binPath} --resume-all --output-format json`;
+      raw = await probeCommand($, { env: managedEnvironment(), mirror: false, signal: AbortSignal.timeout(60000) })`${binPath} --resume-all --output-format json`;
     }
     const { ok, stdout, message, unsupported } = interpretStartCommandResult(raw);
     if (!ok) {

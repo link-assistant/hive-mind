@@ -1,4 +1,5 @@
 // @hive-mind-test-suite default,pr-essential
+import { observeRootOutput } from '../src/lib/telegram/state/root-events.mjs';
 import { receiptText } from './helpers/telegram-receipt.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -78,6 +79,9 @@ async function fixture(t) {
 }
 test('two aborted membership probes around /queue preserve one authorized command through restart', async t => {
   const state = await fixture(t);
+  const events = [];
+  const logger = { event: (...args) => events.push(args) };
+  t.mock.method(console, 'log', (...args) => observeRootOutput(logger, args.join(' ')));
   await state.poll(update(10));
   await state.drain();
   assert.deepEqual(state.reads, ['getChatAdministrators', 'getChatMemberCount']);
@@ -113,6 +117,13 @@ test('two aborted membership probes around /queue preserve one authorized comman
     ['membership unknown', 'membership unknown', 'claimed']
   );
   assert.ok(task.routing[0].retryAt > 100000);
+  assert.deepEqual(
+    events.filter(([type]) => type === 'transport_reconciled'),
+    [
+      ['transport_reconciled', { operation: 'getChatAdministrators', recoveredAttempts: 2 }],
+      ['transport_reconciled', { operation: 'getChatMemberCount', recoveredAttempts: 2 }],
+    ]
+  );
   assert.equal(task.session, 'worker');
   assert.equal(task.delivery, 'delivered');
   assert.equal(task.state, 'launched');

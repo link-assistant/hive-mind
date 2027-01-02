@@ -86,6 +86,7 @@ function describe(line, task, attempt) {
     if (Number.isSafeInteger(data?.handlers?.background?.running)) observation.background = data.handlers.background.running;
   }
   if (event === 'transport_reconciled' && data?.operation === 'editMessageText' && Number.isSafeInteger(data.delayMs) && data.delayMs >= 0 && data.delayMs <= 3600000) Object.assign(observation, { operation: data.operation, delayMs: data.delayMs });
+  if (event === 'transport_reconciled' && ['getChatAdministrators', 'getChatMemberCount'].includes(data?.operation) && Number.isSafeInteger(data.recoveredAttempts) && data.recoveredAttempts > 0) Object.assign(observation, { operation: data.operation, recoveredAttempts: data.recoveredAttempts });
   if (event === 'transport_warning') Object.assign(observation, transportFields(data));
   for (const key of ['exitCode', 'activeSessions', 'attempt', 'running', 'failed', 'queued', 'processingCount', 'oomKills', 'botStartTime']) {
     if (key === 'attempt' && recovery) continue;

@@ -49,6 +49,10 @@ function deliveryWarning(line, logger) {
   } catch {
     return; // A fragment cannot establish a transport outcome.
   }
+  if (data?.outcome === 'delivered' && ['getChatAdministrators', 'getChatMemberCount'].includes(data.operation) && Number.isSafeInteger(data.attempt) && data.attempt > 1) {
+    logger.event('transport_reconciled', { operation: data.operation, recoveredAttempts: data.attempt - 1 });
+    return;
+  }
   if (!['throttled', 'uneditable', 'refused', 'cancelled', 'unsent', 'uncertain'].includes(data?.outcome)) return;
   const reason = String(data.code);
   const fields = transportFields({ operation: data.operation, reason });

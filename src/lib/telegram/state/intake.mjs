@@ -124,6 +124,8 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
  CREATE TRIGGER IF NOT EXISTS forgotten AFTER DELETE ON receipts BEGIN
  DELETE FROM transitions WHERE receipt=old.rowid;
  END;
+ CREATE TABLE IF NOT EXISTS routing_retries(bot INTEGER,id INTEGER,operation TEXT,failures INTEGER,PRIMARY KEY(bot,id,operation));
+ CREATE TRIGGER IF NOT EXISTS forget_retries AFTER DELETE ON receipts BEGIN DELETE FROM routing_retries WHERE bot=old.bot AND id=old.id; END;
  CREATE TABLE IF NOT EXISTS routing_events(receipt INTEGER,attempt INTEGER,decision TEXT,retryAt INTEGER,at INTEGER);
  CREATE INDEX IF NOT EXISTS routing_receipt ON routing_events(receipt);
  CREATE TRIGGER IF NOT EXISTS record_routing AFTER UPDATE ON receipts WHEN old.state='routing' AND new.state<>'routing' BEGIN
@@ -465,6 +467,22 @@ export async function openIntake(dir, { now = Date.now, startedAt = 0, retention
       queueId: row.queue,
       attempt: row.attempts,
       elect: known => peers.elect(bot, row, message.business_connection_id, known),
+      // Count only the probes that actually failed on this update. A
+      // deferred command may also be waiting for peer election or policy.
+      routingProbes: results =>
+        transaction(() => {
+          const lease = get();
+          const recovered = {};
+          if (lease?.state !== 'routing' || lease.attempts !== row.attempts + 1) return recovered;
+          for (const operation of ['getChatAdministrators', 'getChatMemberCount']) {
+            if (results[operation] === false) run('INSERT INTO routing_retries VALUES(?,?,?,1) ON CONFLICT(bot,id,operation) DO UPDATE SET failures=failures+1', ...key, operation);
+            if (results[operation] === true) {
+              const prior = db.prepare('DELETE FROM routing_retries WHERE bot=? AND id=? AND operation=? RETURNING failures').get(...key, operation);
+              if (prior) recovered[operation] = prior.failures;
+            }
+          }
+          return recovered;
+        }),
       membership: () => db.prepare("SELECT count(*) pending,min(next) retry FROM receipts WHERE bot=? AND chat=? AND topic=? AND state IN ('pending','routing') AND reason='membership unknown'").get(bot, row.chat, row.topic),
       resumeLookup: row.reason === 'waiting for connectivity' || row.reason === 'resume lookup',
       createIssue: (input, create) => issues.submit(bot, row.id, row.attempts + 1, input, create),

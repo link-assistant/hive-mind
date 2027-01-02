@@ -250,6 +250,7 @@ export function controller({ sessions, pause, unpause, signal, readDocker, previ
     );
     if (!stable) delete recovery.next;
     if (recovery.next || recovery.waiting) {
+      delete plan.supervised;
       delete plan.resume;
       delete plan.thaw;
     }

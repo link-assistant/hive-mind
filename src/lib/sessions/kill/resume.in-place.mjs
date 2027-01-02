@@ -250,7 +250,8 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
           const { homedir } = await import('node:os');
           if (!sessionInfo.requesterUserId || !(await privateAttempt(codexStatePaths(homedir()).sqlite, decision.containerName.replace(/(?:-resume-\d+)+$/u, ''), sessionInfo.requesterUserId))) return { success: false, withheld: true, uncertain: true };
         }
-        await (await import('../../queue/dispatch.mjs')).checkDispatch();
+        if (cancelled()) return { success: false, cancelled: true };
+        await (await import('../../queue/dispatch.mjs')).checkDispatch(undefined, true);
         if (cancelled()) return { success: false, cancelled: true };
         dispatched = true;
         return runner.resumeIsolatedSession(decision.identifier, { command, verbose, executionUuid: sessionInfo.executionUuid, containerName: decision.containerName, ...(requireRetained || preserve || retainedWrapper || (runner.resumeGeneration && !sessionInfo.observedContainerId) ? { requireRetained: true } : {}) });

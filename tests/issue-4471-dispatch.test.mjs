@@ -106,3 +106,49 @@ test('unchanged HTTP 400 and eleven repeated getUpdates snapshots yield only one
   observeRootOutput(logger, '[VERBOSE] Telegram Bot API editMessageText unchanged (HTTP 400) (message is not modified)\n' + 'getUpdates HTTP 429 observedAt=1234567890123\n'.repeat(11));
   assert.deepEqual(events, [['transport_warning', { operation: 'getUpdates', reason: '429' }]]);
 });
+
+import { barrier, withCapacity } from '../src/pressure/state.mjs';
+import { forecast, GB, policy } from '../src/pressure/policy.mjs';
+
+test('eight frozen attempts keep their storage, only one supervised thaw fits below normal recovery', async t => {
+  await fixture(t);
+  const config = policy();
+  const now = Date.now();
+  const tasks = Array.from({ length: 8 }, (_, i) => ({ id: 'task-' + i, execution: 'attempt-' + i, paused: true, automatic: i !== 0, scopes: ['host', 'ram'], growth: { host: i ? GB : 0.03 * GB, ram: 0 } }));
+  const plan = (free, opts = {}) => ({
+    at: now,
+    config,
+    ...forecast(
+      [
+        { kind: 'disk', id: 'host', at: now, total: 128 * GB, free: Math.floor(free), rate: 0 },
+        { kind: 'memory', id: 'ram', at: now, total: 16 * GB, free: 4 * GB, rate: 0 },
+      ],
+      tasks,
+      { now, config, ...opts }
+    ),
+  });
+  const stuck = plan(4.94 * 2 ** 30);
+  assert.match(stuck.alerts.join(' '), /No paused task fits/);
+  assert.equal(stuck.supervised, undefined);
+  for (const opts of [{ hold: true }, { incomplete: true }]) assert.equal(plan(18.95 * 2 ** 30, opts).supervised, undefined);
+  const relief = plan(18.95 * 2 ** 30);
+  assert.equal(relief.ready, false);
+  assert.equal(relief.resume, undefined);
+  assert.equal(relief.supervised, 'attempt-0');
+  await saveState('current', relief);
+  const request = { recovery: true, execution: 'attempt-0', unpause: 'manual', supervised: true };
+  assert.ok(await barrier());
+  assert.ok(await barrier({ ...request, execution: 'attempt-1' }));
+  assert.ok(await barrier({ ...request, supervised: false }));
+  await withCapacity(request, async () => assert.equal(await barrier(request), null));
+  assert.ok(await barrier(request));
+  tasks[0].paused = false;
+  assert.equal(plan(18.95 * 2 ** 30).supervised, undefined);
+});
+
+test('failed capacity check before recovery dispatch leaves no ambiguous launch behind', async t => {
+  await fixture(t);
+  await saveState('managed', { at: Date.now() });
+  await assert.rejects(withCapacity({ recovery: true, execution: 'never-launched' }, assert.fail), { code: 'EAGAIN' });
+  assert.equal(await readState('dispatch'), null);
+});

@@ -153,6 +153,20 @@ export function forecast(rows, tasks, { now = Date.now(), config = policy(), hol
     const memory = kind === 'memory';
     if (emergency || (predicted && (memory || !selected.length || free - remaining * config.horizon - peak <= threshold))) alerts.push(id + (memory ? ' RAM reserve threatened. Frozen processes retain RAM.' : ' Verify external writes and capacity.'));
   }
+  // A freeze changes the writer set, not the bytes already allocated.
+  // Never resume these attempts automatically below the normal floor.
+  let supervised;
+  if (!ready && !hold && !incomplete && tasks.length && tasks.every(task => task.paused)) {
+    const measured = reports.length && reports.length === rows.length && reports.some(row => row.kind === 'disk') && reports.some(row => row.kind === 'memory') && reports.every(row => !row.predicted && !row.emergency && row.free - Math.max(row.peak, row.rate * config.horizon) > (row.kind === 'memory' ? 2 * config.memory + config.ramStartup : config.warn + config.startup));
+    if (measured) {
+      const eligible = tasks.filter(task => task.execution && !task.held && !task.stopped && !task.cooldown && task.scopes.length && task.scopes.every(id => scopes.has(id)));
+      supervised = eligible
+        .map(task => ({ execution: task.execution, footprint: task.footprint || 0, ...recoveryCost(reports, { ...config, resume: config.warn }, task, now) }))
+        .filter(task => task.ratio < 1)
+        .sort(compareDemand)[0]?.execution;
+    }
+    alerts.push(supervised ? 'Automatic recovery waiting for reserves. Verify the host before hive-manager tasks unpause ' + supervised + ' --supervised' : 'No paused task fits verified reserves. Inspect hive-manager pressure status and restore capacity without deleting work.');
+  }
   const thaw =
     canResume && ready && !pause.length
       ? candidates
@@ -161,5 +175,5 @@ export function forecast(rows, tasks, { now = Date.now(), config = policy(), hol
           .filter(task => task.ratio < 1)
           .sort(compareDemand)[0]
       : undefined;
-  return { ready, staged, hold, reports, alerts, pause, resume: thaw?.id, thaw };
+  return { ready, staged, hold, reports, alerts, pause, supervised, resume: thaw?.id, thaw };
 }

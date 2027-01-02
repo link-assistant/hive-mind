@@ -29,6 +29,11 @@
  * @see https://github.com/link-assistant/hive-mind/issues/3209
  */
 
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { prepareTaskDatabases } from '../src/codex-state/forks.mjs';
+import { codexStatePaths } from '../src/codex-state/shared.mjs';
 import { withEditReceipt } from './helpers/telegram-receipt.mjs';
 import { initI18n } from '../src/lib/i18n/i18n.mjs';
 import { isExecutingSessionStatus, isTerminalSessionStatus } from '../src/lib/sessions/status.mjs';
@@ -54,6 +59,8 @@ function setWorld(next) {
   Object.assign(world, { status: { exists: false, status: null, exitCode: null }, running: false, footer: null }, next);
 }
 __setIsolationRunnerForTests({
+  inspectDockerContainerState: async () => (world.running ? 'running' : world.status.exists ? 'exited' : 'removed'),
+  listRunningDockerNames: async () => (world.running ? [SESSION] : []),
   querySessionStatus: async () => world.status,
   isSessionRunning: async () => world.running,
   checkBackendSessionAlive: async () => world.running,
@@ -108,6 +115,8 @@ const completedEvents = () => events.filter(event => event.type === 'session_com
   resetMonitor();
   edits.length = 0;
   setWorld({});
+  const homeDir = await mkdtemp(join(tmpdir(), 'launch-3209-'));
+  monitorOptions.homeDir = homeDir;
   let resolveLaunch;
   const launch = new Promise(resolve => {
     resolveLaunch = resolve;
@@ -142,6 +151,7 @@ const completedEvents = () => events.filter(event => event.type === 'session_com
 
   // 22:02:12 — the container starts and the launch call returns.
   setWorld({ status: { exists: true, status: 'executing', exitCode: null, isolation: 'docker', logPath: LOG_PATH }, running: true });
+  await prepareTaskDatabases({ sqlite: codexStatePaths(homeDir).sqlite, sessionId: SESSION, env: { HIVE_MIND_CODEX_SQLITE_MODE: 'changes' }, owner: ctx.from.id });
   resolveLaunch({ success: true, sessionId: SESSION, output: 'ok', executionUuid: '4d45ad2c-90e8-45b7-92eb-1c63aa270972' });
   await launched;
   const info = getTrackedSessionInfo(SESSION);
@@ -153,6 +163,12 @@ const completedEvents = () => events.filter(event => event.type === 'session_com
   // 22:18:13 — the run fails with exit 1.
   setWorld({ status: { exists: true, status: 'executed', exitCode: 1, isolation: 'docker', logPath: LOG_PATH, endTime: new Date().toISOString() }, running: false, footer: { finished: true, exitCode: 1 } });
   await tick();
+  assert(
+    edits.some(text => text.includes('Merging codex data...')),
+    'the observed exit settles the private history on the original card'
+  );
+  delete monitorOptions.homeDir;
+  await rm(homeDir, { recursive: true, force: true });
   const reports = completionEdits();
   assert(reports.length === 1, 'the real end of the session is reported exactly once');
   assert(/failed \(exit code: 1\)/.test(reports[0] || ''), 'the report carries the real exit code 1');

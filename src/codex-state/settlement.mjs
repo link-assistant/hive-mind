@@ -108,15 +108,8 @@ export async function settlementHealth(homeDir = os.homedir(), active = new Set(
         identities?.set(entry.name, { dev, ino });
         const record = await readSettlement(root);
         const started = record?.firstSeenAt ?? record?.startedAt ?? (await fs.stat(root)).mtimeMs;
-        let bytes = 0;
-        for (const part of ['base', 'work']) {
-          const folder = path.join(root, part);
-          if (!(await fs.lstat(folder)).isDirectory()) throw new Error('Missing directory');
-          for (const file of await fs.readdir(folder, { withFileTypes: true })) {
-            if (file.isFile()) bytes += (await fs.lstat(path.join(folder, file.name))).size;
-          }
-        }
-        forks.push({ sessionId: entry.name, owner: record?.owner ?? entry.name, ageMs: Math.max(0, Date.now() - started), bytes, status: record?.status ?? (active.has(entry.name) ? 'active' : 'unconfirmed'), attempt: record?.attempt, cause: record?.cause, retryAt: record?.retryAt });
+        const { bytes, storage } = await forkStorage(root);
+        forks.push({ sessionId: entry.name, owner: record?.owner ?? entry.name, ageMs: Math.max(0, Date.now() - started), bytes, storage, status: record?.status ?? (active.has(entry.name) ? 'active' : 'unconfirmed'), attempt: record?.attempt, cause: record?.cause, retryAt: record?.retryAt });
       } catch (error) {
         // An incomplete pair is evidence of unresolved work too. A missing
         // base, work or WAL does not prove the whole fork was retired.
@@ -128,4 +121,36 @@ export async function settlementHealth(homeDir = os.homedir(), active = new Set(
   }
   const backlog = forks.filter(fork => ['failed', 'exhausted', 'quarantined', 'unreadable', 'unconfirmed'].includes(fork.status) || (fork.status === 'pending' && fork.ageMs > 600000));
   return { forks, backlog: backlog.length, oldestMs: backlog.reduce((age, row) => Math.max(age, row.ageMs || 0), 0), degraded: backlog.length > 0 };
+}
+
+// Summarize paths without exposing transcript names or file contents.
+// The component totals partition logical bytes. Sidecars and mappings are
+// subsets, not extra reservations. Never follow a link in a task mount.
+async function forkStorage(root) {
+  const storage = { base: 0, work: 0, private: 0, staging: 0, quarantine: 0, control: 0, wal: 0, shm: 0, journal: 0, mapping: 0, files: 0 };
+  let bytes = 0,
+    entries = 0;
+  const visit = async (directory, part, depth) => {
+    if (depth > 50 || (await fs.realpath(directory)) !== directory) throw new Error('Unsafe inventory directory');
+    const dir = await fs.opendir(directory);
+    for await (const entry of dir) {
+      if (++entries > 100000) throw new Error('Fork inventory too large');
+      const name = entry.name;
+      const file = path.join(directory, name);
+      const category = name.startsWith('.quarantine-') ? 'quarantine' : depth ? part : ['base', 'work', 'private'].includes(name) ? name : name.startsWith('merge-') ? 'staging' : 'control';
+      if (entry.isDirectory()) await visit(file, category, depth + 1);
+      else {
+        const stat = await fs.lstat(file);
+        if (!stat.isFile()) throw new Error('Unknown fork entry');
+        storage.files++;
+        storage[category] += stat.size;
+        bytes += stat.size;
+        for (const suffix of ['wal', 'journal', 'shm']) if (name.endsWith('.sqlite-' + suffix)) storage[suffix] += stat.size;
+        if (name.endsWith('.sqlite.ids')) storage.mapping += stat.size;
+      }
+    }
+  };
+  for (const part of ['base', 'work']) if (!(await fs.lstat(path.join(root, part))).isDirectory()) throw new Error('Missing directory');
+  await visit(root, 'control', 0);
+  return { bytes, storage };
 }

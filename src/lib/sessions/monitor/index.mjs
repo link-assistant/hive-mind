@@ -830,10 +830,10 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose,
       const onFinalizing = text => editTaskStatus(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, text, buildSessionNotificationOptions(sessionInfo, verbose));
       const mergeHold = finalExitCode === 1 && decision?.decision === 'stopped' && prerequisiteStop(decision.reason);
       const fork = dockerTaskContainerAction.applies && (!sessionInfo.tool || sessionInfo.tool === 'codex') && (await dockerForkRoot({ sessionId: dockerTaskContainerAction.containerName, homeDir: options.homeDir }));
-      let afterDelivery = !fork && !launchUnobserved && ((dockerTaskContainerAction.successful && finalExitCode === 0) || mergeHold);
+      let afterDelivery = !fork && !sessionInfo.privateCodex && !launchUnobserved && ((dockerTaskContainerAction.successful && finalExitCode === 0) || mergeHold);
       const settleHistory = async () => !dockerTaskContainerAction.applies || (await (options.prepareHistory || prepareCodexForkCompletionCleanup)({ action: dockerTaskContainerAction, sessionInfo, statusResult, logEvent, onFinalizing: afterDelivery ? undefined : onFinalizing, persist: () => persistSessionSnapshot(sessionName, sessionInfo), launchUnobserved, homeDir: options.homeDir, verbose, runner: options.isolationRunner || (await getIsolationRunner()) }));
       const historyReady = afterDelivery || (await settleHistory());
-      if (fork && historyReady === false) return;
+      if ((fork || sessionInfo.privateCodex) && historyReady === false) return;
       // Issue #1688/#1905: Resolve the created PR from GitHub or, when its
       // linked-issue API lags, from the completed solve log.
       let pullRequestUrl = null;

@@ -28,7 +28,7 @@ export async function settlementHold(homeDir = homedir()) {
     }
     const root = join(directory, entry.name);
     const status = await readSettlement(root);
-    if ((status && status.status !== 'retained') || (await exists(join(root, '.finalizing')))) return 'Waiting for Codex data settlement. Check hive-manager sqlite-reconcile --dry-run.';
+    if ((status && status.status !== 'retained') || (await exists(join(root, '.finalizing'))) || (await exists(join(root, '.await-removal')))) return 'Waiting for Codex data settlement. Check hive-manager sqlite-reconcile --dry-run.';
   }
 }
 

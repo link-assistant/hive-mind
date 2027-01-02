@@ -152,3 +152,27 @@ test('failed capacity check before recovery dispatch leaves no ambiguous launch 
   await assert.rejects(withCapacity({ recovery: true, execution: 'never-launched' }, assert.fail), { code: 'EAGAIN' });
   assert.equal(await readState('dispatch'), null);
 });
+
+test('a missing private archive receipt cannot silently become a successful completion', async t => {
+  const { homeDir, sessionId } = await fixture(t);
+  const events = [];
+  const ready = await prepareCodexForkCompletionCleanup({ action: { applies: true, containerName: sessionId }, sessionInfo: { privateCodex: true, tool: 'codex' }, homeDir, logEvent: (event, details) => events.push(details.cause) });
+  assert.equal(ready, false);
+  assert.deepEqual(events, ['MISSING_PRIVATE_RECEIPT']);
+});
+
+test('dry run inventories pending ownership, copies, mappings, sidecars, quarantine and crash staging', async t => {
+  const options = await fixture(t);
+  const { sqlite, homeDir, sessionId } = options;
+  await prepareTaskDatabases({ sessionId, sqlite, env: {} });
+  const root = join(sqlite + '-forks', sessionId);
+  for (const dir of ['work/.quarantine-x', 'merge-abc123', 'private']) await mkdir(join(root, dir));
+  for (const file of ['work/.quarantine-x/db', 'merge-abc123/copy', 'private/out', 'work/x.sqlite-wal', 'work/x.sqlite-journal', 'work/x.sqlite-shm', 'base/.x.sqlite.ids', '.await-removal']) await writeFile(join(root, file), '1234');
+  const {
+    before: [row],
+  } = await reconcile(['--dry-run', sessionId], { homeDir });
+  assert.equal(row.owner, sessionId);
+  for (const key of ['quarantine', 'staging', 'private', 'wal', 'journal', 'shm', 'mapping']) assert.equal(row.storage[key], 4, key);
+  assert.equal(row.storage.work, 12);
+  assert.match(await dispatchHold(options), /settlement/);
+});

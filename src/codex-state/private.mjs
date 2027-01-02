@@ -115,6 +115,19 @@ export async function preservePrivate(attempt) {
         }
       }
       if ((await inventory(temp)) !== manifest) throw unsafe();
+      // Persist children before the parent directory and the final receipt.
+      const directories = rows
+        .filter(([, size]) => size === null)
+        .map(([name]) => join(temp, name))
+        .reverse();
+      for (const directory of [...directories, temp]) {
+        const handle = await fs.open(directory, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+        try {
+          await handle.sync();
+        } finally {
+          await handle.close();
+        }
+      }
       await fs.rename(temp, dest);
     } finally {
       await fs.rm(temp, { recursive: true, force: true });
@@ -125,5 +138,5 @@ export async function preservePrivate(attempt) {
   const receipt = { ...identity, digest, bytes, databaseDigest };
   await writeEvidence(archive, 'receipt.json', receipt);
   if (JSON.stringify(await readRecord(join(archive, 'receipt.json'))) !== JSON.stringify(receipt)) throw unsafe();
-  return async () => before === (await inventory(data, false)) && databaseDigest === sha(await inventory(store));
+  return async () => before === (await inventory(data, false)) && databaseDigest === sha(await inventory(store)) && (await inventory(dest)) === manifest && JSON.stringify(await readRecord(join(archive, 'receipt.json'))) === JSON.stringify(receipt);
 }

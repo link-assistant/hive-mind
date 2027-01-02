@@ -79,3 +79,19 @@ test('separate owners get empty mounts, private WAL imports and verified replay 
   }
   assert.equal(await readFile(join(sqlite, 'state_5.sqlite'), 'utf8'), 'host sentinel');
 });
+
+import { prepareDockerIsolationHostPaths } from '../src/lib/docker/isolation/mounts.mjs';
+test('real host projection separates native and routed credentials from task history', async t => {
+  const homeDir = await mkdtemp(join(tmpdir(), 'private-projection-'));
+  t.after(() => rm(homeDir, { recursive: true, force: true }));
+  const { sqlite } = codexStatePaths(homeDir);
+  for (const useRouter of [true, false]) {
+    const options = { homeDir, useRouter, owner: 123, sessionId: useRouter ? 'router' : 'native', tool: 'codex', env: { HIVE_MIND_CODEX_SQLITE_MODE: 'changes' }, ghRouted: true, gitConfig: {} };
+    await prepareDockerIsolationHostPaths(options);
+    const mounts = await getDockerIsolationAuthMounts(options);
+    const { root } = await privateAttempt(sqlite, options.sessionId, options.owner);
+    assert.equal(mounts.filter(m => m.source.startsWith(root + '/')).length, 6);
+    assert.ok(!mounts.some(m => m.source === sqlite || m.source === join(homeDir, '.codex', 'sessions')));
+    await assert.rejects(getDockerIsolationAuthMounts({ ...options, owner: 456 }));
+  }
+});

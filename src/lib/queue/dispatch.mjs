@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { withStateLock } from '../runtime/state-lock.mjs';
 import { codexStatePaths } from '../../codex-state/shared.mjs';
+import { historyBusy } from '../../codex-state/maintenance/queue.mjs';
 import { readSettlement } from '../../codex-state/settlement.mjs';
 import { readState, saveState } from '../../pressure/state.mjs';
 import { availableBytes } from '../resources/fragment.mjs';
@@ -18,7 +19,9 @@ const exists = async file =>
     if (error.code !== 'ENOENT') throw error;
   });
 export async function settlementHold(homeDir = homedir()) {
-  const directory = codexStatePaths(homeDir).sqlite + '-forks';
+  const { sqlite } = codexStatePaths(homeDir);
+  if (await historyBusy(join(sqlite, '.maintenance'))) return 'Waiting for Codex data settlement. History maintenance is in progress.';
+  const directory = sqlite + '-forks';
   if (!(await exists(directory))) return;
   if ((await fs.realpath(directory)) !== directory) throw held('Unsafe Codex settlement inventory.');
   for (const entry of await fs.readdir(directory, { withFileTypes: true })) {

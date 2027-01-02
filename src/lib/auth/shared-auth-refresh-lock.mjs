@@ -38,7 +38,7 @@ function safeLockFile(info) {
  * lock after the tiny child exits. Parent death closes it in the kernel. Both
  * GNU and BusyBox flock support this FD form; no PID/mtime stale-lock heuristic.
  */
-export async function lockDescriptor(handle, waitMs, signal) {
+export async function lockDescriptor(handle, waitMs, signal, nonblocking = false) {
   if (signal?.aborted) throw refused();
   // A history wait can last 30 minutes. Dispose its timer as soon as flock
   // finishes, including on cancellation or a synchronous spawn failure.
@@ -46,7 +46,7 @@ export async function lockDescriptor(handle, waitMs, signal) {
   const cancellation = signal && addAbortListener(signal, () => controller.abort());
   const deadline = setTimeout(() => controller.abort(), waitMs).unref();
   try {
-    const child = spawn('flock', ['-x', '3'], { env: { PATH: '/usr/bin:/bin' }, stdio: ['ignore', 'ignore', 'ignore', handle.fd], signal: controller.signal });
+    const child = spawn('flock', nonblocking ? ['-n', '3'] : ['-x', '3'], { env: { PATH: '/usr/bin:/bin' }, stdio: ['ignore', 'ignore', 'ignore', handle.fd], signal: controller.signal });
     let failure;
     child.once('error', error => {
       failure = error;
@@ -54,7 +54,9 @@ export async function lockDescriptor(handle, waitMs, signal) {
     const code = await new Promise(resolve => child.once('close', resolve));
     if (failure?.name === 'AbortError' && controller.signal.aborted && !signal?.aborted) throw Object.assign(refused(), { code: 'ETIMEDOUT' });
     if (failure?.code === 'ENOENT') throw failure;
+    if (nonblocking && !failure && code === 1) return false;
     if (failure || code !== 0) throw refused();
+    return true;
   } finally {
     clearTimeout(deadline);
     cancellation?.[Symbol.dispose]();

@@ -176,3 +176,26 @@ test('dry run inventories pending ownership, copies, mappings, sidecars, quarant
   assert.equal(row.storage.work, 12);
   assert.match(await dispatchHold(options), /settlement/);
 });
+
+import { readdir } from 'node:fs/promises';
+import { withSharedAuthRefreshLock } from '../src/lib/auth/shared-auth-refresh-lock.mjs';
+import { checkDispatch } from '../src/lib/queue/dispatch.mjs';
+test('an unmarked maintenance lock or queued writer blocks even final dispatch, without creating probe files', { timeout: 10000 }, async t => {
+  const options = await fixture(t);
+  const directory = join(options.sqlite, '.maintenance');
+  await mkdir(directory, { mode: 0o700 });
+  assert.equal(await dispatchHold(options), undefined);
+  assert.deepEqual(await readdir(directory), []);
+  const ticket = 'ticket-0000000000000001-' + '0'.repeat(36);
+  for (const lockName of [ticket, 'history.lock']) {
+    await withDispatch({ ...options, backend: 'docker' }, async () => {
+      await withSharedAuthRefreshLock({ directory, lockName }, async () => {
+        assert.match(await dispatchHold(options), /settlement/);
+        await assert.rejects(checkDispatch(options.homeDir, true), { capacity: true });
+      });
+      return { success: false };
+    });
+    assert.equal(await dispatchHold(options), undefined);
+  }
+  assert.deepEqual((await readdir(directory)).sort(), ['history.lock', ticket]);
+});

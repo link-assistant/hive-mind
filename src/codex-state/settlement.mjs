@@ -1,5 +1,5 @@
 import { databaseCapacity } from './capacity.mjs';
-import { withSharedAuthRefreshLock } from '../lib/auth/shared-auth-refresh-lock.mjs';
+import { historyBusy } from './maintenance/queue.mjs';
 import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs/promises';
@@ -45,8 +45,7 @@ export async function settlementDue(root, record, now = Date.now()) {
     }
     if (record.waitFor === 'history.lock') {
       const directory = path.join(sqlite, '.maintenance');
-      if ((await fs.readdir(directory)).some(name => name.startsWith('ticket-'))) return false;
-      return await withSharedAuthRefreshLock({ directory, lockName: 'history.lock', waitMs: 50 }, async () => true);
+      return !(await historyBusy(directory));
     }
   } catch {
     // Missing or inconclusive evidence never shortens the delay.

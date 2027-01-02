@@ -1,0 +1,78 @@
+# Verification for [issue 4471](https://github.com/link-assistant/hive-mind/issues/4471) and [PR 4472](https://github.com/link-assistant/hive-mind/pull/4472)
+
+## Release boundary
+
+The [main release log](https://github.com/link-assistant/hive-mind/actions/runs/53211059107/job/164790702451) declares write access to contents at lines 22–23. The resolver selected the default installation credential at line 4269. A missing release led to the repository guard before a create request. The failed check did not log the response. Neither an absent field nor an actual denial can be established retrospectively. The separate Docker cancellation probes received 401 and started no uploads.
+
+| Scope | Evidence on January 2 UTC | Result and owner |
+| --- | --- | --- |
+| Main | 1ffb1cf025bf1dbdf57f850eaf73937835328795, [pipeline](https://github.com/link-assistant/hive-mind/actions/runs/53211059107) | Failed at release. Maintainer must verify the next main run and its exact SHA independently. |
+| Published | [npm 2.67.0](https://www.npmjs.com/package/@link-assistant/hive-mind/v/2.67.0), gitHead 2d8499940bd2ad0c64cee934f79ffe0fbd0c54c5 | Streamed tarball matched npm SHA-512. Verified name, version and changelog from the version commit. Never republish it. |
+| Missing or unknown | GitHub release and tag and gh-pages package returned 404. Latest GitHub release was v2.66.0. Both Docker Hub version tag lookups returned tag not found. | No proof about untagged uploads or private Sentry bundles. Registry owner must verify push and cancellation for both repositories and reconcile old sessions before recovery. |
+| Candidate | 3363d5899, d1a3bb9ce, ba4f6cdf4 on Linux with Node 26.15.1 | issue-4471-release, issue-4471-recovery, issue-4461-release-evidence, helm-release-2082 and sentry-release-4238 exercise denial, missing permissions, repository identity, wrong tag, missing and existing artifacts and interrupted writes. Read-only Git advertisement succeeded with a user credential. Installation responses and remote faults are fixtures. |
+| Deployment | [Operator observations](https://github.com/link-assistant/hive-mind/pull/4472#issuecomment-8296124329) on 2.63.3, including the local patch | No production changes here. Deployment owner must verify the released binaries, image contents and live chat receipts independently. |
+
+After merge use **Recover 2.67.0** on main with the existing release credentials. The registry input records the owner's verification. Leave it false if unresolved. GitHub and Sentry can reconcile independently of registry permission. Docker remains visibly blocked and Helm waits for both manifests. Never retry npm publication. Compare the Git tag SHA and generated changelog with the pinned commit. Check each Linux amd64 and arm64 config and digest, both version indexes, Helm chart archive, index digest and release asset, Sentry source and test file lists and last commit. Run again and verify the same identities with no new uploads. Do not overwrite conflicting versions or move latest. Only the release owner can supply these live readbacks and the subsequent main result.
+
+## Settlement and admission
+
+The January 1 Box and Local Mind exits and January 2 gh-manager and Sensitive Data Sanitizer delays occurred on the old deployment. In particular, 24m08s from gh-manager exit to notification includes waiting and database maintenance. The private replay reported by the operator improved from 448.223 seconds to 535 milliseconds with the inherited typed mapping table. The 428.68 and 0.728 second live phases involved different tasks. None of these are Telegram transport latencies.
+
+Controlled Linux run with the history code from 79bf2c6b9, one 1,084,731,392 byte history, two simultaneous WAL forks with 105,718 facts each, 10,510,336 metadata bytes each and a late writer. Run on disposable storage with over 24 GiB free.
+
+```sh
+(ulimit -d 524288 && node --max-old-space-size=96 experiments/issue-4471-history.mjs --large)
+```
+
+| Pass | Queue ms | Lock held ms | History ms | Metadata ms | Removal ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| First | 6 | 93306 | 69126 | 556 | retained |
+| Second | 93315 | 99453 | 77183 | 827 | retained |
+| Late metadata writes | 6 each | 35346 and 35245 | unchanged | committed | retained |
+| Last verification | 40 and 6 | 26109 and 20056 | unchanged | unchanged | 17 and 40 |
+
+First history snapshot took 2692 ms, comparison 1750, integrity checks 9086, 8550 and 12012, DELETE 1384, UPDATE 1144, INSERT 1199, quick check 27393, checkpoint 1072 and COMMIT 3. Four plans used indexed baseline lookups. The fixture rejects a correlated baseline scan and checks 211,437 facts including the late write. Peak controller RSS reached 71,164 KiB and worker RSS 97,760 KiB. The longest timer gap was 72 ms. Enable HIVE_MIND_CODEX_SQLITE_DEBUG=1 for bounded phase timings. Unchanged generations skip the worker. A changed shared host generation still incurs verification costs even when no rows change.
+
+| Requirement | Controlled evidence and revision | Remaining evidence and owner |
+| --- | --- | --- |
+| WAL, ID remaps, repeated cleanup, interrupted writes, schema and row identity | a765d6fad and 79bf2c6b9, issue-4471-history, issue-4356-codex-sqlite and issue-4468-settlement. Include retained replay, late writes, orphan and quarantine cases. | Storage owner needs original forks for exact incident comparisons and both deployed backends for long-run disk and descriptor measurements. |
+| Fresh private storage and rollback | 79bf2c6b9 and a47b35109, issue-4471-private. Two owner partitions, WAL inserts, independent artifacts, checksums, changed owner, symlink, retained restart and native and routed mounts. Empty work and baseline save both full copies, over 2.16 GB for the synthetic history alone. | Docker CI runs experiments/issue-4471-docker.mjs. Operator must confirm a fresh stock Codex task and authorized resume against actual bind mounts. Existing containers retain their old mounts. |
+| Pending settlement, fairness, six consumers, original card and status | af101ec16 and a47b35109, issue-4471-dispatch. Recheck ownership, finalizing and removal markers. Missing receipt stays unknown. Original exit edit precedes final success. A 300000 ms test interval starts at confirmation. | Operator must confirm Telegram edits through removal on both image types, including manager cancellation and uncertain launcher receipts. |
+| Physical capacity, eight paused workers and two completed records | 654c661e2 and 2be19e45a, issue-4471-private, issue-4471-dispatch and issue-4468-pressure. The 1 MiB versus 4096-byte case removes the 256-fold overstatement. At 4.94 GiB none qualifies. At 18.95 GiB a supervised candidate can fit while fresh starts stay blocked. | Operator recorded eight original IDs and edits preserved through 09:28 UTC, then 23.76 GiB free. These observations apply to the workaround only. Desktop, Linux daemon, VM, quota, sparse and remote pools need simultaneous readings and measured relief. |
+
+## January audit and inherited scope
+
+The January 2 window covers 20 launches on 2.63.3. Fifteen exited zero, one exited one and four were still running at cutoff. Counts of failed tools, warning lines and embedded fixtures do not alter that denominator. All candidate checks below are Linux fixtures unless stated otherwise.
+
+| Requirement | Reproduction or control | Evidence still needed |
+| --- | --- | --- |
+| gh-manager #104 | 1f7ae1dbb and b04fceb5d, issue-4471-audit. Full body at 7819ff9309a9dfdb9bad05c92a403f160c066620 produces zero blockers. Adding a standalone dependency produces one. Preserve wrapper exit 1, work evidence, verification uncertainty, links and next action. | Image owner to confirm both image builds and GitHub and Telegram rendering. No changes to that PR. |
+| Missing log, startup, genuine disappearance and interrupted clones | Same revisions, issue-4471-audit and issue-4461-checkout. Distinguish missing evidence from an observed running task that disappeared. Verify partial work before reuse. Record attempt, pack growth, transfer time and deadline. | Operator needs original launch and footer receipts, promisor object state and pause intervals for the named clones. A frozen process alone cannot establish how long its network peer waited. |
+| Delivery and discovery | b04fceb5d and af101ec16, issue-4452-events, issue-4471-dispatch and issue-4468-audit. Unchanged 400 is a confirmed edit. Eleven repeated rate-limit samples count once. Exercise retries on one existing message, permission denial plus zero checks, changed PR head and lost sweep cursor. | Chat owner to match getChatMemberCount, two peer sends, command IDs and reply receipts. A discovery failure does not prove a missed reply. Individual Net Probe polls and Universal Translator child checks require revision-specific logs. |
+| Stock tools and configuration | b04fceb5d, issue-4461-preflight and issue-4468-audit. Reject empty, malformed or redirected inputs before handover. MCP exit 124 is inconclusive. Missing hooks, pricing fallback, tool denials, retries and analytics loss do not prove task failure. | Provider owners to verify catalogue availability, pricing, supported flags, worker counts, approvals, transcript continuity and billing independently. Compare original Box and Voice large diffs with authorized fallback artifacts. |
+| Memory | issue-4468-terminal and issue-4468-review on the candidate. Surviving and fatal controls remain separate. Voice #235 had seven OOM events, one kill and a successful task. | Victim unknown without process evidence. Operator to compare configured limits with cgroup records, actual workers and task exit after release. |
+| Upgrade and recovery | e77820aea1fd382d4010a8e39187dda1e7440ffb to ba4f6cdf4 with experiments/issue-4468/upgrade.mjs and a disposable legacy store. Snapshot and events survived isolated rollback. One dispatch despite a lost reply. issue-4468-upgrade, reload, manager and pressure exercise stale identity, retained work, queues and pauses. | No live container or account used. Deployment owner must verify actual upgrade, rollback, dirty worktrees, credentials, original chats and exactly one controller for all states. |
+
+The [112-file comparison](../../../4468/pulls/4469/release-cases.tsv) retains the previous release, overlay and candidate outcome and behavioral disposition for each of its 1,070 cases. The 80 failing overlay cases include renamed synchronous exports, stronger identity and delivery checks and changed diagnostic surfaces. Preserve the current counterparts and the single-card behavior. The [original replay](../../../4468/pulls/4469/verification.md#release-comparison) is historical evidence, not a rerun of every row here.
+
+Carry forward each requirement, test and gap in the [December audits and 190 records](../../../4466/pulls/4467/coverage.md#original-reports-and-follow-ups), [27 linked decisions](../../../4466/pulls/4467/coverage.md#linked-decisions), [ten merges and twenty sources](../../../4461/pulls/4462/carry-forward.md), [31 controls](../../../4461/pulls/4462/task-control.md), [provider operations](../../../4461/pulls/4462/hosting.md) and [January 1 ledger](../../../4468/pulls/4469/verification.md). Only the named observations above amend those rows. Unavailable private evidence remains unknown, including the original 13 forks and 52 MB log. Thirteen disposable histories test batching. They do not identify the original owners.
+
+Failure and network inventories track reviewed code locations and tests. They do not prove exhaustive fault injection. For each unverified operation the integration owner still needs pre-accept and post-accept timeout, reset, throttling, expired credential, denial, truncation and process-restart evidence. Check remote identity and effect before retrying. GitHub, GitLab, Bitbucket, Telegram and agent owners must supply authorized fixtures and provider receipts. Billing, TTY, cancellation, launch identity and protected branch cleanup remain independent owner checks. Do not change protections or publish private records.
+
+## Operator sequence
+
+1. Keep the existing controller, versioned state, task homes and credentials intact. Follow [host configuration and TLS probes](../../../../../../docs/HOST-PRESSURE.md) for the actual daemon and bind devices. Compare available bytes with the host. Set HIVE_MIND_MIN_START_INTERVAL_MS=300000 to reproduce the operator's five-minute policy. Otherwise retain the configured interval.
+2. Run the candidate audit before stopping the old owner. From the candidate root run `node src/lib/agents/config/startup.mjs --preflight src/lib/agents/config/audit.mjs`. Preserve a verified empty optional regular file under a private backup name before retrying. Stop on links, unexpected owners, malformed nonempty files or another audit failure. Do not loop restarts.
+3. Compare original execution IDs, container IDs, working trees, queue entries and chat, topic and message IDs. Fresh Telegram Docker Codex attempts use changes mode. Keep each old mount through settlement. Do not share or replay the private archive into a different task. On rollback drain new work and preserve archive and receipts separately. Restore the previous controller and its matching state copy with only one owner active.
+4. Inspect `hive-manager pressure status` and `hive-manager sqlite-reconcile --dry-run`. Check pending writers, retained ownership, quarantine and retries. Only a revalidated stopped and removed attempt can be retired with `hive-manager sqlite-reconcile --apply SESSION`. Interrupted fork staging remains with its owner until safe settlement. Do not delete unknown copies or vacuum under pressure.
+5. Pausing does not free allocated bytes. Leave automatic recovery on its normal reserve. If all are frozen and a supervised attempt is offered, verify physical headroom independently, then use `hive-manager tasks unpause EXECUTION --supervised` for that one generation. Confirm activity and a new capacity sample before any next action. If no attempt fits, restore physical capacity while preserving every workspace.
+
+After a verified release provides both host metrics and pressure control, the control-center maintainer should change only the existing hive-control-center deployment script to start the supported hive-manager service and probe it from the root container. Keep the implementation here. Deployed checks are independent of source review.
+
+## Candidate replay
+
+On 1e359bcfd111fa31ba479b019e27068599f528ae, Linux Node 26.15.1 passed 211 tests with zero skips in 16.706 seconds. The four focused dependency and photo checks passed after refreshing PNG and sanitizer packages. The bot blocking check covered 594 reachable modules.
+
+```sh
+node --test --test-concurrency=1 tests/issue-{4471-*,4468-*,4356-codex-sqlite,4461-preflight,4461-checkout,4452-events,4452-inventory,4461-inventory}.test.mjs
+```

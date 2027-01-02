@@ -117,8 +117,8 @@
     "test": "tests/upstream-agents.mjs"
   },
   ".github/workflows/recover-release.yml": {
-    "digest": "1f82945ed5b150e6d1ae40d7",
-    "reason": "Only dispatch on main with the published source pinned. Require registry owner verification and read back remote artifacts.",
+    "digest": "030c50864c05f946db9f6337",
+    "reason": "Keep the credential action pinned to the checked-out recovery revision.",
     "test": "tests/issue-4471-recovery.test.mjs"
   },
   ".github/workflows/release-preflight.yml": {
@@ -128,8 +128,9 @@
   },
   ".github/workflows/release.yml": {
     "digest": "2dea5ff7cd92ccfd5aed38de",
-    "reason": "Check resolved push service before committing or publishing. Confirm npm bytes and tag after publication.",
-    "test": "tests/issue-4471-release.test.mjs"
+    "reason": "Compare source and version inventory before the live upstream review. Propagate query and artifact errors, flag missing repositories for review and retain only issue numbers, tags and fingerprints. Run the offline Anygram import, status verification and rollback rehearsal without SDK credentials before the upstream comparison. Installation and assertions are mandatory with fail-fast shell behavior. Source lanes have separate VM budgets. Require a complete artifact set and successful matrix, conditional integration and aggregate exits before either publication path. Fork checks have read access only. Pipeline Status directly observes both new jobs and the source verifier respects cancellation. Only the synthetic gzip fixture joins the exit receipts for retrieval by a separate VM. Enabled integration uploads per-file exit evidence even on failure, separately from the fixture cleanup report. Check host and selected Docker storage before extracting image layers. Report independent transient headroom and refuse unverified capacity. #4468 Require dispatch, matching exit and exclusive polling ownership through activation and rollback. Pin create-pull-request 8.1.6 to the verified release commit and preserve token and branch selection. #4471 Check resolved push service before committing or publishing. Confirm npm bytes and tag after publication.",
+    "test": "tests/issue-4466-stop.test.mjs",
+    "regression": "tests/issue-4471-release.test.mjs"
   },
   ".github/workflows/security.yml": {
     "digest": "085915b75986584c379e6148",
@@ -172,23 +173,26 @@
     "test": "tests/issue-4461-ci-gates.test.mjs"
   },
   "Dockerfile": {
-    "digest": "3bc1cb7a8d66b64458bcf7ac",
-    "reason": "Pin the stock Qwen release alongside the other image agents. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.2 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. Require stock Qwen Code 0.35.1 with the same CLI and supported Node runtime. Track the reviewed opam release across all three images. Keep the Agent CLI at 0.32.0 across all image and runtime checks. #4468 Check compatible packaged versions and leave native watcher handling to the released launcher. Check stock Agent 0.34.1 and Qwen Code 0.36.0 for #4468.",
-    "test": "tests/test-issue-2187-current-dependency-pins.mjs"
+    "digest": "5161f81737869f4c3638af62",
+    "reason": "Pin the stock Qwen release alongside the other image agents. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.2 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. Require stock Qwen Code 0.35.1 with the same CLI and supported Node runtime. Track the reviewed opam release across all three images. Keep the Agent CLI at 0.32.0 across all image and runtime checks. #4468 Check compatible packaged versions and leave native watcher handling to the released launcher. Check stock Agent 0.34.1 and Qwen Code 0.36.0 for #4468. #4471 Update the launcher with Docker init support and align the pinned stream module and lockfile.",
+    "test": "tests/test-issue-2187-current-dependency-pins.mjs",
+    "regression": "tests/test-issue-2187-current-dependency-pins.mjs"
   },
   "Dockerfile.dind": {
-    "digest": "ec05b62a0c826be666e7cd74",
+    "digest": "5388809fdd42a86caf11aec5",
     "upstream": "https://github.com/link-foundation/box/issues/133",
     "affected": "Older box-dind snapshots without PR 134 and standalone containerd PID files",
-    "reason": "Use the reviewed stock Qwen release. Only remove stale daemon PID records before boot, with the separate dind-stale-pid-cleanup-3214 regression. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.2 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release. Delegate the two managed PID files to the installed Box entrypoint when its upstream fix is present. Retain scoped compatibility cleanup for older bases and standalone containerd. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. Require stock Qwen Code 0.35.1 with the same CLI and supported Node runtime. Track the reviewed opam release across all three images. Keep the Agent CLI at 0.32.0 across all image and runtime checks. #4468 Check compatible packaged versions and leave native watcher handling to the released launcher. Check stock Agent 0.34.1 and Qwen Code 0.36.0 for #4468.",
+    "reason": "Use the reviewed stock Qwen release. Only remove stale daemon PID records before boot, with the separate dind-stale-pid-cleanup-3214 regression. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.2 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release. Delegate the two managed PID files to the installed Box entrypoint when its upstream fix is present. Retain scoped compatibility cleanup for older bases and standalone containerd. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. Require stock Qwen Code 0.35.1 with the same CLI and supported Node runtime. Track the reviewed opam release across all three images. Keep the Agent CLI at 0.32.0 across all image and runtime checks. #4468 Check compatible packaged versions and leave native watcher handling to the released launcher. Check stock Agent 0.34.1 and Qwen Code 0.36.0 for #4468. #4471 Update the launcher with Docker init support and align the pinned stream module and lockfile.",
     "test": "tests/test-issue-2187-current-dependency-pins.mjs",
     "removeWhen": "Retire older custom bases and verify both restart and snapshot recovery for standalone as well as managed records without the wrapper.",
-    "fixed": "https://github.com/link-foundation/box/blob/v2.10.7/ubuntu/24.04/dind/dind-entrypoint.sh#L372-L391"
+    "fixed": "https://github.com/link-foundation/box/blob/v2.10.7/ubuntu/24.04/dind/dind-entrypoint.sh#L372-L391",
+    "regression": "tests/test-issue-2187-current-dependency-pins.mjs"
   },
   "Dockerfile.e2e": {
-    "digest": "c6e38d94adeb34afb5c482d9",
-    "reason": "Install stock packages across image variants. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. Keep the Agent CLI at 0.32.0 across all image and runtime checks. #4468 Check compatible packaged versions and leave native watcher handling to the released launcher. Check stock Agent 0.34.1 for #4468.",
-    "test": "tests/test-issue-2187-current-dependency-pins.mjs"
+    "digest": "364f4cea9929320b6b3296fe",
+    "reason": "Install stock packages across image variants. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. Keep the Agent CLI at 0.32.0 across all image and runtime checks. #4468 Check compatible packaged versions and leave native watcher handling to the released launcher. Check stock Agent 0.34.1 for #4468. #4471 Update the launcher with Docker init support and align the pinned stream module and lockfile.",
+    "test": "tests/test-issue-2187-current-dependency-pins.mjs",
+    "regression": "tests/test-issue-2187-current-dependency-pins.mjs"
   },
   "Dockerfile.formal-ai": {
     "digest": "2e73d27db32b61a0ca815432",
@@ -206,9 +210,10 @@
     "test": "tests/issue-4461-repository-operations.test.mjs"
   },
   "coolify/Dockerfile": {
-    "digest": "b68686023f1a883e5bb92278",
-    "reason": "Check the same reviewed Qwen distribution as standard and DinD. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.2 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. Require stock Qwen Code 0.35.1 with the same CLI and supported Node runtime. Track the reviewed opam release across all three images. Keep the Agent CLI at 0.32.0 across all image and runtime checks. #4468 Check compatible packaged versions and leave native watcher handling to the released launcher. Check stock Agent 0.34.1 and Qwen Code 0.36.0 for #4468.",
-    "test": "tests/test-issue-2187-current-dependency-pins.mjs"
+    "digest": "1a2616597f9598c2119a285e",
+    "reason": "Check the same reviewed Qwen distribution as standard and DinD. Missing distribution metadata cannot trigger a source build. Use stock start-command 1.2.2 after the recovered timestamp and watcher controls passed. Pin link-cli 3.8.2 with its published Cargo.lock. The source job installs the same version and requires the real clink codec round trip before release. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. Require stock Qwen Code 0.35.1 with the same CLI and supported Node runtime. Track the reviewed opam release across all three images. Keep the Agent CLI at 0.32.0 across all image and runtime checks. #4468 Check compatible packaged versions and leave native watcher handling to the released launcher. Check stock Agent 0.34.1 and Qwen Code 0.36.0 for #4468. #4471 Update the launcher with Docker init support and align the pinned stream module and lockfile.",
+    "test": "tests/test-issue-2187-current-dependency-pins.mjs",
+    "regression": "tests/test-issue-2187-current-dependency-pins.mjs"
   },
   "coolify/docker-compose.yml": {
     "digest": "8b57ce9358b476316ef81d16",
@@ -668,6 +673,11 @@
     "reason": "Use disposable histories with fixed payloads and bounded cycles. Recover injected orphan failures, verify receipts and durable rows, and fail on residual forks, child processes or growth in file or descriptor counts for repeated IDs. Always remove the temporary tree.",
     "test": "tests/issue-4468-settlement.test.mjs"
   },
+  "experiments/issue-4471-docker.mjs": {
+    "digest": "d1e163fc473eda5d0d1c3169",
+    "reason": "Exercise fresh private bind mounts, isolated artifacts and zombie reaping on the task controls runner.",
+    "test": "experiments/issue-4471-docker.mjs"
+  },
   "gitpod-backup-auth.sh": {
     "digest": "c80d497b066f478779a29eb0",
     "reason": "A failed local GitHub identity check or an unverified private copy stops before the single Claude profile store attempt. A store error propagates and must be reconciled before retrying.",
@@ -719,14 +729,16 @@
     "test": "tests/helm-release-2082.test.mjs"
   },
   "package-lock.json": {
-    "digest": "b5c3af2d8b1004af49c61ca8",
-    "reason": "Reject unreviewed lock version changes and retain source gaps for inspection. Monitor transitive and optional packages too. Reconcile the 8.20.0 loader integrity and registry version against the public release and the pin index. The 0.27.0 Agent Commander registry release removes the conversation tarball. The 0.7.0 codec alias must match the reviewed archive and alias name. Regenerate only the transitive bare-stream lock entry and integrity within the allowed range, checked by dependency freshness. Pin the reviewed Agent Commander 0.28.0 registry archive. Verify distribution integrity and four monitor fixtures on both versions. The 0.29.0 Agent Commander integrity, owner and CLI version match the installed distribution. Commander 0.30.0 separates reasoning events. Verify package integrity and keep process evidence independent of content. #4468 Review the Teleproto upgrade and minimatch 11.0.33 registry archive and source. Verify the tighter nonrecursive-glob-match range against the existing 1.1.15 pin. Check the Sentry glob override and its transitive dependencies against both advisories and the source map filters in tests/sentry-release-4238.test.mjs. Verify enhanced-resolve 5.28.0 for eslint-plugin-n against the published integrity and upstream release. Verify the js-yaml 5.7.0 archive against the registry integrity and test long scalar handling. #4468 Keep the installed and runtime command-stream pins at 4.1.1 for interrupted diagnostics. Verify timeouts with tests/issue-4461-commands.test.mjs.",
-    "test": "tests/issue-4461-dependencies.test.mjs"
+    "digest": "0d29434d80c854ca8eef1e97",
+    "reason": "Reject unreviewed lock version changes and retain source gaps for inspection. Monitor transitive and optional packages too. Reconcile the 8.20.0 loader integrity and registry version against the public release and the pin index. The 0.27.0 Agent Commander registry release removes the conversation tarball. The 0.7.0 codec alias must match the reviewed archive and alias name. Regenerate only the transitive bare-stream lock entry and integrity within the allowed range, checked by dependency freshness. Pin the reviewed Agent Commander 0.28.0 registry archive. Verify distribution integrity and four monitor fixtures on both versions. The 0.29.0 Agent Commander integrity, owner and CLI version match the installed distribution. Commander 0.30.0 separates reasoning events. Verify package integrity and keep process evidence independent of content. #4468 Review the Teleproto upgrade and minimatch 11.0.33 registry archive and source. Verify the tighter nonrecursive-glob-match range against the existing 1.1.15 pin. Check the Sentry glob override and its transitive dependencies against both advisories and the source map filters in tests/sentry-release-4238.test.mjs. Verify enhanced-resolve 5.28.0 for eslint-plugin-n against the published integrity and upstream release. Verify the js-yaml 5.7.0 archive against the registry integrity and test long scalar handling. #4468 Keep the installed and runtime command-stream pins at 4.1.1 for interrupted diagnostics. Verify timeouts with tests/issue-4461-commands.test.mjs. #4471 Update the launcher with Docker init support and align the pinned stream module and lockfile.",
+    "test": "tests/issue-4461-dependencies.test.mjs",
+    "regression": "tests/test-issue-2187-current-dependency-pins.mjs"
   },
   "package.json": {
-    "digest": "73585e101bbad9855d738be8",
-    "reason": "Reject unreviewed lock version changes and retain source gaps for inspection. Monitor transitive and optional packages too. Use the exact 8.20.0 loader with the upstream response deadline fix. Keep both bootstrap URLs and the installed pin synchronized. Use the 0.27.0 Agent Commander release. Retain the supported tools, controller options and host memory instruction tests and reconcile all lock versions against the owner index. Agent Commander 0.28.0 adds CLI engine checks and signal options. Confirm installed CLI version, launcher option handling and process evidence before rollout. 0.29.0 separates session history from activity. Preserve independent checks of live identity before signaling. Commander 0.30.0 separates reasoning events. Verify package integrity and keep process evidence independent of content. #4468 Use the packaged Teleproto client with pinned integrity. Keep client credentials and failed deliveries private. Pin glob 15.0.15 for Sentry only. Later Ignore versions break its in-memory filter as covered by tests/sentry-release-4238.test.mjs. #4468 Keep the installed and runtime command-stream pins at 4.1.1 for interrupted diagnostics. Verify timeouts with tests/issue-4461-commands.test.mjs.",
-    "test": "tests/test-issue-2187-current-dependency-pins.mjs"
+    "digest": "0b22a9e7ad925abf79418589",
+    "reason": "Reject unreviewed lock version changes and retain source gaps for inspection. Monitor transitive and optional packages too. Use the exact 8.20.0 loader with the upstream response deadline fix. Keep both bootstrap URLs and the installed pin synchronized. Use the 0.27.0 Agent Commander release. Retain the supported tools, controller options and host memory instruction tests and reconcile all lock versions against the owner index. Agent Commander 0.28.0 adds CLI engine checks and signal options. Confirm installed CLI version, launcher option handling and process evidence before rollout. 0.29.0 separates session history from activity. Preserve independent checks of live identity before signaling. Commander 0.30.0 separates reasoning events. Verify package integrity and keep process evidence independent of content. #4468 Use the packaged Teleproto client with pinned integrity. Keep client credentials and failed deliveries private. Pin glob 15.0.15 for Sentry only. Later Ignore versions break its in-memory filter as covered by tests/sentry-release-4238.test.mjs. #4468 Keep the installed and runtime command-stream pins at 4.1.1 for interrupted diagnostics. Verify timeouts with tests/issue-4461-commands.test.mjs. #4471 Update the launcher with Docker init support and align the pinned stream module and lockfile.",
+    "test": "tests/test-issue-2187-current-dependency-pins.mjs",
+    "regression": "tests/test-issue-2187-current-dependency-pins.mjs"
   },
   "scripts/build-native-codex.py": {
     "digest": "98ddc7b9a218739b622e9d5f",
@@ -1050,9 +1062,10 @@
     "test": "tests/issue-4461-ci-gates.test.mjs"
   },
   "scripts/lib/ci-probes.mjs": {
-    "digest": "94ef602866c3de230b059636",
-    "reason": "Keep tracked CI executables and their helpers in the review and change detection paths. Reject new workflow and script references absent from the list.",
-    "test": "tests/issue-4461-inventory.test.mjs"
+    "digest": "3ba807af5ecbf3ecfcd84dcb",
+    "reason": "Keep tracked CI executables and their helpers in the review and change detection paths. Reject new workflow and script references absent from the list. #4471 Exercise fresh private bind mounts, isolated artifacts and zombie reaping on the task controls runner.",
+    "test": "tests/issue-4461-inventory.test.mjs",
+    "regression": "experiments/issue-4471-docker.mjs"
   },
   "scripts/lib/create-manifest-list.mjs": {
     "digest": "4551dadf16feb61a1d8bdcb8",
@@ -1066,8 +1079,9 @@
   },
   "scripts/lib/helm-release.mjs": {
     "digest": "2c49af7b3ed333e7a472179a",
-    "reason": "Check existing chart and index before reuse. Refuse drift and orphan entries.",
-    "test": "tests/issue-4471-recovery.test.mjs"
+    "reason": "Helm publication checks chart metadata and archive creation, distinguishes an empty Git lookup with exit 2 from a failed read and validates chart version, URL, digest, Git blob and fetched commit. Only a verified clean staged diff can skip a commit. Retry immutable Git pushes through the shared transport policy. Remove only a successfully created detached worktree, surfacing removal errors. #4471 Check existing chart and index before reuse. Refuse drift and orphan entries.",
+    "test": "tests/helm-release-2082.test.mjs",
+    "regression": "tests/issue-4471-recovery.test.mjs"
   },
   "scripts/lib/model-catalogue-freshness.mjs": {
     "digest": "7305c2ae2c7ccaa23451e578",
@@ -1101,8 +1115,9 @@
   },
   "scripts/lib/registry-probe.mjs": {
     "digest": "d4d80d2efe531a1bdd4456fe",
-    "reason": "Recovery requires MANIFEST_UNKNOWN and a digest of the actual manifest response.",
-    "test": "tests/issue-4471-recovery.test.mjs"
+    "reason": "Release probes preserve denial and throttling separately. Validate nonempty issued credentials and manifest structure on HTTP 200. Only a same-registry upload cancellation receipt can confirm cleanup. Unknown cleanup stays a warning and an ambiguous upload acceptance cannot authorize another POST. After opening a probe report missing or rejected cleanup locations separately from DELETE transport and HTTP failures. Keep the outcome unknown and never log signed addresses. Docker Hub refused cancellation using push authorization. Only after an explicit 401, exchange for a separate delete token on the same repository and verify the original session returns 204. Never replay creation or retry ambiguous cleanup. Preflight reserves Docker Hub cancellation credentials before opening uploads. Missing or narrowed scope is unknown. Retry only a refused DELETE on the original validated session and require HTTP 204. An opaque credential cannot demonstrate deletion scope before an unattended probe. #4471 Recovery requires MANIFEST_UNKNOWN and a digest of the actual manifest response.",
+    "test": "tests/release-preflight-2221.test.mjs",
+    "regression": "tests/issue-4471-recovery.test.mjs"
   },
   "scripts/lib/sales-script-diagram.mjs": {
     "digest": "7fe116ed95d72dfe648b7ed9",
@@ -1242,9 +1257,10 @@
     "test": "tests/issue-4461-ci-gates.test.mjs"
   },
   "scripts/test-docker-task-pause.sh": {
-    "digest": "257d11441c634231878fdbb9",
-    "reason": "Check installed launcher compatibility during the Docker pause exercise and propagate probe failure. Run the published watcher plan and negative receipt controls against the installed pin and each supported backport before Docker scenarios. Render dependency notices with the pinned Bun GFM implementation. Structural assertion failures stop the job. Require real Bun installation with the image pin and fail on missing tooling, shared cache bytes, changed commands or an executed agent fixture in tests/issue-3785-bun-native-install.test.mjs. Exercise the installed Docker formatter against isolated and actual image metadata. Fail on missing or inconsistent stock scheduler evidence using disposable offline model turns. Check host and selected Docker storage before extracting image layers. Report independent transient headroom and refuse unverified capacity.",
-    "test": "tests/issue-4461-merge.test.mjs"
+    "digest": "f100d6b0749f84329c14865a",
+    "reason": "Check installed launcher compatibility during the Docker pause exercise and propagate probe failure. Run the published watcher plan and negative receipt controls against the installed pin and each supported backport before Docker scenarios. Render dependency notices with the pinned Bun GFM implementation. Structural assertion failures stop the job. Require real Bun installation with the image pin and fail on missing tooling, shared cache bytes, changed commands or an executed agent fixture in tests/issue-3785-bun-native-install.test.mjs. Exercise the installed Docker formatter against isolated and actual image metadata. Fail on missing or inconsistent stock scheduler evidence using disposable offline model turns. Check host and selected Docker storage before extracting image layers. Report independent transient headroom and refuse unverified capacity. #4471 Exercise fresh private bind mounts, isolated artifacts and zombie reaping on the task controls runner.",
+    "test": "tests/issue-4461-merge.test.mjs",
+    "regression": "experiments/issue-4471-docker.mjs"
   },
   "scripts/test-global-commands.sh": {
     "digest": "903cbfa518cac717e29c3ee4",
@@ -1276,8 +1292,9 @@
   },
   "scripts/upload-sourcemaps.mjs": {
     "digest": "a79982cb84649f3a03febef7",
-    "reason": "Reject an unrelated checkout before invoking recovery.",
-    "test": "tests/issue-4471-recovery.test.mjs"
+    "reason": "A mismatched checkout or missing CI token stops the Sentry upload. Each strict command must succeed before finalizing or associating commits. Keep partial upload failures visible without retrying release creation blindly. #4471 Reject an unrelated checkout before invoking recovery.",
+    "test": "tests/sentry-release-4238.test.mjs",
+    "regression": "tests/issue-4471-recovery.test.mjs"
   },
   "scripts/validate-changeset.mjs": {
     "digest": "e623dc970b8c001a212adc1c",
@@ -1412,9 +1429,10 @@
     "test": "tests/issue-4461-process-ownership.test.mjs"
   },
   "src/cli/cleanup.mjs": {
-    "digest": "ee434da4281be9065c208f7d",
-    "reason": "Cleanup passes the original checkout classification and user dirty override through confirmation, rechecks publication markers and records failed removals separately. Dry runs and cancelled prompts never authorize deletion. Pass the entire Docker selection to removal. An uncertain removal warns with the task identity and is excluded from the success count. Recheck the project record and snapshot directory after user confirmation. Warn when the list is partial or removal unverified. Cleanup repeats the process inventory after confirmation and supplies the original identity to removal. Incomplete process evidence retains the entries with a warning. Signal failures preserve their reason in the log and set the exit status to unsuccessful. A successful signal acknowledges dispatch only.",
-    "test": "tests/issue-4461-process-ownership.test.mjs"
+    "digest": "faa96acb1a3c1ef7e6c16f62",
+    "reason": "Cleanup passes the original checkout classification and user dirty override through confirmation, rechecks publication markers and records failed removals separately. Dry runs and cancelled prompts never authorize deletion. Pass the entire Docker selection to removal. An uncertain removal warns with the task identity and is excluded from the success count. Recheck the project record and snapshot directory after user confirmation. Warn when the list is partial or removal unverified. Cleanup repeats the process inventory after confirmation and supplies the original identity to removal. Incomplete process evidence retains the entries with a warning. Signal failures preserve their reason in the log and set the exit status to unsuccessful. A successful signal acknowledges dispatch only. #4471 Identify settled forks by durable matching receipts and keep unverified storage for inspection.",
+    "test": "tests/issue-4461-process-ownership.test.mjs",
+    "regression": "tests/issue-4471-dispatch.test.mjs"
   },
   "src/cli/close-linked-issues.mjs": {
     "digest": "da953bf3bb5319ec043da370",
@@ -1472,9 +1490,10 @@
     "test": "tests/issue-4461-split.test.mjs"
   },
   "src/cli/telegram-bot.mjs": {
-    "digest": "9415b9272b74f67d0ea69bc9",
-    "reason": "Acknowledge aliases before slow admission and retain Docker selection. On supervised shutdown report a failed final queue checkpoint to the controller. The checkpoint is exercised by test-issue-4143-state-recovery.test.mjs. Direct hive admission and queue conflicts must update the initial card without a continuation send. The organizer adapter forwards the business connection and topic options selected by progress delivery. The bound helper removes thread IDs only for Telegram edits. Only a current successful intake poll announces readiness. Unresolved launch credentials, discovery failures and Telegram endpoint errors are logged by category. #4468 Require a fresh managed checkpoint before admitting restored work. Scope actions by device and retry ENOSPC or quota failure once after releasing only the anonymous reserve.",
-    "test": "tests/issue-4468-pressure.test.mjs"
+    "digest": "eb0fc0098a279b2581b89f40",
+    "reason": "Acknowledge aliases before slow admission and retain Docker selection. On supervised shutdown report a failed final queue checkpoint to the controller. The checkpoint is exercised by test-issue-4143-state-recovery.test.mjs. Direct hive admission and queue conflicts must update the initial card without a continuation send. The organizer adapter forwards the business connection and topic options selected by progress delivery. The bound helper removes thread IDs only for Telegram edits. Only a current successful intake poll announces readiness. Unresolved launch credentials, discovery failures and Telegram endpoint errors are logged by category. #4468 Require a fresh managed checkpoint before admitting restored work. Scope actions by device and retry ENOSPC or quota failure once after releasing only the anonymous reserve. #4471 Gate launch on confirmed startup pacing, backing storage and settlement. Keep intake and status independent.",
+    "test": "tests/issue-4468-pressure.test.mjs",
+    "regression": "tests/issue-4471-dispatch.test.mjs"
   },
   "src/cli/telegram-intake.mjs": {
     "digest": "e4428015aef22d7f29f5ebf6",
@@ -1492,9 +1511,10 @@
     "test": "tests/issue-4461-entrypoints.test.mjs"
   },
   "src/codex-state/capacity.mjs": {
-    "digest": "2f7067cd2105702b2895eb5c",
-    "reason": "#4468 Gate recovery on a writer-verified settlement. Respect backoff and avoid invalidating fresh samples for an unchanged merge. Shorten backoff only after a known admission barrier clears. Keep full delay on uncertain writes.",
-    "test": "tests/issue-4468-settlement.test.mjs"
+    "digest": "86d4f2e0a009b0d9dac9f3ee",
+    "reason": "#4468 Gate recovery on a writer-verified settlement. Respect backoff and avoid invalidating fresh samples for an unchanged merge. Shorten backoff only after a known admission barrier clears. Keep full delay on uncertain writes. #4471 Validate filesystem allocation units and count the actual accessible bytes on the backing mount.",
+    "test": "tests/issue-4468-settlement.test.mjs",
+    "regression": "tests/issue-4471-private.test.mjs"
   },
   "src/codex-state/checkpoint.mjs": {
     "digest": "21fa30b0e2494bb097f69e02",
@@ -1512,9 +1532,10 @@
     "test": "tests/issue-4356-codex-failure.test.mjs"
   },
   "src/codex-state/forks.mjs": {
-    "digest": "d59948477f76f84e283c00dd",
-    "reason": "Report removal time only after the durable receipt and completed removal.",
-    "test": "tests/issue-4471-history.test.mjs"
+    "digest": "e466786fd0661d8fe3fad161",
+    "reason": "Verify settlement before dropping forks. Preserve incompatible databases, bound transient recovery and avoid replaying already published changes. Revalidate the last writer and directory under the history lock before a legacy merge. Refusal retains work. Check task generation under the lock even for deferred cleanup, accept only a completed worker generation and leave ambiguous changes recoverable. Identify the fork and distinguish reused generations from real merges, absent roots and failures in post-lock observations. #4468 Gate recovery on a writer-verified settlement. Respect backoff and avoid invalidating fresh samples for an unchanged merge. #4471 Require verified task identity and isolated mounts. Preserve private history before deleting any fork.",
+    "test": "tests/issue-4468-settlement.test.mjs",
+    "regression": "tests/issue-4471-private.test.mjs"
   },
   "src/codex-state/limit-recovery.mjs": {
     "digest": "30278bc98460f73dd545b0a9",
@@ -1532,9 +1553,10 @@
     "test": "tests/issue-4468-settlement.test.mjs"
   },
   "src/codex-state/maintenance/integrity.mjs": {
-    "digest": "5b630f07b925beaf7912cfc7",
-    "reason": "Check integrity before publication and block on ambiguous damage. Recheck staged index repair before replacing a damaged store.",
-    "test": "tests/issue-4461-index.test.mjs"
+    "digest": "beacd523c4535cb9a4a25974",
+    "reason": "Check integrity before publication and block on ambiguous damage. Recheck staged index repair before replacing a damaged store. #4471 Validate filesystem allocation units and count the actual accessible bytes on the backing mount.",
+    "test": "tests/issue-4461-index.test.mjs",
+    "regression": "tests/issue-4471-private.test.mjs"
   },
   "src/codex-state/maintenance/queue.mjs": {
     "digest": "1b833e6597c9cbebab69b768",
@@ -1557,9 +1579,10 @@
     "test": "tests/issue-4461-storage.test.mjs"
   },
   "src/codex-state/merge.mjs": {
-    "digest": "15152eca71d3d01726d69487",
-    "reason": "Avoid repeating writes for an equivalent staged WAL snapshot. Keep generation and late-write checks.",
-    "test": "tests/issue-4471-history.test.mjs"
+    "digest": "479228da2310d9b0197c680e",
+    "reason": "Verify inputs before publication and roll back before repair (issue-4461-index). Report statement type and duration without SQL or values in debug mode. Test indexed deletes, resumption at observed scale and host-only metadata retention. Retain the incoming fork and roll back ambiguous same-field conflicts, independently created keys and host deletions instead of breaking ties by arrival order. #4471 Trace the mapped delete query plan and check for a correlated full scan.",
+    "test": "tests/issue-4461-history-queue.test.mjs",
+    "regression": "tests/issue-4471-history.test.mjs"
   },
   "src/codex-state/migrate-rollout-paths.mjs": {
     "digest": "f5c78403cb7e06ce8ae63dac",
@@ -1576,10 +1599,21 @@
     "reason": "Prepare history before task or operator authentication. Rejected storage setup must prevent a ready path from being printed.",
     "test": "tests/issue-4356-codex-sqlite.test.mjs"
   },
+  "src/codex-state/private.mjs": {
+    "digest": "9ed963f10a8885f22f4f7ce3",
+    "reason": "Require verified task identity and isolated mounts. Preserve private history before deleting any fork.",
+    "test": "tests/issue-4471-private.test.mjs"
+  },
+  "src/codex-state/receipt.mjs": {
+    "digest": "f2ee29904fc7b1a05fe2755c",
+    "reason": "Identify settled forks by durable matching receipts and keep unverified storage for inspection.",
+    "test": "tests/issue-4471-dispatch.test.mjs"
+  },
   "src/codex-state/reconcile.mjs": {
-    "digest": "db9042df01312ca623f12e08",
-    "reason": " #4468 Keep incomplete pairs visible. Check the original fork identity and require a fresh generation receipt for each CLI settlement.",
-    "test": "tests/issue-4468-settlement.test.mjs"
+    "digest": "fd4936e13420eeed94c579f8",
+    "reason": " #4468 Keep incomplete pairs visible. Check the original fork identity and require a fresh generation receipt for each CLI settlement. #4471 Identify settled forks by durable matching receipts and keep unverified storage for inspection.",
+    "test": "tests/issue-4468-settlement.test.mjs",
+    "regression": "tests/issue-4471-dispatch.test.mjs"
   },
   "src/codex-state/router-config.mjs": {
     "digest": "af0d6edc7c9880bf3e00a52a",
@@ -1712,9 +1746,10 @@
     "test": "tests/hive-manager-auto-fix-4131.test.mjs"
   },
   "src/hive-manager/auto-fix/lib/resources.mjs": {
-    "digest": "19f917c416ceb8aace955667",
-    "reason": "Read host and ancestor limits, refuse malformed counters or missing cgroup scope evidence, and use the lowest observed headroom. Reject invalid disk statistics or insufficient memory before mutation. Filesystems without inode accounting report unknown inodes.",
-    "test": "tests/hive-manager-auto-fix-4131.test.mjs"
+    "digest": "cf7e2b2e0d129112e8f66f98",
+    "reason": "Read host and ancestor limits, refuse malformed counters or missing cgroup scope evidence, and use the lowest observed headroom. Reject invalid disk statistics or insufficient memory before mutation. Filesystems without inode accounting report unknown inodes. #4471 Validate filesystem allocation units and count the actual accessible bytes on the backing mount.",
+    "test": "tests/hive-manager-auto-fix-4131.test.mjs",
+    "regression": "tests/issue-4471-private.test.mjs"
   },
   "src/hive-manager/auto-fix/main.mjs": {
     "digest": "9d7bbdcd2801834020b52cc6",
@@ -1922,9 +1957,10 @@
     "test": "tests/hive-manager-storage-4109.test.mjs"
   },
   "src/hive-manager/storage/report.mjs": {
-    "digest": "03afbc9a7539de4c151e9e30",
-    "reason": "One monotonic deadline bounds Docker and du reads. Inaccessible stores, stale volume identity, partial inventories and missing logs leave diagnostic gaps. No fallback to another store. Measurements are separate overlapping totals and cannot authorize cleanup.",
-    "test": "tests/hive-manager-storage-4109.test.mjs"
+    "digest": "2bc3158d484eb1f5d1f80d4f",
+    "reason": "One monotonic deadline bounds Docker and du reads. Inaccessible stores, stale volume identity, partial inventories and missing logs leave diagnostic gaps. No fallback to another store. Measurements are separate overlapping totals and cannot authorize cleanup. #4471 Validate filesystem allocation units and count the actual accessible bytes on the backing mount.",
+    "test": "tests/hive-manager-storage-4109.test.mjs",
+    "regression": "tests/issue-4471-private.test.mjs"
   },
   "src/hive-manager/task/apply-start-command-fixes.sh": {
     "digest": "36d6e2c85b2e07a03359ab0a",
@@ -2204,9 +2240,10 @@
     "test": "tests/issue-4468-metrics.test.mjs"
   },
   "src/host-metrics/sample.mjs": {
-    "digest": "5b684913811e10569c2e5f31",
-    "reason": "Retain independent capacity and report missing counters. Reject duplicate or invalid GPU indices and unsafe byte values.",
-    "test": "tests/issue-4468-metrics.test.mjs"
+    "digest": "e37657403bf39cf91ee99223",
+    "reason": "Retain independent capacity and report missing counters. Reject duplicate or invalid GPU indices and unsafe byte values. #4471 Validate filesystem allocation units and count the actual accessible bytes on the backing mount.",
+    "test": "tests/issue-4468-metrics.test.mjs",
+    "regression": "tests/issue-4471-private.test.mjs"
   },
   "src/install-native-codex.mjs": {
     "digest": "a0054996f7592704053e41b2",
@@ -2615,9 +2652,10 @@
     "test": "tests/issue-3785-codex-global-prompts.test.mjs"
   },
   "src/lib/agents/config/audit-inputs.mjs": {
-    "digest": "e41193702f592828326e81d2",
-    "reason": "Report a conventional path or the selector key without its value. Require a selected file, retain optional absence and reject unsafe or malformed input before any mutation.",
-    "test": "tests/issue-4461-preflight.test.mjs"
+    "digest": "e99f74cb28a1f90360243e9b",
+    "reason": "Report a conventional path or the selector key without its value. Require a selected file, retain optional absence and reject unsafe or malformed input before any mutation. #4471 Describe empty JSON without exposing input or relaxing startup checks.",
+    "test": "tests/issue-4461-preflight.test.mjs",
+    "regression": "tests/issue-4461-preflight.test.mjs"
   },
   "src/lib/agents/config/audit-managed.mjs": {
     "digest": "ecccbefb00ff920c7ec957db",
@@ -2923,8 +2961,9 @@
   },
   "src/lib/automation/automation-stop-reporting.mjs": {
     "digest": "61b1f68f6ec3c7d341d23ec3",
-    "reason": "Explain the prerequisite and next action without duplicating the code.",
-    "test": "tests/issue-4471-audit.test.mjs"
+    "reason": "Bound restart attempts after unstarted checks and avoid suggesting a code repair for runner capacity failures. Keep reopening instructions specific to verified closure and separate dependency evidence from labels. After the caller reconciles held notices, verify the new write against the target and text. Return failed delivery separately from the original stop and never retry an ambiguous write blindly. Render bounded, escaped acceptance evidence independently from explicit dependency links and distinguish feedback read failures from incomplete work. The Bun merge-notice probe checks the resulting HTML. #4471 Explain the prerequisite and next action without duplicating the code.",
+    "test": "tests/issue-4461-registry.test.mjs",
+    "regression": "tests/issue-4471-audit.test.mjs"
   },
   "src/lib/automation/billing-limit-stop.mjs": {
     "digest": "ab9a90853c6b71cb037b9930",
@@ -3087,9 +3126,10 @@
     "test": "tests/issue-2838-container-budget.test.mjs"
   },
   "src/lib/cli/solve/checkout-progress.mjs": {
-    "digest": "b5914d59df6fcb4b2cf8a47f",
-    "reason": "Keep structured transfer counters and the remaining retry deadline across failure.",
-    "test": "tests/issue-4471-audit.test.mjs"
+    "digest": "c032969089bcb3be85da2d9e",
+    "reason": "Report cloning while it is in progress. End progress on failure and bound remote output without hiding the final status. #4471 Sample pack growth when Git output is silent. Keep progress and deadline on the same attempt.",
+    "test": "tests/issue-4461-checkout.test.mjs",
+    "regression": "tests/issue-4471-audit.test.mjs"
   },
   "src/lib/cli/solve/cleanup.mjs": {
     "digest": "8c35796d7d810124b015d4d0",
@@ -3207,9 +3247,10 @@
     "test": "tests/test-issue-1999-resource-diagnostics.mjs"
   },
   "src/lib/cli/solve/resource-sampling.mjs": {
-    "digest": "63e240966b1870360e793e20",
-    "reason": "Collect v1 and v2 ancestors in bounded batches for shared pressure. Never count a parent OOM event as a leaf kill when the local counters are absent. Carry incomplete snapshot storage measurements into the resource marker. A failed probe leaves its volume and count unknown without dropping other metrics. The sampler withholds kill warnings for invalid counter values.",
-    "test": "tests/issue-4461-memory-evidence.test.mjs"
+    "digest": "5d701ec2eca3e729f6295091",
+    "reason": "Collect v1 and v2 ancestors in bounded batches for shared pressure. Never count a parent OOM event as a leaf kill when the local counters are absent. Carry incomplete snapshot storage measurements into the resource marker. A failed probe leaves its volume and count unknown without dropping other metrics. The sampler withholds kill warnings for invalid counter values. #4471 Validate filesystem allocation units and count the actual accessible bytes on the backing mount.",
+    "test": "tests/issue-4461-memory-evidence.test.mjs",
+    "regression": "tests/issue-4471-private.test.mjs"
   },
   "src/lib/cli/solve/resume-command.mjs": {
     "digest": "afdc1c57d1fdcb1a602aa9cd",
@@ -3357,9 +3398,10 @@
     "test": "tests/issue-4461-docker.test.mjs"
   },
   "src/lib/docker/container-resource-limits.mjs": {
-    "digest": "b9b14ab50e6c3e8144a6cd19",
-    "reason": "Calculate capacity asynchronously and verify the applied Docker limit. Keep recovery within operator policy on failure.",
-    "test": "tests/task-memory-4446.test.mjs"
+    "digest": "08c6fe7b4b2542707f63f82f",
+    "reason": "Calculate capacity asynchronously and verify the applied Docker limit. Keep recovery within operator policy on failure. #4471 Validate filesystem allocation units and count the actual accessible bytes on the backing mount.",
+    "test": "tests/task-memory-4446.test.mjs",
+    "regression": "tests/issue-4471-private.test.mjs"
   },
   "src/lib/docker/container-resource-monitor.mjs": {
     "digest": "f193be0b3ca3cbdba5b49a88",
@@ -3422,9 +3464,10 @@
     "test": "tests/issue-4461-docker.test.mjs"
   },
   "src/lib/docker/isolation/index.mjs": {
-    "digest": "606b880c24f4efeb79117a32",
-    "reason": "Keep failed resource updates fatal. Older launchers use existing tracking semantics. Shared IDs require collision-safe execution history. Container preparation checks the current grant and usable model token before assembling credentials. Reject stale credentials without falling back to native mounts. Carry cancellation through pre-launch preparation and report validated history contention separately from credential failures. Surface image refresh or inspection warnings even without verbose logging. Local launch stays available after registry failure. If the launcher masks Docker info failure before observing a container, diagnose the current server independently without relaunching or claiming the initial cause. Retire this branch with verified link-foundation/start#318 diagnostics. If hook publication fails, omit the unavailable mount, retain transport settings and emit one actionable warning without exposing host details. Covered by issue-4461-git-guard.test.mjs. Report lost or signalled stop helpers separately from explicit refusals and reject missing exit status. Surface a changed worker image even without verbose launch tracing. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. Verify execution identity and replay the same durable stop intent across Docker controllers. #4468 Claim each verified Docker generation once across manager and monitor. Recheck identity and preserve unknown launch receipts.",
-    "test": "tests/issue-4468-manager.test.mjs"
+    "digest": "a6d9c0bd68febd3013fe06fd",
+    "reason": "Keep failed resource updates fatal. Older launchers use existing tracking semantics. Shared IDs require collision-safe execution history. Container preparation checks the current grant and usable model token before assembling credentials. Reject stale credentials without falling back to native mounts. Carry cancellation through pre-launch preparation and report validated history contention separately from credential failures. Surface image refresh or inspection warnings even without verbose logging. Local launch stays available after registry failure. If the launcher masks Docker info failure before observing a container, diagnose the current server independently without relaunching or claiming the initial cause. Retire this branch with verified link-foundation/start#318 diagnostics. If hook publication fails, omit the unavailable mount, retain transport settings and emit one actionable warning without exposing host details. Covered by issue-4461-git-guard.test.mjs. Report lost or signalled stop helpers separately from explicit refusals and reject missing exit status. Surface a changed worker image even without verbose launch tracing. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. Verify execution identity and replay the same durable stop intent across Docker controllers. #4468 Claim each verified Docker generation once across manager and monitor. Recheck identity and preserve unknown launch receipts. #4471 Gate launch on confirmed startup pacing, backing storage and settlement. Keep intake and status independent.",
+    "test": "tests/issue-4468-manager.test.mjs",
+    "regression": "tests/issue-4471-dispatch.test.mjs"
   },
   "src/lib/docker/isolation/inventory.mjs": {
     "digest": "789a12b4d0cef4e7049e3e39",
@@ -3437,9 +3480,10 @@
     "test": "tests/startup-4446.test.mjs"
   },
   "src/lib/docker/isolation/mounts.mjs": {
-    "digest": "a476888240843c8294c079a8",
-    "reason": "Include setup stage and safe error code while withholding private operands. Confirm cleanup before permitting a launch retry. Mount preparation differentiates absent credentials, broken links and storage errors. Propagate uncertain access and lstat results to staged cleanup before repair, launch or fallback. Abort SQLite preparation when the launch is cancelled without granting retry or launching the task. #4468 Match launch projections without auth reads, deduplicate layer and private file counters, report missing mounts and omit incomplete audit totals. Scope emergency actions by device.",
-    "test": "tests/issue-4468-pressure.test.mjs"
+    "digest": "3c3642a5a0b2d76fb967a699",
+    "reason": "Include setup stage and safe error code while withholding private operands. Confirm cleanup before permitting a launch retry. Mount preparation differentiates absent credentials, broken links and storage errors. Propagate uncertain access and lstat results to staged cleanup before repair, launch or fallback. Abort SQLite preparation when the launch is cancelled without granting retry or launching the task. #4468 Match launch projections without auth reads, deduplicate layer and private file counters, report missing mounts and omit incomplete audit totals. Scope emergency actions by device. #4471 Require verified task identity and isolated mounts. Preserve private history before deleting any fork.",
+    "test": "tests/issue-4468-pressure.test.mjs",
+    "regression": "tests/issue-4471-private.test.mjs"
   },
   "src/lib/docker/isolation/parsers.mjs": {
     "digest": "febf9c76db5cc3749d6aa3fe",
@@ -3502,9 +3546,10 @@
     "test": "tests/issue-4461-docker.test.mjs"
   },
   "src/lib/docker/recovery-volumes.mjs": {
-    "digest": "4dc7a005df3c008ee1842dd5",
-    "reason": "Recovery admission rejects inconsistent block and inode counters. An abort or pending stop wins even while filesystem probes finish, and unknown measurements stay blocked until bounded remeasurement.",
-    "test": "tests/task-memory-4446.test.mjs"
+    "digest": "befbce327da8afe99f0ce1eb",
+    "reason": "Recovery admission rejects inconsistent block and inode counters. An abort or pending stop wins even while filesystem probes finish, and unknown measurements stay blocked until bounded remeasurement. #4471 Validate filesystem allocation units and count the actual accessible bytes on the backing mount.",
+    "test": "tests/task-memory-4446.test.mjs",
+    "regression": "tests/issue-4471-private.test.mjs"
   },
   "src/lib/docker/sidecar-removal.mjs": {
     "digest": "3c573777b9d3dce0c4507342",
@@ -3933,14 +3978,15 @@
     "test": "tests/issue-4461-release-evidence.test.mjs"
   },
   "src/lib/github/automation/release/provenance.mjs": {
-    "digest": "d958ddcea16a8304758bb348",
-    "reason": "Require the npm archive checksum, version, Git ancestry and exact changelog.",
+    "digest": "b87bb14c3937d9321a766e29",
+    "reason": "Encode all package path separators before verifying the published source.",
     "test": "tests/issue-4471-release.test.mjs"
   },
   "src/lib/github/automation/release/upload-assets.mjs": {
     "digest": "4295c4479e4e87805a90477d",
-    "reason": "Recovery rejects an absent release or conflicting chart digest without clobbering.",
-    "test": "tests/issue-4471-recovery.test.mjs"
+    "reason": "Helm hashes each input before remote writes, checks paginated existing assets, skips matches and requires a stable release ID plus uploaded size and SHA-256 after upload. A missing digest, changed release or partial clobber needs inspection. No blind retry. #4471 Recovery rejects an absent release or conflicting chart digest without clobbering.",
+    "test": "tests/issue-4461-release-evidence.test.mjs",
+    "regression": "tests/issue-4471-recovery.test.mjs"
   },
   "src/lib/github/automation/release/upload-assets.sh": {
     "digest": "69d0e76260eccc5571179edd",
@@ -3949,8 +3995,9 @@
   },
   "src/lib/github/automation/release/verification.mjs": {
     "digest": "ce4b0c5546bd3293e6048967",
-    "reason": "A release 404 needs a verified repository and permission before attempting creation.",
-    "test": "tests/issue-4471-release.test.mjs"
+    "reason": "GitHub publication verifies repo, tag, release ID, published state and content. Only a 404 plus verified write access permits creation. Each ambiguous write is reconciled by an independent read, retaining a diagnostic on recovery. No automatic replay on a lost receipt. #4471 A release 404 needs a verified repository and permission before attempting creation.",
+    "test": "tests/issue-4461-release-evidence.test.mjs",
+    "regression": "tests/issue-4471-release.test.mjs"
   },
   "src/lib/github/batch.mjs": {
     "digest": "8991f5846b90448c09da2812",
@@ -4009,8 +4056,9 @@
   },
   "src/lib/github/cli/create-github-release.mjs": {
     "digest": "d888e339c9a750753946cef3",
-    "reason": "Reconcile one creation against the stored tag, exact commit and notes.",
-    "test": "tests/issue-4471-release.test.mjs"
+    "reason": "Create once from sanitized changelog and local commit, then verify the stored notes, name and tag commit. An existing formatted release is checked for equivalent description. Reconcile transport loss and reject noop writes, denials and moved tags. #4471 Reconcile one creation against the stored tag, exact commit and notes.",
+    "test": "tests/issue-4461-release-evidence.test.mjs",
+    "regression": "tests/issue-4471-release.test.mjs"
   },
   "src/lib/github/cli/create-test-repo.mjs": {
     "digest": "f1eea8af3fa3f3465f651dc9",
@@ -4339,8 +4387,9 @@
   },
   "src/lib/github/merge/auto-merge-attempt.mjs": {
     "digest": "7076a8813d51047823e95301",
-    "reason": "Include PR and checked commit with the original blocker in a single notice.",
-    "test": "tests/issue-4471-audit.test.mjs"
+    "reason": "A CI stop or unverified revision blocks the attempt. Restore a rejected draft once only after a definite refusal. Check the same revision again, stop on uncertain results and warn if the merge notice fails. Merge notice verification is shared with the watch loop. Use post-CI issue state and propagate the prerequisite option through draft recovery. Check all pages before attaching a new held notice. A prior matching status is reconciled by ID. On ambiguity log a warning and stop without another write. A one-shot closure may only permit manual merge after checking for simultaneous prerequisites. Respect the explicit opt-out and propagate any unverifiable reads. Separate PR checks and closure from subsequent push and release job observations. Reconcile only the existing author and comment after a fresh read. Keep missing publication receipts unverified. #4471 Include PR and checked commit with the original blocker in a single notice.",
+    "test": "tests/issue-4461-merge-notice.test.mjs",
+    "regression": "tests/issue-4471-audit.test.mjs"
   },
   "src/lib/github/merge/auto-merge-guards.mjs": {
     "digest": "773c0b6419090fc9dd2574f8",
@@ -4379,8 +4428,9 @@
   },
   "src/lib/github/merge/auto-merge.mjs": {
     "digest": "5a36e3e7bbe77ab95eefe59f",
-    "reason": "Keep the checked head on a policy stop without implying that a merge succeeded.",
-    "test": "tests/issue-4471-audit.test.mjs"
+    "reason": "Preserve the feedback cutoff across incomplete polls. Stop with unknown readiness after three attempts. Continue bounding CI waits and surfacing runner errors as covered by issue-4258-merge-blockers. Preserve an unreadable pre-iteration log boundary as unknown so a killed iteration cannot publish earlier work. Carry the checked revision to the write. Unverified merges stop the watch. Unconfirmed status comments warn without retrying a confirmed merge. Use the shared merge notice to distinguish notification failure from merge failure. Separate provider readiness from policy. Use the current issue lookup and propagate the prerequisite option. On a detected merge reconcile stale notices without claiming ownership. Manual mode checks the current head and linked issue again before publishing readiness. Separate PR checks and closure from subsequent push and release job observations. Reconcile only the existing author and comment after a fresh read. Keep missing publication receipts unverified. #4471 Keep the checked head on a policy stop without implying that a merge succeeded.",
+    "test": "tests/issue-4461-merge-notice.test.mjs",
+    "regression": "tests/issue-4471-audit.test.mjs"
   },
   "src/lib/github/merge/ci-signals.mjs": {
     "digest": "afcf4172879c98c3eacc2614",
@@ -4399,8 +4449,9 @@
   },
   "src/lib/github/merge/delivery-status.mjs": {
     "digest": "f6131ae91716320a1aa08e93",
-    "reason": "Keep npm step receipts visible alongside downstream job failures and skips.",
-    "test": "tests/issue-4471-release.test.mjs"
+    "reason": "Separate PR checks and closure from subsequent push and release job observations. Reconcile only the existing author and comment after a fresh read. Keep missing publication receipts unverified. Verify the latest GitHub release and deployments with complete GraphQL pages on the actual commit. Missing scope leaves delivery unverified. Require the configured main release workflow and exactly one successful Pipeline Status for its current attempt. #4471 Keep npm step receipts visible alongside downstream job failures and skips.",
+    "test": "tests/issue-4461-merge-notice.test.mjs",
+    "regression": "tests/issue-4471-release.test.mjs"
   },
   "src/lib/github/merge/merge-error-classification.mjs": {
     "digest": "51413420a06c6682aec8c6bc",
@@ -4593,9 +4644,10 @@
     "test": "tests/issue-4461-branch-proof.test.mjs"
   },
   "src/lib/github/repositories/clone-transfer.mjs": {
-    "digest": "150d6889f5de9c60d3845cc5",
-    "reason": "Keep a bounded tail on truncated capture, publish counters only and preserve interrupted destinations before the next transfer. Propagate cancellation across rate waits. Treat a lost clone response as a remote read with one transfer before checkout verification.",
-    "test": "tests/issue-4461-checkout.test.mjs"
+    "digest": "313406a3e3ecd46c633b1906",
+    "reason": "Keep a bounded tail on truncated capture, publish counters only and preserve interrupted destinations before the next transfer. Propagate cancellation across rate waits. Treat a lost clone response as a remote read with one transfer before checkout verification. #4471 Sample pack growth when Git output is silent. Keep progress and deadline on the same attempt.",
+    "test": "tests/issue-4461-checkout.test.mjs",
+    "regression": "tests/issue-4471-audit.test.mjs"
   },
   "src/lib/github/repositories/contributing-guidelines.mjs": {
     "digest": "bcc738a3b88ac8ee3e53db13",
@@ -4649,9 +4701,10 @@
   },
   "src/lib/github/repositories/repository.mjs": {
     "digest": "fc4a93accc0a3e607f895fc9",
-    "reason": "Use the checkout retry window for progress reporting without extending the retry budget.",
+    "reason": "Keep the existing guidance for a fork of a fork. Validate the checkout root and HEAD after the bounded transfer and preserve partial work on cancellation or interruption. Deny replacement on unknown identity, failed parent lookup, redirect or incomplete read even with a force flag. Verify the login, provider namespace and fork parent before accepting a new fork. A deletion acknowledgement alone is not a replacement receipt. On verified recovery, keep a single bounded sanitized first cause and the distinct retry categories in the session log. #4468 Distinguish an empty repository from a denied fork. Require a first commit and offer setup advice only on verified permissions. #4471 Use the checkout retry window for progress reporting without extending the retry budget.",
     "localPolicy": true,
-    "test": "tests/issue-4471-audit.test.mjs"
+    "test": "tests/issue-4468-audit.test.mjs",
+    "regression": "tests/issue-4471-audit.test.mjs"
   },
   "src/lib/github/repositories/write-access.mjs": {
     "digest": "972408d32ecea5f1f1b7bafe",
@@ -5005,8 +5058,9 @@
   },
   "src/lib/logging/work-session-formatting.mjs": {
     "digest": "9730d7a276ab819f3318f838",
-    "reason": "Keep the real exit and both available links when a prerequisite stops merging.",
-    "test": "tests/issue-4471-audit.test.mjs"
+    "reason": "Keep distinct current launcher handles for legacy logs while hiding redundant IDs and superseded aliases in Telegram. #4471 Keep the real exit and both available links when a prerequisite stops merging.",
+    "test": "tests/issue-3530-identity.test.mjs",
+    "regression": "tests/issue-4471-audit.test.mjs"
   },
   "src/lib/models/args.mjs": {
     "digest": "4177270c5880b548fd2785af",
@@ -5243,6 +5297,11 @@
     "reason": "Queue initialization uses the shared use-m retry policy for the parser and environment helper. Dependency import failure stops initialization. Reject nonfinite parsed percentages and inherited property names. Retain operator-defined finite overrides, explicit intervals and existing fallback strategy. Cover invalid names and finite thresholds beyond 100 percent.",
     "test": "tests/issue-4461-queue-retry.test.mjs"
   },
+  "src/lib/queue/dispatch.mjs": {
+    "digest": "b6740525e512456582b849aa",
+    "reason": "Gate launch on confirmed startup pacing, backing storage and settlement. Keep intake and status independent.",
+    "test": "tests/issue-4471-dispatch.test.mjs"
+  },
   "src/lib/queue/launch-retry.mjs": {
     "digest": "aa2d6f9d7d07a2ebc760f1e5",
     "reason": "Validate every prior attempt against startup stages and known transient codes, limit retries to five with confirmed cleanup and never retry an ambiguous launch. Recreate the status from bounded fields at restart. Reject malformed histories or invalid deadlines before enqueueing. Tests include unknown stages, malformed budgets, operator overrides and no automatic second dispatch. Preserve allowlisted history lock timing for task status through retry and restart without trusting free-form queue reasons. #4468 Keep capacity deferrals pending, rank eligible attempts and require fresh measurements and worker activity before advancing.",
@@ -5259,9 +5318,10 @@
     "test": "tests/issue-3048-cpu-admission.test.mjs"
   },
   "src/lib/queue/work.mjs": {
-    "digest": "cfecbeb7f789cda88c9d61d3",
-    "reason": "Do not infer container PIDs from the bot namespace. Include detached work once, even while it is being reattached. Cleanup shares the argv and service exclusion classifier with queue admission. Unknown executables or mentions in unrelated scripts cannot justify signals.",
-    "test": "tests/issue-2917-docker.test.mjs"
+    "digest": "1e6fc94c13bf312eb1a3a85c",
+    "reason": "Do not infer container PIDs from the bot namespace. Include detached work once, even while it is being reattached. Cleanup shares the argv and service exclusion classifier with queue admission. Unknown executables or mentions in unrelated scripts cannot justify signals. #4471 Report command exit on the original card during settlement and count confirmed phases separately.",
+    "test": "tests/issue-2917-docker.test.mjs",
+    "regression": "tests/issue-4471-dispatch.test.mjs"
   },
   "src/lib/recovery/recovery-branch-restore.mjs": {
     "digest": "985a26a9e6f55a9dd98c12eb",
@@ -5279,10 +5339,16 @@
     "reason": "Sizing validates du output and the requested path before trusting a measurement. The bounded fallback marks unreadable entries and bad sizes partial and counts linked files once. Recheck before relying on an estimate for cleanup.",
     "test": "tests/issue-4461-reclaim-estimates.test.mjs"
   },
+  "src/lib/resources/fragment.mjs": {
+    "digest": "d5e5aa9284be91814ee0f019",
+    "reason": "Validate filesystem allocation units and count the actual accessible bytes on the backing mount.",
+    "test": "tests/issue-4471-private.test.mjs"
+  },
   "src/lib/resources/health.mjs": {
-    "digest": "ea731b42672641db3b46cb60",
-    "reason": "Keep probe failures and recoveries independent across CPU, memory, load and daemon operations. The bot retains bounded labels, counts repeated outages and only emits sanitized verbose diagnostics for transitions and periodic updates. A later successful read of the same probe clears the warning. Verify terminal edits and route cancellation by exact task, preserving local pacing and resource diagnostics.",
-    "test": "tests/issue-4466-telegram.test.mjs"
+    "digest": "5b7cb7a0346e14ed6a0d6e66",
+    "reason": "Keep probe failures and recoveries independent across CPU, memory, load and daemon operations. The bot retains bounded labels, counts repeated outages and only emits sanitized verbose diagnostics for transitions and periodic updates. A later successful read of the same probe clears the warning. Verify terminal edits and route cancellation by exact task, preserving local pacing and resource diagnostics. #4471 Track sanitized probe failures and distinguish manager and file snapshots.",
+    "test": "tests/issue-4466-telegram.test.mjs",
+    "regression": "tests/issue-4468-metrics.test.mjs"
   },
   "src/lib/resources/reclaimable-space.mjs": {
     "digest": "86fe300b8c644531a0b2858b",
@@ -5290,14 +5356,16 @@
     "test": "tests/issue-4461-reclaim-estimates.test.mjs"
   },
   "src/lib/resources/resource-probes.mjs": {
-    "digest": "60b03c06560d1c4522cf060c",
-    "reason": "Missing PSI is diagnostic only. CPU admission still uses measured busy ticks and excludes I/O wait.",
-    "test": "tests/issue-3048-cpu-admission.test.mjs"
+    "digest": "3e624c6b926d39a8101c1304",
+    "reason": "Missing PSI is diagnostic only. CPU admission still uses measured busy ticks and excludes I/O wait. #4471 Validate filesystem allocation units and count the actual accessible bytes on the backing mount.",
+    "test": "tests/issue-3048-cpu-admission.test.mjs",
+    "regression": "tests/issue-4471-private.test.mjs"
   },
   "src/lib/resources/resource-scope.mjs": {
-    "digest": "5333a34b2172d55aadeb2f92",
-    "reason": "Reject expired samples, impossible storage totals and nonnumeric timestamps. Keep host samples and Docker storage separate. Missing evidence from one store cannot authorize admission on the other. #4468 Reject stale, public or untrusted host readings. Preserve independent capacity and report missing counters.",
-    "test": "tests/issue-4468-metrics.test.mjs"
+    "digest": "45cede2c5b032ad37443f6c8",
+    "reason": "Reject expired samples, impossible storage totals and nonnumeric timestamps. Keep host samples and Docker storage separate. Missing evidence from one store cannot authorize admission on the other. #4468 Reject stale, public or untrusted host readings. Preserve independent capacity and report missing counters. #4471 Track sanitized probe failures and distinguish manager and file snapshots.",
+    "test": "tests/issue-4468-metrics.test.mjs",
+    "regression": "tests/issue-4468-metrics.test.mjs"
   },
   "src/lib/resources/system-cleanup-estimates.mjs": {
     "digest": "cf879fc9745bf90f018cce2e",
@@ -5455,9 +5523,10 @@
     "test": "tests/issue-4461-alias-lock.test.mjs"
   },
   "src/lib/runtime/modules/use-with-retry.mjs": {
-    "digest": "9deb1d74315e85211a2050b1",
-    "reason": "Bound module loading and abort stalled responses. Propagate failed installs and preserve an already usable module. #4468 Keep the installed and runtime command-stream pins at 4.1.1 for interrupted diagnostics. Verify timeouts with tests/issue-4461-commands.test.mjs.",
-    "test": "tests/issue-4461-use-m.test.mjs"
+    "digest": "35500ec50b3a25c6442c382c",
+    "reason": "Bound module loading and abort stalled responses. Propagate failed installs and preserve an already usable module. #4468 Keep the installed and runtime command-stream pins at 4.1.1 for interrupted diagnostics. Verify timeouts with tests/issue-4461-commands.test.mjs. #4471 Update the launcher with Docker init support and align the pinned stream module and lockfile.",
+    "test": "tests/issue-4461-use-m.test.mjs",
+    "regression": "tests/test-issue-2187-current-dependency-pins.mjs"
   },
   "src/lib/runtime/probe-deadline.mjs": {
     "digest": "9b24c73228e58697dd1ea595",
@@ -5570,14 +5639,16 @@
     "test": "tests/issue-3785-codex-rollout-preservation.test.mjs"
   },
   "src/lib/sessions/kill/resume.in-place.mjs": {
-    "digest": "f223763245bf3a348fb3478d",
-    "reason": "#4468 Route legacy sessions through the generation claim and retained launcher. Preserve the worker on identity or response uncertainty. Distinguish rejection before dispatch from a lost reply and keep both paths fenced against duplicate launch.",
-    "test": "tests/issue-4468-upgrade.test.mjs"
+    "digest": "39f88cd1852a77dd36a26e3d",
+    "reason": "#4468 Route legacy sessions through the generation claim and retained launcher. Preserve the worker on identity or response uncertainty. Distinguish rejection before dispatch from a lost reply and keep both paths fenced against duplicate launch. #4471 Require verified task identity and isolated mounts. Preserve private history before deleting any fork.",
+    "test": "tests/issue-4468-upgrade.test.mjs",
+    "regression": "tests/issue-4471-private.test.mjs"
   },
   "src/lib/sessions/kill/resume.mjs": {
-    "digest": "93f354fab539985bbff0d8f2",
-    "reason": "Only a successful launch consumes a recovery. Pending admission and cancellation yield the monitor and release the queue reservation on every path. Only the temporary plan discounts a launch that never ran. Advance the deferral on successful registration without exposing a reduced counter to snapshots. Forward cancellation through the queue and prevent a cancelled snapshot from falling through to fresh execution. An unknown resume effect requires execution inspection and must not lead to a fresh launch. The session owner propagates cancellation across disk admission and checks pending stops again after memory admission before a launch. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. #4468 Retain /task step results, bind the split plan to the original execution and reconcile reservations and publication receipts without resending. Require activity since the latest unpause.",
-    "test": "tests/issue-4461-split.test.mjs"
+    "digest": "c1ca83393a537859f3965b47",
+    "reason": "Only a successful launch consumes a recovery. Pending admission and cancellation yield the monitor and release the queue reservation on every path. Only the temporary plan discounts a launch that never ran. Advance the deferral on successful registration without exposing a reduced counter to snapshots. Forward cancellation through the queue and prevent a cancelled snapshot from falling through to fresh execution. An unknown resume effect requires execution inspection and must not lead to a fresh launch. The session owner propagates cancellation across disk admission and checks pending stops again after memory admission before a launch. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. #4468 Retain /task step results, bind the split plan to the original execution and reconcile reservations and publication receipts without resending. Require activity since the latest unpause. #4471 Require verified task identity and isolated mounts. Preserve private history before deleting any fork.",
+    "test": "tests/issue-4461-split.test.mjs",
+    "regression": "tests/issue-4471-private.test.mjs"
   },
   "src/lib/sessions/kill/resume.start-failure.mjs": {
     "digest": "12445eacb2a7fdca13884815",
@@ -5605,9 +5676,10 @@
     "test": "tests/issue-4461-memory-evidence.test.mjs"
   },
   "src/lib/sessions/monitor/codex-sqlite-cleanup.mjs": {
-    "digest": "abc12995a084fb1ac1b0c12e",
-    "reason": "The monitor may merge stopped history for resume while retaining the fork. Reinspect the original container after delivery and check for resume writers before final disposal. On unavailable evidence persist the removal marker and retry from the monitor. Attach the original terminal attempt, launch and execution to both the retained and post-removal merge observations. #4468 Allow a retained merge only with the exact stopped owner. Block other bind aliases and require removal before retirement. Shorten backoff only after a known admission barrier clears. Keep full delay on uncertain writes.",
-    "test": "tests/issue-4468-settlement.test.mjs"
+    "digest": "b6e0d02d86fbceb8ce0babda",
+    "reason": "The monitor may merge stopped history for resume while retaining the fork. Reinspect the original container after delivery and check for resume writers before final disposal. On unavailable evidence persist the removal marker and retry from the monitor. Attach the original terminal attempt, launch and execution to both the retained and post-removal merge observations. #4468 Allow a retained merge only with the exact stopped owner. Block other bind aliases and require removal before retirement. Shorten backoff only after a known admission barrier clears. Keep full delay on uncertain writes. #4471 Report command exit on the original card during settlement and count confirmed phases separately.",
+    "test": "tests/issue-4468-settlement.test.mjs",
+    "regression": "tests/issue-4471-dispatch.test.mjs"
   },
   "src/lib/sessions/monitor/delivery.mjs": {
     "digest": "c4020e35468ac56b4a747a17",
@@ -5650,14 +5722,16 @@
     "test": "tests/issue-4466-stop.test.mjs"
   },
   "src/lib/sessions/monitor/host-disk.mjs": {
-    "digest": "ff6b59ffc6d59977394696c6",
-    "reason": "A failed statfs call or inconsistent sample cannot replace the minimum or prove a full log volume. Repeat sampling on the next tick. Keep zero available distinct from unavailable data.",
-    "test": "tests/issue-4461-monitor.test.mjs"
+    "digest": "3a4410480b873f3f07fdf402",
+    "reason": "A failed statfs call or inconsistent sample cannot replace the minimum or prove a full log volume. Repeat sampling on the next tick. Keep zero available distinct from unavailable data. #4471 Validate filesystem allocation units and count the actual accessible bytes on the backing mount.",
+    "test": "tests/issue-4461-monitor.test.mjs",
+    "regression": "tests/issue-4471-private.test.mjs"
   },
   "src/lib/sessions/monitor/index.mjs": {
-    "digest": "b9e06ed9b847ba1b860f2602",
-    "reason": "Use the matching terminal decision before log discovery. Retain failed forks and resume queued history maintenance after restart.",
-    "test": "tests/issue-4471-audit.test.mjs"
+    "digest": "db4b87a2bff46b1ac40d0365",
+    "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification. Completion and stop corrections edit a known task card. A missing receipt cannot advance the delivery latch. Skip tracked launches during legacy reconciliation. Read immutable preservation evidence before offering automatic Docker cleanup. The terminal probe is timestamped before diagnostics, persisted by attempt and correlated with the notification latch. Pass the current log offset to all three diagnostic replays. Only link a confirmed memory comment for its recorded target. Quota checks discard measurements superseded by a new execution or container. An unverified sample cannot authorize a stop by mutable name and produces a retry warning. Delegate bounded filesystem sampling to the monitor filesystem module, passing the live session map and persistence hook to recheck ownership after asynchronous probes. The pre-launch log capture requires known resume bounds even when timestamp-based footer checks are available. Persist the terminal notice and retry uncertain comment effects on retained sessions even while the container remains stopped. Memory policy recovery requires a valid kill count or independent evidence. Retained tasks retry the outstanding range even after a confirmed warning. They never reopen an unfrozen log. Save the matched PR with the bounded terminal receipt before lookup. Only a confirmed interruption spends a restart. Retain the existing blocker notice. Report history finalization separately from terminal detection and notification. Include the observed execution, queue and attempt on launch failure and removal so history can reject ambiguous matches. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. #4468 Allow a retained merge only with the exact stopped owner. Block other bind aliases and require removal before retirement. #4468 Measure poll, delivery and cleanup separately. Resume deferred history on a confirmed card without replaying removal. #4471 Report command exit on the original card during settlement and count confirmed phases separately.",
+    "test": "tests/issue-4468-audit.test.mjs",
+    "regression": "tests/issue-4471-dispatch.test.mjs"
   },
   "src/lib/sessions/monitor/isolation-state.mjs": {
     "digest": "e83f41b6cb6bb004c1a91039",
@@ -5691,8 +5765,9 @@
   },
   "src/lib/sessions/monitor/pull-request.mjs": {
     "digest": "4d00cd8db91361cebd43e9df",
-    "reason": "Preserve the confirmed PR and discover the corresponding issue from completed producer records.",
-    "test": "tests/issue-4471-audit.test.mjs"
+    "reason": "Correlate attempts and destinations. Verify uncertain publications and preserve the warning receipt before announcing recovery. #4468 Filter references by provider and task target. #4471 Preserve the confirmed PR and discover the corresponding issue from completed producer records.",
+    "test": "tests/session-own-pr-2891.test.mjs",
+    "regression": "tests/issue-4471-audit.test.mjs"
   },
   "src/lib/sessions/monitor/queries.mjs": {
     "digest": "8e5e799e3e8990d3b58e0737",
@@ -5706,8 +5781,9 @@
   },
   "src/lib/sessions/monitor/stale-executing.mjs": {
     "digest": "7b4f880463799a4afdcc73dc",
-    "reason": "Reset absence on confirmed running before measuring a new grace period.",
-    "test": "tests/issue-4471-audit.test.mjs"
+    "reason": "Poll for a footer before inferring loss. An indeterminate backend proves nothing and a live probe clears the recorded disappearance before another grace interval. #4471 Reset absence on confirmed running before measuring a new grace period.",
+    "test": "tests/issue-4461-monitor.test.mjs",
+    "regression": "tests/issue-4471-audit.test.mjs"
   },
   "src/lib/sessions/monitor/status-query.mjs": {
     "digest": "5de146dc1c4b463faf83a5fe",
@@ -5781,8 +5857,9 @@
   },
   "src/lib/sessions/stop-outcome.mjs": {
     "digest": "cf671433f917aaa7a3f0fbe4",
-    "reason": "Bound and validate recorded prerequisite evidence on replay.",
-    "test": "tests/issue-4471-audit.test.mjs"
+    "reason": "Merge reconciliation advances only on independent PR evidence, durable intent and a verified edit to the same attempt and route. Missing cards stay pending and edit errors propagate to the monitor for retry. #4468 Distinguish an empty repository from a denied fork. Require a first commit and offer setup advice only on verified permissions. #4471 Bound and validate recorded prerequisite evidence on replay.",
+    "test": "tests/issue-4468-audit.test.mjs",
+    "regression": "tests/issue-4471-audit.test.mjs"
   },
   "src/lib/sessions/stop-request.mjs": {
     "digest": "2e663a97a04f6073b45e1652",
@@ -5790,9 +5867,10 @@
     "test": "tests/issue-4466-stop.test.mjs"
   },
   "src/lib/sessions/store.mjs": {
-    "digest": "eaaff9af883edb58bff2803e",
-    "reason": "Report malformed records and join late cleanup by session and execution. Treat unreadable or incompatible snapshots as uncertain, preserve corrupt bytes before recovery and confirm removal before completion (session-store-async-3278). The snapshot preserves terminal probe timing through restarts. A new launch cannot inherit the earlier observation. Persist the terminal receipt with its attempt identity and sanitized body digest. The reloaded state suppresses a duplicate write and a different launch can post independently. Retain queue and attempt identity on removal. A reused name or a cleanup exit cannot prove an attempt outcome without one matching snapshot. Record unsuccessful audit appends separately from session snapshots, with the operation phase, allowlisted filesystem code and unknown effect. Warn on exit without exposing private log data or replaying partial writes. See tests/issue-4461-audit-writes.test.mjs. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. Keep signal authorization and dispatch receipts scoped to the requested resume attempt. #4468 Wait for worker activity following the latest restart and unpause before reporting execution or allowing the next recovery. Preserve the Telegram card, avoid unpause PR comments and keep pending stops held.",
-    "test": "tests/issue-4468-manager.test.mjs"
+    "digest": "5d3b0a06be7c1f1c1d6f6ee8",
+    "reason": "Report malformed records and join late cleanup by session and execution. Treat unreadable or incompatible snapshots as uncertain, preserve corrupt bytes before recovery and confirm removal before completion (session-store-async-3278). The snapshot preserves terminal probe timing through restarts. A new launch cannot inherit the earlier observation. Persist the terminal receipt with its attempt identity and sanitized body digest. The reloaded state suppresses a duplicate write and a different launch can post independently. Retain queue and attempt identity on removal. A reused name or a cleanup exit cannot prove an attempt outcome without one matching snapshot. Record unsuccessful audit appends separately from session snapshots, with the operation phase, allowlisted filesystem code and unknown effect. Warn on exit without exposing private log data or replaying partial writes. See tests/issue-4461-audit-writes.test.mjs. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. Keep signal authorization and dispatch receipts scoped to the requested resume attempt. #4468 Wait for worker activity following the latest restart and unpause before reporting execution or allowing the next recovery. Preserve the Telegram card, avoid unpause PR comments and keep pending stops held. #4471 Require verified task identity and isolated mounts. Preserve private history before deleting any fork.",
+    "test": "tests/issue-4468-manager.test.mjs",
+    "regression": "tests/issue-4471-private.test.mjs"
   },
   "src/lib/sessions/survivors.mjs": {
     "digest": "b5104ac19bd709812a3ff4da",
@@ -5851,8 +5929,9 @@
   },
   "src/lib/telegram/ci-stop-telegram.mjs": {
     "digest": "2ecd4a1d8b258224f649a698",
-    "reason": "Separate unverified checks from unmet dependencies using typed records only.",
-    "test": "tests/issue-4471-audit.test.mjs"
+    "reason": "Bound waits and surface runner failures before merge or resumption. Do not classify capacity exhaustion as a source regression. Only a stop recorded within the current log range may schedule reconciliation. Unreadable logs cannot establish a stop. #4468 Distinguish an empty repository from a denied fork. Require a first commit and offer setup advice only on verified permissions. #4471 Separate unverified checks from unmet dependencies using typed records only.",
+    "test": "tests/issue-4468-audit.test.mjs",
+    "regression": "tests/issue-4471-audit.test.mjs"
   },
   "src/lib/telegram/commands/telegram-auth-command.mjs": {
     "digest": "b9dd377156f332cf94f83d83",
@@ -5945,9 +6024,10 @@
     "test": "tests/telegram-dry-run-4394.test.mjs"
   },
   "src/lib/telegram/isolation.mjs": {
-    "digest": "96fe4f951799a30da257a8d0",
-    "reason": "Keep launch and recovery state across handover. Distinguish an expired gate from a running worker before acknowledging startup. Track both the original command ID and its status edit target through pending and completed queue launch snapshots on every isolation backend. Neither identity authorizes sending a replacement status. A requested backend cannot fall through to an unisolated launch on import failure. Keep the pending monitor entry when the runner throws or returns a contradictory identity. Only a matching explicit refusal ends tracking. Only option tokens select the execution backend. Tokens after the delimiter are preserved for the worker. Verify terminal edits and route cancellation by exact task, preserving local pacing and resource diagnostics. #4468 Keep confirmed pre-dispatch shutdown distinct from user cancellation and unknown launch outcomes.",
-    "test": "tests/issue-4468-reload.test.mjs"
+    "digest": "d545f62ad75ee34b38f09e4d",
+    "reason": "Keep launch and recovery state across handover. Distinguish an expired gate from a running worker before acknowledging startup. Track both the original command ID and its status edit target through pending and completed queue launch snapshots on every isolation backend. Neither identity authorizes sending a replacement status. A requested backend cannot fall through to an unisolated launch on import failure. Keep the pending monitor entry when the runner throws or returns a contradictory identity. Only a matching explicit refusal ends tracking. Only option tokens select the execution backend. Tokens after the delimiter are preserved for the worker. Verify terminal edits and route cancellation by exact task, preserving local pacing and resource diagnostics. #4468 Keep confirmed pre-dispatch shutdown distinct from user cancellation and unknown launch outcomes. #4471 Gate launch on confirmed startup pacing, backing storage and settlement. Keep intake and status independent.",
+    "test": "tests/issue-4468-reload.test.mjs",
+    "regression": "tests/issue-4471-dispatch.test.mjs"
   },
   "src/lib/telegram/launch-receipt.mjs": {
     "digest": "54ebec83439bf28e57af074d",
@@ -6000,9 +6080,10 @@
     "test": "tests/issue-4461-command-routing.test.mjs"
   },
   "src/lib/telegram/messages/telegram-command-execution.mjs": {
-    "digest": "439fe766f57d3c85ae5636e3",
-    "reason": "Keep launch and recovery state across handover. Distinguish an expired gate from a running worker before acknowledging startup. Keep the command and business IDs for recovery even if the starting message exists. Rejected edits cannot create extra task messages. Do not announce an unknown worker after a tentative screen message or a rejected isolation call. Edit the status and leave the intake reservation for the monitor on missing evidence. Bind exit status files to the confirmed session.",
-    "test": "tests/issue-4461-queue-evidence.test.mjs"
+    "digest": "757cc40675bf0110178b28bb",
+    "reason": "Keep launch and recovery state across handover. Distinguish an expired gate from a running worker before acknowledging startup. Keep the command and business IDs for recovery even if the starting message exists. Rejected edits cannot create extra task messages. Do not announce an unknown worker after a tentative screen message or a rejected isolation call. Edit the status and leave the intake reservation for the monitor on missing evidence. Bind exit status files to the confirmed session. #4471 Gate launch on confirmed startup pacing, backing storage and settlement. Keep intake and status independent.",
+    "test": "tests/issue-4461-queue-evidence.test.mjs",
+    "regression": "tests/issue-4471-dispatch.test.mjs"
   },
   "src/lib/telegram/messages/telegram-command-routing.mjs": {
     "digest": "d0c5b71c1c9aded1a767079c",
@@ -6040,9 +6121,10 @@
     "test": "tests/issue-4461-command-routing.test.mjs"
   },
   "src/lib/telegram/messages/telegram-safe-reply.mjs": {
-    "digest": "9075fd5fa60d258cd78807d9",
-    "reason": "The formatting adapter handles preflight, bounded text and caption fallback and sequential delivery. Explicit non-400 responses take precedence. A later refusal, network failure or missing inline destination surfaces partial delivery and cannot reapply the original edit. The direct caller owns receipt matching and recovery. Keep the per-part guard until Telegram offers atomic multipart sends.",
-    "test": "tests/issue-4461-multipart.test.mjs"
+    "digest": "d7b035fee18180ab533ef40f",
+    "reason": "The formatting adapter handles preflight, bounded text and caption fallback and sequential delivery. Explicit non-400 responses take precedence. A later refusal, network failure or missing inline destination surfaces partial delivery and cannot reapply the original edit. The direct caller owns receipt matching and recovery. Keep the per-part guard until Telegram offers atomic multipart sends. #4471 Treat unchanged edits as confirmed and avoid recounting repeated snapshots.",
+    "test": "tests/issue-4461-multipart.test.mjs",
+    "regression": "tests/issue-4471-dispatch.test.mjs"
   },
   "src/lib/telegram/messages/telegram-ui-messages.mjs": {
     "digest": "eda3840a331d8dd63f8b2a66",
@@ -6070,9 +6152,10 @@
     "test": "tests/issue-4452-recovery.test.mjs"
   },
   "src/lib/telegram/rate-limit.mjs": {
-    "digest": "4a949e6ffd70c89524582ab8",
-    "reason": "Observe admission after pacing with opt-in correlation and timestamps only. Continue applying retry ceilings to durable calls. Verify terminal edits and route cancellation by exact task, preserving local pacing and resource diagnostics. Await the cancellation receipt and preserve local deferrals without reviving obsolete queue edits.",
-    "test": "tests/issue-4466-telegram.test.mjs"
+    "digest": "448cba46bddc6a56c30bf415",
+    "reason": "Observe admission after pacing with opt-in correlation and timestamps only. Continue applying retry ceilings to durable calls. Verify terminal edits and route cancellation by exact task, preserving local pacing and resource diagnostics. Await the cancellation receipt and preserve local deferrals without reviving obsolete queue edits. #4471 Treat unchanged edits as confirmed and avoid recounting repeated snapshots.",
+    "test": "tests/issue-4466-telegram.test.mjs",
+    "regression": "tests/issue-4471-dispatch.test.mjs"
   },
   "src/lib/telegram/show-limits.mjs": {
     "digest": "ceddf4e2589020b83aee239a",
@@ -6140,9 +6223,10 @@
     "test": "tests/recovery-4446.test.mjs"
   },
   "src/lib/telegram/solve/queue.mjs": {
-    "digest": "40efc010405fea34b2dd66ac",
-    "reason": "Show untracked containers separately. Retry unavailable inventory and gate one-at-a-time dispatch on detached work too. Queue updates and failed launch notifications require the original task card ID. Do not resend on refusal. Require positive receipts across plain and isolated launch callbacks. Track only the generated exit marker. Keep conflicting responses out of started history and avoid duplicate dispatch while the launch is pending. Reconcile a matching observed completion and retain legacy lookup for prior launches. Check typed preparation evidence before scheduling or exposing retry history. Confirm cleanup, enforce the six-attempt cap, respect cancellation and require the intake backoff reservation before requeueing. An absent exit is unconfirmed and replaceable by verified evidence once. Counters distinguish that state from success. Verify terminal edits and route cancellation by exact task, preserving local pacing and resource diagnostics. #4468 Keep capacity deferrals pending, rank eligible attempts and require fresh measurements and worker activity before advancing.",
-    "test": "tests/issue-4468-pressure.test.mjs"
+    "digest": "9affb3aafec28fac4ba7c86d",
+    "reason": "Show untracked containers separately. Retry unavailable inventory and gate one-at-a-time dispatch on detached work too. Queue updates and failed launch notifications require the original task card ID. Do not resend on refusal. Require positive receipts across plain and isolated launch callbacks. Track only the generated exit marker. Keep conflicting responses out of started history and avoid duplicate dispatch while the launch is pending. Reconcile a matching observed completion and retain legacy lookup for prior launches. Check typed preparation evidence before scheduling or exposing retry history. Confirm cleanup, enforce the six-attempt cap, respect cancellation and require the intake backoff reservation before requeueing. An absent exit is unconfirmed and replaceable by verified evidence once. Counters distinguish that state from success. Verify terminal edits and route cancellation by exact task, preserving local pacing and resource diagnostics. #4468 Keep capacity deferrals pending, rank eligible attempts and require fresh measurements and worker activity before advancing. #4471 Gate launch on confirmed startup pacing, backing storage and settlement. Keep intake and status independent.",
+    "test": "tests/issue-4468-pressure.test.mjs",
+    "regression": "tests/issue-4471-dispatch.test.mjs"
   },
   "src/lib/telegram/solve/queue.throttling.mjs": {
     "digest": "a82eedde00b0ab566691b21f",
@@ -6200,14 +6284,16 @@
     "test": "tests/issue-4452-traffic.test.mjs"
   },
   "src/lib/telegram/state/instance-state.mjs": {
-    "digest": "7330128fc72c0dc233cd6103",
-    "reason": "Require the final queue write to succeed on a supervised transfer and retain best-effort shutdown for standalone bots. Restore a missing original command ID from the matched intake route and retain that ID independently of the status message in session snapshots. Test current and legacy records across solve, fix and task. Validate restored retry deadlines and project only known startup failures before enqueueing. The intake journal takes precedence over a stale queue snapshot. #4468 Wait for worker activity following the latest restart and unpause before reporting execution or allowing the next recovery. Preserve the Telegram card, avoid unpause PR comments and keep pending stops held.",
-    "test": "tests/issue-4468-manager.test.mjs"
+    "digest": "95f48b6850f1097ec6a1c5d3",
+    "reason": "Require the final queue write to succeed on a supervised transfer and retain best-effort shutdown for standalone bots. Restore a missing original command ID from the matched intake route and retain that ID independently of the status message in session snapshots. Test current and legacy records across solve, fix and task. Validate restored retry deadlines and project only known startup failures before enqueueing. The intake journal takes precedence over a stale queue snapshot. #4468 Wait for worker activity following the latest restart and unpause before reporting execution or allowing the next recovery. Preserve the Telegram card, avoid unpause PR comments and keep pending stops held. #4471 Report command exit on the original card during settlement and count confirmed phases separately.",
+    "test": "tests/issue-4468-manager.test.mjs",
+    "regression": "tests/issue-4471-dispatch.test.mjs"
   },
   "src/lib/telegram/state/instance-status.mjs": {
-    "digest": "5cc01cf06d54110561d0ba24",
-    "reason": "Bot operator status treats malformed launch counts and invalid heartbeat timing as unverified. The wait command needs current drain acknowledgement or an idle stopped snapshot. Manual migration refuses uncertain timing.",
-    "test": "tests/test-issue-4143-state-recovery.test.mjs"
+    "digest": "0a5d2bd33a28b133c0da9837",
+    "reason": "Bot operator status treats malformed launch counts and invalid heartbeat timing as unverified. The wait command needs current drain acknowledgement or an idle stopped snapshot. Manual migration refuses uncertain timing. #4471 Report command exit on the original card during settlement and count confirmed phases separately.",
+    "test": "tests/test-issue-4143-state-recovery.test.mjs",
+    "regression": "tests/issue-4471-dispatch.test.mjs"
   },
   "src/lib/telegram/state/intake-background.mjs": {
     "digest": "b3872914f73a0dfa440344b4",
@@ -6280,9 +6366,10 @@
     "test": "tests/issue-4452-recovery.test.mjs"
   },
   "src/lib/telegram/state/root-events.mjs": {
-    "digest": "69cfa5881e93fd647f0e65f3",
-    "reason": "The controller records allowlisted operations and transport failures. Incomplete structured messages, unchanged edits, successes and quoted previews cannot establish failures. Correlation IDs and payloads stay out of event fields. Delivery owners independently verify effects before retry.",
-    "test": "tests/issue-4452-events.test.mjs"
+    "digest": "9d5c4457b4a0c4c6ec7fbdfb",
+    "reason": "The controller records allowlisted operations and transport failures. Incomplete structured messages, unchanged edits, successes and quoted previews cannot establish failures. Correlation IDs and payloads stay out of event fields. Delivery owners independently verify effects before retry. #4471 Treat unchanged edits as confirmed and avoid recounting repeated snapshots.",
+    "test": "tests/issue-4452-events.test.mjs",
+    "regression": "tests/issue-4471-dispatch.test.mjs"
   },
   "src/lib/telegram/state/state-links.mjs": {
     "digest": "feda415f2f20820948e98be9",
@@ -6475,14 +6562,16 @@
     "test": "tests/issue-4468-upgrade.test.mjs"
   },
   "src/pressure/files.mjs": {
-    "digest": "9a30545cef70269d67149a8a",
-    "reason": " #4468 Match launch projections without auth reads, deduplicate layer and private file counters, report missing mounts and omit incomplete audit totals. Scope emergency actions by device.",
-    "test": "tests/issue-4468-pressure.test.mjs"
+    "digest": "24c8e54943b63a4fc1f70974",
+    "reason": " #4468 Match launch projections without auth reads, deduplicate layer and private file counters, report missing mounts and omit incomplete audit totals. Scope emergency actions by device. #4471 Validate filesystem allocation units and count the actual accessible bytes on the backing mount.",
+    "test": "tests/issue-4468-pressure.test.mjs",
+    "regression": "tests/issue-4471-private.test.mjs"
   },
   "src/pressure/monitor.mjs": {
-    "digest": "056f8f11e2a2c7a8284e2d20",
-    "reason": "#4468 Keep disk and memory alarms independent, defer on missing evidence and identify mounts for stopped candidates. Recheck ambiguous pauses on escalation.",
-    "test": "tests/issue-4468-review.test.mjs"
+    "digest": "1ac527865266e38e5633f851",
+    "reason": "#4468 Keep disk and memory alarms independent, defer on missing evidence and identify mounts for stopped candidates. Recheck ambiguous pauses on escalation. #4471 Validate filesystem allocation units and count the actual accessible bytes on the backing mount.",
+    "test": "tests/issue-4468-review.test.mjs",
+    "regression": "tests/issue-4471-private.test.mjs"
   },
   "src/pressure/ownership.mjs": {
     "digest": "a831db2c5766242d8237955e",
@@ -6500,9 +6589,10 @@
     "test": "tests/issue-4468-review.test.mjs"
   },
   "src/pressure/state.mjs": {
-    "digest": "acd5dd241f327904668f9342",
-    "reason": "#4468 Serialize capacity allocations and respect both operator holds and the selected unpause or restart after a fresh sample. Use the same clock and age bound for all samples before reporting capacity or admitting work.",
-    "test": "tests/issue-4468-review.test.mjs"
+    "digest": "a6f2dc062e908feb5b874d40",
+    "reason": "#4468 Serialize capacity allocations and respect both operator holds and the selected unpause or restart after a fresh sample. Use the same clock and age bound for all samples before reporting capacity or admitting work. #4471 Gate launch on confirmed startup pacing, backing storage and settlement. Keep intake and status independent.",
+    "test": "tests/issue-4468-review.test.mjs",
+    "regression": "tests/issue-4471-dispatch.test.mjs"
   },
   "src/pressure/verification.mjs": {
     "digest": "ed836c0883f6984876ee9219",
@@ -6576,8 +6666,9 @@
   },
   "src/recovery/terminal.mjs": {
     "digest": "ee19b1ffbbc487a99862168d",
-    "reason": "Carry the verified repository task issue alongside its PR only for the matching attempt.",
-    "test": "tests/issue-4471-audit.test.mjs"
+    "reason": "Missing or ambiguous evidence stays unknown. Serialize writes per run, save acknowledged uploads after a decision without waiting for final cleanup, and record handoff even when the follower fails. Failed persistence warns and cannot confirm success. Persist publication failure independently from code success and discard stale log coverage. Keep development-log failure separate from the PR attachment and merge receipts. #4468 Correlate original PR, explicit issue, coordinator and attempt identities without allowing a discovered navigation link to invalidate successful terminal evidence. #4471 Carry the verified repository task issue alongside its PR only for the matching attempt.",
+    "test": "tests/issue-4461-terminal.test.mjs",
+    "regression": "tests/issue-4471-audit.test.mjs"
   },
   "src/recovery/tool-start.mjs": {
     "digest": "5b870aa2af9987bc5efbe001",

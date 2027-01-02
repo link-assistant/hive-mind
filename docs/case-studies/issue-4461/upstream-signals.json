@@ -347,9 +347,9 @@
   },
   "azu/rc-config-loader": {
     "releases": [
+      ["v5.1.0", "29839d94828838f1dbfd"],
       ["v5.0.1", "8b39e5880723903dfa29"],
-      ["v5.0.0", "9e633ee30b02f83018d9"],
-      ["v4.2.0", "ba67be41a014d24db03b"]
+      ["v5.0.0", "9e633ee30b02f83018d9"]
     ],
     "issues": []
   },
@@ -1835,11 +1835,11 @@
   },
   "link-foundation/command-stream": {
     "releases": [
+      ["js-v4.1.2", "5e5a5845cccf3ee98970"],
       ["js-v4.1.1", "1cbe3a8b787c5644ba92"],
-      ["rust-v3.1.1", "e27837dbcacb0b0984cb"],
-      ["rust-v3.1.0", "b43431316a2234cc85e4"]
+      ["rust-v3.1.1", "e27837dbcacb0b0984cb"]
     ],
-    "issues": [[281, "40caec10b6bdc3cbf8f2"]]
+    "issues": []
   },
   "link-foundation/gh-setup-git-identity": {
     "releases": [
@@ -1931,9 +1931,9 @@
   },
   "link-foundation/start": {
     "releases": [
-      ["rust-v1.3.5", "451f70890dde82789b20"],
-      ["rust-v1.3.4", "8381ea8d0732da8b6e51"],
-      ["js-v1.2.4", "760f7a3a7613d27ef6c9"]
+      ["rust-v1.3.9", "3a83e7f7bee84bd2ca6c"],
+      ["rust-v1.3.8", "999b56294ce3c096fdda"],
+      ["js-v1.3.0", "89be920f1a1f514e2433"]
     ],
     "issues": []
   },
@@ -2446,6 +2446,20 @@
       [60, "ac01098fa022f4afd514"]
     ]
   },
+  "ocaml/opam": {
+    "releases": [
+      ["2.6.1", "37a0f37c8e15b989eaa6"],
+      ["2.6.0", "30e55301b8bf570dc6a3"],
+      ["2.6.0-rc1", "3dfc3ac4e3590a69d577"]
+    ],
+    "issues": [
+      [3766, "22938f72bb5649c66beb"],
+      [5395, "d994ef85575b4eec9a26"],
+      [2976, "011055710992069078b1"],
+      [3537, "d87a25f1c61bb6a41bde"],
+      [6427, "d659759a7eeb0ff88417"]
+    ]
+  },
   "open-telemetry/opentelemetry-js": {
     "releases": [
       ["v2.12.2", "dd0df51885331e80b12d"],
@@ -2481,20 +2495,6 @@
       ["v0.6.3", "1d3620201188bc15c882"]
     ],
     "issues": [[105, "c87cae48f7c57bb316f7"]]
-  },
-  "ocaml/opam": {
-    "releases": [
-      ["2.6.1", "37a0f37c8e15b989eaa6"],
-      ["2.6.0", "30e55301b8bf570dc6a3"],
-      ["2.6.0-rc1", "3dfc3ac4e3590a69d577"]
-    ],
-    "issues": [
-      [3766, "22938f72bb5649c66beb"],
-      [5395, "d994ef85575b4eec9a26"],
-      [2976, "011055710992069078b1"],
-      [3537, "d87a25f1c61bb6a41bde"],
-      [6427, "d659759a7eeb0ff88417"]
-    ]
   },
   "oven-sh/bun": {
     "releases": [
@@ -3226,6 +3226,20 @@
     "issues": [
       [128, "1578a0b3b0712cc6f489"],
       [192, "d0732cc9abd9fa900f01"]
+    ]
+  },
+  "tree-sitter/tree-sitter": {
+    "releases": [
+      ["nightly", null],
+      ["v0.27.3", null],
+      ["v0.27.2", "2f7101e48036fd9596d1"]
+    ],
+    "issues": [
+      [930, "be81365bd5dc035a8690"],
+      [255, "28b87079bd64896e8967"],
+      [880, "31af065b875f1fde9c5b"],
+      [711, "0527435d3e6d0a9b1c9a"],
+      [645, "3ef5299a3fe94acd8872"]
     ]
   },
   "typicode/husky": {

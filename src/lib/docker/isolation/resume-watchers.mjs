@@ -88,7 +88,7 @@ export async function reconcileInstalled(pkg, store, resumeAllExecutions, startW
   if (pkg.name !== 'start-command') throw new Error('Unexpected launcher package');
   // start#314 serializes watcher creation and verifies the shell marker for
   // this execution, attempt, container and log. A log reader alone cannot.
-  const followers = ['1.2.2', '1.2.3', '1.2.4', '1.2.5'].includes(pkg.version) ? null : await scan();
+  const followers = ['1.2.2', '1.2.3', '1.2.4', '1.2.5', '1.3.0'].includes(pkg.version) ? null : await scan();
   return reconcileWatchers(store, followers, resumeAllExecutions, startWatcher);
 }
 

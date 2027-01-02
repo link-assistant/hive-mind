@@ -1963,12 +1963,13 @@
     "regression": "tests/issue-4471-private.test.mjs"
   },
   "src/hive-manager/task/apply-start-command-fixes.sh": {
-    "digest": "36d6e2c85b2e07a03359ab0a",
+    "digest": "7d0f59280382337e7f269670",
     "upstream": "https://github.com/link-foundation/start/issues/313",
     "affected": "0.48.0, 1.0.0–1.0.2, 1.0.4, 1.1.0–1.1.2, 1.2.1",
-    "reason": "Only apply the listed backports on recognized launcher versions. Stock 1.2.2 passes the recovered timestamp probe without patching. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. Apply the observation lock change only to pre-journal releases. #4468 Check compatible packaged versions and leave native watcher handling to the released launcher.",
+    "reason": "Only apply the listed backports on recognized launcher versions. Stock 1.2.2 passes the recovered timestamp probe without patching. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. Apply the observation lock change only to pre-journal releases. #4468 Check compatible packaged versions and leave native watcher handling to the released launcher. #4471 Recognize the reviewed 1.3.0 launcher with native follower handling and recorded resume.",
     "test": "tests/test-issue-2187-current-dependency-pins.mjs",
-    "removeWhen": "Retire each version when no longer supported or the stock launcher passes ownership, persistence, cleanup and timestamp probes."
+    "removeWhen": "Retire each version when no longer supported or the stock launcher passes ownership, persistence, cleanup and timestamp probes.",
+    "regression": "tests/hive-manager-library-4116.test.mjs"
   },
   "src/hive-manager/task/check-browser.mjs": {
     "digest": "e681a831af80d3bb213a25aa",
@@ -2066,9 +2067,10 @@
     "test": "tests/issue-4468-manager.test.mjs"
   },
   "src/hive-manager/task/lib/record-repair.mjs": {
-    "digest": "a814b459145d07e83b3f2557",
-    "reason": "Keep launcher record repairs limited to known releases. A new package needs separate version review. Load the execution UUID validator from its dependency-free definition so the image preflight can inspect repair versions before package installation. The 1.2.2 store passed the same observed repair, identity and timestamp probes as the retained fallbacks. Read-only preview shares the bounded deployment store reader. Reject malformed or repeated IDs before inspection and require a running state, attributed command, newer start and matching snapshot before adoption. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. #4468 Check compatible packaged versions and leave native watcher handling to the released launcher.",
-    "test": "tests/test-issue-2187-current-dependency-pins.mjs"
+    "digest": "f4468efa5214832235f0266e",
+    "reason": "Keep launcher record repairs limited to known releases. A new package needs separate version review. Load the execution UUID validator from its dependency-free definition so the image preflight can inspect repair versions before package installation. The 1.2.2 store passed the same observed repair, identity and timestamp probes as the retained fallbacks. Read-only preview shares the bounded deployment store reader. Reject malformed or repeated IDs before inspection and require a running state, attributed command, newer start and matching snapshot before adoption. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. #4468 Check compatible packaged versions and leave native watcher handling to the released launcher. #4471 Recognize the reviewed 1.3.0 launcher with native follower handling and recorded resume.",
+    "test": "tests/test-issue-2187-current-dependency-pins.mjs",
+    "regression": "tests/hive-manager-library-4116.test.mjs"
   },
   "src/hive-manager/task/lib/recovery-command.mjs": {
     "digest": "2d2dd4b73cd95d54d189fc49",
@@ -3496,9 +3498,10 @@
     "test": "tests/snapshot-cleanup-2889.test.mjs"
   },
   "src/lib/docker/isolation/resume-watchers.mjs": {
-    "digest": "1ca66729e07ff219d3aac320",
-    "reason": "Probe every stored execution. On Linux check the Docker output and matching pipe reader, attempt timestamp, number and log before suppressing a duplicate watcher. Vanished or inaccessible unrelated descriptors supply no evidence. Reject duplicate input and unknown effects, preserve disabled tracking and older CLI paths. Remove the intervention when link-foundation/start#314 and the duplicate-follower control pass in the supported launcher. Delegate ownership to the pinned 1.2.2 marker and lock. Preserve the pre-1.2.2 interception until those installations retire. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. #4468 Check compatible packaged versions and leave native watcher handling to the released launcher.",
-    "test": "tests/test-issue-2187-current-dependency-pins.mjs"
+    "digest": "7cab9a8c321a61cbb327afb8",
+    "reason": "Probe every stored execution. On Linux check the Docker output and matching pipe reader, attempt timestamp, number and log before suppressing a duplicate watcher. Vanished or inaccessible unrelated descriptors supply no evidence. Reject duplicate input and unknown effects, preserve disabled tracking and older CLI paths. Remove the intervention when link-foundation/start#314 and the duplicate-follower control pass in the supported launcher. Delegate ownership to the pinned 1.2.2 marker and lock. Preserve the pre-1.2.2 interception until those installations retire. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. #4468 Check compatible packaged versions and leave native watcher handling to the released launcher. #4471 Recognize the reviewed 1.3.0 launcher with native follower handling and recorded resume.",
+    "test": "tests/test-issue-2187-current-dependency-pins.mjs",
+    "regression": "tests/hive-manager-library-4116.test.mjs"
   },
   "src/lib/docker/isolation/resume.mjs": {
     "digest": "eb829c2c0e7f9874f28a6215",

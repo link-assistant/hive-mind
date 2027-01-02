@@ -116,15 +116,20 @@
     "reason": "Retire the qwen authentication experiment and its special installation path. Check only unmodified releases in disposable profiles.",
     "test": "tests/upstream-agents.mjs"
   },
+  ".github/workflows/recover-release.yml": {
+    "digest": "1f82945ed5b150e6d1ae40d7",
+    "reason": "Only dispatch on main with the published source pinned. Require registry owner verification and read back remote artifacts.",
+    "test": "tests/issue-4471-recovery.test.mjs"
+  },
   ".github/workflows/release-preflight.yml": {
     "digest": "02131b787dd70a676c4a9511",
     "reason": "The reusable preflight limits runtime and delegates the release decision to the caller. A PR can report missing secrets without granting itself publish credentials. An explicit release still requires a passing preflight.",
     "test": "tests/release-preflight-2221.test.mjs"
   },
   ".github/workflows/release.yml": {
-    "digest": "863098d6b11250c79516a7b5",
-    "reason": "Compare source and version inventory before the live upstream review. Propagate query and artifact errors, flag missing repositories for review and retain only issue numbers, tags and fingerprints. Run the offline Anygram import, status verification and rollback rehearsal without SDK credentials before the upstream comparison. Installation and assertions are mandatory with fail-fast shell behavior. Source lanes have separate VM budgets. Require a complete artifact set and successful matrix, conditional integration and aggregate exits before either publication path. Fork checks have read access only. Pipeline Status directly observes both new jobs and the source verifier respects cancellation. Only the synthetic gzip fixture joins the exit receipts for retrieval by a separate VM. Enabled integration uploads per-file exit evidence even on failure, separately from the fixture cleanup report. Check host and selected Docker storage before extracting image layers. Report independent transient headroom and refuse unverified capacity. #4468 Require dispatch, matching exit and exclusive polling ownership through activation and rollback. Pin create-pull-request 8.1.6 to the verified release commit and preserve token and branch selection.",
-    "test": "tests/issue-4466-stop.test.mjs"
+    "digest": "2dea5ff7cd92ccfd5aed38de",
+    "reason": "Check resolved push service before committing or publishing. Confirm npm bytes and tag after publication.",
+    "test": "tests/issue-4471-release.test.mjs"
   },
   ".github/workflows/security.yml": {
     "digest": "085915b75986584c379e6148",
@@ -1060,9 +1065,9 @@
     "test": "tests/issue-3785-host-docker-client.test.mjs"
   },
   "scripts/lib/helm-release.mjs": {
-    "digest": "3763fcc5305dd84518d9547c",
-    "reason": "Helm publication checks chart metadata and archive creation, distinguishes an empty Git lookup with exit 2 from a failed read and validates chart version, URL, digest, Git blob and fetched commit. Only a verified clean staged diff can skip a commit. Retry immutable Git pushes through the shared transport policy. Remove only a successfully created detached worktree, surfacing removal errors.",
-    "test": "tests/helm-release-2082.test.mjs"
+    "digest": "2c49af7b3ed333e7a472179a",
+    "reason": "Check existing chart and index before reuse. Refuse drift and orphan entries.",
+    "test": "tests/issue-4471-recovery.test.mjs"
   },
   "scripts/lib/model-catalogue-freshness.mjs": {
     "digest": "7305c2ae2c7ccaa23451e578",
@@ -1084,10 +1089,20 @@
     "reason": "Report mode exposes findings for PRs. Only explicit denial or missing credentials in release mode block publication. Keep unverified targets visible in the summary and omit push secrets from all result rows. Enable cancellation scope checks for unattended preflights on both repositories. Unknown writes are excluded from verified counts.",
     "test": "tests/release-preflight-2221.test.mjs"
   },
+  "scripts/lib/recover-image.mjs": {
+    "digest": "a8bf08dc95ad10fd0d50bf70",
+    "reason": "Check immutable checkout and read platform source labels and digests before accepting or assembling images.",
+    "test": "tests/issue-4471-recovery.test.mjs"
+  },
+  "scripts/lib/recover-sentry.mjs": {
+    "digest": "7f58272b79f8d15c51d38526",
+    "reason": "Require complete scoped release and artifact pages. Reinspect prior writes before uploading missing bundles.",
+    "test": "tests/issue-4471-recovery.test.mjs"
+  },
   "scripts/lib/registry-probe.mjs": {
-    "digest": "d3946ba5bed52299db42ac22",
-    "reason": "Release probes preserve denial and throttling separately. Validate nonempty issued credentials and manifest structure on HTTP 200. Only a same-registry upload cancellation receipt can confirm cleanup. Unknown cleanup stays a warning and an ambiguous upload acceptance cannot authorize another POST. After opening a probe report missing or rejected cleanup locations separately from DELETE transport and HTTP failures. Keep the outcome unknown and never log signed addresses. Docker Hub refused cancellation using push authorization. Only after an explicit 401, exchange for a separate delete token on the same repository and verify the original session returns 204. Never replay creation or retry ambiguous cleanup. Preflight reserves Docker Hub cancellation credentials before opening uploads. Missing or narrowed scope is unknown. Retry only a refused DELETE on the original validated session and require HTTP 204. An opaque credential cannot demonstrate deletion scope before an unattended probe.",
-    "test": "tests/release-preflight-2221.test.mjs"
+    "digest": "d4d80d2efe531a1bdd4456fe",
+    "reason": "Recovery requires MANIFEST_UNKNOWN and a digest of the actual manifest response.",
+    "test": "tests/issue-4471-recovery.test.mjs"
   },
   "scripts/lib/sales-script-diagram.mjs": {
     "digest": "7fe116ed95d72dfe648b7ed9",
@@ -1170,6 +1185,11 @@
     "digest": "537a581ddc83d0face6df4a4",
     "reason": "Bound link GET retries for #2423 to explicit transient failures including interrupted bodies. Permanent errors stay final, aborts bound fetches, discarded bodies are cancelled and unknown report entries block recovery. Remove the extra pass when lychee retries failed connections and resolves throttled pages reliably under the same fixtures.",
     "test": "tests/issue-4461-link-evidence.test.mjs"
+  },
+  "scripts/recover-image.mjs": {
+    "digest": "64233dfcff0b395a509d874a",
+    "reason": "Check immutable checkout and read platform source labels and digests before accepting or assembling images.",
+    "test": "tests/issue-4471-recovery.test.mjs"
   },
   "scripts/render-sales-script-diagrams.mjs": {
     "digest": "a07b067267167074f9d929e8",
@@ -1255,9 +1275,9 @@
     "test": "tests/issue-4461-release-evidence.test.mjs"
   },
   "scripts/upload-sourcemaps.mjs": {
-    "digest": "d60ec8516c6896a89bfa7a1c",
-    "reason": "A mismatched checkout or missing CI token stops the Sentry upload. Each strict command must succeed before finalizing or associating commits. Keep partial upload failures visible without retrying release creation blindly.",
-    "test": "tests/sentry-release-4238.test.mjs"
+    "digest": "a79982cb84649f3a03febef7",
+    "reason": "Reject an unrelated checkout before invoking recovery.",
+    "test": "tests/issue-4471-recovery.test.mjs"
   },
   "scripts/validate-changeset.mjs": {
     "digest": "e623dc970b8c001a212adc1c",
@@ -1492,9 +1512,9 @@
     "test": "tests/issue-4356-codex-failure.test.mjs"
   },
   "src/codex-state/forks.mjs": {
-    "digest": "8f23d4e5953b732b361daaec",
-    "reason": "Verify settlement before dropping forks. Preserve incompatible databases, bound transient recovery and avoid replaying already published changes. Revalidate the last writer and directory under the history lock before a legacy merge. Refusal retains work. Check task generation under the lock even for deferred cleanup, accept only a completed worker generation and leave ambiguous changes recoverable. Identify the fork and distinguish reused generations from real merges, absent roots and failures in post-lock observations. #4468 Gate recovery on a writer-verified settlement. Respect backoff and avoid invalidating fresh samples for an unchanged merge.",
-    "test": "tests/issue-4468-settlement.test.mjs"
+    "digest": "d59948477f76f84e283c00dd",
+    "reason": "Report removal time only after the durable receipt and completed removal.",
+    "test": "tests/issue-4471-history.test.mjs"
   },
   "src/codex-state/limit-recovery.mjs": {
     "digest": "30278bc98460f73dd545b0a9",
@@ -1537,9 +1557,9 @@
     "test": "tests/issue-4461-storage.test.mjs"
   },
   "src/codex-state/merge.mjs": {
-    "digest": "934228ac807468279485293e",
-    "reason": "Verify inputs before publication and roll back before repair (issue-4461-index). Report statement type and duration without SQL or values in debug mode. Test indexed deletes, resumption at observed scale and host-only metadata retention. Retain the incoming fork and roll back ambiguous same-field conflicts, independently created keys and host deletions instead of breaking ties by arrival order.",
-    "test": "tests/issue-4461-history-queue.test.mjs"
+    "digest": "15152eca71d3d01726d69487",
+    "reason": "Avoid repeating writes for an equivalent staged WAL snapshot. Keep generation and late-write checks.",
+    "test": "tests/issue-4471-history.test.mjs"
   },
   "src/codex-state/migrate-rollout-paths.mjs": {
     "digest": "f5c78403cb7e06ce8ae63dac",
@@ -2902,9 +2922,9 @@
     "test": "tests/issue-2301-loop-failure-exit.test.mjs"
   },
   "src/lib/automation/automation-stop-reporting.mjs": {
-    "digest": "90afb4f79fae406c91072cca",
-    "reason": "Bound restart attempts after unstarted checks and avoid suggesting a code repair for runner capacity failures. Keep reopening instructions specific to verified closure and separate dependency evidence from labels. After the caller reconciles held notices, verify the new write against the target and text. Return failed delivery separately from the original stop and never retry an ambiguous write blindly. Render bounded, escaped acceptance evidence independently from explicit dependency links and distinguish feedback read failures from incomplete work. The Bun merge-notice probe checks the resulting HTML.",
-    "test": "tests/issue-4461-registry.test.mjs"
+    "digest": "61b1f68f6ec3c7d341d23ec3",
+    "reason": "Explain the prerequisite and next action without duplicating the code.",
+    "test": "tests/issue-4471-audit.test.mjs"
   },
   "src/lib/automation/billing-limit-stop.mjs": {
     "digest": "ab9a90853c6b71cb037b9930",
@@ -3067,9 +3087,9 @@
     "test": "tests/issue-2838-container-budget.test.mjs"
   },
   "src/lib/cli/solve/checkout-progress.mjs": {
-    "digest": "6de8e29d38c8ab08461c136d",
-    "reason": "Report cloning while it is in progress. End progress on failure and bound remote output without hiding the final status.",
-    "test": "tests/issue-4461-checkout.test.mjs"
+    "digest": "b5914d59df6fcb4b2cf8a47f",
+    "reason": "Keep structured transfer counters and the remaining retry deadline across failure.",
+    "test": "tests/issue-4471-audit.test.mjs"
   },
   "src/lib/cli/solve/cleanup.mjs": {
     "digest": "8c35796d7d810124b015d4d0",
@@ -3892,6 +3912,11 @@
     "reason": "GitHub throttling fallback (#4149) restricts credentials to the REST origin, refuses redirects, shares deadline and JSON retries and verifies matching repository resource, kind and identity. A denial, missing or malformed payload cannot clear a link failure. Remove this fallback once the upstream HTML checker handles these throttled pages under the gist and contents controls.",
     "test": "tests/issue-4461-link-evidence.test.mjs"
   },
+  "src/lib/github/automation/release/access.mjs": {
+    "digest": "b3a7fda0ae3da32f07f94c4c",
+    "reason": "Only allow absent push metadata for installation credentials with authenticated push service evidence. Reject redirects and foreign targets.",
+    "test": "tests/issue-4471-release.test.mjs"
+  },
   "src/lib/github/automation/release/formal-ai-draft-evidence.mjs": {
     "digest": "6eb017434aadf3d757e99634",
     "reason": "Treat partial or unreadable logs and small records as missing. Drop cut log lines, bind job links to complete attempt pages, atomically replace structured records, and exclude symlinks and failed sanitizations from staged evidence.",
@@ -3907,10 +3932,15 @@
     "reason": "Offline release planning treats CRLF headings identically and requires the separator for the generated footer. Absent version sections leave repair unchanged. Formatting preserves nested Markdown and PR references under #3445 controls.",
     "test": "tests/issue-4461-release-evidence.test.mjs"
   },
+  "src/lib/github/automation/release/provenance.mjs": {
+    "digest": "d958ddcea16a8304758bb348",
+    "reason": "Require the npm archive checksum, version, Git ancestry and exact changelog.",
+    "test": "tests/issue-4471-release.test.mjs"
+  },
   "src/lib/github/automation/release/upload-assets.mjs": {
-    "digest": "76c066925f06ea3c9651712a",
-    "reason": "Helm hashes each input before remote writes, checks paginated existing assets, skips matches and requires a stable release ID plus uploaded size and SHA-256 after upload. A missing digest, changed release or partial clobber needs inspection. No blind retry.",
-    "test": "tests/issue-4461-release-evidence.test.mjs"
+    "digest": "4295c4479e4e87805a90477d",
+    "reason": "Recovery rejects an absent release or conflicting chart digest without clobbering.",
+    "test": "tests/issue-4471-recovery.test.mjs"
   },
   "src/lib/github/automation/release/upload-assets.sh": {
     "digest": "69d0e76260eccc5571179edd",
@@ -3918,9 +3948,9 @@
     "test": "tests/issue-4461-release-evidence.test.mjs"
   },
   "src/lib/github/automation/release/verification.mjs": {
-    "digest": "b909c9c66c23bf6a448ccbad",
-    "reason": "GitHub publication verifies repo, tag, release ID, published state and content. Only a 404 plus verified write access permits creation. Each ambiguous write is reconciled by an independent read, retaining a diagnostic on recovery. No automatic replay on a lost receipt.",
-    "test": "tests/issue-4461-release-evidence.test.mjs"
+    "digest": "ce4b0c5546bd3293e6048967",
+    "reason": "A release 404 needs a verified repository and permission before attempting creation.",
+    "test": "tests/issue-4471-release.test.mjs"
   },
   "src/lib/github/batch.mjs": {
     "digest": "8991f5846b90448c09da2812",
@@ -3967,15 +3997,20 @@
     "reason": "The solver reports a GitHub workflow denial only after a bounded paginated file read. A partial list retains an unverified local warning without claiming non-delivery or repeating a post. A later listed file suppresses the warning. Require a Git diagnostic in plain text or a tool output field. Ignore quoted source, tool input and incomplete JSON to avoid false permission requests.",
     "test": "tests/workflow-push-rejection-3332.test.mjs"
   },
+  "src/lib/github/cli/check-release-access.mjs": {
+    "digest": "30dcc8f71519464d5cecb994",
+    "reason": "Return nonzero with a sanitized reason on failed repository preflight.",
+    "test": "tests/issue-4471-release.test.mjs"
+  },
   "src/lib/github/cli/cleanup-test-repos.mjs": {
     "digest": "daeff0d88bf5d141acb79b08",
     "reason": "Cleanup checks owner, paginated inventory and immutable node identity again before deletion. Preserve archived entries by default and require a single successful DELETE receipt. Denied, partial or uncertain effects exit nonzero.",
     "test": "tests/issue-4461-repository-operations.test.mjs"
   },
   "src/lib/github/cli/create-github-release.mjs": {
-    "digest": "c6af4654e7b724a4b6096a84",
-    "reason": "Create once from sanitized changelog and local commit, then verify the stored notes, name and tag commit. An existing formatted release is checked for equivalent description. Reconcile transport loss and reject noop writes, denials and moved tags.",
-    "test": "tests/issue-4461-release-evidence.test.mjs"
+    "digest": "d888e339c9a750753946cef3",
+    "reason": "Reconcile one creation against the stored tag, exact commit and notes.",
+    "test": "tests/issue-4471-release.test.mjs"
   },
   "src/lib/github/cli/create-test-repo.mjs": {
     "digest": "f1eea8af3fa3f3465f651dc9",
@@ -4303,9 +4338,9 @@
     "test": "tests/incident-recovery-4358.test.mjs"
   },
   "src/lib/github/merge/auto-merge-attempt.mjs": {
-    "digest": "11fd6f640728b5b73cb0502b",
-    "reason": "A CI stop or unverified revision blocks the attempt. Restore a rejected draft once only after a definite refusal. Check the same revision again, stop on uncertain results and warn if the merge notice fails. Merge notice verification is shared with the watch loop. Use post-CI issue state and propagate the prerequisite option through draft recovery. Check all pages before attaching a new held notice. A prior matching status is reconciled by ID. On ambiguity log a warning and stop without another write. A one-shot closure may only permit manual merge after checking for simultaneous prerequisites. Respect the explicit opt-out and propagate any unverifiable reads. Separate PR checks and closure from subsequent push and release job observations. Reconcile only the existing author and comment after a fresh read. Keep missing publication receipts unverified.",
-    "test": "tests/issue-4461-merge-notice.test.mjs"
+    "digest": "7076a8813d51047823e95301",
+    "reason": "Include PR and checked commit with the original blocker in a single notice.",
+    "test": "tests/issue-4471-audit.test.mjs"
   },
   "src/lib/github/merge/auto-merge-guards.mjs": {
     "digest": "773c0b6419090fc9dd2574f8",
@@ -4343,9 +4378,9 @@
     "test": "tests/issue-4258-merge-blockers.test.mjs"
   },
   "src/lib/github/merge/auto-merge.mjs": {
-    "digest": "206247741605d5f601b02e91",
-    "reason": "Preserve the feedback cutoff across incomplete polls. Stop with unknown readiness after three attempts. Continue bounding CI waits and surfacing runner errors as covered by issue-4258-merge-blockers. Preserve an unreadable pre-iteration log boundary as unknown so a killed iteration cannot publish earlier work. Carry the checked revision to the write. Unverified merges stop the watch. Unconfirmed status comments warn without retrying a confirmed merge. Use the shared merge notice to distinguish notification failure from merge failure. Separate provider readiness from policy. Use the current issue lookup and propagate the prerequisite option. On a detected merge reconcile stale notices without claiming ownership. Manual mode checks the current head and linked issue again before publishing readiness. Separate PR checks and closure from subsequent push and release job observations. Reconcile only the existing author and comment after a fresh read. Keep missing publication receipts unverified.",
-    "test": "tests/issue-4461-merge-notice.test.mjs"
+    "digest": "5a36e3e7bbe77ab95eefe59f",
+    "reason": "Keep the checked head on a policy stop without implying that a merge succeeded.",
+    "test": "tests/issue-4471-audit.test.mjs"
   },
   "src/lib/github/merge/ci-signals.mjs": {
     "digest": "afcf4172879c98c3eacc2614",
@@ -4363,9 +4398,9 @@
     "test": "tests/issue-4461-merge-verification.test.mjs"
   },
   "src/lib/github/merge/delivery-status.mjs": {
-    "digest": "3b12252a1b4957a4421003cf",
-    "reason": "Separate PR checks and closure from subsequent push and release job observations. Reconcile only the existing author and comment after a fresh read. Keep missing publication receipts unverified. Verify the latest GitHub release and deployments with complete GraphQL pages on the actual commit. Missing scope leaves delivery unverified. Require the configured main release workflow and exactly one successful Pipeline Status for its current attempt.",
-    "test": "tests/issue-4461-merge-notice.test.mjs"
+    "digest": "f6131ae91716320a1aa08e93",
+    "reason": "Keep npm step receipts visible alongside downstream job failures and skips.",
+    "test": "tests/issue-4471-release.test.mjs"
   },
   "src/lib/github/merge/merge-error-classification.mjs": {
     "digest": "51413420a06c6682aec8c6bc",
@@ -4567,6 +4602,11 @@
     "reason": "Optional contributing documents can be absent or unreadable. Try conventional paths and README, ignoring interrupted content and retaining a link when decoding fails. Approval queries require the full head, complete matching Actions pages and a confirmed command. Surface errors separately from an empty list.",
     "test": "tests/issue-4452-ci.test.mjs"
   },
+  "src/lib/github/repositories/empty-fork.mjs": {
+    "digest": "194322d1c1da012d3be4ad70",
+    "reason": "#4468 Distinguish an empty repository from a denied fork. Require a first commit and offer setup advice only on verified permissions.",
+    "test": "tests/issue-4468-audit.test.mjs"
+  },
   "src/lib/github/repositories/fork-access.mjs": {
     "digest": "6843b13657ee2d260ad9516b",
     "reason": "Direct, resumed and automatically discovered PRs need a verified source project before solving. A missing repository, invalid namespace, denial or revoked collaboration stops before writes. Read-only previews retain their bypass. Bot notices use the shared stop reporter.",
@@ -4608,10 +4648,10 @@
     "test": "tests/issue-4461-fork-evidence.test.mjs"
   },
   "src/lib/github/repositories/repository.mjs": {
-    "digest": "6ffeb25aeff7622137672d63",
-    "reason": "Keep the existing guidance for a fork of a fork. Validate the checkout root and HEAD after the bounded transfer and preserve partial work on cancellation or interruption. Deny replacement on unknown identity, failed parent lookup, redirect or incomplete read even with a force flag. Verify the login, provider namespace and fork parent before accepting a new fork. A deletion acknowledgement alone is not a replacement receipt. On verified recovery, keep a single bounded sanitized first cause and the distinct retry categories in the session log. #4468 Distinguish an empty repository from a denied fork. Require a first commit and offer setup advice only on verified permissions.",
+    "digest": "fc4a93accc0a3e607f895fc9",
+    "reason": "Use the checkout retry window for progress reporting without extending the retry budget.",
     "localPolicy": true,
-    "test": "tests/issue-4468-audit.test.mjs"
+    "test": "tests/issue-4471-audit.test.mjs"
   },
   "src/lib/github/repositories/write-access.mjs": {
     "digest": "972408d32ecea5f1f1b7bafe",
@@ -4964,9 +5004,9 @@
     "test": "tests/issue-4461-sanitizer.test.mjs"
   },
   "src/lib/logging/work-session-formatting.mjs": {
-    "digest": "6f6f1335eeae94e8b0ba9eb8",
-    "reason": "Keep distinct current launcher handles for legacy logs while hiding redundant IDs and superseded aliases in Telegram.",
-    "test": "tests/issue-3530-identity.test.mjs"
+    "digest": "9730d7a276ab819f3318f838",
+    "reason": "Keep the real exit and both available links when a prerequisite stops merging.",
+    "test": "tests/issue-4471-audit.test.mjs"
   },
   "src/lib/models/args.mjs": {
     "digest": "4177270c5880b548fd2785af",
@@ -5615,9 +5655,9 @@
     "test": "tests/issue-4461-monitor.test.mjs"
   },
   "src/lib/sessions/monitor/index.mjs": {
-    "digest": "ea08005998f55d4e47d0d7d1",
-    "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification. Completion and stop corrections edit a known task card. A missing receipt cannot advance the delivery latch. Skip tracked launches during legacy reconciliation. Read immutable preservation evidence before offering automatic Docker cleanup. The terminal probe is timestamped before diagnostics, persisted by attempt and correlated with the notification latch. Pass the current log offset to all three diagnostic replays. Only link a confirmed memory comment for its recorded target. Quota checks discard measurements superseded by a new execution or container. An unverified sample cannot authorize a stop by mutable name and produces a retry warning. Delegate bounded filesystem sampling to the monitor filesystem module, passing the live session map and persistence hook to recheck ownership after asynchronous probes. The pre-launch log capture requires known resume bounds even when timestamp-based footer checks are available. Persist the terminal notice and retry uncertain comment effects on retained sessions even while the container remains stopped. Memory policy recovery requires a valid kill count or independent evidence. Retained tasks retry the outstanding range even after a confirmed warning. They never reopen an unfrozen log. Save the matched PR with the bounded terminal receipt before lookup. Only a confirmed interruption spends a restart. Retain the existing blocker notice. Report history finalization separately from terminal detection and notification. Include the observed execution, queue and attempt on launch failure and removal so history can reject ambiguous matches. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. #4468 Allow a retained merge only with the exact stopped owner. Block other bind aliases and require removal before retirement. #4468 Measure poll, delivery and cleanup separately. Resume deferred history on a confirmed card without replaying removal.",
-    "test": "tests/issue-4468-audit.test.mjs"
+    "digest": "b9e06ed9b847ba1b860f2602",
+    "reason": "Use the matching terminal decision before log discovery. Retain failed forks and resume queued history maintenance after restart.",
+    "test": "tests/issue-4471-audit.test.mjs"
   },
   "src/lib/sessions/monitor/isolation-state.mjs": {
     "digest": "e83f41b6cb6bb004c1a91039",
@@ -5644,10 +5684,15 @@
     "reason": "The monitor distinguishes an observed memory event from termination. Recheck footers, ordinary exit and backend liveness before requesting recovery. A status query clock cannot establish when an OOM victim exited. Retain unknown exit time when no footer or launcher timestamp exists. #4468 Warn on verified interruptions before waiting. Do not attribute an earlier child OOM to the exit. Require matching edit receipts.",
     "test": "tests/issue-4468-terminal.test.mjs"
   },
+  "src/lib/sessions/monitor/poll.mjs": {
+    "digest": "64aa5aac77112d3cc85f1c1b",
+    "reason": "#4468 Release the polling slot after delivery, keep the per-session latch and drain maintenance before returning the first failure.",
+    "test": "tests/issue-4468-audit.test.mjs"
+  },
   "src/lib/sessions/monitor/pull-request.mjs": {
-    "digest": "5207d6405e47b84596fd1ed6",
-    "reason": "Correlate attempts and destinations. Verify uncertain publications and preserve the warning receipt before announcing recovery. #4468 Filter references by provider and task target.",
-    "test": "tests/session-own-pr-2891.test.mjs"
+    "digest": "4d00cd8db91361cebd43e9df",
+    "reason": "Preserve the confirmed PR and discover the corresponding issue from completed producer records.",
+    "test": "tests/issue-4471-audit.test.mjs"
   },
   "src/lib/sessions/monitor/queries.mjs": {
     "digest": "8e5e799e3e8990d3b58e0737",
@@ -5660,9 +5705,9 @@
     "test": "tests/issue-3533-host-interruption.test.mjs"
   },
   "src/lib/sessions/monitor/stale-executing.mjs": {
-    "digest": "cf47d5231d7a8482dd8896ca",
-    "reason": "Poll for a footer before inferring loss. An indeterminate backend proves nothing and a live probe clears the recorded disappearance before another grace interval.",
-    "test": "tests/issue-4461-monitor.test.mjs"
+    "digest": "7b4f880463799a4afdcc73dc",
+    "reason": "Reset absence on confirmed running before measuring a new grace period.",
+    "test": "tests/issue-4471-audit.test.mjs"
   },
   "src/lib/sessions/monitor/status-query.mjs": {
     "digest": "5de146dc1c4b463faf83a5fe",
@@ -5735,9 +5780,9 @@
     "test": "tests/issue-4468-terminal.test.mjs"
   },
   "src/lib/sessions/stop-outcome.mjs": {
-    "digest": "6ae1fe923a54e09d503c9e75",
-    "reason": "Merge reconciliation advances only on independent PR evidence, durable intent and a verified edit to the same attempt and route. Missing cards stay pending and edit errors propagate to the monitor for retry. #4468 Distinguish an empty repository from a denied fork. Require a first commit and offer setup advice only on verified permissions.",
-    "test": "tests/issue-4468-audit.test.mjs"
+    "digest": "cf671433f917aaa7a3f0fbe4",
+    "reason": "Bound and validate recorded prerequisite evidence on replay.",
+    "test": "tests/issue-4471-audit.test.mjs"
   },
   "src/lib/sessions/stop-request.mjs": {
     "digest": "2e663a97a04f6073b45e1652",
@@ -5805,9 +5850,9 @@
     "test": "tests/issue-4452-traffic.test.mjs"
   },
   "src/lib/telegram/ci-stop-telegram.mjs": {
-    "digest": "e32b81a244f8b98325fa3572",
-    "reason": "Bound waits and surface runner failures before merge or resumption. Do not classify capacity exhaustion as a source regression. Only a stop recorded within the current log range may schedule reconciliation. Unreadable logs cannot establish a stop. #4468 Distinguish an empty repository from a denied fork. Require a first commit and offer setup advice only on verified permissions.",
-    "test": "tests/issue-4468-audit.test.mjs"
+    "digest": "2ecd4a1d8b258224f649a698",
+    "reason": "Separate unverified checks from unmet dependencies using typed records only.",
+    "test": "tests/issue-4471-audit.test.mjs"
   },
   "src/lib/telegram/commands/telegram-auth-command.mjs": {
     "digest": "b9dd377156f332cf94f83d83",
@@ -6530,9 +6575,9 @@
     "test": "tests/issue-4439-run-evidence.test.mjs"
   },
   "src/recovery/terminal.mjs": {
-    "digest": "db71e2340f9ad655a269de64",
-    "reason": "Missing or ambiguous evidence stays unknown. Serialize writes per run, save acknowledged uploads after a decision without waiting for final cleanup, and record handoff even when the follower fails. Failed persistence warns and cannot confirm success. Persist publication failure independently from code success and discard stale log coverage. Keep development-log failure separate from the PR attachment and merge receipts. #4468 Correlate original PR, explicit issue, coordinator and attempt identities without allowing a discovered navigation link to invalidate successful terminal evidence.",
-    "test": "tests/issue-4461-terminal.test.mjs"
+    "digest": "ee19b1ffbbc487a99862168d",
+    "reason": "Carry the verified repository task issue alongside its PR only for the matching attempt.",
+    "test": "tests/issue-4471-audit.test.mjs"
   },
   "src/recovery/tool-start.mjs": {
     "digest": "5b870aa2af9987bc5efbe001",
@@ -6618,15 +6663,5 @@
     "digest": "461a1c72a1a85e7c1373d4e8",
     "reason": "Generate private, ephemeral TLS fixtures for a validated private address. Propagate certificate failures.",
     "test": "tests/issue-4468-metrics.test.mjs"
-  },
-  "src/lib/github/repositories/empty-fork.mjs": {
-    "digest": "194322d1c1da012d3be4ad70",
-    "reason": "#4468 Distinguish an empty repository from a denied fork. Require a first commit and offer setup advice only on verified permissions.",
-    "test": "tests/issue-4468-audit.test.mjs"
-  },
-  "src/lib/sessions/monitor/poll.mjs": {
-    "digest": "64aa5aac77112d3cc85f1c1b",
-    "reason": "#4468 Release the polling slot after delivery, keep the per-session latch and drain maintenance before returning the first failure.",
-    "test": "tests/issue-4468-audit.test.mjs"
   }
 }

@@ -34,10 +34,10 @@ const expected = {
   node: '26.15.1',
   opencode: '2.7.0',
   prettier: '3.10.3',
-  qwenCode: '0.36.0',
+  qwenCode: '0.36.1',
   sentry: '11.30.0',
   sentryProfiler: '2.5.0',
-  startCommand: '1.2.5',
+  startCommand: '1.3.0',
   useM: '8.20.0',
 };
 

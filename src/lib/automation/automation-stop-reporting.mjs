@@ -70,6 +70,16 @@ const describeLogStep = (nextSteps, logAttached) => {
 };
 
 export const STOP_REASONS = {
+  merge_prerequisite: {
+    title: 'a declared merge prerequisite remains unresolved',
+    detail: 'Merge policy blocked the automatic merge.',
+    nextSteps: ['Resolve the dependency or correct the declaration, then retry auto-merge.'],
+  },
+  merge_prerequisite_unverified: {
+    title: 'merge prerequisites could not be verified',
+    detail: 'The pull request description or session summary could not be checked.',
+    nextSteps: ['Check access to the description and session summaries, then retry auto-merge.'],
+  },
   permission_check_unavailable: {
     title: 'merge permission check temporarily unavailable',
     detail: 'GitHub did not provide a usable permission result.',
@@ -304,13 +314,18 @@ export const buildAutomationStopComment = ({ reason, mode = null, message = null
  * @param {number|string|null} [options.issueNumber]
  * @returns {string} markdown comment body
  */
-export const buildAutoMergeBlockedComment = ({ blockers = [], issueNumber = null }) => {
+export const buildAutoMergeBlockedComment = ({ blockers = [], issueNumber = null, prNumber = null, checkedHeadSha = null }) => {
   const completionReasons = ['incomplete_issue_requirements', 'issue_completion_verification_failed'];
   const reasons = blockers.filter(Boolean);
   const closure = reasons.find(blocker => blocker.reason === 'issue_closed');
   const ready = reasons.length === 1;
   const heading = ready ? 'this pull request is ready' : 'resolve the blockers below';
   const sections = [`## ⚠️ ${AUTO_MERGE_BLOCKED_MARKER}: ${closure && ready ? heading : 'resolve the blockers below'}`, '', 'Auto-merge is on hold. Provider readiness alone does not satisfy merge policy. The pull request and branch remain available for review.'];
+  if (reasons.some(blocker => blocker.reason === 'merge_prerequisite' || blocker.reason === 'merge_prerequisite_unverified')) {
+    const target = [issueNumber && 'Issue #' + issueNumber, prNumber && 'PR #' + prNumber].filter(Boolean).join(' · ');
+    const checked = /^[a-f0-9]{40,64}$/u.test(checkedHeadSha) ? 'Provider checks completed for `' + checkedHeadSha + '`.' : 'Result verification is unconfirmed.';
+    sections.push('', target, checked, 'The solve wrapper reports an incomplete auto-merge with exit code 1.');
+  }
   for (const blocker of reasons) {
     const label = String(blocker.message)
       .split(/\r?\n/)[0]
@@ -352,6 +367,9 @@ export const buildAutoMergeBlockedComment = ({ blockers = [], issueNumber = null
   }
   if (reasons.some(blocker => descriptionReasons.includes(blocker.reason))) {
     nextSteps.push('Add the missing closing references to the pull request description or verify existing links, then re-run the command.');
+  }
+  for (const blocker of reasons) {
+    if (!blocker.resolution && ['merge_prerequisite', 'merge_prerequisite_unverified'].includes(blocker.reason)) nextSteps.push(...describeStopReason(blocker.reason).nextSteps);
   }
   if (nextSteps.length) sections.push('', '**What to do next:**', bulletList(nextSteps));
   sections.push('', '---', '*Reported automatically by hive-mind with the --auto-merge flag.*');

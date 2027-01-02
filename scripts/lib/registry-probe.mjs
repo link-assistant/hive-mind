@@ -44,6 +44,8 @@ import { fetchWithRetry } from '../../src/lib/network/retry.mjs';
  * preflight job runs before `npm install`, which is the point of it.
  */
 
+import { createHash } from 'node:crypto';
+
 /** Per-request timeout, in milliseconds. */
 export const DEFAULT_TIMEOUT_MS = 20000;
 
@@ -317,7 +319,7 @@ export async function probeRegistryWrite({ registry, repository, username, secre
  * @param {number} [opts.timeoutMs]
  * @returns {Promise<{state: 'published'|'private'|'missing'|'unknown', detail: string, reference: string}>}
  */
-export async function probeAnonymousPull({ reference, fetchImpl = fetch, timeoutMs = DEFAULT_TIMEOUT_MS }) {
+export async function probeAnonymousPull({ reference, evidence = false, fetchImpl = fetch, timeoutMs = DEFAULT_TIMEOUT_MS }) {
   const { registry, repository, tag } = parseImageReference(reference);
   const endpoints = registryEndpoints(registry);
   if (!endpoints) {
@@ -355,9 +357,19 @@ export async function probeAnonymousPull({ reference, fetchImpl = fetch, timeout
         return { state: 'unknown', detail: `${registry} returned an unreadable manifest`, reference };
       }
       if (document?.errors || (!Array.isArray(document?.manifests) && !Array.isArray(document?.layers) && !Array.isArray(document?.fsLayers))) return { state: 'unknown', detail: `${registry} returned HTTP 200 without a recognized manifest`, reference };
+      if (evidence) return { state: 'published', reference, document, digest: 'sha256:' + createHash('sha256').update(manifest.body).digest('hex') };
       return { state: 'published', detail: `an anonymous GET of ${repository}:${tag} returned HTTP 200`, reference };
     }
     case 404:
+      if (evidence) {
+        let errors;
+        try {
+          errors = JSON.parse(manifest.body)?.errors;
+        } catch {
+          return { state: 'unknown', reference };
+        }
+        if (errors?.length !== 1 || errors[0]?.code !== 'MANIFEST_UNKNOWN') return { state: 'unknown', reference };
+      }
       return { state: 'missing', detail: `${registry} has no ${tag} tag for ${repository} (HTTP 404)`, reference };
     case 401:
     case 403:

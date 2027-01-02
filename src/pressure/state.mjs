@@ -42,10 +42,11 @@ export async function barrier({ recovery = false, extra = 0, execution, unpause 
   if (!freshMeasurements(state)) return 'Waiting for fresh capacity measurements.';
   if (allocation && state.reports.some(row => row.at <= allocation.at)) return 'Waiting for a sample after the last allocation.';
   if (recovery && state.recovery?.waiting) return 'Waiting for verified worker activity before another recovery.';
-  if (unpause && (state.recovery?.next || ((unpause === true || state.thaw) && execution !== state.thaw?.execution))) return 'Waiting for the selected unpause.';
+  const selected = supervised && recovery && unpause && execution && execution === state.supervised && !state.hold && !state.pause.length;
+  if (unpause && !selected && (state.recovery?.next || ((unpause === true || state.thaw) && execution !== state.thaw?.execution))) return 'Waiting for the selected unpause.';
   if (execution && !unpause && state.recovery?.candidates?.length && execution !== state.recovery.next) return 'Waiting for the selected recovery attempt.';
   const automatic = !supervised && (recovery || state.staged || Boolean(state.recovery?.waiting));
-  if (!state.ready || (automatic && !state.stable)) return 'Waiting for stable disk and RAM headroom.';
+  if ((!state.ready && !selected) || (automatic && !state.stable)) return 'Waiting for stable disk and RAM headroom.';
   for (const report of state.reports) {
     const { config } = state;
     const projected = report.free - Math.max(report.peak, report.rate * config.horizon);
@@ -64,6 +65,12 @@ export async function requireCapacity(options) {
 // The outer launch owns its nested database preparation. Keep the sampler
 // outside this lock so fresh evidence can arrive during a long allocation.
 export async function withCapacity(options, operation) {
+  if (options?.recovery && !options.unpause && !options.paced) {
+    const { withDispatch, settlementHold } = await import('../lib/queue/dispatch.mjs');
+    const hold = await settlementHold();
+    if (hold) throw Object.assign(new Error(hold), { code: 'EAGAIN', capacity: true });
+    if (await readState('managed')) return withDispatch({ sessionId: options.execution, backend: 'docker' }, () => withCapacity({ ...options, paced: true }, operation));
+  }
   const check = async () => {
     await requireCapacity(options);
     return operation();
@@ -89,7 +96,7 @@ export function describe(state, detailed = false, now = Date.now(), operatorHold
   const held = operatorHold || state?.hold;
   if (!state) return held ? 'Administrator hold' : '';
   if (!freshMeasurements(state, now)) return [held && 'Administrator hold', 'Waiting for fresh capacity measurements.', ...(!state.reports?.length ? (state.alerts ?? []).slice(0, 4) : [])].filter(Boolean).join('\n');
-  const rows = state.reports.filter(row => detailed || row.predicted || row.emergency);
+  const rows = state.reports.filter(row => detailed || (!state.ready && row.kind === 'disk') || row.predicted || row.emergency);
   const text = rows.slice(0, 8).map(row => row.id + ' ' + (row.free / GB).toFixed(2) + ' GB free · ' + (row.rate / GB).toFixed(3) + ' GB/min · ' + (row.minutes == null ? 'flat' : row.minutes.toFixed(1) + ' min to ' + row.threshold / GB + ' GB') + ' · ' + Math.ceil((now - row.at) / 1000) + 's old · ' + row.confidence + (row.writerCount == null ? '' : ' · writable by ' + row.writerCount));
   if (held || !state.ready || detailed) text.push(held ? 'Administrator hold' : state.ready ? 'Capacity available' : 'Waiting for capacity. Check hive-manager pressure status.');
   if (!held && detailed && state.recovery?.candidates?.length) text.push('Interrupted ' + state.recovery.candidates.length + ' · next ' + (state.recovery.next || 'waiting'));

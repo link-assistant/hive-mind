@@ -263,7 +263,7 @@ test('organizer limits writes to labels or Bitbucket component and kind', async 
           assert.equal(method, 'PUT');
           const payload = JSON.parse(body);
           assert.deepEqual(payload, repositoryUrl === gl ? { labels: 'bug' } : { component: { name: 'bug', id: 1 }, kind: 'task' });
-          return response({ id: 42, iid: 13, state: 'open' });
+          return response(repositoryUrl === gl ? { id: 42, iid: 13, web_url: issue, state: 'opened' } : { id: 13, links: { html: { href: bb + '/issues/13' } }, state: 'open' });
         },
       },
     });
@@ -566,7 +566,7 @@ test('GitLab resolves assignees and filters the source of a same-named branch', 
       if (u.pathname.endsWith('/users')) return response([{ id: 88, username: 'bot' }]);
       if (opts.method === 'POST') {
         assert.equal(JSON.parse(opts.body).assignee_id, 88);
-        return response({ iid: 13 });
+        return response({ iid: 13, web_url: gl + '/-/merge_requests/13' });
       }
       if (u.pathname.endsWith('/projects/2')) return response({ path_with_namespace: 'author/renamed' });
       assert.equal(u.searchParams.get('source_branch'), 'task');

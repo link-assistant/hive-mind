@@ -19,6 +19,14 @@ export function mergeEvidence(state) {
   return { mergedAt: new Date(time).toISOString(), ...(/^[a-f0-9]{40,64}$/.test(state.headSha) && { mergeHead: state.headSha }) };
 }
 
+export const prerequisiteStop = reason => ['merge_prerequisite', 'merge_prerequisite_unverified'].includes(reason);
+export function prerequisiteRecords(log) {
+  return String(log)
+    .split('\n')
+    .flatMap(line => prerequisiteEvidence(stripSessionLogPrefix(line).replace(/^\[STDOUT\]\s*/, '')))
+    .slice(-5);
+}
+
 export function describeStopOutcome(outcome) {
   if (!/^[a-z0-9_]{1,80}$/.test(outcome?.reason || '')) return '';
   if (['empty_fork_403', 'repository_empty'].includes(outcome.reason)) {
@@ -26,6 +34,14 @@ export function describeStopOutcome(outcome) {
     return cause + ' Ask a maintainer with write access to make the first commit. Retry after verifying it on GitHub.';
   }
   const merge = mergeEvidence(outcome);
+  if (prerequisiteStop(outcome.reason)) {
+    const unknown = outcome.reason.endsWith('_unverified');
+    const evidence = (Array.isArray(outcome.evidence) ? outcome.evidence : []).slice(-5).flatMap(row => prerequisiteEvidence('[HIVE-MIND PREREQUISITE] ' + row?.source + ' #' + row?.number + ' ' + row?.state));
+    const target = /^[a-f0-9]{40,64}$/u.test(outcome.checkedHeadSha) && !outcome.inconclusive ? 'Implementation reached provider checks at ' + outcome.checkedHeadSha.slice(0, 12) + '.' : 'Implementation verification is inconclusive.';
+    const reason = unknown ? 'Merge prerequisite unverified.' : 'Declared merge prerequisite unresolved.';
+    const action = merge ? 'PR merged at ' + merge.mergedAt : unknown ? 'Check access to the PR and summaries, then retry.' : 'Resolve the dependency or correct the declaration, then retry.';
+    return [target, reason, ...evidence.map(row => row.source + ' #' + row.number + ' ' + row.state), action].join(' ');
+  }
   return 'Recorded stop (' + outcome.reason.replaceAll('_', ' ') + ')' + (merge ? ' · PR merged at ' + merge.mergedAt : '');
 }
 

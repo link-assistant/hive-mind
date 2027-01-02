@@ -2,7 +2,8 @@ import { ownership, reconcileIntent, sameOwner } from './ownership.mjs';
 import { taskFiles, diskActivity, localFilesystems } from './files.mjs';
 import { recoveryOrder } from './recovery.mjs';
 import { performance } from 'node:perf_hooks';
-import { dirname } from 'node:path';
+import { lstat } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { tmpdir, homedir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 import { inContainer, memoryProbe, probes, snapshotPath } from '../lib/resources/resource-probes.mjs';
@@ -24,6 +25,13 @@ async function hostSource() {
 export async function measure(sessions = [], readHost = hostSource) {
   const local = inContainer ? 'vm' : 'native';
   const paths = { root: '/', temporary: tmpdir(), home: homedir(), state: dirname(snapshotPath) };
+  const bind = join(paths.home, '.codex');
+  if (
+    await lstat(bind).catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+    })
+  )
+    paths.codex = bind;
   const { volumes, gaps } = await localFilesystems(sessions, paths);
   const rows = [];
   const add = (id, kind, data, at = Date.now()) => rows.push({ id, kind, at, writers: data.writers, roles: data.roles, free: data.availableBytes, total: data.totalBytes, files: data.files, freeFiles: data.freeFiles });
@@ -242,6 +250,7 @@ export function controller({ sessions, pause, unpause, signal, readDocker, previ
     );
     if (!stable) delete recovery.next;
     if (recovery.next || recovery.waiting) {
+      delete plan.supervised;
       delete plan.resume;
       delete plan.thaw;
     }

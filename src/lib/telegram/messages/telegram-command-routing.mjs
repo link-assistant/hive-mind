@@ -4,6 +4,7 @@
  * but the Bot API has no complete roster of ordinary group members.
  * @see https://github.com/link-assistant/hive-mind/issues/4101
  */
+import { recordDelivery } from '../delivery.mjs';
 import { boundedProbe } from '../../runtime/probe-deadline.mjs';
 import { performance } from 'node:perf_hooks';
 import { randomUUID } from 'node:crypto';
@@ -192,6 +193,14 @@ export function installTelegramCommandRouting(bot, { stateDir, configuredPeers =
         if (checks.get(chatId)?.result !== result || known !== knownPeers.get(chatId)) return 'unknown'; // Membership changed while the lookup was in flight.
         if (memberCount.status === 'rejected') console.warn('[telegram-bot] getChatMemberCount unavailable. Membership remains unverified.', memberCount.reason?.localThrottle ? 'local throttle' : Number(memberCount.reason?.response?.error_code) || (signal.aborted ? 'deadline' : 'transport'));
         const adminList = admins.status === 'fulfilled' && Array.isArray(admins.value) && admins.value.every(entry => Number.isSafeInteger(entry?.user?.id)) ? admins.value : null;
+        if (ctx.intake?.routingProbes && (ctx.intake.retried || !adminList || memberCount.status === 'rejected')) {
+          const recovered = await ctx.intake.routingProbes({
+            getChatAdministrators: admins.reason?.localThrottle ? undefined : Boolean(adminList),
+            getChatMemberCount: discovery && !ids.length && !memberCount.reason?.localThrottle ? Number.isSafeInteger(memberCount.value) && memberCount.value > 0 : undefined,
+          });
+          for (const [operation, failures] of Object.entries(recovered)) recordDelivery(operation, 'delivered', { attempt: failures + 1, verbose: true });
+          if (checks.get(chatId)?.result !== result || known !== knownPeers.get(chatId)) return 'unknown';
+        }
         const otherAdmins = (adminList ?? []).map(({ user }) => user).filter(user => user?.is_bot && user.id !== selfId);
         const peerAdmins = otherAdmins.filter(isPeer);
         const next = new Set(known);

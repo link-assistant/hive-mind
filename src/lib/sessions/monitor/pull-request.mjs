@@ -58,21 +58,24 @@ export async function resolvePullRequestUrlForSession(sessionInfo, { verbose = f
     return repository && link && (repository.provider || 'github') === (link.provider || 'github') && repository.owner.toLowerCase() === link.owner.toLowerCase() && repository.repo.toLowerCase() === link.repo.toLowerCase();
   };
   const candidate = taskLink(known);
-  if (candidate?.type === 'pull' && sameRepository(candidate)) return candidate.normalized;
+  const confirmed = candidate?.type === 'pull' && sameRepository(candidate) ? candidate.normalized : null;
+  if (confirmed && (ctx || origin.type !== 'repo' || sessionInfo.command === 'hive')) return confirmed;
   if (ctx && !sameRepository(ctx)) return null;
   const logPath = statusResult?.logPath || sessionInfo.logPath;
   if (!ctx) {
-    if (!repository || !logPath || sessionInfo.command === 'hive') return null;
+    if (!repository || !logPath || sessionInfo.command === 'hive') return confirmed;
     const start = sessionLogStartBytes(sessionInfo);
     try {
       const scan = await scanLogForLivePullRequestUrl(logPath, repository, { offset: start, recordStart: start, completed: true });
+      if (confirmed && scan.url && scan.url !== confirmed) return confirmed;
       if (scan.issueUrl) sessionInfo.resolvedIssueUrl = scan.issueUrl;
+      if (confirmed) return confirmed;
       if (scan.url) return scan.url;
       ctx = taskLink(scan.issueUrl);
       if (!ctx) return null;
     } catch (error) {
       if (verbose) console.warn('[monitor] Repository task links unavailable', error.code || error.name);
-      return null;
+      return confirmed;
     }
   }
   // Issue #2891: the session's own PR (branch `issue-<n>-*`), never the first

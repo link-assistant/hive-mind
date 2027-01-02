@@ -20,7 +20,7 @@ if (typeof globalThis.use === 'undefined') {
 const use = globalThis.use;
 
 // Use command-stream for consistent $ behavior; wrap with rate-limit retry (#1726)
-import { cloneTransfer } from './clone-transfer.mjs';
+import { cloneTransfer, cloneRetryWindow } from './clone-transfer.mjs';
 import { wrapDollarWithGhRetry } from '../rate-limit.mjs';
 const { QUIET_PROBE } = await import('../../runtime/quiet-probe.mjs'); // issue #2130: keep read-only probe payloads out of the attached log
 const $ = wrapDollarWithGhRetry((await use('command-stream')).$);
@@ -871,7 +871,6 @@ export const setupRepository = async (argv, owner, repo, forkOwner = null, issue
 // Issue #2198: clone-failure classification and partial-clone cleanup live in
 // their own module to keep this file under the line-limit warning threshold.
 // Re-exported so importers keep working.
-import { createNetworkRetryWindow } from '../../network/retry-window.mjs';
 import { checkSetupTransfer, checkSetupFetch, repositoryFailure, setupDiagnostic, RepositorySetupError } from '../../runtime/errors/repository-setup-failure.mjs';
 import { preservePartialClone } from '../../git/fresh-clone.mjs';
 const wait = interruptibleDelay;
@@ -890,10 +889,10 @@ export const cloneRepository = async (repoToClone, tempDir, argv, owner, repo, o
   };
   // Only this loop may retry a broken transfer. A rate limit may also
   // interrupt a checkout, so its independent wait uses the same safeguard.
-  const progress = checkoutProgress({ repository: /^[\w.-]+(?:\/[\w.-]+)+$/u.test(repoToClone) ? repoToClone : owner + '/' + repo, emit: options.progress || emitSolveProgress });
-  const transfer = cloneTransfer({ $, progress, signal: options.signal, tempDir, log, preserve });
+  const window = await cloneRetryWindow(options);
+  const progress = checkoutProgress({ remaining: window.preview, repository: /^[\w.-]+(?:\/[\w.-]+)+$/u.test(repoToClone) ? repoToClone : owner + '/' + repo, emit: options.progress || emitSolveProgress });
+  const transfer = cloneTransfer({ $, progress, sample: window.sample, signal: options.signal, tempDir, log, preserve });
   const clone = options.clone ?? transfer.clone;
-  const window = createNetworkRetryWindow(options);
   const details = [];
   const categories = new Set();
   await log(`\n${formatAligned('📥', 'Cloning repository:', sanitizeCredentialText(repoToClone))}`);
@@ -971,6 +970,7 @@ export const cloneRepository = async (repoToClone, tempDir, argv, owner, repo, o
     }
     const errorClassification = classifyCloneError(errorOutput);
     categories.add(errorClassification.type);
+    await window.sample();
     const network = errorClassification.type === 'NETWORK';
     const delay = network ? window.next(attempt) : attempt < 3 && errorClassification.retryable ? 2000 * 2 ** (attempt - 1) : null;
     try {
@@ -993,6 +993,7 @@ export const cloneRepository = async (repoToClone, tempDir, argv, owner, repo, o
         progress.failed('CANCELLED');
         throw error;
       }
+      await window.sample();
       if (!network || !window.expired()) continue;
     }
     progress.failed(errorClassification.type);

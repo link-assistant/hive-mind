@@ -246,6 +246,7 @@ function logSendSuccess({ id, scope }) {
 }
 
 function logSendRejected({ id, scope, error }) {
+  if (deliveryOutcome(error) === 'unchanged') return console.log(`[telegram-send] ${id} ${scope} unchanged code=${deliveryCode(error)}`);
   console.error(`[telegram-send] ${id} ${scope} ✗ ${deliveryOutcome(error)} code=${deliveryCode(error)}`);
 }
 

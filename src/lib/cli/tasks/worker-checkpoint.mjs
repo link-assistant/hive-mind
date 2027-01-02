@@ -31,7 +31,8 @@ function action(data) {
 export function createWorkerCheckpoint(probe, emit, now = Date.now) {
   const id = randomUUID();
   const sleeps = new Map();
-  let activity = now(),
+  // Initial Git and launcher observations are independent of agent startup.
+  let activity,
     intent,
     wait,
     git = {},
@@ -40,7 +41,7 @@ export function createWorkerCheckpoint(probe, emit, now = Date.now) {
   const iso = ms => new Date(ms).toISOString();
   const publish = () => {
     if (closed) return;
-    const record = { id, ...git, at: iso(now()), activity: iso(activity), ...wait };
+    const record = { id, ...git, at: iso(now()), ...(activity != null && { activity: iso(activity) }), ...wait };
     if (wait?.wait === 'ci' && wait.run !== git.run) {
       delete record.ci;
       delete record.run;
@@ -51,7 +52,6 @@ export function createWorkerCheckpoint(probe, emit, now = Date.now) {
     const target = wait?.wait === 'ci' ? wait.run : intent && now() - intent.time <= 300000 ? intent.run : undefined;
     const result = await probe(target);
     if (closed) return;
-    if (result.local && git.local && result.local !== git.local) activity = now();
     git = { ...result, checked: iso(now()) };
     publish();
   };
@@ -67,12 +67,18 @@ export function createWorkerCheckpoint(probe, emit, now = Date.now) {
         for (const block of data.message.content) {
           if (block?.type === (data.type === 'assistant' ? 'tool_use' : 'tool_result')) this.observe(block, progress);
         }
-        if (progress) activity = now();
+        if (progress) {
+          const first = activity == null;
+          activity = now();
+          if (first) publish();
+        }
         return;
       }
       const { start, end, sleep, call, duration, ci, run } = action(data);
       if (!start && !progress && !end) return;
+      const first = activity == null && (progress || start);
       if (progress || start) activity = now();
+      if (first && !sleep) publish();
       if (start && sleep) {
         const forCi = intent && now() - intent.time <= 300000;
         const known = Number.isFinite(duration) && duration > 0 && duration <= 43200000;

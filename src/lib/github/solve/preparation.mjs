@@ -115,7 +115,7 @@ export async function prepareFeedbackAndTimestamps({ tempDir = null, prNumber, b
  *   left over from a previous session and are governed by
  *   --uncommitted-changes-after-clone, so the identical status is not re-reported.
  */
-export async function checkUncommittedChanges({ tempDir, argv, log, $, afterCloneStatus }) {
+export async function checkUncommittedChanges({ tempDir, argv, log, $, needsClone = true, afterCloneStatus }) {
   // Check for uncommitted changes before running Claude
   // Only add to feedback if auto-commit is disabled
   if (!argv['auto-commit-uncommitted-changes']) {
@@ -124,10 +124,10 @@ export async function checkUncommittedChanges({ tempDir, argv, log, $, afterClon
       const gitStatusResult = await $({ cwd: tempDir })`git status --porcelain 2>&1`;
       if (!confirmedCommand(gitStatusResult)) throw new Error('Git status did not complete');
       const statusOutput = gitStatusResult.stdout.toString().trim();
-      if (statusOutput && afterCloneStatus && statusOutput === afterCloneStatus.trim()) {
+      if (needsClone && statusOutput && afterCloneStatus && statusOutput === afterCloneStatus.trim()) {
         await log('ℹ️  The uncommitted changes are the ones already present right after the clone (see --uncommitted-changes-after-clone); not reported again', { verbose: true });
       } else if (statusOutput) {
-        await log('📝 Found uncommitted changes - adding to feedback');
+        await log(needsClone ? '📝 Found uncommitted changes - adding to feedback' : '📝 Preserving pre-existing edits in the reused workspace and including them in recovery feedback.');
 
         // Issue #2313: the same restart feedback every other uncommitted-changes path uses.
         const { buildUncommittedChangesFeedback } = await import('../../git/uncommitted-changes-feedback.mjs');

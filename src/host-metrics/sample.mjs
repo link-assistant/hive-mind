@@ -1,3 +1,4 @@
+import { fragment } from '../lib/resources/fragment.mjs';
 import { darwinCounters } from './darwin.mjs';
 import { stat, statfs } from 'node:fs/promises';
 import { performance } from 'node:perf_hooks';
@@ -12,7 +13,10 @@ export async function filesystems(paths, inspect = async path => [await stat(pat
   const gaps = [];
   for (const [name, path] of Object.entries(paths)) {
     try {
-      const [{ dev }, { blocks, bfree, bavail, bsize, files, ffree }] = await inspect(path);
+      const [{ dev }, stats] = await inspect(path);
+      const { blocks, bfree, bavail, files, ffree } = stats;
+      const bsize = fragment(stats);
+      if (!(bavail >= 0 && bavail <= bfree && bfree <= blocks)) throw new Error('Invalid filesystem counters');
       const id = String(dev);
       const row = storage(blocks * bsize, (blocks - bfree) * bsize, Math.max(0, bavail) * bsize);
       const prior = volumes.get(id);

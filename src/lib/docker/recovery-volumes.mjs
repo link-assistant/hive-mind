@@ -1,3 +1,4 @@
+import { fragment } from '../resources/fragment.mjs';
 import { interruptibleDelay } from '../runtime/interruptible-sleep.mjs';
 import { statfs } from 'node:fs/promises';
 import { dirname } from 'node:path';
@@ -9,7 +10,9 @@ import { resolveBotLogDir } from '../telegram/state/logger.mjs';
 export async function volumeHealth(path, minimumBytes = 0, probe = statfs) {
   try {
     const stat = await probe(path);
-    const { bavail, bsize, files, ffree, blocks, bfree } = stat;
+    const volumeStats = stat;
+    const bsize = fragment(volumeStats);
+    const { bavail, files, ffree, blocks, bfree } = volumeStats;
     const count = n => Number.isSafeInteger(n) && n >= 0;
     if (![bavail, bsize, files, ffree].every(count) || !bsize || ffree > files || !Number.isFinite(minimumBytes) || minimumBytes < 0) return { reason: 'unknown' };
     if (blocks !== undefined && (!count(blocks) || blocks < bavail)) return { reason: 'unknown' };

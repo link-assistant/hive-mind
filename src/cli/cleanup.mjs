@@ -110,6 +110,7 @@ Free disk space by removing stale hive-mind temporary directories/files while
 keeping folders that belong to active tasks and protected system paths.
 
 Options:
+  --sqlite [--apply] [--all | ID ...]  Inspect Codex forks or reconcile only verified unused mounts
   --dry-run, -n               Show what would be kept and deleted, delete nothing
   --keep-active-tasks-folders Keep folders of currently-running tasks [default: on]
   --no-keep-active-tasks-folders
@@ -249,6 +250,18 @@ function computeSelfPaths(tempRoot) {
 }
 
 async function main() {
+  if (hasFlag('--sqlite')) {
+    const { reconcile } = await import('../codex-state/reconcile.mjs');
+    const result = await reconcile(args.filter(arg => arg !== '--sqlite'));
+    console.log(JSON.stringify(result));
+    if (hasFlag('--apply') && !result.applied) process.exitCode = 1;
+    return;
+  }
+  if (options.dryRun) {
+    const { settlementHealth } = await import('../codex-state/settlement.mjs');
+    const status = await settlementHealth();
+    if (status.unavailable || status.forks.length) await log('Codex storage (inspect with --sqlite --dry-run) ' + JSON.stringify(status));
+  }
   await writeCleanupLogLine(`# Cleanup Log - ${new Date().toISOString()}\n\n`);
 
   const tempRoot = getTempRoot();

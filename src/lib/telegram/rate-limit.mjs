@@ -743,7 +743,7 @@ export function installTelegramRateLimitTracker(telegram, { tracker = defaultTra
           if (verbose) {
             const status = error?.response?.error_code;
             const reason = signal?.aborted ? 'expected shutdown' : status === 400 && /message is not modified/i.test(error.response.description) ? 'message is not modified' : Number.isInteger(status) ? 'HTTP ' + status : transport ? 'transport' : error?.name === 'AbortError' ? 'aborted' : 'unknown';
-            console.log(`[VERBOSE] Telegram Bot API ${method} failed (${reason}) attempt ${attempt + 1}; windows: ${formatWindows(pending.counts)}`);
+            console.log(`[VERBOSE] Telegram Bot API ${method} ${reason === 'message is not modified' ? 'unchanged (HTTP 400)' : 'failed'} (${reason}) attempt ${attempt + 1}; windows: ${formatWindows(pending.counts)}`);
           }
           throw error;
         }

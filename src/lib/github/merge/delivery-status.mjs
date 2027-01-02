@@ -54,7 +54,12 @@ export async function readDelivery({ owner, repo, sha, branch, requirePipeline }
       for (const job of jobs) {
         if (job.run_id !== row.id || job.head_sha !== sha || job.run_attempt !== row.run_attempt) throw new Error('Unexpected job identity');
         if (job.name === 'Pipeline Status') pipeline.push(required && classify(job) === 'skipped' ? 'unverified' : classify(job));
-        if (/^(?:Release|Instant Release|Docker Publish(?: DinD)?(?: Instant)? \(Merge\)|Helm Release(?: \(Instant\))?)$/u.test(job.name)) releases.push({ name: job.name, state: classify(job) });
+        if (/^(?:Release|Instant Release|Docker Publish(?: DinD)?(?: Instant)? \((?:Merge|linux\/(?:amd|arm)64)\)|Sentry Source Maps \/ Upload source maps|Helm Release(?: \(Instant\))?)$/u.test(job.name)) releases.push({ name: job.name, state: classify(job) });
+        if (['Release', 'Instant Release'].includes(job.name) && Array.isArray(job.steps)) {
+          for (const step of job.steps) {
+            if (['Publish to npm', 'Create GitHub Release', 'Format GitHub release notes'].includes(step?.name)) releases.push({ name: step.name, state: classify(step) });
+          }
+        }
       }
     }
   }

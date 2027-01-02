@@ -25,6 +25,7 @@ if (['hold', 'release', 'inspect', 'status', 'plan', 'dry-run', 'verify'].includ
 } else if (['unpause', 'resume', 'resume-all'].includes(action)) {
   const run = async source => {
     const env = source ? retainedEnvironment(source.name, source.execution) : process.env;
+    if (action === 'resume' && !args.includes('--dry-run')) await (await import('../lib/queue/dispatch.mjs')).checkDispatch(undefined, true);
     const child = spawn('$', ['--' + action, ...args], { stdio: 'inherit', env });
     const [code] = await once(child, 'exit');
     process.exitCode = code ?? 1;

@@ -138,11 +138,11 @@ export function buildExecuteAndUpdateMessage(deps) {
       // Issue #3209: while the launch is pending (image pull, sidecar start)
       // neither `$ --status` nor the backend knows the session; the monitor
       // must read that as "still launching", not as "finished".
-      sessionInfo = markLaunchPending({ ...baseSessionInfo, launchOwned: true, isolationBackend: iso.backend, sessionId: session });
+      sessionInfo = markLaunchPending({ ...baseSessionInfo, privateCodex: tool === 'codex' && iso.backend === 'docker', launchOwned: true, isolationBackend: iso.backend, sessionId: session });
       trackSession(session, sessionInfo, VERBOSE);
-      await safeEdit(formatStartingWorkSessionMessage({ sessionName: session, isolationBackend: iso.backend, infoBlock, locale }));
+      await safeEdit(formatStartingWorkSessionMessage({ sessionName: session, isolationBackend: iso.backend, infoBlock, locale }) + (tool === 'codex' && iso.backend === 'docker' ? escapeMarkdown(sessionInfo.privateCodex ? '\nPreparing private Codex data...' : '\nCopying Codex data...') : ''));
       try {
-        result = await observeLaunch(() => iso.runner.executeWithIsolation(commandName, args, { backend: iso.backend, sessionId: session, tool, verbose: VERBOSE, signal: deps.signal, recordGate: gateRecorder(deps.sessionStore, session, sessionInfo), stopPending: () => Boolean(sessionInfo.stopPending || sessionInfo.stopDeliveredAt), containerResourceLimits: selectContainerResourceLimitsForBackend(iso.backend, CONTAINER_RESOURCE_LIMITS) }), VERBOSE);
+        result = await observeLaunch(() => iso.runner.executeWithIsolation(commandName, args, { backend: iso.backend, sessionId: session, requesterUserId, controllerLaunch: true, privateCodex: sessionInfo.privateCodex, tool, verbose: VERBOSE, signal: deps.signal, recordGate: gateRecorder(deps.sessionStore, session, sessionInfo), stopPending: () => Boolean(sessionInfo.stopPending || sessionInfo.stopDeliveredAt), containerResourceLimits: selectContainerResourceLimitsForBackend(iso.backend, CONTAINER_RESOURCE_LIMITS) }), VERBOSE);
       } finally {
         delete sessionInfo.launchOwned;
       }
@@ -233,8 +233,14 @@ export async function executeStartScreen(command, args, options = {}) {
       console.log(`[VERBOSE] Found start-screen at: ${whichPath}`);
     }
 
-    return await executeWithCommand(whichPath, command, args, verbose);
+    const { withDispatch } = await import('../../queue/dispatch.mjs');
+    const { randomUUID } = await import('node:crypto');
+    return await withDispatch({ backend: 'screen', sessionId: 'screen-' + randomUUID() }, () => executeWithCommand(whichPath, command, args, verbose));
   } catch (error) {
+    if (error.capacity) {
+      const { preparationFailure } = await import('../../docker/isolation/start-gate.mjs');
+      return { success: false, capacity: true, preparation: preparationFailure('mounts', error, true), error: error.message };
+    }
     console.error('Error executing start-screen:', error);
     return {
       success: false,

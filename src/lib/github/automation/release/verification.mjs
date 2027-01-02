@@ -1,3 +1,4 @@
+import { verifyReleaseAccess } from './access.mjs';
 import { ghApi, ghList } from '../actions.mjs';
 
 export function validateRelease(repository, tag, id) {
@@ -22,11 +23,13 @@ export async function readRelease(repository, tag, id, { allowMissing = false } 
   } catch (error) {
     if (!allowMissing || id !== undefined || error.killed || error.signal || error.code !== 1 || !/\(HTTP 404\)/.test(error.stderr ?? '')) throw error;
     // A private repository also answers 404 when access is denied.
-    const repo = await ghApi('repos/' + repository);
-    if (repo?.full_name?.toLowerCase() !== repository.toLowerCase() || repo.permissions?.push !== true || repo.message || repo.errors || repo.error) throw new Error('Release creation access not verified', { cause: error });
+    await verifyReleaseAccess(repository);
     return null;
   }
-  if (!Number.isSafeInteger(data?.id) || data.id < 1 || (id !== undefined && data.id !== Number(id)) || data.tag_name !== tag || data.draft !== false || data.message || data.errors || data.error || data.url?.toLowerCase() !== 'https://api.github.com/' + base.toLowerCase() + data.id || (data.body !== null && typeof data.body !== 'string')) throw new Error('Release identity or content not verified');
+  if (data?.tag_name !== tag) throw new Error('Release tag name mismatch');
+  if (data.draft !== false) throw new Error('Expected a published release');
+  if (data.body !== null && typeof data.body !== 'string') throw new Error('Invalid release notes');
+  if (!Number.isSafeInteger(data?.id) || data.id < 1 || (id !== undefined && data.id !== Number(id)) || data.message || data.errors || data.error || data.url?.toLowerCase() !== 'https://api.github.com/' + base.toLowerCase() + data.id) throw new Error('Release identity or content not verified');
   return data;
 }
 
@@ -68,4 +71,39 @@ export async function relatedPulls(repository, sha) {
   const prs = await ghList('repos/' + repository + '/commits/' + sha + '/pulls');
   if (prs.some(pr => typeof pr.title !== 'string' || !Number.isSafeInteger(pr.number) || pr.number < 1 || pr.message || pr.error || pr.errors)) throw new Error('Invalid release pull request page');
   return prs.filter(pr => !pr.title.includes('version packages')).map(pr => pr.number);
+}
+
+// Never trust the links in the release being checked as their own evidence.
+export async function releasePulls({ repository, tag, commitHashes, passedCommitSha }, list = ghList, pulls = relatedPulls) {
+  validateRelease(repository, tag);
+  // Find ALL PRs that contain the release commits (Issue #1271 fix, Issue #1452 enhancement)
+  // Uses commit hashes from changelog, passed commit SHA, AND merge commits between version tags
+  const relatedPrNumbers = new Set();
+
+  // Build list of all commit SHAs to look up
+  const commitsToLookup = [...commitHashes];
+  if (passedCommitSha && !commitsToLookup.includes(passedCommitSha)) {
+    commitsToLookup.push(passedCommitSha);
+  }
+
+  // Issue #1452: When changesets are merged or don't have commit hashes,
+  // find all merge commits between the previous version tag and the current one.
+  // This ensures we detect ALL related PRs even when multiple PRs merge before a release.
+  const endpoint = 'repos/' + repository;
+  const tags = (await list(endpoint + '/tags?per_page=100')).map(row => row.name);
+  if (tags.some(name => typeof name !== 'string' || !name) || new Set(tags).size !== tags.length || !tags.includes(tag)) throw new Error('Missing or incomplete release tag list');
+  const previousTag = tags.slice(tags.indexOf(tag) + 1).find(name => name.startsWith('v'));
+  if (previousTag) {
+    const commits = await list(endpoint + '/compare/' + encodeURIComponent(previousTag) + '...' + encodeURIComponent(tag), 'commits');
+    for (const commit of commits) {
+      if (!Array.isArray(commit.parents) || !/^[a-f0-9]{40}$/.test(commit.sha)) throw new Error('Invalid release comparison');
+      if (commit.parents.length > 1) commitsToLookup.push(commit.sha);
+    }
+  }
+  for (const sha of new Set(commitsToLookup)) {
+    for (const number of await pulls(repository, sha)) relatedPrNumbers.add(number);
+  }
+
+  // Convert Set to sorted array for consistent output
+  return [...relatedPrNumbers].sort((a, b) => a - b);
 }

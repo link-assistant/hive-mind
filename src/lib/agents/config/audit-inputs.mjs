@@ -197,7 +197,7 @@ export async function validateAgentConfigAuditInputs({ tool = 'all', homeDir, en
           const content = await readBoundedConfig(handle);
           reason = 'INVALID_FORMAT';
           if (jsonTargets.has(target)) {
-            if (!content.trim()) diagnostic += ' (empty JSON)';
+            if (!content.trim()) diagnostic += ' (empty JSON) regular file, ' + info.size + ' bytes, Unexpected end of JSON input';
             validateJsonConfig(content, target === selected.file || target.endsWith('.jsonc'));
           } else {
             // Validate the full document before building a repair plan.

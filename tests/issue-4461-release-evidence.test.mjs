@@ -44,7 +44,8 @@ else if(args.includes('PATCH')||args.includes('POST')){
  json({...release,body:body.body});
 }
 else if(endpoint.endsWith('/assets')) json([exists?[{name:'chart.tgz',state:'uploaded',size:5,digest:'sha256:'+require('node:crypto').createHash('sha256').update(mode==='corrupt'?'wrong':'chart').digest('hex')}]:[]]);
-else if(endpoint.includes('/commits/v'))json({sha:mode==='moved'?'b'.repeat(40):'${sha}'});
+else if(endpoint.includes('/git/matching-refs/'))json([[{ref:'refs/tags/v1.2.3',object:{type:'commit',sha:'${sha}'}}]]);
+else if(endpoint.includes('/commits/tags/v'))json({sha:mode==='moved'?'b'.repeat(40):'${sha}'});
 else if(endpoint.includes('/tags?'))json([[{name:'v1.2.3'}]]);
 else if(endpoint.includes('/pulls'))json(mode==='bad-page'?[{message:'denied'}]:[[{number:7,title:'fix'}],[{number:8,title:'fix'}]]);
 else if(endpoint.includes('/releases/')){
@@ -88,7 +89,7 @@ test('lost create is reconciled once against the tagged checkout and stored body
   const r = run('create-github-release', ...version);
   assert.equal(r.status, 0, r.stderr);
   assert.equal(calls().filter(a => a.includes('POST')).length, 1);
-  assert.ok(calls().some(a => a[1].endsWith('/commits/v1.2.3')));
+  assert.ok(calls().some(a => a[1].endsWith('/commits/tags/v1.2.3')));
 });
 test('zero exit without stored release or updated notes fails verification', t => {
   for (const [mode, script, args] of [

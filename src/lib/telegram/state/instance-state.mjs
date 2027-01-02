@@ -88,12 +88,13 @@ export function queueItemToTask(item, { dependency = null, tracker = null } = {}
 }
 
 /** Durable form of a tracked work session (screen or isolated). */
+import { executionView } from '../../sessions/execution-view.mjs';
 import { currentProgress } from '../../sessions/current-progress.mjs';
 export function sessionToTask(sessionName, info = {}) {
   const progress = currentProgress(info);
   return {
     source: 'session',
-    status: info.explicitResumePending ? 'resuming' : info.completionStatus || (pendingCompletion(info) ? 'cleanup' : info.pausedAt || info.paused ? 'paused' : progress.phase === 'recovering' ? 'resuming' : 'running'),
+    status: info.launchPending ? 'starting' : info.terminalObservation?.database === 'finalizing' ? 'merging' : ['waiting', 'unconfirmed', 'quarantined'].includes(info.terminalObservation?.database) ? 'waiting-for-merge' : info.terminalObservation?.database === 'settled' ? 'settled' : info.explicitResumePending ? 'resuming' : info.completionStatus || (pendingCompletion(info) ? 'cleanup' : info.pausedAt || info.paused ? 'paused' : progress.phase === 'recovering' ? 'resuming' : 'running'),
     url: info.url || undefined,
     resolvedIssueUrl: info.resolvedIssueUrl || undefined,
     tool: info.tool || undefined,
@@ -146,8 +147,9 @@ export function sessionToTask(sessionName, info = {}) {
 /** Every task the instance knows about, keyed by queue item id or session name. */
 export function snapshotTasks({ queue = null, sessions = [] } = {}) {
   const tasks = {};
-  for (const { sessionName, sessionInfo = {} } of sessions) {
-    if (sessionInfo.retainedForResume && !sessionInfo.explicitResumePending) continue; // finished, kept only for /resume
+  const visible = Array.from(sessions).filter(({ sessionInfo: info = {} }) => !info.retainedForResume || info.explicitResumePending);
+  const tracked = new Set(visible.map(session => session.sessionName));
+  for (const { sessionName, sessionInfo = {} } of executionView(visible)) {
     tasks[sessionName] = sessionToTask(sessionName, sessionInfo);
   }
   if (!queue) return tasks;
@@ -155,7 +157,7 @@ export function snapshotTasks({ queue = null, sessions = [] } = {}) {
   for (const items of Object.values(queue.queues || {})) {
     for (const [index, item] of items.entries()) tasks[item.id] = { ...queueItemToTask(item), position: index + 1 };
   }
-  for (const item of queue.processing?.values?.() || []) if (!item.sessionName || !tasks[item.sessionName]) tasks[item.id] = queueItemToTask(item);
+  for (const item of queue.processing?.values?.() || []) if (!item.sessionName || !tracked.has(item.sessionName)) tasks[item.id] = queueItemToTask(item);
   for (const entry of queue.dependencies?.entries || []) tasks[entry.item.id] = queueItemToTask(entry.item, { dependency: entry, tracker: queue.dependencies });
   return tasks;
 }

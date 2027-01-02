@@ -1,3 +1,4 @@
+import { fragment } from '../../lib/resources/fragment.mjs';
 import { lstatSync, realpathSync, statfsSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { absolute, correlate, dockerRoot, executionId, inventory, mountTable, runtimeRoots, upperDirectory, within } from './lib/docker.mjs';
@@ -25,7 +26,9 @@ export async function diskReport(docker, instance, seconds) {
   };
 
   const filesystem = await measure('Host filesystem', () => {
-    const { bsize, blocks, bfree, bavail, files, ffree } = statfsSync('/');
+    const volumeStats = statfsSync('/');
+    const bsize = fragment(volumeStats);
+    const { blocks, bfree, bavail, files, ffree } = volumeStats;
     return { bytes: bsize * blocks, usedBytes: bsize * (blocks - bfree), availableBytes: bsize * bavail, inodes: files, freeInodes: ffree };
   });
   const root = await measure('Docker data root', () => dockerRoot(docker, options()));

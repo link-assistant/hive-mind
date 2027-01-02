@@ -16,7 +16,7 @@ for (const prefix of ['[Draft]', '(Draft)', 'Draft:']) {
       fetch: async (url, options) => {
         assert.match(url, /team%2Ftools%2Fproject\/merge_requests\/13$/);
         if (options.method === 'PUT') title = JSON.parse(options.body).title;
-        return response({ iid: 13, state: 'opened', title, draft: title !== 'Change' });
+        return response({ iid: 13, web_url: 'https://gitlab.com/' + project + '/-/merge_requests/13', state: 'opened', title, draft: title !== 'Change' });
       },
     });
     await dispatch(p, ['pr', 'ready', '13'], project);

@@ -37,6 +37,7 @@ node experiments/issue-4289/start-command-terminal-evidence.mjs "$test_prefix/no
 # Small disposable Node fixtures, not the full box base.
 DOCKER_BUILD_LAYER_GIB=2 DOCKER_BUILD_TRANSIENT_GIB=1 bash scripts/docker-build-space.sh
 node experiments/issue-2530-pause-resume.mjs
+node experiments/issue-4471-docker.mjs
 node experiments/issue-4466/docker-inspect.mjs
 node scripts/npm-install-with-retry.mjs ci --prefix experiments/issue-4461/stock-cli --ignore-scripts --no-audit --no-fund
 python3 scripts/verify-agent-package.py experiments/issue-4461/stock-cli @openai/codex-linux-x64

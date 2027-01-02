@@ -307,6 +307,9 @@ export function formatSessionCompletionMessage({ sessionName, sessionInfo, statu
     // Issue #3211: the run finished, but changed nothing; neither a success nor a crash.
     statusEmojiOverride = '⚠️';
     statusText = text(messageLocale, 'telegram.work_session_no_changes', 'Work session finished without changes; see the pull request comment for the reason');
+  } else if (finalExitCode === 1 && ['merge_prerequisite', 'merge_prerequisite_unverified'].includes(sessionInfo?.stopOutcome?.reason)) {
+    statusEmojiOverride = '⚠️';
+    statusText = 'Auto-merge on hold (wrapper exit 1)';
   } else if (failed) {
     statusText = text(messageLocale, 'telegram.work_session_failed', `Work session failed (exit code: ${finalExitCode})`, { exitCode: finalExitCode });
     // Issue #2887: 126/127 mean the command never ran; say so rather than leave
@@ -336,6 +339,8 @@ export function formatSessionCompletionMessage({ sessionName, sessionInfo, statu
   let resolvedInfoBlock = infoBlock || sessionInfo?.infoBlock || '';
   // Issue #1688: When the agent created a PR for an issue-driven /solve, append
   //   a 'Pull request:' line so the completion message includes both Issue and PR links.
+  pullRequestUrl ||= sessionInfo?.resolvedPullRequestUrl;
+  if (!resolvedInfoBlock && pullRequestUrl) resolvedInfoBlock = 'Pull request: ' + escapeMarkdown(pullRequestUrl);
   if (pullRequestUrl) resolvedInfoBlock = appendPullRequestLine(resolvedInfoBlock, pullRequestUrl, { locale: messageLocale });
   if (sessionInfo?.resolvedIssueUrl) resolvedInfoBlock = appendIssueLine(resolvedInfoBlock, sessionInfo.resolvedIssueUrl, { locale: messageLocale });
   const details = resolvedInfoBlock ? `\n\n${resolvedInfoBlock}` : '';

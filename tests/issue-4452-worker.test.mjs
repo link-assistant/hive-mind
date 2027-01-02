@@ -299,3 +299,65 @@ test('a failed worker log sink still emits bounded evidence and cannot end a run
   assert.match(lines.join(' '), /worker.*checkpoint/i);
   assert.doesNotMatch(lines.join(' '), /private-canary/);
 });
+
+test('Translator 104 distinguishes an accepted launch and saved edits from new agent activity on the original card', { timeout: 15000 }, async t => {
+  const dir = await fixture(t);
+  const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' }).trimEnd();
+  git('init', '-q', '-b', 'topic');
+  for (const file of ['one', 'two', 'three']) await writeFile(join(dir, file), 'original');
+  git('add', '.');
+  git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', 'commit', '-q', '-m', 'baseline');
+  await writeFile(join(dir, 'one'), 'staged');
+  git('add', 'one');
+  for (const file of ['one', 'two', 'three', 'untracked']) await writeFile(join(dir, file), 'edited ' + file);
+  const before = git('status', '--porcelain');
+  const ref = await prepareRecoveryWorkspace(dir);
+  assert.equal(git('status', '--porcelain'), before);
+  const { checkUncommittedChanges } = await import('../src/lib/github/solve/preparation.mjs');
+  const messages = [];
+  const options = { tempDir: dir, argv: {}, log: async line => messages.push(line), $: () => async () => ({ code: 0, stdout: git('status', '--porcelain') }), afterCloneStatus: before };
+  const feedback = await checkUncommittedChanges({ ...options, needsClone: false });
+  assert.match(messages.join(' '), /reused workspace/);
+  assert.doesNotMatch(messages.join(' '), /right after the clone/);
+  for (const file of ['one', 'two', 'three', 'untracked']) assert.ok(feedback.some(line => line.endsWith(' ' + file)));
+  assert.deepEqual(await checkUncommittedChanges({ ...options, needsClone: true }), []);
+  assert.equal(git('show', ref + '^2:one'), 'staged');
+  for (const file of ['one', 'two', 'three', 'untracked']) assert.equal(git('show', ref + ':' + file), 'edited ' + file);
+  const logPath = join(dir, 'task.log');
+  const startTime = new Date(Date.now() - 5000).toISOString();
+  const sessionInfo = { startTime, logPath, sessionId: 'translator', killRecoveryResumed: true, killRecoveryStartedAt: startTime, observedContainerId: 'd'.repeat(64), chatId: 11, messageId: 17, messageThreadId: 8, recoveryLifecycle: { kind: 'container', attempt: 1, startedAt: startTime, manager: true } };
+  const records = [],
+    cards = [];
+  const worker = createWorkerCheckpoint(
+    async () => ({ local: git('rev-parse', 'HEAD') }),
+    record => records.push(record)
+  );
+  const { withEditReceipt } = await import('./helpers/telegram-receipt.mjs');
+  const bot = {
+    telegram: {
+      editMessageText: withEditReceipt((chat, id, _, text) => {
+        cards.push([chat, id, text.includes('worker activity confirmed')]);
+        return { message_thread_id: 8 };
+      }),
+    },
+  };
+  const report = async () => {
+    await appendFile(logPath, records.splice(0).map(marker).join(''));
+    return reportRecoveryLifecycle({ sessionName: 'translator', sessionInfo, bot });
+  };
+  await worker.sample();
+  await report();
+  assert.equal(currentProgress(sessionInfo).phase, 'recovering');
+  worker.observe({ type: 'thread.started' }, false);
+  await worker.sample();
+  await report();
+  assert.equal(currentProgress(sessionInfo).phase, 'recovering');
+  worker.observe({ type: 'item.started', item: { type: 'command_execution', command: 'git status' } }, false);
+  await report();
+  assert.equal(currentProgress(sessionInfo).phase, 'running');
+  assert.deepEqual(cards, [
+    [11, 17, false],
+    [11, 17, true],
+  ]);
+  await worker.stop();
+});

@@ -16,6 +16,18 @@ const deliveryPrefix = '[telegram-delivery] ';
 // A wrapper rejection and the API failure share an opaque call ID. Pair
 // them even if stderr precedes stdout, retaining neither target nor text.
 const observed = new WeakMap();
+const snapshots = new WeakMap();
+function repeatedSnapshot(logger, line) {
+  if (!/getUpdates/i.test(line)) return false;
+  const at = /["']?observedAt["']?\s*[:=]\s*["']?([\dTZ.:-]{10,32})/u.exec(line)?.[1];
+  if (!at) return false;
+  if (!snapshots.has(logger)) snapshots.set(logger, new Set());
+  const seen = snapshots.get(logger);
+  if (seen.has(at)) return true;
+  if (seen.size >= 128) seen.delete(seen.values().next().value);
+  seen.add(at);
+  return false;
+}
 function duplicate(logger, line, warning, correlation, attempt) {
   const wrapper = /^\[telegram-send\] (s\d{1,15}) (editMessageText|sendMessage)(?::plainText)? ✗ /.exec(line);
   const id = wrapper?.[1] ?? correlation;
@@ -36,6 +48,10 @@ function deliveryWarning(line, logger) {
     data = JSON.parse(line.slice(deliveryPrefix.length));
   } catch {
     return; // A fragment cannot establish a transport outcome.
+  }
+  if (data?.outcome === 'delivered' && ['getChatAdministrators', 'getChatMemberCount'].includes(data.operation) && Number.isSafeInteger(data.attempt) && data.attempt > 1) {
+    logger.event('transport_reconciled', { operation: data.operation, recoveredAttempts: data.attempt - 1 });
+    return;
   }
   if (!['throttled', 'uneditable', 'refused', 'cancelled', 'unsent', 'uncertain'].includes(data?.outcome)) return;
   const reason = String(data.code);
@@ -62,6 +78,7 @@ export function observeRootOutput(logger, chunk) {
     const operation = operations.exec(result)?.[1];
     const reason = reasonFor(result.replace(/\b(?:message|chat|topic|thread|chars|bytes|attempt|id)=\S+/gi, ''));
     if (/^\d+$/.test(reason) && !/\b(?:HTTP|status|error(?:_code)?|failed|retry|too many requests|conflict)\b|✗|❌/i.test(result)) continue;
-    if (operation && reason && !duplicate(logger, line, { operation, reason })) logger.event('transport_warning', { operation, reason });
+    if (operation === 'editMessageText' && /message is not modified|unchanged/i.test(result)) continue;
+    if (operation && reason && !repeatedSnapshot(logger, line) && !duplicate(logger, line, { operation, reason })) logger.event('transport_warning', { operation, reason });
   }
 }

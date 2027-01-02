@@ -4,6 +4,8 @@ import { createReadStream } from 'node:fs';
 import { gh, ghList } from '../actions.mjs';
 import { readRelease, reconcileWrite, releaseDiagnostic, validateRelease } from './verification.mjs';
 
+import { verifyTag } from './access.mjs';
+
 async function identify(path) {
   const name = basename(path);
   if (!/^[\w.-]+$/.test(name)) throw new Error('Unsupported release asset name');
@@ -27,6 +29,11 @@ async function main() {
   if (new Set(requested.map(asset => asset.name)).size !== requested.length) throw new Error('Duplicate release asset names');
   const read = () => readRelease(repository, tag);
   const current = await readRelease(repository, tag, undefined, { allowMissing: true });
+  const repair = process.env.RELEASE_COMMIT;
+  if (repair) {
+    if (!current) throw new Error('Missing release during asset recovery');
+    await verifyTag(repository, tag, repair);
+  }
   const once = { maxAttempts: 1, transientMaxAttempts: 1 };
   const release = current ?? (await reconcileWrite(() => gh(['release', 'create', tag, '--repo', repository, '--title', tag, '--generate-notes'], once), read));
   const assets = async () => {
@@ -41,9 +48,10 @@ async function main() {
   };
   const before = await assets();
   const pending = requested.filter(item => !confirmed(before, item));
+  if (repair && pending.some(item => before.has(item.name))) throw new Error('Existing release asset differs from published chart');
   if (pending.length) {
     await reconcileWrite(
-      () => gh(['release', 'upload', tag, '--repo', repository, '--clobber', ...pending.map(item => item.path)], once),
+      () => gh(['release', 'upload', tag, '--repo', repository, ...(repair ? [] : ['--clobber']), ...pending.map(item => item.path)], once),
       async () => {
         if ((await read()).id !== release.id) throw new Error('Release changed during upload');
         const after = await assets();

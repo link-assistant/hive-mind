@@ -6,25 +6,35 @@ export const networkRetryBudgetMs = () => Math.max(0, parseIntegerEnv('HIVE_MIND
 
 // Start before the first transfer. Charge at least the scheduled waits even
 // when a custom sleeper returns early. Never schedule beyond a task deadline.
-export function createNetworkRetryWindow({ networkRetryBudgetMs: budget = networkRetryBudgetMs(), now = Date.now, signal } = {}) {
+export function createNetworkRetryWindow({ networkRetryBudgetMs: budget = networkRetryBudgetMs(), now = Date.now, signal, pausedMs } = {}) {
   const started = now();
   const valid = Number.isSafeInteger(started) && Number.isSafeInteger(budget) && budget > 0 && Number.isSafeInteger(started + budget);
-  const deadline = valid ? Math.min(started + budget, parseIntegerEnv('HIVE_MIND_DEADLINE_AT_MS', Infinity)) : 0;
+  const deadline = valid ? started + budget : 0;
+  const hardStop = parseIntegerEnv('HIVE_MIND_DEADLINE_AT_MS', Infinity);
   const cap = networkMaxDelayMs();
   // Carry forward the latest observed or scheduled time. Clock rollback and
   // custom sleepers must never refund transfer time or a previously spent wait.
   let cursor = valid ? started : deadline;
-  const remaining = () => {
-    const current = now();
-    cursor = signal?.aborted || !Number.isFinite(current) ? deadline : Math.max(cursor, current);
-    return Math.max(0, deadline - cursor);
+  let wall = cursor;
+  const observe = commit => {
+    const current = Math.max(wall, now());
+    const frozen = pausedMs?.() ?? 0;
+    const active = signal?.aborted || !Number.isFinite(current) ? deadline : Math.max(cursor, current - frozen);
+    const left = Math.max(0, Math.min(deadline - active, hardStop - Math.max(current, active + frozen)));
+    if (commit) {
+      wall = current;
+      cursor = left > 0 ? active : deadline;
+    }
+    return Number.isFinite(left) ? left : 0;
   };
+  const remaining = () => observe(true);
   const reserve = delay => {
     if (!Number.isFinite(delay) || delay < 0 || delay >= remaining()) return null;
     cursor += delay;
     return delay;
   };
   return {
+    preview: () => observe(false),
     reserve,
     remaining,
     expired: () => remaining() === 0,

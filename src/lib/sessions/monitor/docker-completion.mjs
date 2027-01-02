@@ -87,11 +87,12 @@ export async function applyDockerTaskContainerCompletionAction(action, { verbose
     }
     const result = action.containerRemoved ? { success: true } : await removeFn(action.preservation.id, verbose);
     // Both docker start and a snapshot recovery reuse the original bind mount.
+    let settled = false;
     if (!sessionInfo?.killRecoveryContainerName) {
-      if (result?.success) await action.removeCodexFork?.();
+      if (result?.success) settled = (await action.removeCodexFork?.()) === true;
       else await action.deferCodexFork?.();
     }
-    if (!action.shouldRemove || action.containerRemoved) return;
+    if (!action.shouldRemove || action.containerRemoved) return settled;
     if (result?.success && action.snapshotImages?.length) await removeImages(action.snapshotImages, { executionUuid: action.preservation.uuid, verbose });
     if (verbose) {
       if (result?.success) {
@@ -100,6 +101,7 @@ export async function applyDockerTaskContainerCompletionAction(action, { verbose
         console.log(`[VERBOSE] Could not remove docker task container '${action.containerName}': ${result?.error || 'unknown error'}`);
       }
     }
+    return settled;
   } catch (error) {
     if (!sessionInfo?.killRecoveryContainerName) await action.deferCodexFork?.();
     if (verbose) {

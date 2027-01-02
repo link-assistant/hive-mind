@@ -65,3 +65,28 @@ export async function withHistoryQueue(directory, { waitMs, signal, onLockWait }
     }
   }
 }
+
+// A live ticket covers a waiter between assignment and history.lock. An
+// abandoned ticket must not freeze intake. Probes never create or unlink files.
+export async function historyBusy(directory) {
+  const names = await fs.readdir(directory).catch(error => {
+    if (error.code !== 'ENOENT') throw error;
+  });
+  if (!names) return false;
+  if ((await fs.realpath(directory)) !== directory) throw unsafe();
+  for (const name of ['admission.lock', ...names.filter(item => ticket.test(item)), 'history.lock']) {
+    const file = path.join(directory, name);
+    const handle = await fs.open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+    if (!handle) continue;
+    try {
+      const stat = await handle.stat();
+      if (!stat.isFile() || stat.uid !== process.getuid() || stat.nlink > 1 || stat.mode & 0o077) throw unsafe();
+      if (!(await lockDescriptor(handle, 2000, undefined, true))) return true;
+    } finally {
+      await handle.close();
+    }
+  }
+  return false;
+}

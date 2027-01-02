@@ -444,8 +444,8 @@ const runWatchLoop = async (params, watch) => {
         // every required closing reference are re-checked right before merging.
         const mergeBlockers = isAutoMerge ? [...issueMergeBlockers, ...reviewGate.holdsAsMergeBlockers(holds), await ensureIssueLinkBeforeMerge({ owner, repo, issueNumber, prNumber, argv, log }), await checkClosingReferencesBeforeMerge({ owner, repo, issueNumber, prNumber, argv })].filter(Boolean) : issueMergeBlockers;
         if (isAutoMerge && mergeBlockers.length > 0) {
-          const notice = await reportAutoMergeBlockedByIssue({ owner, repo, prNumber, issueNumber, mergeBlockers, verbose: argv.verbose, attachLogWithNotice });
-          return { success: false, notice, reason: mergeBlockers[0].reason, mergeBlockers, latestSessionId, latestAnthropicCost };
+          const notice = await reportAutoMergeBlockedByIssue({ owner, repo, prNumber, issueNumber, checkedHeadSha, mergeBlockers, verbose: argv.verbose, attachLogWithNotice });
+          return { success: false, notice, checkedHeadSha, reason: mergeBlockers[0].reason, mergeBlockers, latestSessionId, latestAnthropicCost };
         }
         if (isAutoMerge) {
           // Attempt to merge the PR
@@ -468,8 +468,8 @@ const runWatchLoop = async (params, watch) => {
             return { success: true, reason: 'auto-merged', checkedHeadSha, latestSessionId, latestAnthropicCost };
           } else {
             if (mergeResult.blocker) {
-              const notice = await reportAutoMergeBlockedByIssue({ owner, repo, prNumber, issueNumber, mergeBlockers: [mergeResult.blocker], verbose: argv.verbose, attachLogWithNotice });
-              return { success: false, notice, reason: mergeResult.category, mergeBlockers: [mergeResult.blocker], latestSessionId, latestAnthropicCost };
+              const notice = await reportAutoMergeBlockedByIssue({ owner, repo, prNumber, issueNumber, checkedHeadSha, mergeBlockers: [mergeResult.blocker], verbose: argv.verbose, attachLogWithNotice });
+              return { success: false, notice, checkedHeadSha, reason: mergeResult.category, mergeBlockers: [mergeResult.blocker], latestSessionId, latestAnthropicCost };
             }
             // Issue #2182: an unclassified merge failure used to be logged as
             // "Will continue monitoring..." and retried every 120 seconds

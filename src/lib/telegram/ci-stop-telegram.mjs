@@ -8,7 +8,7 @@
 // comment that reportAutomationStop posts.
 
 import { classifyTaskFailure, emptyRepositoryStop } from '../cli/tasks/failure-signature.mjs';
-import { stopCode, describeStopOutcome, mergeEvidence } from '../sessions/stop-outcome.mjs';
+import { prerequisiteStop, prerequisiteRecords, stopCode, describeStopOutcome, mergeEvidence } from '../sessions/stop-outcome.mjs';
 import { CLOSED_ISSUE_HOLD_STATUS } from '../github/solve/closed-issue.mjs';
 import { parseSolveProgressEvent } from '../cli/solve/progress.mjs';
 import { readLogTextBounded } from '../logging/bounded-read.mjs';
@@ -83,20 +83,26 @@ export const buildCiStopSectionFromLog = logText => formatCiStopSection(parseCiS
  * @param {{readFile?: Function, verbose?: boolean}} [options]
  * @returns {Promise<string>}
  */
-export async function buildCiStopExtraSection(logPath, { minByteOffset = 0, readFile = null, verbose = false, onStop, exitCode, pullRequestState } = {}) {
-  if (!logPath) return '';
+export async function buildCiStopExtraSection(logPath, { minByteOffset = 0, readFile = null, verbose = false, onStop, exitCode, decision, pullRequestState } = {}) {
+  const held = exitCode === 1 && decision?.decision === 'stopped' && prerequisiteStop(decision.reason);
+  if (!logPath && !held) return '';
   try {
-    const logText = await readLogTextBounded(logPath, { readFile, minByteOffset, verbose });
-    if (exitCode === 1 && classifyTaskFailure({ exitCode }, logText) === 'repository-empty') {
+    const logText = logPath ? await readLogTextBounded(logPath, { readFile, minByteOffset, verbose }) : '';
+    if (!held && exitCode === 1 && classifyTaskFailure({ exitCode }, logText) === 'repository-empty') {
       const outcome = emptyRepositoryStop(logText);
       onStop?.(outcome);
       return describeStopOutcome(outcome);
     }
     const sections = [buildCiStopSectionFromLog(logText)];
     const event = parseSolveProgressEvent(logText);
-    const reason = stopCode(logText) || (event?.phase === 'finished' && event.decision === 'incomplete' && /^[a-z0-9_]{1,80}$/.test(event.mergeStop || '') ? event.mergeStop : null);
+    const reason = held ? decision.reason : event?.phase === 'finished' && event.decision === 'incomplete' && /^[a-z0-9_]{1,80}$/.test(event.mergeStop || '') ? event.mergeStop : stopCode(logText);
     if (reason) {
       const outcome = { reason, ...mergeEvidence(pullRequestState) };
+      if (prerequisiteStop(reason)) {
+        Object.assign(outcome, { evidence: prerequisiteRecords(logText), inconclusive: !!event?.verificationInconclusive, ...(held && { checkedHeadSha: decision.checkedHeadSha }) });
+        onStop?.(outcome);
+        return [describeStopOutcome(outcome), event?.noticeFailed && 'The GitHub notice remains unconfirmed.'].filter(Boolean).join(' ');
+      }
       onStop?.(outcome);
       if (outcome.mergedAt) return describeStopOutcome(outcome);
       if (!sections[0] && !event?.mergeStop) sections.push(describeStopOutcome(outcome));

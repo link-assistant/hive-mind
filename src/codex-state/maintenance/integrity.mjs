@@ -1,3 +1,4 @@
+import { availableBytes } from '../../lib/resources/fragment.mjs';
 /** Off-path index maintenance. Only SQLite itself writes the live database. */
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -61,8 +62,8 @@ export async function auditDatabase({ sqlite, directory, name, checkOnly }, warn
   const target = path.join(directory, name);
   const entries = await inspectSet(target);
   if (entries[0]?.suffix !== '') throw new Error('Incomplete SQLite database');
-  const { bavail, bsize } = await fs.statfs(sqlite);
-  if (bavail * bsize < entries.reduce((bytes, item) => bytes + item.size, 0) * 4 + 16 * 1024 * 1024) throw Object.assign(new Error('Insufficient space for reversible SQLite validation'), { code: 'ENOSPC' });
+  const free = availableBytes(await fs.statfs(sqlite));
+  if (free < entries.reduce((bytes, item) => bytes + item.size, 0) * 4 + 16 * 1024 * 1024) throw Object.assign(new Error('Insufficient space for reversible SQLite validation'), { code: 'ENOSPC' });
   const evidence = await fs.mkdtemp(path.join(sqlite, '.index-audit-'));
   let retain = false;
   const file = path.join(evidence, name);

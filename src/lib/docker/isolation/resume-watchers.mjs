@@ -67,12 +67,12 @@ export function reconcileWatchers(store, followers, resumeAllExecutions, startWa
       startWatcher(name, policy, logPath, uuid, options) {
         const record = byUuid.get(uuid);
         if (!record || record.options?.sessionName !== name || (record.logPath || null) !== logPath) throw new Error('Inconsistent watcher identity');
-        if (followers === null) return startWatcher(name, policy, logPath, uuid, options);
+        if (followers === null) return startWatcher(name, policy, logPath, uuid, { ...options, hiveManaged: true });
         if (isFollowed(record, followers)) {
           outcomes.set(uuid, { action: 'running', message: 'Existing log follower retained' });
           return true;
         }
-        const started = startWatcher(name, policy, logPath, uuid, options);
+        const started = startWatcher(name, policy, logPath, uuid, { ...options, hiveManaged: true });
         if (started !== true) outcomes.set(uuid, { action: 'unknown', message: 'Completion watcher start unconfirmed' });
         return started;
       },
@@ -88,7 +88,7 @@ export async function reconcileInstalled(pkg, store, resumeAllExecutions, startW
   if (pkg.name !== 'start-command') throw new Error('Unexpected launcher package');
   // start#314 serializes watcher creation and verifies the shell marker for
   // this execution, attempt, container and log. A log reader alone cannot.
-  const followers = ['1.2.2', '1.2.3', '1.2.4', '1.2.5'].includes(pkg.version) ? null : await scan();
+  const followers = ['1.2.2', '1.2.3', '1.2.4', '1.2.5', '1.3.0'].includes(pkg.version) ? null : await scan();
   return reconcileWatchers(store, followers, resumeAllExecutions, startWatcher);
 }
 

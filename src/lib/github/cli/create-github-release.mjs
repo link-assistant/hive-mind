@@ -15,10 +15,12 @@ import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
 import { readFileSync } from 'fs';
 import { sanitizeForPublication } from '../../logging/sanitize/token-sanitization.mjs';
 
-import { readRelease, reconcileWrite, releaseDiagnostic, validateRelease } from '../automation/release/verification.mjs';
+import { readRelease, reconcileWrite, releaseDiagnostic, releasePulls, validateRelease } from '../automation/release/verification.mjs';
+import { publishedSource } from '../automation/release/provenance.mjs';
+import { verifyTag } from '../automation/release/access.mjs';
 import { ghApi } from '../automation/actions.mjs';
 import { execFileSync } from 'node:child_process';
-import { extractChangelogSection, buildReleaseDescription, stripGeneratedFooter, normalizeMarkdown } from '../automation/release/format-release-notes.mjs';
+import { extractChangelogSection, buildReleaseDescription, buildReleaseBody, normalizeMarkdown } from '../automation/release/format-release-notes.mjs';
 // Load use-m dynamically
 const use = await ensureUseM();
 
@@ -53,10 +55,11 @@ const tag = `v${version}`;
 
 try {
   validateRelease(repository, tag);
-  const head = execFileSync('git', ['rev-parse', '--verify', 'HEAD'], { encoding: 'utf8', timeout: 30000 }).trim();
+  const source = process.env.RELEASE_FROM_NPM === 'true' ? await publishedSource(version, { expected: process.env.RELEASE_COMMIT }) : null;
+  const head = source?.head ?? execFileSync('git', ['rev-parse', '--verify', 'HEAD'], { encoding: 'utf8', timeout: 30000 }).trim();
   if (!/^[a-f0-9]{40}$/.test(head)) throw new Error('Cannot identify the release checkout');
   // Read CHANGELOG.md
-  const changelog = readFileSync('./CHANGELOG.md', 'utf8');
+  const changelog = source?.changelog ?? readFileSync('./CHANGELOG.md', 'utf8');
 
   // Extract changelog entry for this version: the lines between its `## x.y.z`
   // heading and the next `## ` heading. The heading must match the whole line,
@@ -69,14 +72,21 @@ try {
 
   const endpoint = 'repos/' + repository;
   const body = await sanitizeForPublication(releaseNotes);
-  const payload = { tag_name: tag, name: version, body, target_commitish: head };
+  const payload = { tag_name: tag, name: version, body, target_commitish: head, ...(process.env.RELEASE_COMMIT && { make_latest: 'false' }) };
   const existing = await readRelease(repository, tag, undefined, { allowMissing: true });
+  if (!existing) await verifyTag(repository, tag, head, { allowMissing: true });
   const verify = async () => {
     const release = await readRelease(repository, tag);
-    const commit = await ghApi(endpoint + '/commits/' + tag);
-    if (commit?.sha !== head || commit.message || commit.error || commit.errors) throw new Error('Release tag does not resolve to the checked out commit');
-    const formatted = normalizeMarkdown(stripGeneratedFooter(release.body)) === buildReleaseDescription(body).description;
-    if (release.name !== version || (release.body !== body && !(existing && formatted)) || (existing && existing.id !== release.id)) throw new Error('Release readback mismatch. Inspect the published tag and notes.');
+    await verifyTag(repository, tag, head);
+    if (release.name !== version) throw new Error('Release title mismatch');
+    if (release.body !== body) {
+      if (!existing) throw new Error('Release notes differ from version changelog');
+      const { description, commitHashes } = buildReleaseDescription(body);
+      const prNumbers = await releasePulls({ repository, tag, commitHashes, passedCommitSha: head });
+      const formatted = await sanitizeForPublication(buildReleaseBody({ description, version, prNumbers }));
+      if (normalizeMarkdown(release.body) !== normalizeMarkdown(formatted)) throw new Error('Release notes differ from version changelog');
+    }
+    if (existing && existing.id !== release.id) throw new Error('Release changed during verification');
   };
   if (existing) await verify();
   else await reconcileWrite(() => ghApi(endpoint + '/releases', { method: 'POST', body: payload, singleAttempt: true }), verify);

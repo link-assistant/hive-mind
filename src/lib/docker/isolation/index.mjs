@@ -211,7 +211,7 @@ export async function prepareDockerIsolationStart(command, args, options) {
   for (const name of Object.keys(credentials)) startArgs.push('-e', name);
   for (const name of providerProjection.envNames) startArgs.push('-e', name);
   let gitConfig = await planDockerGitConfig({ env, homeDir, exists });
-  const mounts = await getDockerIsolationAuthMounts({ tool, hosting, env, homeDir, sessionId, existsSync: exists, useRouter: routerWired, ghRouted: routerWired && routerGitHub.mode !== 'off', nativeAuthIdentity: nativeAuth?.identity, gitConfig });
+  const mounts = await getDockerIsolationAuthMounts({ tool, hosting, env, homeDir, sessionId, owner: options.requesterUserId, existsSync: exists, useRouter: routerWired, ghRouted: routerWired && routerGitHub.mode !== 'off', nativeAuthIdentity: nativeAuth?.identity, gitConfig });
   if (normalizeTool(tool) === 'codex') {
     const { sqlite, audit } = codexTaskStorage({ homeDir, sessionId, env });
     startArgs.push('-e', `CODEX_SQLITE_HOME=${sqlite.target}`, '-e', `HIVE_MIND_CODEX_TASK_AUDIT_DIR=${audit.target}`);
@@ -387,6 +387,15 @@ async function logDockerIsolationPostLaunchDiagnostics(sessionId, env = process.
  */
 export const supportsDispatchFence = true;
 export async function executeWithIsolation(command, args, options = {}) {
+  if (options.controllerLaunch) {
+    const { withDispatch } = await import('../../queue/dispatch.mjs');
+    try {
+      return await withDispatch(options, () => executeWithIsolation(command, args, { ...options, controllerLaunch: false }));
+    } catch (error) {
+      if (!error.capacity) throw error;
+      return { success: false, capacity: true, sessionId: options.sessionId, error: error.message, preparation: preparationFailure('mounts', error, true) };
+    }
+  }
   if (options.backend !== 'docker') return launchIsolated(command, args, options);
   const { withCapacity } = await import('../../../pressure/state.mjs');
   try {
@@ -503,6 +512,7 @@ async function launchIsolated(command, args, options) {
           env: await resolveFormalAiIsolationEnv(taskEnv),
         }
       : options;
+  if (backend === 'docker' && options.privateCodex && normalizeTool(options.tool) === 'codex') effectiveOptions.env = { ...effectiveOptions.env, HIVE_MIND_CODEX_SQLITE_MODE: 'changes' };
   const preparationStart = performance.now();
   const prepareMark = startupClock({ trace });
   let preparedHostPaths = null;
@@ -520,7 +530,7 @@ async function launchIsolated(command, args, options) {
     // shared with the task; make sure the directories exist on the host and say
     // so when the credential file does not.
     try {
-      const prepared = await prepareDockerIsolationHostPaths({ tool: effectiveOptions.tool, homeDir: effectiveOptions.homeDir || os.homedir(), env: effectiveOptions.env, useRouter: Boolean(router), sessionId, signal: options.signal, onStage: prepareMark });
+      const prepared = await prepareDockerIsolationHostPaths({ tool: effectiveOptions.tool, homeDir: effectiveOptions.homeDir || os.homedir(), env: effectiveOptions.env, useRouter: Boolean(router), sessionId, owner: options.requesterUserId, signal: options.signal, onStage: prepareMark });
       preparedHostPaths = prepared;
       if (['solve', 'fix', 'task'].includes(command)) {
         effectiveOptions.solveLockMount = await (await import('../../../recovery/ownership.mjs')).solveLockMount(effectiveOptions.homeDir);
@@ -600,7 +610,7 @@ async function launchIsolated(command, args, options) {
       console.log(`[VERBOSE] isolation-runner: Docker global Git config: ${gitConfig.mount ? 'directory bind' : gitConfig.copies.some(copy => copy.source) ? 'private copy' : gitConfig.copies.length ? 'empty override' : 'image defaults'}`);
     }
   }
-  const startEnv = backend === 'docker' ? { ...process.env, ...dockerStart.launchEnv } : { ...process.env, HIVE_MIND_SOLVE_SESSION: sessionId, HIVE_MIND_SOLVE_ROOT: options.rootSessionName || sessionId };
+  const startEnv = backend === 'docker' ? { ...process.env, ...dockerStart.launchEnv, HIVE_MIND_MANAGED_CLEANUP: '1', START_COMMAND_DOCKER_INIT: '1' } : { ...process.env, HIVE_MIND_SOLVE_SESSION: sessionId, HIVE_MIND_SOLVE_ROOT: options.rootSessionName || sessionId };
   if (backend !== 'docker' && ['solve', 'fix', 'task'].includes(command)) startEnv.HIVE_MIND_SOLVE_LOCKS = (await import('../../../recovery/ownership.mjs')).solveLockDirectory(options.homeDir);
   prepareMark('mounts');
   // The gate starts with the detached launch. Include preparation in the
@@ -611,12 +621,13 @@ async function launchIsolated(command, args, options) {
   if (backend === 'docker') {
     try {
       await (await import('../../../pressure/state.mjs')).requireCapacity();
+      await (await import('../../queue/dispatch.mjs')).checkDispatch(options.homeDir, true);
     } catch (error) {
       const cleaned = await cleanupFailedLaunch({ ...resources, prepared: preparedHostPaths });
-      return failLaunch('Unable to verify capacity after allocation.', { preparation: preparationFailure('mounts', error, await reconciled(cleaned)) });
+      return failLaunch('Unable to verify capacity after allocation.', { capacity: !!error.capacity, preparation: preparationFailure('mounts', error, await reconciled(cleaned)) });
     }
   }
-  if (options.signal?.aborted || options.onDispatch?.() === false) {
+  if (options.signal?.aborted || options.stopPending?.() || options.onDispatch?.() === false) {
     await cleanupFailedLaunch({ ...resources, prepared: preparedHostPaths });
     return { success: false, cancelled: true, sessionId, error: 'Launch interrupted before dispatch.' };
   }
@@ -646,6 +657,7 @@ async function launchIsolated(command, args, options) {
     try {
       const id = await gate.ready({ launchResult: () => result, signal: options.signal, mark });
       await checkpoint('preparing');
+      await (await import('../../queue/dispatch.mjs')).confirmDispatch();
       if (mark(stage)) throw Object.assign(new Error('Startup deadline expired'), { code: 'ETIMEDOUT' });
       stage = 'git-config';
       try {

@@ -1,0 +1,45 @@
+--- a/src/lib/docker-cleanup.js
++++ b/src/lib/docker-cleanup.js
+@@ -89,5 +89,10 @@
+ }
+
++const pendingCleanup = 'Container retained pending Hive Mind history merge and cleanup decision';
++
+ function getDockerContainerCleanupInstructions(containerName) {
++  if (process.env.HIVE_MIND_MANAGED_CLEANUP === '1') {
++    return `${pendingCleanup}: ${containerName}`;
++  }
+   return [
+     `Container kept for investigation: ${containerName}`,
+@@ -318,5 +323,6 @@
+   quotedLogPath,
+   executionId,
+-  attemptNumber
++  attemptNumber,
++  hiveManaged
+ ) {
+   const quotedName = shellQuote(containerName);
+@@ -326,7 +332,14 @@
+     quotedLogPath
+   );
+-  return (
++  const evidence =
+     `${buildDockerKeptReasonSnippet()}; ` +
+-    `if __start_command_attributed=$(${reason}); then [ -z "$__start_command_attributed" ] || __start_command_reason=$__start_command_attributed; fi; ` +
++    `if __start_command_attributed=$(${reason}); then [ -z "$__start_command_attributed" ] || __start_command_reason=$__start_command_attributed; fi; `;
++  if (hiveManaged || process.env.HIVE_MIND_MANAGED_CLEANUP === '1') {
++    return evidence +
++      `printf '\\n${pendingCleanup}: %s\\nExit evidence: %s\\n' ` +
++      `${quotedName} "$__start_command_reason" >> ${quotedLogPath}`;
++  }
++  return (
++    evidence +
+     `printf '\\nContainer kept for investigation: %s\\nReason: %s\\n` +
+     `Re-enter while running: $ --attach %s\\n` +
+@@ -441,5 +454,5 @@
+     const memory = buildCgroupMemoryLogSnippet(quotedLogPath);
+     const remove = `${imageCleanup.capture}; if docker rm -f ${quotedName} >> ${quotedLogPath} 2>&1; then ${removed}=true; ${imageCleanup.remove}; fi; ${removalNote}; ${memory}`;
+-    const keep = `${postMortem}; ${memory}; ${buildDockerKeptLogSnippet(containerName, quotedLogPath, executionId, watcherOptions.attemptNumber)}`;
++    const keep = `${postMortem}; ${memory}; ${buildDockerKeptLogSnippet(containerName, quotedLogPath, executionId, watcherOptions.attemptNumber, watcherOptions.hiveManaged)}`;
+
+     const since = watcherOptions.since

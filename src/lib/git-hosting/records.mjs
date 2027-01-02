@@ -54,6 +54,21 @@ export function entity(data, target) {
   if (target.requireMergeIdentity && (!web(data) || data.error || data.errors || (target.provider !== 'bitbucket' && !Array.isArray(data.labels)))) throw new Error('Missing native merge target identity or labels');
   const { type, owner, repo } = target;
   const number = data.iid ?? data.number ?? data.id;
+  if (target.requirePullReceipt || target.requireIssueReceipt) {
+    const nativeUrl = target.provider === 'github' ? data.html_url : target.provider === 'gitlab' ? data.web_url : data.links?.html?.href;
+    if (typeof nativeUrl !== 'string' || nativeUrl !== web(data)) throw new Error('Missing or inconsistent native receipt URL');
+  }
+  if (target.requirePullReceipt) {
+    const local = target.provider === 'gitlab' ? data.iid : target.provider === 'bitbucket' ? data.id : data.number;
+    if (!Number.isSafeInteger(local) || local <= 0 || local !== number || (target.number && Number(target.number) !== local)) throw new Error('Missing native pull number');
+    // A fork may submit a GitLab MR from its own endpoint, but the
+    // resulting review belongs to the destination project.
+    const expected = buildUrl({ ...target, type: 'pull', number });
+    const actual = web(data);
+    if (typeof actual !== 'string' || (target.provider === 'github' ? actual.toLowerCase() !== expected.toLowerCase() : actual !== expected)) throw new Error('Invalid native pull receipt');
+  }
+  if (target.requireLabels && (!Array.isArray(data.labels) || !data.labels.every(item => typeof (target.provider === 'github' ? item?.name : item) === 'string'))) throw new Error('Missing native label set');
+  if (target.requireDraftState && (typeof data.draft !== 'boolean' || (data.work_in_progress !== undefined && data.work_in_progress !== data.draft) || (target.draft !== undefined && data.draft !== target.draft))) throw new Error('Missing or mismatched native draft state');
   if (target.requireIssueIdentity || target.requireIssueReceipt) {
     // A display URL synthesized from a global database ID isn't a receipt.
     const local = target.provider === 'gitlab' ? data.iid : target.provider === 'bitbucket' ? data.id : data.number;

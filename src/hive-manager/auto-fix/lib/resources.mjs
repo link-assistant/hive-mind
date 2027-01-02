@@ -1,3 +1,4 @@
+import { fragment } from '../../../lib/resources/fragment.mjs';
 import { readFileSync, statfsSync } from 'node:fs';
 import { dirname } from 'node:path';
 
@@ -34,7 +35,9 @@ export function memoryAvailable(read = readFileSync) {
 }
 
 export function storageAvailable(path) {
-  const { bsize, bavail, files, ffree } = statfsSync(path);
+  const volumeStats = statfsSync(path);
+  const bsize = fragment(volumeStats);
+  const { bavail, files, ffree } = volumeStats;
   if (![bsize, bavail, files, ffree, bsize * bavail].every(value => Number.isSafeInteger(value) && value >= 0) || !bsize) throw new Error('Could not measure storage headroom.');
   return { availableBytes: bsize * bavail, freeInodes: files > 0 ? ffree : null };
 }

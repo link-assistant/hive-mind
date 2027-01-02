@@ -95,6 +95,7 @@ const PERSISTABLE_FIELDS = [
   'completionNotifiedAt',
   'completionDelivery',
   'terminalObservation',
+  'privateCodex',
   'completionRevision',
   'completionRecordedFor',
   'completionExitCode',

@@ -1532,7 +1532,7 @@
     "test": "tests/issue-4356-codex-failure.test.mjs"
   },
   "src/codex-state/forks.mjs": {
-    "digest": "fc367ad0d93b3f36a5189eba",
+    "digest": "510041e13b0c0e14733101f3",
     "reason": "Verify settlement before dropping forks. Preserve incompatible databases, bound transient recovery and avoid replaying already published changes. Revalidate the last writer and directory under the history lock before a legacy merge. Refusal retains work. Check task generation under the lock even for deferred cleanup, accept only a completed worker generation and leave ambiguous changes recoverable. Identify the fork and distinguish reused generations from real merges, absent roots and failures in post-lock observations. #4468 Gate recovery on a writer-verified settlement. Respect backoff and avoid invalidating fresh samples for an unchanged merge. #4471 Check settlement on restart, rotate host writer identity and verify the final archive before completion.",
     "test": "tests/issue-4468-settlement.test.mjs",
     "regression": "tests/issue-4471-dispatch.test.mjs"
@@ -1607,7 +1607,7 @@
     "test": "tests/issue-4471-dispatch.test.mjs"
   },
   "src/codex-state/receipt.mjs": {
-    "digest": "7dd39a3c81b112abed75c4f3",
+    "digest": "93f72b21808aac120b51ec3b",
     "reason": "Check settlement on restart, rotate host writer identity and verify the final archive before completion.",
     "test": "tests/issue-4471-dispatch.test.mjs"
   },
@@ -1654,7 +1654,7 @@
     "test": "tests/issue-4461-history-queue.test.mjs"
   },
   "src/codex-state/writer.mjs": {
-    "digest": "2378cf30e66e79e2d780d215",
+    "digest": "d90fd8a712525e4a0c688568",
     "reason": "Check settlement on restart, rotate host writer identity and verify the final archive before completion.",
     "test": "tests/issue-4471-dispatch.test.mjs"
   },
@@ -3458,9 +3458,10 @@
     "test": "tests/issue-4461-docker.test.mjs"
   },
   "src/lib/docker/isolation/failed-launch-cleanup.mjs": {
-    "digest": "fd73592df3a3072bf92a40fc",
-    "reason": "Include setup stage and safe error code while withholding private operands. Confirm cleanup before permitting a launch retry. Reconcile untracked legacy forks only after confirming Docker ownership, both removal probes and no live resume. Bind retries to the execution and full container ID. Missing live inventory leaves ownership unresolved, even when the original name disappeared. #4468 Keep incomplete pairs visible. Check the original fork identity and require a fresh generation receipt for each CLI settlement. Shorten backoff only after a known admission barrier clears. Keep full delay on uncertain writes.",
-    "test": "tests/issue-4468-settlement.test.mjs"
+    "digest": "9cebbd495bceded3ecc2677f",
+    "reason": "Include setup stage and safe error code while withholding private operands. Confirm cleanup before permitting a launch retry. Reconcile untracked legacy forks only after confirming Docker ownership, both removal probes and no live resume. Bind retries to the execution and full container ID. Missing live inventory leaves ownership unresolved, even when the original name disappeared. #4468 Keep incomplete pairs visible. Check the original fork identity and require a fresh generation receipt for each CLI settlement. Shorten backoff only after a known admission barrier clears. Keep full delay on uncertain writes. #4471 Check settlement on restart, rotate host writer identity and verify the final archive before completion.",
+    "test": "tests/issue-4468-settlement.test.mjs",
+    "regression": "tests/issue-4471-dispatch.test.mjs"
   },
   "src/lib/docker/isolation/gate-control.mjs": {
     "digest": "fb6f2330ec59e00b6dc374b6",

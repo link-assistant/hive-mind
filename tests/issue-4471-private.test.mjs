@@ -42,11 +42,13 @@ test('separate owners get empty mounts, private WAL imports and verified replay 
     const mounts = await getDockerIsolationAuthMounts({ homeDir, sessionId, owner, env, tool: 'codex', useRouter: true, ghRouted: true, gitConfig: {}, existsSync: async () => true });
     assert.equal(mounts.filter(m => m.source === work || m.source.startsWith(data + '/')).length, 6);
     assert.ok(!mounts.some(m => m.source === sqlite || m.source.startsWith(archive) || m.source.startsWith(paths[1 - i])));
-    const db = new DatabaseSync(join(work, 'state_5.sqlite'));
+    const database = join(work, 'state_5.sqlite');
+    const db = new DatabaseSync(database);
     db.exec('PRAGMA journal_mode=WAL;CREATE TABLE events(id INTEGER PRIMARY KEY,value TEXT);');
     db.prepare('INSERT INTO events VALUES(1,?)').run(sessionId);
     await writeFile(join(data, 'sessions', 'transcript'), sessionId);
     await writeFile(join(data, 'output', 'generated'), sessionId);
+    const lateFiles = ['sessions/2027/01/02/rollout.jsonl', 'archived_sessions/rollout.jsonl', 'thread-writer-locks/writer', 'rollout-migrations/journal', 'output/generated_images/image.png', 'output/history.jsonl', 'output/session_index.jsonl'];
     const merge = retain => mergeTaskDatabases({ sqlite, sessionId, retain });
     try {
       await symlink(sqlite, join(data, 'output', 'escape'));
@@ -61,15 +63,29 @@ test('separate owners get empty mounts, private WAL imports and verified replay 
         (await readdir(archive)).filter(name => name.startsWith('.import-')),
         ['.import-DEF456']
       );
+      // Recreate a stopped writer whose final transaction only reached the WAL.
+      db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+      const checkpoint = await readFile(database);
       db.prepare('INSERT INTO events VALUES(2,?)').run(sessionId);
-    } finally {
+      assert.deepEqual(await readFile(database), checkpoint);
+      const wal = await readFile(database + '-wal');
+      assert.ok(wal.length > 32);
       db.close();
+      await writeFile(database, checkpoint);
+      await writeFile(database + '-wal', wal);
+      for (const file of lateFiles) {
+        await mkdir(join(data, file, '..'), { recursive: true });
+        await writeFile(join(data, file), sessionId + file);
+      }
+    } finally {
+      if (db.isOpen) db.close();
     }
     assert.ok(await merge(false));
     await assert.rejects(readdir(work), { code: 'ENOENT' });
     const receipt = JSON.parse(await readFile(join(archive, 'receipt.json')));
     assert.equal(await readFile(join(archive, receipt.digest, 'output', 'generated'), 'utf8'), sessionId);
     assert.equal(await readFile(join(archive, receipt.digest, 'sessions', 'transcript'), 'utf8'), sessionId);
+    for (const file of lateFiles) assert.equal(await readFile(join(archive, receipt.digest, file), 'utf8'), sessionId + file);
     const host = new DatabaseSync(join(store, 'state_5.sqlite'), { readOnly: true });
     try {
       assert.equal(host.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');

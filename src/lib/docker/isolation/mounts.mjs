@@ -1,3 +1,4 @@
+import { privateAttempt, privatePaths } from '../../../codex-state/private.mjs';
 /** Tool auth/history mounts and host preparation for Docker isolation. */
 import fs from 'node:fs';
 import { prepareTaskDatabases, taskDatabaseDirectory } from '../../../codex-state/forks.mjs';
@@ -80,7 +81,7 @@ export function codexTaskStorage({ homeDir, sessionId, env = process.env }) {
   return {
     auth: { source: source.auth, target: target.auth },
     sqlite: { source: taskDatabaseDirectory(source.sqlite, sessionId, env), target: target.sqlite },
-    audit: { source: path.join(source.audit, sessionId ?? ''), target: path.join(target.audit, sessionId ?? '') },
+    audit: { source: env.HIVE_MIND_CODEX_SQLITE_MODE === 'changes' ? path.join(privatePaths(source.sqlite, sessionId).data, 'output') : path.join(source.audit, sessionId ?? ''), target: path.join(target.audit, sessionId ?? '') },
   };
 }
 /**
@@ -114,9 +115,10 @@ function isSuppressedPath(relativePath, suppressed) {
  * (issue #1939). The gh config is only withheld when `ghRouted` says gh has
  * somewhere else to go; otherwise the task would lose GitHub access entirely.
  */
-export async function getDockerIsolationAuthMounts({ tool = 'claude', hosting = 'github', env = process.env, homeDir = os.homedir(), existsSync: exists = pathExists, useRouter = false, ghRouted = false, nativeAuthIdentity, gitConfig, sessionId } = {}) {
+export async function getDockerIsolationAuthMounts({ tool = 'claude', hosting = 'github', env = process.env, homeDir = os.homedir(), existsSync: exists = pathExists, useRouter = false, ghRouted = false, nativeAuthIdentity, gitConfig, sessionId, owner } = {}) {
   const mounts = [];
   const normalizedTool = normalizeTool(tool);
+  const changes = normalizedTool === 'codex' && env.HIVE_MIND_CODEX_SQLITE_MODE === 'changes';
   admitNativeStorageProjection(normalizedTool, env, useRouter);
   if (normalizedTool === 'claude' && !useRouter) claudeHistoryRoot(env, homeDir);
   const nativeAuth = !useRouter && (await nativeAuthDockerProjection({ tool: normalizedTool, env, homeDir, expectedIdentity: nativeAuthIdentity }));
@@ -129,7 +131,7 @@ export async function getDockerIsolationAuthMounts({ tool = 'claude', hosting = 
   for (const entry of DOCKER_ISOLATION_TOOL_MOUNTS[normalizedTool] || []) {
     if (isSuppressedPath(entry.relativePath, suppressed)) continue;
     if (nativeAuth && entry.role === 'auth') continue;
-    const source = toolMountSource(entry, normalizedTool, env, homeDir);
+    const source = changes ? path.join(privatePaths(codexStatePaths(homeDir).sqlite, sessionId).data, path.basename(entry.relativePath)) : toolMountSource(entry, normalizedTool, env, homeDir);
     const target = path.join(DOCKER_CONTAINER_HOME, entry.relativePath);
     if (entry.kind === 'dir') {
       if (!(await exists(source))) throw historyUnavailable(normalizedTool);
@@ -140,6 +142,7 @@ export async function getDockerIsolationAuthMounts({ tool = 'claude', hosting = 
   }
   if (nativeAuth) mounts.push(...(nativeAuth.mounts || [nativeAuth.mount]));
   if (normalizedTool === 'codex') {
+    if (changes && (!owner || !(await privateAttempt(codexStatePaths(homeDir).sqlite, sessionId, owner)))) throw historyUnavailable('codex');
     const { auth, sqlite, audit } = codexTaskStorage({ homeDir, sessionId, env });
     const requiredMounts = useRouter || nativeAuth ? [sqlite, audit] : [sqlite, audit, auth];
     if (useRouter) requiredMounts.push({ source: path.join(homeDir, '.codex', '.hive-mind-router-limits'), target: path.join(DOCKER_CONTAINER_HOME, '.codex', '.hive-mind-router-limits') });
@@ -178,12 +181,13 @@ export async function cleanupPreparedDockerHostPaths(created = [], fsImpl = fs) 
  *
  * @returns {Promise<{ created: string[], missingAuth: string[] }>}
  */
-export async function prepareDockerIsolationHostPaths({ tool = 'claude', homeDir = os.homedir(), env = process.env, fsImpl = fs, useRouter = false, sessionId, onStage, signal, databaseWorker } = {}) {
+export async function prepareDockerIsolationHostPaths({ tool = 'claude', homeDir = os.homedir(), env = process.env, fsImpl = fs, useRouter = false, sessionId, owner, onStage, signal, databaseWorker } = {}) {
   const created = [];
   const missingAuth = [];
   const brokenAuth = [];
   let discardUnlaunchedFork;
   const normalizedTool = normalizeTool(tool);
+  const changes = normalizedTool === 'codex' && env.HIVE_MIND_CODEX_SQLITE_MODE === 'changes';
   if (useRouter && normalizedTool !== 'codex') return { created, missingAuth };
   const probeLink = async target => {
     if (typeof fsImpl.promises.lstat !== 'function') return null;
@@ -216,6 +220,7 @@ export async function prepareDockerIsolationHostPaths({ tool = 'claude', homeDir
     advance('history');
     for (const entry of DOCKER_ISOLATION_TOOL_MOUNTS[normalizedTool] || []) {
       if (nativeAuth && entry.role === 'auth') continue;
+      if (changes) continue;
       const hostPath = toolMountSource(entry, normalizedTool, env, homeDir);
       if (entry.kind === 'dir') {
         try {
@@ -234,7 +239,7 @@ export async function prepareDockerIsolationHostPaths({ tool = 'claude', homeDir
       const { auth, audit } = codexTaskStorage({ homeDir, sessionId, env });
       const { sqlite } = codexStatePaths(homeDir);
       if (useRouter) await prepareStorageDirectory(path.join(homeDir, '.codex', '.hive-mind-router-limits'), { io: fsImpl.promises });
-      for (const mount of [{ source: sqlite }, audit]) {
+      for (const mount of changes ? [{ source: sqlite }] : [{ source: sqlite }, audit]) {
         try {
           const directory = await prepareStorageDirectory(mount.source, { io: fsImpl.promises });
           if (directory.created) created.push(mount.source);
@@ -258,9 +263,9 @@ export async function prepareDockerIsolationHostPaths({ tool = 'claude', homeDir
         }
       }
       advance('rollout-aliases');
-      await prepareCodexRolloutAliases(homeDir, codexHome);
+      if (!changes) await prepareCodexRolloutAliases(homeDir, codexHome);
       advance('sqlite-fork');
-      const work = await prepareTaskDatabases({ sqlite, sessionId, env, signal, worker: databaseWorker });
+      const work = await prepareTaskDatabases({ sqlite, sessionId, env, owner, signal, worker: databaseWorker });
       if (work !== sqlite) discardUnlaunchedFork = () => fsImpl.promises.rm(path.dirname(work), { recursive: true, force: true });
     }
     onStage?.(stage);

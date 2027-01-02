@@ -1,3 +1,5 @@
+import { confirmedRemoval, receiptPath } from './receipt.mjs';
+import { privateAttempt, preparePrivate, preservePrivate } from './private.mjs';
 import { writeEvidence } from '../recovery/evidence-file.mjs';
 import { databaseCapacity, allocate } from './capacity.mjs';
 import { historyDiagnosis, startupCode } from '../lib/cli/tasks/launch-failure.mjs';
@@ -19,11 +21,12 @@ export function forkPaths(sqlite, sessionId) {
 
 export function taskDatabaseDirectory(sqlite, sessionId, env) {
   const mode = env.HIVE_MIND_CODEX_SQLITE_MODE || 'fork';
-  if (!['fork', 'shared'].includes(mode)) throw Object.assign(new Error('Choose fork or shared for Codex SQLite storage.'), { code: 'EINVAL' });
+  if (mode === 'changes') return forkPaths(sqlite, sessionId).work;
+  if (!['fork', 'shared'].includes(mode)) throw Object.assign(new Error('Choose fork, changes or shared for Codex SQLite storage.'), { code: 'EINVAL' });
   return mode === 'shared' || !sessionId ? sqlite : forkPaths(sqlite, sessionId).work;
 }
 
-export async function prepareTaskDatabases({ sqlite, sessionId, env = process.env, warn = console.warn, worker, signal }) {
+export async function prepareTaskDatabases({ sqlite, sessionId, env = process.env, owner, warn = console.warn, worker, signal }) {
   const options = { warn, signal, verbose: env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' };
   const directory = taskDatabaseDirectory(sqlite, sessionId, env);
   if (directory === sqlite) {
@@ -35,6 +38,12 @@ export async function prepareTaskDatabases({ sqlite, sessionId, env = process.en
     withCodexStorage(
       sqlite,
       async ({ lockFd }) => {
+        await fs.rm(receiptPath(sqlite, sessionId), { force: true });
+        if (env.HIVE_MIND_CODEX_SQLITE_MODE === 'changes') {
+          await databaseCapacity(sqlite, undefined, true);
+          await preparePrivate(sqlite, sessionId, owner);
+          return;
+        }
         await databaseCapacity(sqlite);
         await runMaintenance({ operation: 'prepare', sqlite, root, baseline, work, sessionId, verbose: options.verbose }, lockFd, warn, { worker, signal });
       },
@@ -62,7 +71,7 @@ export async function mergeTaskDatabases({ sqlite, sessionId, retain = false, de
         sqlite,
         async ({ lockFd, assertCurrent }) => {
           const fork = await exists();
-          if (!fork) return false;
+          if (!fork) return confirmedRemoval(sqlite, sessionId, original);
           if (fork.ino !== original.ino || fork.dev !== original.dev) throw new Error('Codex fork replaced during admission');
           for (const directory of [baseline, work]) {
             if ((await fs.realpath(directory)) !== directory || !(await fs.lstat(directory)).isDirectory()) throw new Error('Unsafe Codex SQLite fork.');
@@ -70,18 +79,29 @@ export async function mergeTaskDatabases({ sqlite, sessionId, retain = false, de
           // A poll may have waited for a different maintenance operation. Recheck
           // ownership under the lock before opening either database for a merge.
           if (verifyWriter && !(await verifyWriter(fork))) throw new Error('Codex fork ownership changed while waiting for the history lock.');
-          await databaseCapacity(sqlite, work);
+          const attempt = await privateAttempt(sqlite, sessionId);
+          const store = attempt?.store ?? sqlite;
+
+          if (attempt) {
+            const { databaseName } = await import('./sqlite.mjs');
+            for (const entry of await fs.readdir(work, { withFileTypes: true })) {
+              if (!entry.isFile() || !databaseName.test(entry.name.replace(/-(?:wal|journal|shm)$/u, ''))) throw new Error('Unknown private database file. Retaining the fork for inspection.');
+            }
+          }
           outcome = 'unchanged';
-          const merged = await mergeGeneration({ root, baseline, work, sqlite }, async () => {
+          const merged = await mergeGeneration({ root, baseline, work, sqlite: store }, async () => {
+            await databaseCapacity(store, work);
             allocated = true;
             outcome = 'merged';
-            databases = await runMaintenance({ operation: 'merge', sqlite, root, baseline, work, sessionId, verbose }, lockFd, warn, { signal });
+            databases = await runMaintenance({ operation: 'merge', sqlite: store, root, baseline, work, sessionId, verbose }, lockFd, warn, { signal });
           });
           await assertCurrent();
           if ((await fs.readdir(work)).some(name => name.startsWith('.quarantine-'))) {
             outcome = 'quarantined';
             warn(`Retaining ${root} for recovery of quarantined history.`);
-          } else if (!retain) {
+          } else {
+            const verifyAudit = attempt && (await preservePrivate(attempt));
+            if (retain) return true;
             const remove = () => fs.rm(root, { recursive: true, force: true });
             if (deferCleanup) {
               deferCleanup(() =>
@@ -99,7 +119,7 @@ export async function mergeTaskDatabases({ sqlite, sessionId, retain = false, de
               const current = await exists();
               if (current?.dev !== fork.dev || current.ino !== fork.ino) throw new Error('Codex fork replaced before final cleanup.');
               await assertCurrent();
-              if (!merged || (await generation(work)) !== merged) throw new Error('Codex work changed before final cleanup. Retaining the fork.');
+              if (!merged || (verifyAudit && !(await verifyAudit())) || (await generation(work)) !== merged) throw new Error('Codex work changed before final cleanup. Retaining the fork.');
               await writeEvidence(path.join(sqlite, '.maintenance', 'settled'), sessionId + '.json', { sessionId, outcome, dev: fork.dev, ino: fork.ino, verifiedAt: Date.now() });
               const started = Date.now();
               await remove();
@@ -138,7 +158,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const [action, sessionId] = process.argv.slice(2);
   const { sqlite } = codexStatePaths(os.homedir());
   if (action === 'merge' && sessionId) {
-    if (!(await mergeTaskDatabases({ sqlite, sessionId, verbose: true }))) throw new Error('No matching Codex SQLite fork.');
+    if (!(await mergeTaskDatabases({ sqlite, sessionId, verbose: true })) && !(await confirmedRemoval(sqlite, sessionId))) throw new Error('No matching Codex SQLite fork.');
   } else if (['check', 'repair'].includes(action)) {
     await ensureCodexHistory(sqlite, { checkOnly: action === 'check', verbose: true });
     const { auditStores } = await import('./maintenance/schedule.mjs');

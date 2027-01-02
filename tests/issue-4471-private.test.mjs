@@ -1,0 +1,81 @@
+/** @hive-mind-test-suite default,pr-essential */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { mkdir, mkdtemp, readdir, readFile, writeFile, symlink, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { codexStatePaths } from '../src/codex-state/shared.mjs';
+import { prepareTaskDatabases, mergeTaskDatabases } from '../src/codex-state/forks.mjs';
+import { privateAttempt } from '../src/codex-state/private.mjs';
+import { getDockerIsolationAuthMounts } from '../src/lib/docker/isolation/mounts.mjs';
+import { availableBytes } from '../src/lib/resources/fragment.mjs';
+import { filesystems } from '../src/host-metrics/sample.mjs';
+
+test('a 1 MiB transfer size on a 4 KiB host bind cannot inflate free space', async () => {
+  const stats = { bsize: 1048576, frsize: 4096, blocks: 4000000, bfree: 2500000, bavail: 2314731, files: 10, ffree: 5 };
+  const { volumes } = await filesystems({ database: '/path' }, async () => [{ dev: 1 }, stats]);
+  assert.equal(volumes[0].availableBytes, stats.bavail * 4096);
+  assert.equal(availableBytes(stats), stats.bavail * 4096);
+  assert.throws(() => availableBytes({ ...stats, frsize: 0 }));
+  assert.throws(() => availableBytes({ ...stats, bavail: 5000000 }));
+});
+
+test('separate owners get empty mounts, private WAL imports and verified replay with no global history', { timeout: 20000 }, async t => {
+  const homeDir = await mkdtemp(join(tmpdir(), 'private-'));
+  t.after(() => rm(homeDir, { recursive: true, force: true }));
+  const { sqlite } = codexStatePaths(homeDir);
+  await mkdir(sqlite, { recursive: true });
+  await writeFile(join(sqlite, 'state_5.sqlite'), 'host sentinel');
+  const env = { HIVE_MIND_CODEX_SQLITE_MODE: 'changes' };
+  const start = (sessionId, owner) => prepareTaskDatabases({ sqlite, sessionId, env, owner });
+  await assert.rejects(start('missing'), { code: 'UNSAFE_STORAGE' });
+  const ids = ['one', 'two'];
+  const paths = await Promise.all(ids.map((id, i) => start(id, i + 1)));
+  for (const [i, work] of paths.entries()) {
+    const sessionId = ids[i],
+      owner = i + 1;
+    assert.deepEqual(await readdir(work), []);
+    const { data, archive, store } = await privateAttempt(sqlite, sessionId, owner);
+    await assert.rejects(privateAttempt(sqlite, sessionId, 3 - owner), { code: 'UNSAFE_STORAGE' });
+    const mounts = await getDockerIsolationAuthMounts({ homeDir, sessionId, owner, env, tool: 'codex', useRouter: true, ghRouted: true, gitConfig: {}, existsSync: async () => true });
+    assert.equal(mounts.filter(m => m.source === work || m.source.startsWith(data + '/')).length, 6);
+    assert.ok(!mounts.some(m => m.source === sqlite || m.source.startsWith(archive) || m.source.startsWith(paths[1 - i])));
+    const db = new DatabaseSync(join(work, 'state_5.sqlite'));
+    db.exec('PRAGMA journal_mode=WAL;CREATE TABLE events(id INTEGER PRIMARY KEY,value TEXT);');
+    db.prepare('INSERT INTO events VALUES(1,?)').run(sessionId);
+    await writeFile(join(data, 'sessions', 'transcript'), sessionId);
+    await writeFile(join(data, 'output', 'generated'), sessionId);
+    const merge = retain => mergeTaskDatabases({ sqlite, sessionId, retain });
+    try {
+      await symlink(sqlite, join(data, 'output', 'escape'));
+      await assert.rejects(merge(true), { code: 'UNSAFE_STORAGE' });
+      await rm(join(data, 'output', 'escape'));
+      assert.ok(await merge(true));
+      assert.ok(await merge(true));
+      db.prepare('INSERT INTO events VALUES(2,?)').run(sessionId);
+    } finally {
+      db.close();
+    }
+    assert.ok(await merge(false));
+    await assert.rejects(readdir(work), { code: 'ENOENT' });
+    const receipt = JSON.parse(await readFile(join(archive, 'receipt.json')));
+    assert.equal(await readFile(join(archive, receipt.digest, 'output', 'generated'), 'utf8'), sessionId);
+    assert.equal(await readFile(join(archive, receipt.digest, 'sessions', 'transcript'), 'utf8'), sessionId);
+    const host = new DatabaseSync(join(store, 'state_5.sqlite'), { readOnly: true });
+    try {
+      assert.equal(host.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
+      assert.deepEqual(
+        host
+          .prepare('SELECT value FROM events ORDER BY id')
+          .all()
+          .map(row => row.value),
+        [sessionId, sessionId]
+      );
+    } finally {
+      host.close();
+    }
+    await assert.rejects(start(sessionId, owner), { code: 'EEXIST' });
+  }
+  assert.equal(await readFile(join(sqlite, 'state_5.sqlite'), 'utf8'), 'host sentinel');
+});

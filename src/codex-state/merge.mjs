@@ -227,6 +227,11 @@ function measuredWrites(connection, trace) {
     prepare: connection.prepare.bind(connection),
     exec(sql) {
       const kind = /^(DELETE|INSERT|UPDATE|CREATE|WITH)\b/.exec(sql)?.[1] ?? 'other';
+      if (kind === 'DELETE' && sql.includes('_mapped')) {
+        const details = connection.prepare('EXPLAIN QUERY PLAN ' + sql).all();
+        const scan = details.some(row => /^SCAN b\b/.test(row.detail));
+        trace(scan ? 'mapped-baseline-scan' : 'mapped-baseline-index', 0);
+      }
       const start = performance.now();
       try {
         return connection.exec(sql);

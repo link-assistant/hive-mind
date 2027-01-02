@@ -305,10 +305,22 @@ export async function mergeDatabase({ name, sqlite, work, baseline, staging, aft
   const current = await inspectSet(target);
   const incomingFile = path.join(work, name);
   if (current[0]?.suffix === '' && previous.length && (await sameSnapshot(original, incomingFile))) return false;
-  await snapshot(incomingFile, file);
+  const measure = async (phase, run) => {
+    const start = performance.now();
+    try {
+      return await run();
+    } finally {
+      trace?.(phase, performance.now() - start);
+    }
+  };
+  await measure('snapshot', () => snapshot(incomingFile, file));
+  // WAL pages and the backup header can make the raw task file differ
+  // from its committed baseline. Compare the consistent online backup.
+  // The caller still fences retirement against later writer generations.
+  if (current[0]?.suffix === '' && previous.length && (await measure('compare', () => sameSnapshot(original, file)))) return false;
   const incoming = openDatabase(file);
   try {
-    validateInput(incoming, name, 'work');
+    await measure('integrity-work', () => validateInput(incoming, name, 'work'));
     if (!tables(incoming, 'main').length) throw new Error('Incomplete Codex database. No application tables found.');
     if (incoming.prepare('PRAGMA foreign_key_check').get()) throw new Error('Invalid Codex database. A foreign key references a missing row.');
   } finally {
@@ -332,7 +344,7 @@ export async function mergeDatabase({ name, sqlite, work, baseline, staging, aft
 
       let hostOnly = [];
       if (previous.length) {
-        validateInput(db, name, 'baseline', 'original');
+        await measure('integrity-baseline', () => validateInput(db, name, 'baseline', 'original'));
         hostOnly = nullableAdditions(db, 'incoming', 'main');
         await alignStagedColumns(db, name, staging, 'incoming', file, hostOnly);
         checkSchemas(db, name, false);
@@ -343,12 +355,12 @@ export async function mergeDatabase({ name, sqlite, work, baseline, staging, aft
       // explicit task deltas only, then validate the entire graph at commit.
       db.exec('PRAGMA foreign_keys = OFF; BEGIN IMMEDIATE');
       try {
-        validateInput(db, name, 'sqlite');
+        await measure('integrity-host', () => validateInput(db, name, 'sqlite'));
         applyChanges(db, name, previous.length > 0, trace, hostOnly);
         if (db.prepare('PRAGMA main.foreign_key_check').get()) throw new Error('Codex SQLite merge would break a foreign key.');
-        checkDatabase(db);
-        await recordCheckpoint(db, original, file);
-        db.exec('COMMIT');
+        await measure('quick-check', () => checkDatabase(db));
+        await measure('checkpoint', () => recordCheckpoint(db, original, file));
+        await measure('COMMIT', () => db.exec('COMMIT'));
       } catch (error) {
         try {
           db.exec('ROLLBACK');

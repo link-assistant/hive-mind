@@ -54,6 +54,7 @@ export async function mergeTaskDatabases({ sqlite, sessionId, retain = false, de
   if (!original) return false;
   let outcome = 'absent';
   let databases;
+  let removalMs;
   let allocated = false;
   return allocate(
     () =>
@@ -100,12 +101,14 @@ export async function mergeTaskDatabases({ sqlite, sessionId, retain = false, de
               await assertCurrent();
               if (!merged || (await generation(work)) !== merged) throw new Error('Codex work changed before final cleanup. Retaining the fork.');
               await writeEvidence(path.join(sqlite, '.maintenance', 'settled'), sessionId + '.json', { sessionId, outcome, dev: fork.dev, ino: fork.ino, verifiedAt: Date.now() });
+              const started = Date.now();
               await remove();
+              removalMs = Date.now() - started;
             }
           }
           return true;
         },
-        { signal, onTiming: timing => onTiming?.({ ...timing, sessionId, ...(databases && { databases }), outcome: timing.outcome === 'completed' ? outcome : timing.outcome }) }
+        { signal, onTiming: timing => onTiming?.({ ...timing, sessionId, ...(removalMs !== undefined && { removalMs }), ...(databases && { databases }), outcome: timing.outcome === 'completed' ? outcome : timing.outcome }) }
       ),
     () => allocated
   );

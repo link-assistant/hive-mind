@@ -565,7 +565,7 @@ try {
   if (autoMergeFeedbackLines?.length > 0) (feedbackLines ??= []).push(...autoMergeFeedbackLines);
   if (preparedFeedbackLines?.length > 0) (feedbackLines ??= []).push(...preparedFeedbackLines);
   if (isContinueMode) feedbackLines = await (await import('../lib/recovery/recovery-branch-restore.mjs')).withRestoredRecoveryBranchWork(feedbackLines, { tempDir, branchName, $, log }); // Issue #4079: before the uncommitted-changes check
-  const uncommittedFeedbackLines = await checkUncommittedChanges({ tempDir, argv, log, $, afterCloneStatus: cloneStatus?.statusOutput });
+  const uncommittedFeedbackLines = await checkUncommittedChanges({ tempDir, argv, log, $, needsClone, afterCloneStatus: cloneStatus?.statusOutput });
   if (uncommittedFeedbackLines?.length > 0) (feedbackLines ??= []).push(...uncommittedFeedbackLines);
   feedbackLines = withForkSecurityNote(argv, feedbackLines);
   // Check for fork actions

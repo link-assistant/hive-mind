@@ -313,6 +313,14 @@ test('Translator 104 distinguishes an accepted launch and saved edits from new a
   const before = git('status', '--porcelain');
   const ref = await prepareRecoveryWorkspace(dir);
   assert.equal(git('status', '--porcelain'), before);
+  const { checkUncommittedChanges } = await import('../src/lib/github/solve/preparation.mjs');
+  const messages = [];
+  const options = { tempDir: dir, argv: {}, log: async line => messages.push(line), $: () => async () => ({ code: 0, stdout: git('status', '--porcelain') }), afterCloneStatus: before };
+  const feedback = await checkUncommittedChanges({ ...options, needsClone: false });
+  assert.match(messages.join(' '), /reused workspace/);
+  assert.doesNotMatch(messages.join(' '), /right after the clone/);
+  for (const file of ['one', 'two', 'three', 'untracked']) assert.ok(feedback.some(line => line.endsWith(' ' + file)));
+  assert.deepEqual(await checkUncommittedChanges({ ...options, needsClone: true }), []);
   assert.equal(git('show', ref + '^2:one'), 'staged');
   for (const file of ['one', 'two', 'three', 'untracked']) assert.equal(git('show', ref + ':' + file), 'edited ' + file);
   const logPath = join(dir, 'task.log');

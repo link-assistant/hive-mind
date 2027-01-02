@@ -1,3 +1,5 @@
+import { join } from 'node:path';
+import { lstat, realpath, opendir } from 'node:fs/promises';
 import { routeClone } from '../../git-hosting/routing.mjs';
 import { ghWithRateLimitRetry } from '../rate-limit.mjs';
 import { assertEmptyCloneTarget } from '../../git/fresh-clone.mjs';
@@ -14,7 +16,22 @@ export function cloneTransfer({ $, progress, signal, tempDir, log, preserve }) {
     };
     command.on?.('stdout', observe);
     command.on?.('stderr', observe);
-    const result = await command;
+    let pending, result;
+    const timer = setInterval(() => {
+      pending ??= packBytes(tempDir)
+        .then(bytes => progress.pack(bytes))
+        .catch(() => {})
+        .finally(() => {
+          pending = null;
+        });
+    }, 10000);
+    timer.unref();
+    try {
+      result = await command;
+    } finally {
+      clearInterval(timer);
+      await pending;
+    }
     if (Object.values(result.captureStatus || {}).some(status => status !== 'complete')) return { ...result, stderr: (result.stderr?.toString() ?? '') + '\n' + tail };
     return result;
   };
@@ -60,4 +77,18 @@ export function cloneTransfer({ $, progress, signal, tempDir, log, preserve }) {
       return betweenTransfers;
     },
   };
+}
+
+// Git can be silent for minutes while index-pack is still receiving data.
+// Sample only this checkout, even if an interrupted clone left a symlink.
+export async function packBytes(root) {
+  const dir = join(root, '.git', 'objects', 'pack');
+  if ((await realpath(dir)) !== dir) return;
+  let total = 0,
+    entries = 0;
+  for await (const file of await opendir(dir)) {
+    if (++entries > 128) return;
+    if (file.isFile() && /^(?:tmp_pack_[a-zA-Z0-9]+|pack-[a-f0-9]+\.pack)$/u.test(file.name)) total += (await lstat(join(dir, file.name))).size;
+  }
+  return total;
 }

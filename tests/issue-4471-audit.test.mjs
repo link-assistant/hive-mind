@@ -62,3 +62,37 @@ test('interrupted clone retains last counters and retry deadline until the next 
   assert.match(card(), /#2/);
   assert.doesNotMatch(card(), /MiB/);
 });
+
+test('silent Git transfers show only new pack growth and retain the deadline after a pause', async t => {
+  const { packBytes } = await import('../src/lib/github/repositories/clone-transfer.mjs');
+  const { checkoutProgress, checkoutStatus } = await import('../src/lib/cli/solve/checkout-progress.mjs');
+  const fs = await import('node:fs/promises');
+  const { join } = await import('node:path');
+  const root = await fs.mkdtemp(join((await import('node:os')).tmpdir(), 'pack-'));
+  t.after(() => fs.rm(root, { force: true, recursive: true }));
+  const dir = join(root, '.git', 'objects', 'pack');
+  await fs.mkdir(dir, { recursive: true });
+  await fs.writeFile(join(dir, 'tmp_pack_ABC12'), 'abc');
+  await fs.symlink('/dev/null', join(dir, 'tmp_pack_link'));
+  let now = 0;
+  const events = [],
+    progress = checkoutProgress({ repository: 'test/repo', now: () => now, remaining: () => 600000 - now, emit: event => events.push(event) });
+  progress.begin(2);
+  progress.pack(await packBytes(root));
+  now += 120000;
+  progress.pack(await packBytes(root));
+  assert.equal(events.length, 2);
+  assert.match(
+    checkoutStatus(events.at(-1), now, x => x),
+    /Pack 3 bytes.*120s.*silent/
+  );
+  await fs.appendFile(join(dir, 'tmp_pack_ABC12'), 'def');
+  progress.pack(await packBytes(root));
+  progress.retry('NETWORK', 2000);
+  assert.match(
+    checkoutStatus(events.at(-1), now, x => x),
+    /#2.*Pack 6 bytes.*last_transfer 0s.*Retry deadline/
+  );
+  progress.begin(3);
+  assert.equal(events.at(-1).packBytes, undefined);
+});

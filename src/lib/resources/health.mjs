@@ -16,13 +16,13 @@ export function recordResource(scope, source, error, verbose, now = Date.now()) 
   const kind = source.startsWith('df ') ? 'filesystem' : ['snapshot-cpu', 'snapshot-memory', 'snapshot-disk'].includes(source) ? source : source.startsWith('docker ') ? 'daemon' : source.startsWith('/proc/') ? 'proc' : 'capacity';
   const key = scope + '/' + kind + (probe ? '/' + probe : '');
   const previous = samples.get(key);
-  const code = error ? (['ENOENT', 'EACCES', 'EPERM', 'ETIMEDOUT', 'ENOSPC'].includes(error.code) ? error.code : error.message === 'Expired host snapshot' ? 'expired' : 'unavailable') : null;
+  const code = error ? (['ENOENT', 'EACCES', 'EPERM', 'ETIMEDOUT', 'ENOSPC', 'ECONNRESET', 'ECONNREFUSED', 'EHOSTUNREACH', 'EAI_AGAIN', 'EIO', 'ELOOP', 'ENOTDIR', 'ENOTFOUND', 'ENETUNREACH'].includes(error.code) ? error.code : error.message === 'Expired host snapshot' ? 'expired' : 'unavailable') : null;
   const changed = previous?.code !== code;
   const report = changed || now - previous.reported >= 300000;
   const action = resourceAction(kind, code);
-  const sample = { scope, kind, probe, code, action, at: now, reported: report ? now : previous.reported, failures: (previous?.failures || 0) + Number(!!code), incidents: (previous?.incidents || 0) + Number(!!code && changed), lastSuccess: code ? previous?.lastSuccess : now };
+  const sample = { ...(kind.startsWith('snapshot-') && { source: process.env.HIVE_MIND_METRICS_CLIENT ? 'manager' : 'file' }), scope, kind, probe, code, action, at: now, reported: report ? now : previous.reported, failures: (previous?.failures || 0) + Number(!!code), incidents: (previous?.incidents || 0) + Number(!!code && changed), lastSuccess: code ? previous?.lastSuccess : now };
   samples.set(key, sample);
-  if ((verbose || kind.startsWith('snapshot-')) && report && (code || previous?.code)) console.error('[resources]', key, code || 'recovered', action || '', sample.incidents);
+  if ((verbose || kind.startsWith('snapshot-')) && report && (code || previous?.code)) console.error('[resources]', key, code || 'recovered', sample.source || '', action || '', sample.incidents, 'lastSuccessAgeMs', sample.lastSuccess == null ? 'unknown' : now - sample.lastSuccess);
 }
 export function resourceHealth() {
   return [...samples.values()];

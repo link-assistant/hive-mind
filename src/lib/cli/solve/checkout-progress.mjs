@@ -19,6 +19,11 @@ export function checkoutProgress({ repository, emit, remaining, now = Date.now }
       remainder = '';
       publish('cloning');
     },
+    pack(bytes) {
+      if (!Number.isSafeInteger(bytes) || bytes <= (counters.packBytes || 0)) return;
+      counters = { ...counters, packBytes: bytes, transferAt: new Date(now()).toISOString() };
+      publish('cloning', counters);
+    },
     data(chunk) {
       const rows = (remainder + String(chunk)).split(/[\r\n]/u);
       remainder = rows.pop().slice(-256);
@@ -26,7 +31,7 @@ export function checkoutProgress({ repository, emit, remaining, now = Date.now }
         const match = stepPattern.exec(row);
         if (!match || Number(match[2]) > 100 || now() - last < 10000) continue;
         last = now();
-        counters = { step: match[1], percent: Number(match[2]), objects: Number(match[3]), total: Number(match[4]), bytes: match[5], rate: match[6], transferAt: new Date(last).toISOString() };
+        counters = { ...counters, step: match[1], percent: Number(match[2]), objects: Number(match[3]), total: Number(match[4]), bytes: match[5], rate: match[6], transferAt: new Date(last).toISOString() };
         publish('cloning', counters);
       }
     },
@@ -54,8 +59,9 @@ export function checkoutStatus(event, now, label) {
       parts.push(event.step + ' ' + event.percent + '%');
       if (Number.isSafeInteger(event.objects) && Number.isSafeInteger(event.total)) parts.push(event.objects + '/' + event.total);
       if (/^[\d.]{1,15} [KMGT]?i?B$/u.test(event.bytes) && /^[\d.]{1,15} [KMGT]?i?B\/s$/u.test(event.rate)) parts.push(event.bytes + ' | ' + event.rate);
-      parts.push(label('last_transfer') + ' ' + age(event.transferAt) + 's');
     }
+    if (Number.isSafeInteger(event.packBytes) && event.packBytes > 0) parts.push('Pack ' + event.packBytes + ' bytes');
+    if (event.transferAt) parts.push(label('last_transfer') + ' ' + age(event.transferAt) + 's');
     if (!event.transferAt || age(event.transferAt) >= 30) parts.push(label('silent'));
   }
   if (event.phase !== 'checkout' && Number.isFinite(Date.parse(event.retryDeadline))) parts.push('Retry deadline ' + new Date(event.retryDeadline).toISOString());

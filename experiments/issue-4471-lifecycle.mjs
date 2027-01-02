@@ -52,7 +52,7 @@ async function cycle(sessionId, mode) {
       db.prepare('INSERT INTO events VALUES (2,?)').run(sessionId);
     }
     if (mode === 'failed') await assert.rejects(mergeTaskDatabases({ ...options, owner: 43 }), { code: 'UNSAFE_STORAGE' });
-    if (mode === 'cancelled') await assert.rejects(mergeTaskDatabases({ ...options, signal: AbortSignal.abort() }), { code: 'ECANCELED', category: 'cancelled' });
+    if (mode === 'cancelled') await assert.rejects(mergeTaskDatabases({ ...options, signal: globalThis.AbortSignal.abort() }), { code: 'ECANCELED', category: 'cancelled' });
     if (mode === 'interrupted') {
       let checks = 0;
       await assert.rejects(mergeTaskDatabases({ ...options, verifyWriter: async () => ++checks === 1 }), /ownership changed before final cleanup/);

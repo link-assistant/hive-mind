@@ -67,6 +67,7 @@ export function entity(data, target) {
     const actual = web(data);
     if (typeof actual !== 'string' || (target.provider === 'github' ? actual.toLowerCase() !== expected.toLowerCase() : actual !== expected)) throw new Error('Invalid native pull receipt');
   }
+  if (target.requireLabels && (!Array.isArray(data.labels) || !data.labels.every(item => typeof (target.provider === 'github' ? item?.name : item) === 'string'))) throw new Error('Missing native label set');
   if (target.requireDraftState && (typeof data.draft !== 'boolean' || (data.work_in_progress !== undefined && data.work_in_progress !== data.draft) || (target.draft !== undefined && data.draft !== target.draft))) throw new Error('Missing or mismatched native draft state');
   if (target.requireIssueIdentity || target.requireIssueReceipt) {
     // A display URL synthesized from a global database ID isn't a receipt.

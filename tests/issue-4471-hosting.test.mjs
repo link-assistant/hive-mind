@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { GitHostingProvider } from '../src/lib/git-hosting/provider.mjs';
 
 const target = { owner: 'team', repo: 'project', body: 'message' };
+const faults = ['timeout-before', 'timeout-after', 'reset', 'truncated', 'malformed', 401, 403, 429];
 const mutations = [
   ['createIssue', { title: 'title' }],
   ['updateIssue', { number: 7 }],
@@ -81,25 +82,61 @@ for (const host of ['github', 'gitlab', 'bitbucket']) {
     }
   });
   if (host !== 'bitbucket')
-    test(host + ' malformed CLI mutation receipts stay private and never fall back to REST', async () => {
-      for (const [method, args] of mutations) {
-        let writes = 0;
-        const client = new GitHostingProvider(host, {
-          env: {},
-          run: async (_, argv) => {
-            if (argv[argv.indexOf('--method') + 1] === 'GET') return JSON.stringify(pending());
-            writes++;
-            return 'private-diagnostic';
-          },
-          fetch: () => assert.fail('unexpected fallback'),
-        });
-        await assert.rejects(client[method]({ ...target, ...args }), /returned malformed JSON/, method);
-        assert.equal(writes, 1, method);
-      }
+    test(host + ' CLI failures preserve the reason without disclosing diagnostics or replaying writes', async () => {
+      for (const [method, args] of mutations)
+        for (const fault of faults) {
+          let writes = 0;
+          let accepted = false;
+          const client = new GitHostingProvider(host, {
+            env: {},
+            run: async (_, argv) => {
+              if (argv[argv.indexOf('--method') + 1] === 'GET') return JSON.stringify(pending());
+              writes++;
+              accepted = typeof fault === 'string' && fault !== 'timeout-before';
+              if (fault === 'truncated') return '{"private":';
+              if (fault === 'malformed') return 'private-diagnostic';
+              const reason = typeof fault === 'number' ? 'HTTP ' + fault : fault === 'reset' ? 'connection reset by peer' : 'timed out';
+              const stderr = reason + ' private-diagnostic';
+              throw Object.assign(new Error(stderr), { stderr, code: 1 });
+            },
+            fetch: () => assert.fail('unexpected fallback'),
+          });
+          const expected = typeof fault === 'number' ? 'HTTP ' + fault : fault === 'reset' ? 'transport' : fault.startsWith('timeout') ? 'timeout' : 'malformed JSON';
+          await assert.rejects(client[method]({ ...target, ...args }), error => error.message.includes(expected) && !error.message.includes('private') && !error.stderr, method + ' ' + fault);
+          assert.equal(writes, 1, method);
+          assert.equal(accepted, typeof fault === 'string' && fault !== 'timeout-before');
+        }
+    });
+  test(host + ' verifies label writes and observes an accepted update on retry', async () => {
+    const item = { owner: target.owner, repo: target.repo, number: 7, type: 'pull' };
+    let writes = 0;
+    let labels = [];
+    let invalid = true;
+    const run = () =>
+      make(async (url, options) => {
+        if (options.method === 'GET') {
+          if (host === 'bitbucket') return globalThis.Response.json(url.endsWith('/user') ? { uuid: 'self' } : { values: labels });
+          return globalThis.Response.json({ ...native('pull'), labels });
+        }
+        writes++;
+        if (invalid) return globalThis.Response.json(host === 'bitbucket' ? { ...JSON.parse(options.body), id: 2, user: { uuid: 'other' } } : host === 'github' ? [] : { ...native('pull'), labels: [] });
+        labels = host === 'bitbucket' ? [{ ...JSON.parse(options.body), id: 2, user: { uuid: 'self' } }] : host === 'github' ? [{ name: 'ready' }] : ['ready'];
+        throw Object.assign(new Error('lost acknowledgement'), { code: 'ETIMEDOUT' });
+      }).setLabels(item, ['ready']);
+    await assert.rejects(run(), /label/i);
+    invalid = false;
+    await assert.rejects(run(), /lost acknowledgement/);
+    assert.deepEqual(await run(), [{ name: 'ready' }]);
+    assert.equal(writes, 2);
+  });
+  if (host === 'github')
+    test('GitHub issue label endpoints accept native PR rows and canonical label case', async () => {
+      const client = make(async (_, options) => globalThis.Response.json(options.method === 'GET' ? { ...native('pull'), pull_request: {}, labels: [] } : [{ name: 'Ready' }]));
+      assert.deepEqual(await client.setLabels({ ...target, type: 'issue', number: 7 }, ['ready']), [{ name: 'Ready' }]);
     });
   test(host + ' mutations do not replay ambiguous mutations or accept incomplete receipts', { timeout: 10000 }, async () => {
     for (const [method, args] of mutations) {
-      for (const fault of ['timeout-before', 'timeout-after', 'reset', 'truncated', 'malformed', 401, 403, 429]) {
+      for (const fault of faults) {
         const writes = [];
         const effects = [];
         const client = make(async (url, options) => {

@@ -155,10 +155,16 @@ export class GitHostingProvider {
     if (!uuid) throw new Error('Bitbucket account identity required for labels');
     const prefix = 'Hive Mind labels: ';
     const note = (await this.comments(target)).filter(row => row.user?.uuid === uuid && row.body.startsWith(prefix)).sort((a, b) => b.id - a.id)[0];
-    const current = note ? JSON.parse(note.body.slice(prefix.length)) : [];
+    let current;
+    try {
+      current = note ? JSON.parse(note.body.slice(prefix.length)) : [];
+    } catch {
+      throw new Error('Invalid Bitbucket label comment');
+    }
     if (!Array.isArray(current) || !current.every(name => typeof name === 'string')) throw new Error('Invalid Bitbucket label comment');
     if (names && JSON.stringify(names) !== JSON.stringify(current)) {
-      await this.addComment({ ...target, commentId: note?.id, body: prefix + JSON.stringify(names) });
+      const receipt = await this.addComment({ ...target, commentId: note?.id, body: prefix + JSON.stringify(names) });
+      if (receipt.user?.uuid !== uuid) throw new Error('Cannot confirm Bitbucket label owner');
     }
     return (names || current).map(name => ({ name }));
   }
@@ -167,9 +173,24 @@ export class GitHostingProvider {
   }
   async setLabels(target, labels) {
     if (this.bb) return this.accountLabels(target, labels);
+    const key = name => (this.gl ? name : name.toLowerCase());
+    const wanted = new Set(labels.map(key));
+    const matches = items => {
+      if (items.length !== wanted.size) return false;
+      const remaining = new Set(wanted);
+      return items.every(item => remaining.delete(key(item.name)));
+    };
+    // GitHub also exposes pull requests through its issue label endpoint.
+    const read = (data, type) => entity(data, { ...target, type, provider: this.name, requirePullReceipt: type === 'pull', requireIssueReceipt: type !== 'pull', requireLabels: true }).labels;
+    const row = await this.client.request(this.route(target));
+    const type = !this.gl && row?.pull_request ? 'pull' : target.type;
+    const current = read(row, type);
+    if (matches(current)) return current;
     const path = this.gl ? this.route(target) : this.route({ ...target, type: 'issue' }) + '/labels';
     const result = await this.client.request(path, { method: 'PUT', body: { labels: this.gl ? labels.join(',') : labels } });
-    return this.gl ? result.labels.map(name => ({ name })) : result;
+    const saved = this.gl ? read(result, type) : result;
+    if (!Array.isArray(saved) || !saved.every(item => typeof item?.name === 'string') || !matches(saved)) throw new Error('Cannot confirm the updated label set');
+    return saved;
   }
   async getEntity(target) {
     const data = await this.client.request(this.route(target));

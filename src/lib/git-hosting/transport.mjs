@@ -1,3 +1,4 @@
+import { networkFailure, responseEvidence } from '../network/policy.mjs';
 import { fetchWithRetry, retryNetwork } from '../network/retry.mjs';
 import { execFile } from 'node:child_process';
 import { hosts, hostingEnvironment } from './hosts.mjs';
@@ -37,6 +38,16 @@ export async function taskCredentials(provider, env, run = execute) {
 }
 
 export const missingFeature = error => error.code === 'ENOENT' || /^\s*(?:error:\s*)?(?:unknown (?:command|flag|shorthand flag)|unrecognized option|unsupported (?:command|flag)|unknown JSON field)\b/i.test(error.stderr || '');
+
+function cliFailure(error, diagnostic) {
+  // Native CLI errors include stderr twice, often with private API data.
+  if (typeof error.stderr !== 'string') return error;
+  const { status, throttled } = responseEvidence(error);
+  const { code } = networkFailure(error, { cli: true });
+  const reason = /(?:pull|merge) request already exists/i.test(error.stderr) ? 'a pull request already exists' : throttled ? 'rate limit' : code;
+  const http = Number.isInteger(status) && status >= 400 && status <= 599;
+  return Object.assign(new Error(`${diagnostic}${http ? ' HTTP ' + status : ''} (${reason})`), { code: Number.isInteger(error.code) ? error.code : code, ...(http && { status }) });
+}
 
 function parseReply(text, diagnostic) {
   let value;
@@ -103,7 +114,7 @@ export class Transport {
       } catch (error) {
         // A timeout, malformed reply, or remote rejection can follow a
         // successful mutation. Only retry failures known to precede a request.
-        if (!missingFeature(error) && !(token && /^\s*(?:To get started with .+auth login|not logged in|not authenticated)/i.test(error.stderr || ''))) throw error;
+        if (!missingFeature(error) && !(token && /^\s*(?:To get started with .+auth login|not logged in|not authenticated)/i.test(error.stderr || ''))) throw cliFailure(error, diagnostic);
         if (error.code === 'ENOENT') this.apiOnly = true;
         this.trace?.(`${cliTool} unavailable for this request, using REST`);
       }

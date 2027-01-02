@@ -1,3 +1,4 @@
+import { fragment } from './fragment.mjs';
 import { recordResource } from './health.mjs';
 import { execFile } from 'node:child_process';
 import { performance } from 'node:perf_hooks';
@@ -53,7 +54,9 @@ export function storage(totalBytes, usedBytes, availableBytes) {
 
 export async function filesystem(io, path) {
   if (process.platform === 'win32') {
-    const { blocks, bfree, bavail, bsize } = await statfs(path);
+    const volumeStats = await statfs(path);
+    const bsize = fragment(volumeStats);
+    const { blocks, bfree, bavail } = volumeStats;
     return storage(blocks * bsize, (blocks - bfree) * bsize, bavail * bsize);
   }
   const row = (await io.command('df', '-Pk', path)).split('\n').at(-1);

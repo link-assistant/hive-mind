@@ -1,3 +1,4 @@
+import { fragment } from '../../resources/fragment.mjs';
 /**
  * Issue #2303: remember how full the host disk got while a session ran.
  *
@@ -58,7 +59,7 @@ export async function observeHostDiskForSession(sessionInfo, { statusResult = nu
   try {
     const stats = await statfs(target);
     if (!(stats?.bsize > 0) || stats.bavail == null || stats.bavail < 0 || stats.bavail > stats.blocks) return null;
-    const blockSize = Number(stats.bsize);
+    const blockSize = fragment(stats);
     const availableBytes = Math.round(Number(stats?.bavail) * blockSize);
     const totalBytes = Math.round(Number(stats?.blocks) * blockSize);
     if (!Number.isFinite(availableBytes) || !Number.isFinite(totalBytes) || totalBytes <= 0 || availableBytes < 0 || availableBytes > totalBytes) return null;
@@ -73,11 +74,11 @@ export async function observeHostDiskForSession(sessionInfo, { statusResult = nu
       sessionInfo[HOST_DISK_PATH_FIELD] = target;
     }
     if (verbose) {
-      console.log(`[VERBOSE] host disk ${target}: ${availableBytes} of ${totalBytes} bytes free (session minimum ${sessionInfo[HOST_DISK_MIN_AVAILABLE_FIELD]} at ${sessionInfo[HOST_DISK_MIN_AVAILABLE_AT_FIELD]})`);
+      console.log(`[VERBOSE] log filesystem ${target}: ${availableBytes} of ${totalBytes} bytes free (session minimum ${sessionInfo[HOST_DISK_MIN_AVAILABLE_FIELD]} at ${sessionInfo[HOST_DISK_MIN_AVAILABLE_AT_FIELD]})`);
     }
     return { availableBytes, totalBytes, changed, significant };
   } catch (error) {
-    if (verbose) console.log(`[VERBOSE] host disk ${target}: statfs failed: ${error?.message || error}`);
+    if (verbose) console.log(`[VERBOSE] log filesystem ${target}: statfs failed: ${/^[A-Z_]{2,24}$/.test(error.code) ? error.code : 'invalid counters'}`);
     return null;
   }
 }

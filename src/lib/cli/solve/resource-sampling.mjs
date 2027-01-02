@@ -1,3 +1,4 @@
+import { fragment } from '../../resources/fragment.mjs';
 import { hasKills } from '../../../recovery/oom.mjs';
 import { topProcesses, describeProcesses } from './process-memory.mjs';
 import fs from 'node:fs/promises';
@@ -385,7 +386,7 @@ export function assembleResourceSnapshot(options = {}) {
         return { path, totalBytes: null, freeBytes: null, availableBytes: null, usedBytes: null, usedPercent: null, error: 'statfs unavailable' };
       }
       const stat = fsImpl.diskStats(path);
-      const blockSize = Number(stat.bsize || stat.frsize || 0);
+      const blockSize = fragment(stat);
       const blocks = Number(stat.blocks);
       const bfree = Number(stat.bfree);
       const bavail = Number(stat.bavail);

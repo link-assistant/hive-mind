@@ -1,3 +1,4 @@
+import { availableBytes } from '../resources/fragment.mjs';
 /**
  * Optional resource limits for Docker-isolated work sessions (issue #449).
  *
@@ -88,7 +89,7 @@ export async function getContainerResourceCapacity({ osImpl = os, fsImpl = fs, d
   return {
     cpuCores,
     memoryBytes: osImpl.totalmem(),
-    diskBytes: Number(stat.bavail) * Number(stat.bsize),
+    diskBytes: availableBytes(stat),
   };
 }
 

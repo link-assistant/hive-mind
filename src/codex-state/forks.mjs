@@ -38,13 +38,22 @@ export async function prepareTaskDatabases({ sqlite, sessionId, env = process.en
     withCodexStorage(
       sqlite,
       async ({ lockFd }) => {
-        await fs.rm(receiptPath(sqlite, sessionId), { force: true });
         if (env.HIVE_MIND_CODEX_SQLITE_MODE === 'changes') {
           await databaseCapacity(sqlite, undefined, true);
           await preparePrivate(sqlite, sessionId, owner);
           return;
         }
+        // Prior private attempt IDs cannot be recycled as legacy forks.
+        await fs.lstat(path.join(sqlite + '-archive', sessionId)).then(
+          () => {
+            throw new Error('Private Codex attempt already exists.');
+          },
+          error => {
+            if (error.code !== 'ENOENT') throw error;
+          }
+        );
         await databaseCapacity(sqlite);
+        await fs.rm(receiptPath(sqlite, sessionId), { force: true });
         await runMaintenance({ operation: 'prepare', sqlite, root, baseline, work, sessionId, verbose: options.verbose }, lockFd, warn, { worker, signal });
       },
       { signal }
@@ -53,7 +62,7 @@ export async function prepareTaskDatabases({ sqlite, sessionId, env = process.en
   return work;
 }
 
-export async function mergeTaskDatabases({ sqlite, sessionId, retain = false, deferCleanup, verifyWriter, signal, onTiming, warn = console.warn, verbose = process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' }) {
+export async function mergeTaskDatabases({ sqlite, sessionId, owner, retain = false, deferCleanup, verifyWriter, signal, onTiming, warn = console.warn, verbose = process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' }) {
   const { root, baseline, work } = forkPaths(sqlite, sessionId);
   const exists = () =>
     fs.lstat(root).catch(error => {
@@ -71,7 +80,7 @@ export async function mergeTaskDatabases({ sqlite, sessionId, retain = false, de
         sqlite,
         async ({ lockFd, assertCurrent }) => {
           const fork = await exists();
-          if (!fork) return confirmedRemoval(sqlite, sessionId, original);
+          if (!fork) return confirmedRemoval(sqlite, sessionId, original, owner);
           if (fork.ino !== original.ino || fork.dev !== original.dev) throw new Error('Codex fork replaced during admission');
           for (const directory of [baseline, work]) {
             if ((await fs.realpath(directory)) !== directory || !(await fs.lstat(directory)).isDirectory()) throw new Error('Unsafe Codex SQLite fork.');
@@ -79,7 +88,7 @@ export async function mergeTaskDatabases({ sqlite, sessionId, retain = false, de
           // A poll may have waited for a different maintenance operation. Recheck
           // ownership under the lock before opening either database for a merge.
           if (verifyWriter && !(await verifyWriter(fork))) throw new Error('Codex fork ownership changed while waiting for the history lock.');
-          const attempt = await privateAttempt(sqlite, sessionId);
+          const attempt = await privateAttempt(sqlite, sessionId, owner);
           const store = attempt?.store ?? sqlite;
 
           if (attempt) {
@@ -107,6 +116,7 @@ export async function mergeTaskDatabases({ sqlite, sessionId, retain = false, de
                 mergeTaskDatabases({
                   sqlite,
                   sessionId,
+                  owner,
                   warn,
                   onTiming,
                   verbose,
@@ -119,7 +129,8 @@ export async function mergeTaskDatabases({ sqlite, sessionId, retain = false, de
               if (current?.dev !== fork.dev || current.ino !== fork.ino) throw new Error('Codex fork replaced before final cleanup.');
               await assertCurrent();
               if (!merged || (verifyAudit && !(await verifyAudit())) || (await generation(work)) !== merged) throw new Error('Codex work changed before final cleanup. Retaining the fork.');
-              await writeEvidence(path.join(sqlite, '.maintenance', 'settled'), sessionId + '.json', { sessionId, outcome, dev: fork.dev, ino: fork.ino, verifiedAt: Date.now() });
+              if (attempt && (await privateAttempt(sqlite, sessionId, owner))?.identity.account !== attempt.identity.account) throw new Error('Private Codex owner changed before final cleanup.');
+              await writeEvidence(path.join(sqlite, '.maintenance', 'settled'), sessionId + '.json', { sessionId, outcome, account: attempt?.identity.account, dev: fork.dev, ino: fork.ino, verifiedAt: Date.now() });
               const started = Date.now();
               await remove();
               removalMs = Date.now() - started;
@@ -133,7 +144,7 @@ export async function mergeTaskDatabases({ sqlite, sessionId, retain = false, de
   );
 }
 
-export async function finishCodexTask({ verifyWriter, sessionId, homeDir = os.homedir(), retain, deferCleanup, verbose, onTiming }) {
+export async function finishCodexTask({ verifyWriter, sessionId, owner, homeDir = os.homedir(), retain, deferCleanup, verbose, onTiming }) {
   const { sqlite } = codexStatePaths(homeDir);
   try {
     // Snapshot resumes retain the original bind mount.
@@ -143,7 +154,7 @@ export async function finishCodexTask({ verifyWriter, sessionId, homeDir = os.ho
       const exists = await fs.lstat(root).catch(error => {
         if (error.code !== 'ENOENT') throw error;
       });
-      if (exists && (await settle(root, sessionId, 'docker', () => mergeTaskDatabases({ sqlite, sessionId: original, verifyWriter, retain, deferCleanup, verbose, onTiming })))) return true;
+      if (exists && (await settle(root, sessionId, 'docker', () => mergeTaskDatabases({ sqlite, sessionId: original, owner, verifyWriter, retain, deferCleanup, verbose, onTiming })))) return true;
       if (!/-resume-\d+$/u.test(original)) return false;
       original = original.replace(/-resume-\d+$/u, '');
     }

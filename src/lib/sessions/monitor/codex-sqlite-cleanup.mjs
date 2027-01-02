@@ -22,7 +22,7 @@ export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, s
     if (sessionInfo?.terminalObservation) sessionInfo.terminalObservation.historyTiming = { queueMs: timing.queueMs, lockWaitMs: timing.lockWaitMs, holdMs: timing.holdMs, elapsedMs: timing.elapsedMs, outcome: timing.outcome };
     logEvent?.('session_history_finalized', { ...identity, ...timing });
   };
-  const options = { homeDir, onTiming, sessionId: action.containerName, verbose: verbose || process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' };
+  const options = { owner: sessionInfo?.privateCodex ? sessionInfo.requesterUserId : undefined, homeDir, onTiming, sessionId: action.containerName, verbose: verbose || process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' };
   const root = await dockerForkRoot(options);
   if (!root) {
     if (!sessionInfo?.privateCodex || launchUnobserved) return;
@@ -30,7 +30,7 @@ export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, s
     const { codexStatePaths } = await import('../../../codex-state/shared.mjs');
     const { homedir } = await import('node:os');
     const sessionId = action.containerName.replace(/(?:-resume-\d+)+$/u, '');
-    if (await confirmedRemoval(codexStatePaths(homeDir ?? homedir()).sqlite, sessionId)) return true;
+    if (options.owner && (await confirmedRemoval(codexStatePaths(homeDir ?? homedir()).sqlite, sessionId, undefined, options.owner))) return true;
     logEvent?.('session_history_blocked', { ...identity, cause: 'MISSING_PRIVATE_RECEIPT' });
     await onFinalizing?.('Merging codex data... Private storage missing. Verify the archive and run hive-manager sqlite-reconcile --dry-run ' + sessionId);
     return false;

@@ -2,12 +2,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { mkdir, mkdtemp, readdir, readFile, writeFile, symlink, rm } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, writeFile, symlink, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { codexStatePaths } from '../src/codex-state/shared.mjs';
 import { prepareTaskDatabases, mergeTaskDatabases } from '../src/codex-state/forks.mjs';
 import { privateAttempt } from '../src/codex-state/private.mjs';
+import { confirmedRemoval } from '../src/codex-state/receipt.mjs';
 import { getDockerIsolationAuthMounts } from '../src/lib/docker/isolation/mounts.mjs';
 import { availableBytes } from '../src/lib/resources/fragment.mjs';
 import { filesystems } from '../src/host-metrics/sample.mjs';
@@ -51,8 +52,15 @@ test('separate owners get empty mounts, private WAL imports and verified replay 
       await symlink(sqlite, join(data, 'output', 'escape'));
       await assert.rejects(merge(true), { code: 'UNSAFE_STORAGE' });
       await rm(join(data, 'output', 'escape'));
+      await assert.rejects(mergeTaskDatabases({ sqlite, sessionId, owner: 3 - owner }), { code: 'UNSAFE_STORAGE' });
       assert.ok(await merge(true));
+      await cp(data, join(archive, '.import-ABC123'), { recursive: true });
+      await mkdir(join(archive, '.import-DEF456'));
       assert.ok(await merge(true));
+      assert.deepEqual(
+        (await readdir(archive)).filter(name => name.startsWith('.import-')),
+        ['.import-DEF456']
+      );
       db.prepare('INSERT INTO events VALUES(2,?)').run(sessionId);
     } finally {
       db.close();
@@ -76,6 +84,11 @@ test('separate owners get empty mounts, private WAL imports and verified replay 
       host.close();
     }
     await assert.rejects(start(sessionId, owner), { code: 'EEXIST' });
+    await assert.rejects(prepareTaskDatabases({ sqlite, sessionId, env: {} }), /Private Codex attempt/);
+    assert.equal(await confirmedRemoval(sqlite, sessionId, undefined, owner), true);
+    assert.equal(await confirmedRemoval(sqlite, sessionId, undefined, 3 - owner), false);
+    await writeFile(join(archive, receipt.digest, 'output', 'generated'), 'corrupted');
+    assert.equal(await confirmedRemoval(sqlite, sessionId, undefined, owner), false);
   }
   assert.equal(await readFile(join(sqlite, 'state_5.sqlite'), 'utf8'), 'host sentinel');
 });

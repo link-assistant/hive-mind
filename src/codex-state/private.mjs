@@ -30,6 +30,7 @@ export async function preparePrivate(sqlite, sessionId, owner) {
   const { root, archive, data, store } = privatePaths(sqlite, sessionId);
   await prepareStorageDirectory(sqlite + '-forks');
   await prepareStorageDirectory(sqlite + '-archive');
+  if (await optional(root)) throw unsafe();
   await fs.mkdir(archive, { mode: 0o700 });
   await fs.mkdir(root, { mode: 0o700 });
   const { dev, ino } = await fs.lstat(root);
@@ -69,7 +70,8 @@ async function checksum(path) {
     await file.close();
   }
 }
-async function inventory(root, hash = true) {
+async function inventory(root, hash = true, database = false) {
+  if ((await fs.realpath(root)) !== root) throw unsafe();
   const rows = [];
   async function visit(dir, depth) {
     if (depth > 48) throw unsafe();
@@ -78,6 +80,9 @@ async function inventory(root, hash = true) {
         file = join(root, relative);
       const stat = await fs.lstat(file, { bigint: true });
       if (rows.length >= 50000 || stat.isSymbolicLink() || (!stat.isDirectory() && (!stat.isFile() || stat.nlink !== 1n))) throw unsafe();
+      // A read-only SQLite inspection can create a volatile shared memory
+      // index or a zero-length WAL. Neither carries committed records.
+      if (database && stat.isFile() && (name.endsWith('.sqlite-shm') || (!stat.size && name.endsWith('.sqlite-wal')))) continue;
       const fingerprint = hash ? (stat.isDirectory() ? null : await checksum(file)) : [stat.dev, stat.ino, stat.mtimeNs, stat.ctimeNs].map(String);
       rows.push([relative, stat.isDirectory() ? null : Number(stat.size), fingerprint]);
       if (stat.isDirectory()) await visit(relative, depth + 1);
@@ -134,9 +139,32 @@ export async function preservePrivate(attempt) {
     }
   }
   if ((await fs.realpath(dest)) !== dest || (await inventory(dest)) !== manifest || before !== (await inventory(data, false))) throw unsafe();
-  const databaseDigest = sha(await inventory(store));
+  const databaseDigest = sha(await inventory(store, true, true));
   const receipt = { ...identity, digest, bytes, databaseDigest };
   await writeEvidence(archive, 'receipt.json', receipt);
   if (JSON.stringify(await readRecord(join(archive, 'receipt.json'))) !== JSON.stringify(receipt)) throw unsafe();
-  return async () => before === (await inventory(data, false)) && databaseDigest === sha(await inventory(store)) && (await inventory(dest)) === manifest && JSON.stringify(await readRecord(join(archive, 'receipt.json'))) === JSON.stringify(receipt);
+  // Only retire an abandoned staging copy if its complete contents are
+  // independently present in this verified generation. Keep partial imports.
+  for (const name of await fs.readdir(archive)) {
+    if (!/^\.import-[a-zA-Z0-9]{6}$/u.test(name)) continue;
+    const path = join(archive, name);
+    if ((await fs.lstat(path)).isDirectory() && (await inventory(path)) === manifest) await fs.rm(path, { recursive: true });
+  }
+  return async () => before === (await inventory(data, false)) && databaseDigest === sha(await inventory(store, true, true)) && (await inventory(dest)) === manifest && JSON.stringify(await readRecord(join(archive, 'receipt.json'))) === JSON.stringify(receipt);
+}
+
+// Retired attempts no longer have a fork. Match the host-only identity to
+// the removal record before accepting either a replay or an operator check.
+export async function verifiedArchive(sqlite, removal, owner) {
+  const { archive, store } = privatePaths(sqlite, removal.sessionId);
+  if (!(await optional(archive))) return owner === undefined && !removal.account;
+  if ((await fs.realpath(archive)) !== archive) return false;
+  const identity = await readRecord(join(archive, 'owner.json'));
+  const receipt = await readRecord(join(archive, 'receipt.json'));
+  if (!identity || !receipt || !/^[a-f0-9]{64}$/u.test(receipt.digest) || !/^[a-f0-9]{64}$/u.test(identity.account)) return false;
+  for (const key of ['sessionId', 'dev', 'ino', 'account']) {
+    if (identity[key] !== receipt[key] || identity[key] !== removal[key]) return false;
+  }
+  if (owner !== undefined && identity.account !== ownerId(owner)) return false;
+  return sha(await inventory(join(archive, receipt.digest))) === receipt.digest && sha(await inventory(store, true, true)) === receipt.databaseDigest;
 }

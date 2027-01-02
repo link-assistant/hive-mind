@@ -293,7 +293,7 @@ export class GitHostingProvider {
     }
     return issues;
   }
-  async save(target, body) {
+  async save(target, body, destination = target) {
     const method = target.number ? (this.name === 'github' ? 'PATCH' : 'PUT') : 'POST';
     const { assignee } = target;
     if (assignee && this.gl) {
@@ -302,7 +302,7 @@ export class GitHostingProvider {
       body.assignee_id = actor.id;
     }
     if (assignee && this.name === 'github' && target.type === 'issue') body.assignees = [assignee];
-    const result = entity(await this.client.request(this.route(target), { method, body }), { ...target, provider: this.name });
+    const result = entity(await this.client.request(this.route(target), { method, body }), { ...target, owner: destination.owner, repo: destination.repo, provider: this.name, requireIssueReceipt: target.type === 'issue', requirePullReceipt: target.type === 'pull' });
     if (assignee && this.name === 'github' && target.type === 'pull') {
       try {
         await this.client.request(this.path(target) + '/issues/' + result.number + '/assignees', { method: 'POST', body: { assignees: [assignee] } });
@@ -349,10 +349,10 @@ export class GitHostingProvider {
         request.owner = fork;
         request.repo = target.forkRepo || target.repo;
       }
-      return this.save(request, payload);
+      return this.save(request, payload, target);
     }
     if (this.bb) {
-      if (state === 'closed') return entity(await this.client.request(`${this.route(request)}/decline`, { method: 'POST' }), { ...request, provider: this.name });
+      if (state === 'closed') return entity(await this.client.request(`${this.route(request)}/decline`, { method: 'POST' }), { ...request, provider: this.name, requirePullReceipt: true });
       if (target.number) title ??= (await this.getPullRequest(target)).title;
       return this.save(request, { title, description: body, source: branch ? { branch: { name: branch }, repository: fork ? { full_name: `${fork}/${target.forkRepo || target.repo}` } : undefined } : undefined, destination: base ? { branch: { name: base } } : undefined, draft });
     }

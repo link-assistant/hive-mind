@@ -53,7 +53,7 @@ import { formatSessionCompletionMessage, getSessionCompletionExitCode, classifyS
 import { notifySubscribers, getSubscriberCount } from '../../telegram/subscribers.mjs';
 import { editTaskStatus } from '../../telegram/messages/task-status.mjs';
 import { buildResumeCommand, formatResumeSection } from '../resume.mjs';
-import { reconcileStop } from '../stop-outcome.mjs';
+import { prerequisiteStop, reconcileStop } from '../stop-outcome.mjs';
 import { resolvePullRequestState, resolveFailedSessionPullRequestState } from '../../github/pulls/pr-state.mjs';
 import { deliveryOutcome } from '../../telegram/delivery.mjs';
 import { buildCiStopExtraSection } from '../../telegram/ci-stop-telegram.mjs'; // Issue #4258: replay CI stops (Actions disabled, approval).
@@ -628,15 +628,15 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose,
     }
     // A crash after the delivery latch can leave the history merge queued.
     // Recheck the writer, but never reuse a pre-restart removal decision.
-    if (sessionInfo.terminalObservation?.historyPending && sessionInfo.completionExitCode === 0) {
+    if (sessionInfo.terminalObservation?.historyPending && (sessionInfo.completionExitCode === 0 || (sessionInfo.completionExitCode === 1 && prerequisiteStop(sessionInfo.solveDecision?.reason)))) {
       return async () => {
         if (activeSessions.get(sessionName) !== sessionInfo) return;
-        const action = buildDockerTaskContainerCompletionAction({ sessionName, sessionInfo, exitCode: 0, status: sessionInfo.completionStatus });
+        const action = buildDockerTaskContainerCompletionAction({ sessionName, sessionInfo, exitCode: sessionInfo.completionExitCode, status: sessionInfo.completionStatus });
         await (options.prepareHistory || prepareCodexForkCompletionCleanup)({ action, sessionInfo, logEvent, persist: () => persistSessionSnapshot(sessionName, sessionInfo), homeDir: options.homeDir, verbose, runner: options.isolationRunner || (await getIsolationRunner()) });
         if (activeSessions.get(sessionName) !== sessionInfo) return;
         await applyDockerTaskContainerCompletionAction(action, { verbose, sessionInfo });
         delete sessionInfo.terminalObservation.historyPending;
-        await completeSession(sessionName, sessionInfo, 0, verbose, sessionInfo.completionStatus ?? null);
+        await completeSession(sessionName, sessionInfo, sessionInfo.completionExitCode, verbose, sessionInfo.completionStatus ?? null);
       };
     }
     await completeSession(sessionName, sessionInfo, completionExitForAudit(sessionInfo.completionExitCode), verbose, sessionInfo.completionStatus ?? null);
@@ -807,6 +807,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose,
       if (decision) {
         sessionInfo.solveDecision = decision;
         sessionInfo.resolvedPullRequestUrl = decision.prUrl;
+        if (decision.issueUrl) sessionInfo.resolvedIssueUrl = decision.issueUrl;
         persistSessionSnapshot(sessionName, sessionInfo);
       }
       const finalExitCode = getSessionCompletionExitCode({ exitCode, statusResult });
@@ -824,7 +825,8 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose,
       // Merge before any recovery can start another writer. Retained
       // containers keep their mount and an advanced merge baseline.
       const onFinalizing = text => editTaskStatus(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, text, buildSessionNotificationOptions(sessionInfo, verbose));
-      let afterDelivery = dockerTaskContainerAction.successful && finalExitCode === 0 && !launchUnobserved;
+      const mergeHold = finalExitCode === 1 && decision?.decision === 'stopped' && prerequisiteStop(decision.reason);
+      let afterDelivery = !launchUnobserved && ((dockerTaskContainerAction.successful && finalExitCode === 0) || mergeHold);
       const settleHistory = async () => !dockerTaskContainerAction.applies || (await (options.prepareHistory || prepareCodexForkCompletionCleanup)({ action: dockerTaskContainerAction, sessionInfo, statusResult, logEvent, onFinalizing: afterDelivery ? undefined : onFinalizing, persist: () => persistSessionSnapshot(sessionName, sessionInfo), launchUnobserved, homeDir: options.homeDir, verbose, runner: options.isolationRunner || (await getIsolationRunner()) }));
       const historyReady = afterDelivery || (await settleHistory());
       // Issue #1688/#1905: Resolve the created PR from GitHub or, when its
@@ -984,6 +986,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose,
         readFile: options.readFile,
         pullRequestState,
         exitCode: finalExitCode,
+        decision,
         onStop: outcome => {
           if (completionOutcome.failed) sessionInfo.stopOutcome = { ...outcome, delivered: !!outcome.mergedAt, nextCheck: Date.now() + 300000 };
         },

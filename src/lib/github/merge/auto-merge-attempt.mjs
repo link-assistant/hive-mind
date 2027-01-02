@@ -90,7 +90,7 @@ const shouldDeleteBranchAfterMerge = argv => argv.autoDeleteBranchOnMerge || arg
  *
  * @returns {Promise<{posted: boolean, reason: string, skipped?: string, error?: string, combinedWithLog?: boolean}>}
  */
-export const reportAutoMergeBlockedByIssue = async ({ owner, repo, prNumber, issueNumber, mergeBlockers, verbose = false, commandRunner = $, attachLogWithNotice = null, globalState = global }) => {
+export const reportAutoMergeBlockedByIssue = async ({ owner, repo, prNumber, issueNumber, mergeBlockers, checkedHeadSha, verbose = false, commandRunner = $, attachLogWithNotice = null, globalState = global }) => {
   const blockers = (mergeBlockers || []).filter(Boolean);
   if (blockers.length === 0) {
     return { posted: false, reason: 'no_blockers', skipped: 'no_blockers' };
@@ -109,7 +109,7 @@ export const reportAutoMergeBlockedByIssue = async ({ owner, repo, prNumber, iss
     }
   }
 
-  const body = buildAutoMergeBlockedComment({ blockers, issueNumber });
+  const body = buildAutoMergeBlockedComment({ blockers, issueNumber, prNumber, checkedHeadSha });
   const prior = await reconcileNotice(postTrackedComment, { $: commandRunner, owner, repo, targetNumber: prNumber, body });
   if (prior) {
     const reason = blockers[0].reason;
@@ -282,8 +282,8 @@ export const attemptAutoMerge = async params => {
     if (hold) mergeBlockers.push(asMergeBlocker(hold));
   }
   if (mergeBlockers.length > 0) {
-    const notice = await reportAutoMergeBlockedByIssue({ owner, repo, prNumber, issueNumber, mergeBlockers, verbose: argv.verbose });
-    return { success: false, notice, reason: mergeBlockers[0].reason, error: mergeBlockers[0].message, mergeBlockers };
+    const notice = await reportAutoMergeBlockedByIssue({ owner, repo, prNumber, issueNumber, checkedHeadSha: ciWaitResult.sha, mergeBlockers, verbose: argv.verbose });
+    return { success: false, notice, checkedHeadSha: ciWaitResult.sha, reason: mergeBlockers[0].reason, error: mergeBlockers[0].message, mergeBlockers };
   }
 
   await log(formatAligned('✅', 'Provider checks complete.', 'Checking final merge policy...', 2));
@@ -317,8 +317,8 @@ export const attemptAutoMerge = async params => {
     return { success: true, reason: 'merged' };
   } else {
     if (mergeResult.blocker) {
-      const notice = await reportAutoMergeBlockedByIssue({ owner, repo, prNumber, issueNumber, mergeBlockers: [mergeResult.blocker], verbose: argv.verbose });
-      return { success: false, notice, reason: mergeResult.category, mergeBlockers: [mergeResult.blocker] };
+      const notice = await reportAutoMergeBlockedByIssue({ owner, repo, prNumber, issueNumber, checkedHeadSha: ciWaitResult.sha, mergeBlockers: [mergeResult.blocker], verbose: argv.verbose });
+      return { success: false, notice, checkedHeadSha: ciWaitResult.sha, reason: mergeResult.category, mergeBlockers: [mergeResult.blocker] };
     }
     const classification = classifyMergeError(mergeResult.error);
     await log(formatAligned('⚠️', 'Merge failed:', mergeResult.error || 'Unknown error', 2), { level: 'warning' });

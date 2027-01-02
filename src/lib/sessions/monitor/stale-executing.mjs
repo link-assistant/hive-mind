@@ -83,7 +83,10 @@ export async function resolveStaleExecutingState(sessionName, sessionInfo, statu
     }
   }
 
-  if (statusResult?.dockerState === 'running') return null;
+  if (statusResult?.dockerState === 'running') {
+    clearDockerBackendGoneMarker(sessionInfo, persistSnapshot);
+    return null;
+  }
   // 2. Liveness probe, only once the session is old enough to have registered.
   const startMs = sessionStartMs(sessionInfo);
   const ageMs = startMs != null ? Date.now() - startMs : Infinity;
@@ -101,13 +104,13 @@ export async function resolveStaleExecutingState(sessionName, sessionInfo, statu
           sessionInfo[DOCKER_BACKEND_GONE_FIRST_SEEN_FIELD] = new Date(nowMs).toISOString();
           persistSnapshot();
           if (verbose) {
-            console.log(`[VERBOSE] Session ${sessionName} docker backend is gone but no terminal status/footer is available yet; deferring killed classification for ${DOCKER_BACKEND_GONE_GRACE_MS}ms`);
+            console.log(`[VERBOSE] Session ${sessionName} Docker startup or disappearance unconfirmed. Waiting for terminal status or footer for ${DOCKER_BACKEND_GONE_GRACE_MS}ms`);
           }
           return null;
         }
         if (nowMs - firstSeenMs < DOCKER_BACKEND_GONE_GRACE_MS) {
           if (verbose) {
-            console.log(`[VERBOSE] Session ${sessionName} docker backend is still gone; waiting for terminal status/footer before reporting killed`);
+            console.log(`[VERBOSE] Session ${sessionName} Docker state remains unconfirmed. Waiting for terminal status/footer before reporting killed`);
           }
           return null;
         }

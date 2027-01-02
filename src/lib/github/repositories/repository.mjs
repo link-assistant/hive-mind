@@ -890,10 +890,10 @@ export const cloneRepository = async (repoToClone, tempDir, argv, owner, repo, o
   };
   // Only this loop may retry a broken transfer. A rate limit may also
   // interrupt a checkout, so its independent wait uses the same safeguard.
-  const progress = checkoutProgress({ repository: /^[\w.-]+(?:\/[\w.-]+)+$/u.test(repoToClone) ? repoToClone : owner + '/' + repo, emit: options.progress || emitSolveProgress });
+  const window = createNetworkRetryWindow(options);
+  const progress = checkoutProgress({ remaining: window.remaining, repository: /^[\w.-]+(?:\/[\w.-]+)+$/u.test(repoToClone) ? repoToClone : owner + '/' + repo, emit: options.progress || emitSolveProgress });
   const transfer = cloneTransfer({ $, progress, signal: options.signal, tempDir, log, preserve });
   const clone = options.clone ?? transfer.clone;
-  const window = createNetworkRetryWindow(options);
   const details = [];
   const categories = new Set();
   await log(`\n${formatAligned('📥', 'Cloning repository:', sanitizeCredentialText(repoToClone))}`);

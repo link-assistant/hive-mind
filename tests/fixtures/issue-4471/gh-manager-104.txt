@@ -1,0 +1,46 @@
+Fixes #103
+Fixes #100
+Fixes #101
+Fixes #102
+
+## Summary
+
+All three reports reproduced with local fixtures against the original branch. This PR covers the three sub-issues together and includes one patch changeset.
+
+| Requirement | Options considered | Implementation and verification |
+| --- | --- | --- |
+| #100 Preserve the dedicated session | A fresh endpoint can help stale sessions. It cannot change a live browser’s CDP capabilities. | Use the existing Playwright connector with browser defaults preserved. Check actor, ownership, cleanup and redaction. |
+| #101 Change the correct switch once in the background | The label can identify the control. A label click depends on its association and event handling. | Resolve the label and verify the switch immediately before one click. Exercise navigation and uncertain dispatch separately. |
+| #102 Explain the failed deployment independently of site setup | The Pages API reports site configuration. The Actions job, artifacts and workflow identify the failed request. | Combine these read-only sources using the existing GitHub client and YAML parser. Inspect literal script paths without running repository code. Replay both failed attempts. |
+
+## PRM attachment (#100)
+
+- Reproduce with `gh-manager security advanced OWNER/REPO --enable --yes --prm-profile PROFILE` on a dedicated browser that rejects `Browser.setDownloadBehavior`. The previous connector tried to apply browser defaults, then treated this protocol rejection like a stale endpoint.
+- Pass [Playwright’s noDefaults option](https://playwright.dev/docs/api/class-browsertype#browser-type-connect-over-cdp) on the first connection and any stale-session retry. This preserves the user's download and emulation settings. Report unsupported context operations separately, with no endpoint or raw protocol error in the message or debug trace.
+- Keep the API actor and page identity checks, open one owned background tab and close it on completion. `tests/security-prm.test.js` covers connector options, rejection, privacy, retries, ownership and cleanup.
+
+## Background switches (#101)
+
+- Reproduce by setting grouped security updates on a page with an empty, hidden `button.ToggleSwitch-track`, a matching `aria-labelledby` and `aria-pressed=false`. A pointer click waits for visibility. After a successful DOM click, a navigation can destroy the execution context during verification.
+- Use a DOM click only on a uniquely marked switch after checking its accessible name, availability and opposite pressed state. Retain the standard commander for other controls. Wait for [DOM readiness](https://playwright.dev/docs/api/class-page#page-wait-for-load-state) and retry an interrupted read once with URL and identity checks. Reconcile uncertain dispatch in place without attributing the change, repeating the click or activating a tab.
+- `tests/browser-security-switch.test.js` covers the hidden track, wrong label, policy lock, ambiguous controls, navigation, changed actor and one-click recovery. Chromium screenshots below show the local fixture before and after the driver change.
+
+| Pointer click timed out | Verified DOM click |
+| --- | --- |
+| ![Grouped updates off](https://raw.githubusercontent.com/link-foundation/gh-manager/320fa34f398f5012f1ef138b2168627e9d2c1963/docs/issue-103/before.png) | ![Grouped updates on](https://raw.githubusercontent.com/link-foundation/gh-manager/320fa34f398f5012f1ef138b2168627e9d2c1963/docs/issue-103/after.png) |
+
+## Pages deployment evidence (#102)
+
+- Reproduce with an Actions source, an unexpired upload and a failing `POST /pages/deployments`, as in [net-probe attempt 3](https://github.com/link-foundation/net-probe/actions/runs/53196030550/job/164802188333). The old source comparison dropped the distinction once the configuration matched.
+- In Doctor, repository status and full security status, show the failing job and attempt, current source, failed deployment, HTTP status, [artifact metadata](https://docs.github.com/en/rest/actions/artifacts#list-workflow-run-artifacts) and deployment method. Prefer a logged artifact ID to disambiguate rebuilds. Preserve missing and inaccessible metadata as different states. Look up the job's workflow and literal local scripts at the run SHA. Unresolved methods stay unknown.
+- [GitHub’s API](https://docs.github.com/en/rest/pages/pages#create-a-github-pages-deployment) defaults the build version to the commit SHA and gives a generic 404. Flag a possible mismatch only with evidence from the logged version or a hash used for `pages_build_version`. Keep this diagnosis read-only. Report source confirmation and deployment outcome separately. The project's own deploy script already uses the source SHA.
+- The official [actions/deploy-pages implementation](https://github.com/actions/deploy-pages/blob/368f82528645a54fb793d4d04e342629a3f51346/src/internal/context.js#L8) also uses GITHUB_SHA. Its [404 message](https://github.com/actions/deploy-pages/blob/368f82528645a54fb793d4d04e342629a3f51346/src/internal/deployment.js#L109-L121) suggests checking enablement even when the site is already configured. A regression test verifies the split error and status lines with a renamed step.
+- `tests/pages-diagnostics.test.js` checks text and JSON, sibling jobs, artifact ID selection and expiry, unavailable data, official and custom steps, build-version evidence, an unrelated 404 and zero writes with `--fix --yes`.
+
+## Verification
+
+- Eight new regression cases failed on the original implementations. All 238 focused Node tests passed with `node --test --test-concurrency=1 tests/{pages*,doctor*,security*,browser-security*,prm-endpoint,deploy-pages}.test.js`. Changed-file ESLint, formatting and the duplication check passed.
+- `experiments/prm-fixed-port.mjs` passed with the locally installed Chromium and an isolated profile. The switch screenshots use a sanitized local DOM. No personal browser or live GitHub settings were used for writes.
+- Replayed both reported jobs with read-only GitHub logs, workflow, script, configuration and artifact data. The report selected the correct unexpired artifact for each job, 18424461463 for [attempt 2](https://github.com/link-foundation/net-probe/actions/runs/53196030550/job/164800931611) and 18432172934 for [attempt 3](https://github.com/link-foundation/net-probe/actions/runs/53196030550/job/164802188333). It retained source `workflow` and flagged the synthesized hash as a possible mismatch. No deployment was submitted.
+- The [first security run](https://github.com/link-foundation/gh-manager/actions/runs/53222227964) and [ready-for-review run](https://github.com/link-foundation/gh-manager/actions/runs/53222298023) reported `js/redos` at `src/doctor/workflows.js:101` (log lines 2606–2608). Replaced the nested repetition with a loop over command arguments and covered interpreter flags and local paths in `tests/doctor-rules.test.js`. The [next security run passed](https://github.com/link-foundation/gh-manager/actions/runs/53222933062).
+- All four workflows passed on 7819ff9, including [Node tests and release checks](https://github.com/link-foundation/gh-manager/actions/runs/53223283554), [security and JavaScript/TypeScript CodeQL](https://github.com/link-foundation/gh-manager/actions/runs/53223283526), [example app](https://github.com/link-foundation/gh-manager/actions/runs/53223283533) and [links](https://github.com/link-foundation/gh-manager/actions/runs/53223283596). The separate [code scanning comparison](https://github.com/link-foundation/gh-manager/runs/164819292577) is neutral because [scan selection](https://github.com/link-foundation/gh-manager/blob/7819ff9309a9dfdb9bad05c92a403f160c066620/scripts/security-scope.mjs#L29-L36) skips the Actions language for this diff. No workflows or actions changed.

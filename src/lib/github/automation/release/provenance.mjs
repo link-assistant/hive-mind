@@ -12,7 +12,7 @@ function git(...args) {
 export async function publishedSource(version, { expected, fetchImpl, read = git } = {}) {
   if (!/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/u.test(version)) throw new Error('Invalid package version');
   const registry = 'https://registry.npmjs.org/';
-  const { data, response } = await fetchJsonWithRetry(registry + PACKAGE_NAME.replace('/', '%2f') + '/' + version, { redirect: 'error' }, { fetchImpl });
+  const { data, response } = await fetchJsonWithRetry(registry + PACKAGE_NAME.replaceAll('/', '%2f') + '/' + version, { redirect: 'error' }, { fetchImpl });
   if (!response.ok) throw new Error('npm metadata unavailable (HTTP ' + response.status + ')');
   const head = data?.gitHead;
   if (data?.name !== PACKAGE_NAME || data.version !== version || !/^[a-f0-9]{40}$/u.test(head) || (expected && head !== expected)) throw new Error('npm package identity or gitHead mismatch');

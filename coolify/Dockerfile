@@ -248,7 +248,7 @@ RUN --mount=type=bind,source=scripts/install-image-opam.sh,target=/tmp/install-i
 # Every install must fail the build on error — no silent fallbacks (see issue #1505)
 
 ENV HIVE_MIND_IMAGE_NATIVE_BIN=/home/box/.bun/bin
-ARG START_COMMAND_VERSION=1.2.5
+ARG START_COMMAND_VERSION=1.3.0
 
 
 # Install hive-mind workflow utilities

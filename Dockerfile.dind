@@ -282,7 +282,7 @@ ARG OPAM_VERSION=2.6.1
 RUN --mount=type=bind,source=scripts/install-image-opam.sh,target=/tmp/install-image-opam.sh,readonly bash /tmp/install-image-opam.sh "$OPAM_VERSION" /home/box/.local/bin
 
 ENV HIVE_MIND_IMAGE_NATIVE_BIN=/home/box/.bun/bin
-ARG START_COMMAND_VERSION=1.2.5
+ARG START_COMMAND_VERSION=1.3.0
 
 
 # START_COMMAND_VERSION selects the tested launcher. Version 0.29.1 fixed detached docker

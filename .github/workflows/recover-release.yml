@@ -29,7 +29,7 @@ jobs:
         with: { node-version: 24.x }
       - run: node scripts/npm-install-with-retry.mjs ci --ignore-scripts
       - id: gh
-        uses: ./.github/actions/resolve-github-token
+        uses: ./.github/actions/resolve-github-token # zizmor: ignore[self-repository] Checked out at the same revision. actionlint 1.7.12 requires this syntax.
         with:
           app-id: ${{ vars.AUTOMATION_APP_ID }}
           app-private-key: ${{ secrets.AUTOMATION_APP_PRIVATE_KEY }}
@@ -66,7 +66,7 @@ jobs:
           path: release-source
           persist-credentials: false
       - run: node scripts/free-disk-space.mjs && bash scripts/docker-build-space.sh
-      - uses: ./.github/actions/setup-buildx-resilient
+      - uses: ./.github/actions/setup-buildx-resilient # zizmor: ignore[self-repository] Checked out at the same revision. actionlint 1.7.12 requires this syntax.
       - uses: docker/login-action@v4
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -86,7 +86,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
-      - uses: ./.github/actions/setup-buildx-resilient
+      - uses: ./.github/actions/setup-buildx-resilient # zizmor: ignore[self-repository] Checked out at the same revision. actionlint 1.7.12 requires this syntax.
       - uses: docker/login-action@v4
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}

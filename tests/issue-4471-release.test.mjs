@@ -92,3 +92,18 @@ test('repair uses npm gitHead and archive integrity and refuses unrelated versio
   for (const fields of [{ version: '2.66.0' }, { name: 'other' }, { gitHead: '1'.repeat(40) }, { dist: {} }]) await assert.rejects(run(fields), /npm/);
   await assert.rejects(run({}, 'corrupt'), /integrity/);
 });
+
+import { releasePulls } from '../src/lib/github/automation/release/verification.mjs';
+test('derive formatted release links from the exact tag, changelog and merge history', async () => {
+  const options = { repository, tag, commitHashes: ['84becdc'], passedCommitSha: head };
+  const list = async url => (url.includes('/tags?') ? [{ name: tag }, { name: 'v2.66.0' }] : [{ parents: [{}, {}], sha: 'a'.repeat(40) }]);
+  const lookup = async (repo, sha) => {
+    assert.equal(repo, repository);
+    return sha === head ? [] : [4469];
+  };
+  assert.deepEqual(await releasePulls(options, list, lookup), [4469]);
+  await assert.rejects(
+    releasePulls(options, async () => [], lookup),
+    /incomplete release tag list/
+  );
+});

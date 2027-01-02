@@ -15,12 +15,12 @@ import { ensureUseM } from '../../runtime/modules/use-m-bootstrap.mjs';
 import { readFileSync } from 'fs';
 import { sanitizeForPublication } from '../../logging/sanitize/token-sanitization.mjs';
 
-import { readRelease, reconcileWrite, releaseDiagnostic, validateRelease } from '../automation/release/verification.mjs';
+import { readRelease, reconcileWrite, releaseDiagnostic, releasePulls, validateRelease } from '../automation/release/verification.mjs';
 import { publishedSource } from '../automation/release/provenance.mjs';
 import { verifyTag } from '../automation/release/access.mjs';
 import { ghApi } from '../automation/actions.mjs';
 import { execFileSync } from 'node:child_process';
-import { extractChangelogSection, buildReleaseDescription, buildReleaseBody, extractPrNumbers, normalizeMarkdown } from '../automation/release/format-release-notes.mjs';
+import { extractChangelogSection, buildReleaseDescription, buildReleaseBody, normalizeMarkdown } from '../automation/release/format-release-notes.mjs';
 // Load use-m dynamically
 const use = await ensureUseM();
 
@@ -78,9 +78,14 @@ try {
   const verify = async () => {
     const release = await readRelease(repository, tag);
     await verifyTag(repository, tag, head);
-    const formatted = normalizeMarkdown(release.body) === normalizeMarkdown(buildReleaseBody({ description: buildReleaseDescription(body).description, version, prNumbers: extractPrNumbers(release.body) }));
     if (release.name !== version) throw new Error('Release title mismatch');
-    if (release.body !== body && !(existing && formatted)) throw new Error('Release notes differ from version changelog');
+    if (release.body !== body) {
+      if (!existing) throw new Error('Release notes differ from version changelog');
+      const { description, commitHashes } = buildReleaseDescription(body);
+      const prNumbers = await releasePulls({ repository, tag, commitHashes, passedCommitSha: head });
+      const formatted = await sanitizeForPublication(buildReleaseBody({ description, version, prNumbers }));
+      if (normalizeMarkdown(release.body) !== normalizeMarkdown(formatted)) throw new Error('Release notes differ from version changelog');
+    }
     if (existing && existing.id !== release.id) throw new Error('Release changed during verification');
   };
   if (existing) await verify();

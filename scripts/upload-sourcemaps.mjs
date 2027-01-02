@@ -31,7 +31,12 @@ async function main() {
     const { recoverSentry } = await import('./lib/recover-sentry.mjs');
     const git = await runStrict('git', ['rev-parse', '--verify', 'HEAD'], { cwd: root });
     if (git.stdout.trim() !== process.env.RELEASE_COMMIT || name !== '@link-assistant/hive-mind') throw new Error('Wrong Sentry source checkout');
-    return recoverSentry({ version, head: process.env.RELEASE_COMMIT, token: process.env.SENTRY_AUTH_TOKEN, sentry });
+    const files = await runStrict('git', ['ls-files', '-z', '--', 'src', 'tests'], { cwd: root, stream: false });
+    const paths = files.stdout
+      .split('\0')
+      .filter(file => /\.(?:m?js|map)$/u.test(file))
+      .map(file => '~/' + file);
+    return recoverSentry({ paths, version, head: process.env.RELEASE_COMMIT, token: process.env.SENTRY_AUTH_TOKEN, sentry });
   }
   await sentry('releases', 'new', version, ...target);
   for (const dir of ['src', 'tests']) {

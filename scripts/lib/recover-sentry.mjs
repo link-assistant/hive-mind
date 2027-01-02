@@ -4,8 +4,9 @@ const project = 'https://sentry.io/api/0/projects/deepassistant/hive-mind/';
 
 // The bundle endpoints also back Sentry's project UI. A missing permission,
 // incomplete page or incompatible schema must stop repair before another upload.
-export async function recoverSentry({ version, head, token, fetchImpl, sentry }) {
+export async function recoverSentry({ paths: expected, version, head, token, fetchImpl, sentry }) {
   if (!token || !/^\d+\.\d+\.\d+$/u.test(version) || !/^[a-f0-9]{40}$/u.test(head)) throw new Error('Missing Sentry recovery identity');
+  if (!['src', 'tests'].every(dir => expected?.some(path => path.startsWith('~/' + dir + '/')))) throw new Error('Missing Sentry checkout inventory');
   const get = (url, allowMissing = false) =>
     fetchWithRetry(
       url,
@@ -46,6 +47,8 @@ export async function recoverSentry({ version, head, token, fetchImpl, sentry })
       const dirs = new Set(files.map(file => /^~\/(src|tests)\/.+/u.exec(file.filePath)?.[1]));
       const [dir] = dirs;
       if (!dir || dirs.size !== 1 || found.has(dir) || !files.length || paths.size !== files.length || files.length !== fileCount) throw new Error('Ambiguous Sentry bundle contents');
+      const required = expected.filter(path => path.startsWith('~/' + dir + '/'));
+      if (required.length !== paths.size || required.some(path => !paths.has(path))) throw new Error('Sentry bundle differs from release checkout');
       found.add(dir);
       console.log('Verified Sentry bundle', dir, bundleId, fileCount);
     }
@@ -61,6 +64,7 @@ export async function recoverSentry({ version, head, token, fetchImpl, sentry })
   const target = ['--org', 'deepassistant', '--project', 'hive-mind'];
   let found = await directories();
   let state = await release();
+  if (state?.lastCommit && state.lastCommit.id !== head) throw new Error('Sentry commit mismatch');
   if (!state) {
     if (found.size) throw new Error('Missing Sentry release with existing bundles');
     await sentry('releases', 'new', version, ...target);
@@ -69,7 +73,7 @@ export async function recoverSentry({ version, head, token, fetchImpl, sentry })
   }
   for (const dir of ['src', 'tests']) {
     if (found.has(dir)) continue;
-    await sentry('sourcemaps', 'upload', './' + dir, '--release', version, ...target, '--no-sourcemap-reference', '--url-prefix', '~/' + dir, '--wait');
+    await sentry('sourcemaps', 'upload', './' + dir, '--release', version, ...target, '--ext', 'js', '--ext', 'mjs', '--ext', 'map', '--no-sourcemap-reference', '--url-prefix', '~/' + dir, '--wait');
     found = await directories();
     if (!found.has(dir)) throw new Error('Sentry upload unconfirmed for ' + dir);
   }

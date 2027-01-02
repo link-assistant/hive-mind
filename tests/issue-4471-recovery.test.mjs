@@ -81,12 +81,16 @@ test('Sentry recovery verifies release, source and test bundles, finalization an
         else assert.fail(group);
         if (fail) throw new Error('reset');
       };
-      const run = () => recoverSentry({ head, version, token: 'fixture', fetchImpl, sentry });
+      const paths = ['~/src/file.mjs', '~/tests/file.mjs'];
+      const run = () => recoverSentry({ paths, head, version, token: 'fixture', fetchImpl, sentry });
       await assert.rejects(run(), /reset/);
       await run();
       await run();
       assert.equal(writes, after ? 5 : 6);
       assert.deepEqual(dirs, ['src', 'tests']);
+      paths.push('~/src/missing.js');
+      await assert.rejects(run(), /differs from release checkout/);
+      paths.pop();
       state.lastCommit.id = 'wrong';
       await assert.rejects(run(), /commit mismatch/);
     }

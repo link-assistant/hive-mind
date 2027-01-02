@@ -11,7 +11,7 @@ import os from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { runMaintenance } from './maintenance/run.mjs';
 import { codexStatePaths } from './shared.mjs';
-import { ensureCodexHistory, withCodexStorage } from './storage-lock.mjs';
+import { databaseName, ensureCodexHistory, withCodexStorage } from './storage-lock.mjs';
 
 export function forkPaths(sqlite, sessionId) {
   if (!sessionId || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/u.test(sessionId)) throw Object.assign(new Error('Invalid Codex SQLite session ID.'), { code: 'EINVAL' });
@@ -83,7 +83,6 @@ export async function mergeTaskDatabases({ sqlite, sessionId, retain = false, de
           const store = attempt?.store ?? sqlite;
 
           if (attempt) {
-            const { databaseName } = await import('./sqlite.mjs');
             for (const entry of await fs.readdir(work, { withFileTypes: true })) {
               if (!entry.isFile() || !databaseName.test(entry.name.replace(/-(?:wal|journal|shm)$/u, ''))) throw new Error('Unknown private database file. Retaining the fork for inspection.');
             }

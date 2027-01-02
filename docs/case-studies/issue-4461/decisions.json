@@ -494,9 +494,10 @@
     "removeWhen": "Remove when all supported releases journal observations without taking the launch lock."
   },
   "experiments/issue-4289/start-command-terminal-evidence.mjs": {
-    "digest": "e84ea3043797f6799d8ccbca",
-    "reason": "Check launcher terminal evidence separately from process termination. A missing final record remains inconclusive.",
-    "test": "tests/codex-launch-4289.test.mjs"
+    "digest": "fa6d91e9e5fdb78bab11bd0e",
+    "reason": "Check launcher terminal evidence separately from process termination. A missing final record remains inconclusive. #4471 Mark retention as pending during merge and keep terminal evidence and cleanup policy separate in managed launch and recovery watchers.",
+    "test": "tests/codex-launch-4289.test.mjs",
+    "regression": "tests/issue-4471-dispatch.test.mjs"
   },
   "experiments/issue-4311-local-deploy.sh": {
     "digest": "aaa1fb4edb7d0afff9dccb6f",
@@ -604,9 +605,10 @@
     "test": "tests/issue-4461-inventory.test.mjs"
   },
   "experiments/issue-4461/start-watchers.mjs": {
-    "digest": "10466d8f3aadc871ab9ff335",
-    "reason": "Reject mismatched watcher PID, execution or log. Distinguish unknown native ownership from verified reattachment. #4468 Check compatible packaged versions and leave native watcher handling to the released launcher.",
-    "test": "tests/test-issue-2187-current-dependency-pins.mjs"
+    "digest": "c160fc5bfb8f08e15bcb8b36",
+    "reason": "Reject mismatched watcher PID, execution or log. Distinguish unknown native ownership from verified reattachment. #4468 Check compatible packaged versions and leave native watcher handling to the released launcher. #4471 Mark retention as pending during merge and keep terminal evidence and cleanup policy separate in managed launch and recovery watchers.",
+    "test": "tests/test-issue-2187-current-dependency-pins.mjs",
+    "regression": "tests/issue-4471-dispatch.test.mjs"
   },
   "experiments/issue-4461/stock-cli/package-lock.json": {
     "digest": "f630af70a66879edaba063d1",
@@ -1475,9 +1477,10 @@
     "test": "tests/issue-4461-review-evidence.test.mjs"
   },
   "src/cli/solve.mjs": {
-    "digest": "1b582fd9a09a007c9804367c",
-    "reason": "Report an unavailable preflight target without asserting that it was deleted. Keep drafts blocked on solve failure or missing publication evidence (also tests/issue-3434-readiness.test.mjs). Record and surface the recovery note for forced limit and failure snapshots, including unconfirmed pushes and unavailable workspaces. Require current attachment coverage for a requested final PR log, regardless of earlier upload receipts. Carry any unresolved development-log session into finalization independently of PR attachments.",
-    "test": "tests/issue-4461-attachment-coverage.test.mjs"
+    "digest": "b53e2e8886a2662684ec5447",
+    "reason": "Report an unavailable preflight target without asserting that it was deleted. Keep drafts blocked on solve failure or missing publication evidence (also tests/issue-3434-readiness.test.mjs). Record and surface the recovery note for forced limit and failure snapshots, including unconfirmed pushes and unavailable workspaces. Require current attachment coverage for a requested final PR log, regardless of earlier upload receipts. Carry any unresolved development-log session into finalization independently of PR attachments. #4471 Distinguish reused edits from fresh checkout dirt when preparing recovery feedback.",
+    "test": "tests/issue-4461-attachment-coverage.test.mjs",
+    "regression": "tests/issue-4452-worker.test.mjs"
   },
   "src/cli/start-screen.mjs": {
     "digest": "b184e4d3b91814a4fb31c38b",
@@ -1971,13 +1974,13 @@
     "regression": "tests/issue-4471-private.test.mjs"
   },
   "src/hive-manager/task/apply-start-command-fixes.sh": {
-    "digest": "7d0f59280382337e7f269670",
+    "digest": "52463938de5fc5f268650059",
     "upstream": "https://github.com/link-foundation/start/issues/313",
     "affected": "0.48.0, 1.0.0–1.0.2, 1.0.4, 1.1.0–1.1.2, 1.2.1",
-    "reason": "Only apply the listed backports on recognized launcher versions. Stock 1.2.2 passes the recovered timestamp probe without patching. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. Apply the observation lock change only to pre-journal releases. #4468 Check compatible packaged versions and leave native watcher handling to the released launcher. #4471 Recognize the reviewed 1.3.0 launcher with native follower handling and recorded resume.",
+    "reason": "Only apply the listed backports on recognized launcher versions. Stock 1.2.2 passes the recovered timestamp probe without patching. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. Apply the observation lock change only to pre-journal releases. #4468 Check compatible packaged versions and leave native watcher handling to the released launcher. #4471 Mark retention as pending during merge and keep terminal evidence and cleanup policy separate in managed launch and recovery watchers.",
     "test": "tests/test-issue-2187-current-dependency-pins.mjs",
     "removeWhen": "Retire each version when no longer supported or the stock launcher passes ownership, persistence, cleanup and timestamp probes.",
-    "regression": "tests/hive-manager-library-4116.test.mjs"
+    "regression": "tests/issue-4471-dispatch.test.mjs"
   },
   "src/hive-manager/task/check-browser.mjs": {
     "digest": "e681a831af80d3bb213a25aa",
@@ -2138,9 +2141,10 @@
     "test": "tests/issue-4468-reload.test.mjs"
   },
   "src/hive-manager/task/repair-records.mjs": {
-    "digest": "679780df71d2be58986b6ee2",
-    "reason": "Under the repair lock recheck the live identity and reservation. Use the same full ID and attempt for watcher ownership as resume-all. A declined patch, uncertain attachment or missing timestamp on readback stops further repairs and requires reconciliation before retry.",
-    "test": "tests/hive-manager-library-4116.test.mjs"
+    "digest": "d7da781ffd257e37cbf531c3",
+    "reason": "Under the repair lock recheck the live identity and reservation. Use the same full ID and attempt for watcher ownership as resume-all. A declined patch, uncertain attachment or missing timestamp on readback stops further repairs and requires reconciliation before retry. #4471 Mark retention as pending during merge and keep terminal evidence and cleanup policy separate in managed launch and recovery watchers.",
+    "test": "tests/hive-manager-library-4116.test.mjs",
+    "regression": "tests/issue-4471-dispatch.test.mjs"
   },
   "src/hive-manager/task/report-batch.mjs": {
     "digest": "e1eef7cecf74922b31e01c0b",
@@ -2207,6 +2211,14 @@
     "reason": "Propagate verified Docker start time through status and list.",
     "test": "experiments/issue-4271/start-command-list.mjs",
     "removeWhen": "Retire each version when no longer supported or the stock launcher passes ownership, persistence, cleanup and timestamp probes."
+  },
+  "src/hive-manager/task/start-command-1.3.0.patch": {
+    "digest": "6ec7df3670e8c8444e45415d",
+    "reason": "The standalone KEEP instructions are correct for direct callers. Hive Mind holds the container for a second cleanup decision and must withhold manual removal advice while merging.",
+    "test": "experiments/issue-4289/start-command-terminal-evidence.mjs",
+    "localPolicy": true,
+    "affected": "Hive Mind managed launches with start-command 1.3.0",
+    "removeWhen": "Drop this Hive Mind message customization when the launcher supports controller-provided retention messages or a different launcher is pinned."
   },
   "src/hive-manager/task/start-command-observation-lock.patch": {
     "digest": "7fb0069c9efffc77b4b1a00d",
@@ -3479,8 +3491,8 @@
     "test": "tests/issue-4461-docker.test.mjs"
   },
   "src/lib/docker/isolation/index.mjs": {
-    "digest": "a6d9c0bd68febd3013fe06fd",
-    "reason": "Keep failed resource updates fatal. Older launchers use existing tracking semantics. Shared IDs require collision-safe execution history. Container preparation checks the current grant and usable model token before assembling credentials. Reject stale credentials without falling back to native mounts. Carry cancellation through pre-launch preparation and report validated history contention separately from credential failures. Surface image refresh or inspection warnings even without verbose logging. Local launch stays available after registry failure. If the launcher masks Docker info failure before observing a container, diagnose the current server independently without relaunching or claiming the initial cause. Retire this branch with verified link-foundation/start#318 diagnostics. If hook publication fails, omit the unavailable mount, retain transport settings and emit one actionable warning without exposing host details. Covered by issue-4461-git-guard.test.mjs. Report lost or signalled stop helpers separately from explicit refusals and reject missing exit status. Surface a changed worker image even without verbose launch tracing. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. Verify execution identity and replay the same durable stop intent across Docker controllers. #4468 Claim each verified Docker generation once across manager and monitor. Recheck identity and preserve unknown launch receipts. #4471 Gate launch on confirmed startup pacing, backing storage and settlement. Keep intake and status independent.",
+    "digest": "ad197c65dec9fe26a4b1550d",
+    "reason": "Keep failed resource updates fatal. Older launchers use existing tracking semantics. Shared IDs require collision-safe execution history. Container preparation checks the current grant and usable model token before assembling credentials. Reject stale credentials without falling back to native mounts. Carry cancellation through pre-launch preparation and report validated history contention separately from credential failures. Surface image refresh or inspection warnings even without verbose logging. Local launch stays available after registry failure. If the launcher masks Docker info failure before observing a container, diagnose the current server independently without relaunching or claiming the initial cause. Retire this branch with verified link-foundation/start#318 diagnostics. If hook publication fails, omit the unavailable mount, retain transport settings and emit one actionable warning without exposing host details. Covered by issue-4461-git-guard.test.mjs. Report lost or signalled stop helpers separately from explicit refusals and reject missing exit status. Surface a changed worker image even without verbose launch tracing. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. Verify execution identity and replay the same durable stop intent across Docker controllers. #4468 Claim each verified Docker generation once across manager and monitor. Recheck identity and preserve unknown launch receipts. #4471 Mark retention as pending during merge and keep terminal evidence and cleanup policy separate in managed launch and recovery watchers.",
     "test": "tests/issue-4468-manager.test.mjs",
     "regression": "tests/issue-4471-dispatch.test.mjs"
   },
@@ -3511,15 +3523,16 @@
     "test": "tests/snapshot-cleanup-2889.test.mjs"
   },
   "src/lib/docker/isolation/resume-watchers.mjs": {
-    "digest": "7cab9a8c321a61cbb327afb8",
-    "reason": "Probe every stored execution. On Linux check the Docker output and matching pipe reader, attempt timestamp, number and log before suppressing a duplicate watcher. Vanished or inaccessible unrelated descriptors supply no evidence. Reject duplicate input and unknown effects, preserve disabled tracking and older CLI paths. Remove the intervention when link-foundation/start#314 and the duplicate-follower control pass in the supported launcher. Delegate ownership to the pinned 1.2.2 marker and lock. Preserve the pre-1.2.2 interception until those installations retire. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. #4468 Check compatible packaged versions and leave native watcher handling to the released launcher. #4471 Recognize the reviewed 1.3.0 launcher with native follower handling and recorded resume.",
+    "digest": "f57842bb523f9c4554e6df9f",
+    "reason": "Probe every stored execution. On Linux check the Docker output and matching pipe reader, attempt timestamp, number and log before suppressing a duplicate watcher. Vanished or inaccessible unrelated descriptors supply no evidence. Reject duplicate input and unknown effects, preserve disabled tracking and older CLI paths. Remove the intervention when link-foundation/start#314 and the duplicate-follower control pass in the supported launcher. Delegate ownership to the pinned 1.2.2 marker and lock. Preserve the pre-1.2.2 interception until those installations retire. Stock 1.2.3 passed the launch, identity and watcher controls without patches. Start 1.2.4 diagnoses denied Docker access before execution. Use native watcher receipts and never infer a launch from a transient read retry. #4468 Check compatible packaged versions and leave native watcher handling to the released launcher. #4471 Mark retention as pending during merge and keep terminal evidence and cleanup policy separate in managed launch and recovery watchers.",
     "test": "tests/test-issue-2187-current-dependency-pins.mjs",
-    "regression": "tests/hive-manager-library-4116.test.mjs"
+    "regression": "tests/issue-4471-dispatch.test.mjs"
   },
   "src/lib/docker/isolation/resume.mjs": {
-    "digest": "eb829c2c0e7f9874f28a6215",
-    "reason": "#4468 Use the same retained filesystem guard for a manager invocation and bot restart. Refuse an unrelated run when the original container is lost.",
-    "test": "tests/issue-4468-upgrade.test.mjs"
+    "digest": "569afe5d1a291db172f0b2fc",
+    "reason": "#4468 Use the same retained filesystem guard for a manager invocation and bot restart. Refuse an unrelated run when the original container is lost. #4471 Mark retention as pending during merge and keep terminal evidence and cleanup policy separate in managed launch and recovery watchers.",
+    "test": "tests/issue-4468-upgrade.test.mjs",
+    "regression": "tests/issue-4471-dispatch.test.mjs"
   },
   "src/lib/docker/isolation/snapshot-proof.mjs": {
     "digest": "eb435f144b12392acd8e743b",
@@ -4811,9 +4824,10 @@
     "test": "tests/solve-auto-continue-active-pr-4071.test.mjs"
   },
   "src/lib/github/solve/preparation.mjs": {
-    "digest": "a2557349127e31e0a3c33c27",
-    "reason": "Reject failed timestamp reads before using the logged current-time fallback, warn on interrupted status, and only offer optional fork links from a completed lookup.",
-    "test": "tests/solve-auto-continue-active-pr-4071.test.mjs"
+    "digest": "5fe1bb67287c192bc63b9654",
+    "reason": "Reject failed timestamp reads before using the logged current-time fallback, warn on interrupted status, and only offer optional fork links from a completed lookup. #4471 Distinguish reused edits from fresh checkout dirt when preparing recovery feedback.",
+    "test": "tests/solve-auto-continue-active-pr-4071.test.mjs",
+    "regression": "tests/issue-4452-worker.test.mjs"
   },
   "src/lib/github/solve/progress-monitoring.mjs": {
     "digest": "31723adba21ffc4f3589fedd",
@@ -5603,6 +5617,11 @@
     "reason": "Correlate attempts and destinations. Verify uncertain publications and preserve the warning receipt before announcing recovery. #4468 Record confirmed edits and suppress redundant writes only on a matching receipt.",
     "test": "tests/issue-4468-audit.test.mjs"
   },
+  "src/lib/sessions/execution-view.mjs": {
+    "digest": "739c62fb4e517126ed7255ef",
+    "reason": "Publish one task for the same Docker execution across an in-place recovery, preserving monitor controls and waiting for worker activity.",
+    "test": "tests/issue-4471-dispatch.test.mjs"
+  },
   "src/lib/sessions/finish-evidence.mjs": {
     "digest": "a2cad83f19867fda05f00ffd",
     "reason": " #4468 Separate observation time from confirmed exits and receipt-backed completion. Reject synthetic signals and stale attempts.",
@@ -5696,8 +5715,8 @@
     "test": "tests/issue-4461-memory-evidence.test.mjs"
   },
   "src/lib/sessions/monitor/codex-sqlite-cleanup.mjs": {
-    "digest": "478e94c5ce38be9734b43e76",
-    "reason": "The monitor may merge stopped history for resume while retaining the fork. Reinspect the original container after delivery and check for resume writers before final disposal. On unavailable evidence persist the removal marker and retry from the monitor. Attach the original terminal attempt, launch and execution to both the retained and post-removal merge observations. #4468 Allow a retained merge only with the exact stopped owner. Block other bind aliases and require removal before retirement. Shorten backoff only after a known admission barrier clears. Keep full delay on uncertain writes. #4471 Check settlement on restart, rotate host writer identity and verify the final archive before completion.",
+    "digest": "12868a2e7fb6d2a9cfa8df5e",
+    "reason": "The monitor may merge stopped history for resume while retaining the fork. Reinspect the original container after delivery and check for resume writers before final disposal. On unavailable evidence persist the removal marker and retry from the monitor. Attach the original terminal attempt, launch and execution to both the retained and post-removal merge observations. #4468 Allow a retained merge only with the exact stopped owner. Block other bind aliases and require removal before retirement. Shorten backoff only after a known admission barrier clears. Keep full delay on uncertain writes. #4471 Mark retention as pending during merge and keep terminal evidence and cleanup policy separate in managed launch and recovery watchers.",
     "test": "tests/issue-4468-settlement.test.mjs",
     "regression": "tests/issue-4471-dispatch.test.mjs"
   },
@@ -5749,8 +5768,8 @@
     "regression": "tests/issue-4471-private.test.mjs"
   },
   "src/lib/sessions/monitor/index.mjs": {
-    "digest": "d292a05fb80a8ab383efd188",
-    "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification. Completion and stop corrections edit a known task card. A missing receipt cannot advance the delivery latch. Skip tracked launches during legacy reconciliation. Read immutable preservation evidence before offering automatic Docker cleanup. The terminal probe is timestamped before diagnostics, persisted by attempt and correlated with the notification latch. Pass the current log offset to all three diagnostic replays. Only link a confirmed memory comment for its recorded target. Quota checks discard measurements superseded by a new execution or container. An unverified sample cannot authorize a stop by mutable name and produces a retry warning. Delegate bounded filesystem sampling to the monitor filesystem module, passing the live session map and persistence hook to recheck ownership after asynchronous probes. The pre-launch log capture requires known resume bounds even when timestamp-based footer checks are available. Persist the terminal notice and retry uncertain comment effects on retained sessions even while the container remains stopped. Memory policy recovery requires a valid kill count or independent evidence. Retained tasks retry the outstanding range even after a confirmed warning. They never reopen an unfrozen log. Save the matched PR with the bounded terminal receipt before lookup. Only a confirmed interruption spends a restart. Retain the existing blocker notice. Report history finalization separately from terminal detection and notification. Include the observed execution, queue and attempt on launch failure and removal so history can reject ambiguous matches. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. #4468 Allow a retained merge only with the exact stopped owner. Block other bind aliases and require removal before retirement. #4468 Measure poll, delivery and cleanup separately. Resume deferred history on a confirmed card without replaying removal. #4471 Check settlement on restart, rotate host writer identity and verify the final archive before completion.",
+    "digest": "44bef5429b87f96890619a60",
+    "reason": "Poll independent sessions concurrently, preserve pending admission and skip stale completions after replacement. Confirm snapshot removal before listener delivery and retry failed cleanup without repeating the notification. Completion and stop corrections edit a known task card. A missing receipt cannot advance the delivery latch. Skip tracked launches during legacy reconciliation. Read immutable preservation evidence before offering automatic Docker cleanup. The terminal probe is timestamped before diagnostics, persisted by attempt and correlated with the notification latch. Pass the current log offset to all three diagnostic replays. Only link a confirmed memory comment for its recorded target. Quota checks discard measurements superseded by a new execution or container. An unverified sample cannot authorize a stop by mutable name and produces a retry warning. Delegate bounded filesystem sampling to the monitor filesystem module, passing the live session map and persistence hook to recheck ownership after asynchronous probes. The pre-launch log capture requires known resume bounds even when timestamp-based footer checks are available. Persist the terminal notice and retry uncertain comment effects on retained sessions even while the container remains stopped. Memory policy recovery requires a valid kill count or independent evidence. Retained tasks retry the outstanding range even after a confirmed warning. They never reopen an unfrozen log. Save the matched PR with the bounded terminal receipt before lookup. Only a confirmed interruption spends a restart. Retain the existing blocker notice. Report history finalization separately from terminal detection and notification. Include the observed execution, queue and attempt on launch failure and removal so history can reject ambiguous matches. Reviewed cancellation boundaries for #4466. Tracked Docker control verifies immutable identity, protects stopped work and blocks new operations while pending. See also issue-4439-task-control and fix-dependabot-4061. #4468 Allow a retained merge only with the exact stopped owner. Block other bind aliases and require removal before retirement. #4468 Measure poll, delivery and cleanup separately. Resume deferred history on a confirmed card without replaying removal. #4471 Publish one task for the same Docker execution across an in-place recovery, preserving monitor controls and waiting for worker activity.",
     "test": "tests/issue-4468-audit.test.mjs",
     "regression": "tests/issue-4471-dispatch.test.mjs"
   },
@@ -6307,14 +6326,14 @@
     "test": "tests/issue-4452-traffic.test.mjs"
   },
   "src/lib/telegram/state/instance-state.mjs": {
-    "digest": "95f48b6850f1097ec6a1c5d3",
-    "reason": "Require the final queue write to succeed on a supervised transfer and retain best-effort shutdown for standalone bots. Restore a missing original command ID from the matched intake route and retain that ID independently of the status message in session snapshots. Test current and legacy records across solve, fix and task. Validate restored retry deadlines and project only known startup failures before enqueueing. The intake journal takes precedence over a stale queue snapshot. #4468 Wait for worker activity following the latest restart and unpause before reporting execution or allowing the next recovery. Preserve the Telegram card, avoid unpause PR comments and keep pending stops held. #4471 Report command exit on the original card during settlement and count confirmed phases separately.",
+    "digest": "365941ba1ce6f597cdd4d8ab",
+    "reason": "Require the final queue write to succeed on a supervised transfer and retain best-effort shutdown for standalone bots. Restore a missing original command ID from the matched intake route and retain that ID independently of the status message in session snapshots. Test current and legacy records across solve, fix and task. Validate restored retry deadlines and project only known startup failures before enqueueing. The intake journal takes precedence over a stale queue snapshot. #4468 Wait for worker activity following the latest restart and unpause before reporting execution or allowing the next recovery. Preserve the Telegram card, avoid unpause PR comments and keep pending stops held. #4471 Publish one task for the same Docker execution across an in-place recovery, preserving monitor controls and waiting for worker activity.",
     "test": "tests/issue-4468-manager.test.mjs",
     "regression": "tests/issue-4471-dispatch.test.mjs"
   },
   "src/lib/telegram/state/instance-status.mjs": {
-    "digest": "0a5d2bd33a28b133c0da9837",
-    "reason": "Bot operator status treats malformed launch counts and invalid heartbeat timing as unverified. The wait command needs current drain acknowledgement or an idle stopped snapshot. Manual migration refuses uncertain timing. #4471 Report command exit on the original card during settlement and count confirmed phases separately.",
+    "digest": "cc89f8b1b9dc2d2be3847bd8",
+    "reason": "Bot operator status treats malformed launch counts and invalid heartbeat timing as unverified. The wait command needs current drain acknowledgement or an idle stopped snapshot. Manual migration refuses uncertain timing. #4471 Publish one task for the same Docker execution across an in-place recovery, preserving monitor controls and waiting for worker activity.",
     "test": "tests/test-issue-4143-state-recovery.test.mjs",
     "regression": "tests/issue-4471-dispatch.test.mjs"
   },

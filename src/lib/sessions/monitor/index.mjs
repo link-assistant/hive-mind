@@ -830,10 +830,10 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose,
       const onFinalizing = text => editTaskStatus(bot.telegram, sessionInfo.chatId, sessionInfo.messageId, undefined, text, buildSessionNotificationOptions(sessionInfo, verbose));
       const mergeHold = finalExitCode === 1 && decision?.decision === 'stopped' && prerequisiteStop(decision.reason);
       const fork = dockerTaskContainerAction.applies && (!sessionInfo.tool || sessionInfo.tool === 'codex') && (await dockerForkRoot({ sessionId: dockerTaskContainerAction.containerName, homeDir: options.homeDir }));
-      let afterDelivery = !fork && !sessionInfo.privateCodex && !launchUnobserved && ((dockerTaskContainerAction.successful && finalExitCode === 0) || mergeHold);
+      let afterDelivery = !sessionInfo.terminalObservation.historyRemoval && !fork && !sessionInfo.privateCodex && !launchUnobserved && ((dockerTaskContainerAction.successful && finalExitCode === 0) || mergeHold);
       const settleHistory = async () => !dockerTaskContainerAction.applies || (await (options.prepareHistory || prepareCodexForkCompletionCleanup)({ action: dockerTaskContainerAction, sessionInfo, statusResult, logEvent, onFinalizing: afterDelivery ? undefined : onFinalizing, persist: () => persistSessionSnapshot(sessionName, sessionInfo), launchUnobserved, homeDir: options.homeDir, verbose, runner: options.isolationRunner || (await getIsolationRunner()) }));
       const historyReady = afterDelivery || (await settleHistory());
-      if ((fork || sessionInfo.privateCodex) && historyReady === false) return;
+      if ((fork || sessionInfo.privateCodex || sessionInfo.terminalObservation.historyRemoval) && historyReady === false) return;
       // Issue #1688/#1905: Resolve the created PR from GitHub or, when its
       // linked-issue API lags, from the completed solve log.
       let pullRequestUrl = null;
@@ -1150,6 +1150,18 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose,
         if (lifecycle) killReport.sections.push(lifecycle);
       }
       if (!killReport.skippedReason && memory?.warningUrl && memory.target && memory.warningUrl.startsWith(memory.target + '#')) killReport.sections.push('Attempt ' + memory.number + ' memory report · ' + memory.warningUrl);
+      // A retained merge is sufficient for a kept workspace. For a
+      // disposable one, seal late writes after removal before delivery.
+      const finalizeNow = fork && !killRecovery.resumed && dockerTaskContainerAction.removeCodexFork && (dockerTaskContainerAction.shouldRemove || dockerTaskContainerAction.containerRemoved);
+      if (finalizeNow) {
+        if (activeSessions.get(sessionName) !== sessionInfo || dockerControlsInFlight.has(sessionName)) return;
+        const settled = await applyDockerTaskContainerCompletionAction(dockerTaskContainerAction, { verbose, removeDockerContainer: options.removeDockerContainer, sessionInfo });
+        if (activeSessions.get(sessionName) !== sessionInfo) return;
+        if (!settled) {
+          await dockerTaskContainerAction.reportPending?.();
+          return;
+        }
+      }
       const message = formatSessionCompletionMessage({
         sessionName,
         sessionInfo,
@@ -1209,7 +1221,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose,
       // Latch successful delivery before best-effort fan-out and cleanup (#2189).
       retainStoppedDockerTask(sessionInfo, statusResult, dockerTaskContainerAction);
       if (delivered && markCompletionHandled(sessionInfo, { exitCode: finalExitCode, status: resolvedStatus })) {
-        if (afterDelivery || fork) sessionInfo.terminalObservation.historyPending = true;
+        if (afterDelivery) sessionInfo.terminalObservation.historyPending = true;
         persistSessionSnapshot(sessionName, sessionInfo);
         logEvent('session_completion_notified', { sessionName, ...(sessionInfo.executionUuid && { executionUuid: sessionInfo.executionUuid }), exitCode: finalExitCode ?? null, status: resolvedStatus || null, endedAt, detectedAt, detectionDelayMs, monitorQueueMs: sessionInfo.terminalObservation.monitorQueueMs, probeMs: sessionInfo.terminalObservation.probeMs, preparationMs: Math.max(0, deliveryStarted - observedAt), deliveryMs: Date.now() - deliveryStarted, notifiedAt: sessionInfo.completionNotifiedAt });
       }
@@ -1276,7 +1288,7 @@ async function monitorTrackedSession(bot, { sessionName, sessionInfo }, verbose,
         try {
           if (afterDelivery) await settleHistory();
           if (activeSessions.get(sessionName) !== sessionInfo) return;
-          await applyDockerTaskContainerCompletionAction(dockerTaskContainerAction, { verbose, removeDockerContainer: options.removeDockerContainer, sessionInfo });
+          if (!finalizeNow) await applyDockerTaskContainerCompletionAction(dockerTaskContainerAction, { verbose, removeDockerContainer: options.removeDockerContainer, sessionInfo });
           if (afterDelivery || fork) delete sessionInfo.terminalObservation.historyPending;
         } finally {
           logEvent('session_cleanup_finished', { sessionName, executionUuid: sessionInfo.executionUuid, launchAttempt: sessionInfo.launchAttempt, endedAt, cleanupQueueMs: started - queuedAt, cleanupMs: Date.now() - started });

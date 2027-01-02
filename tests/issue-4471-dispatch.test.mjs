@@ -70,13 +70,14 @@ test('original exit card and durable barrier through retained merge and removal,
   });
   assert.equal(ready, true);
   assert.match(edits[0], /code 0\nMerging codex data\.\.\. 0 bytes .*lock wait/);
-  assert.equal(sessionInfo.terminalObservation.database, 'settled');
+  assert.equal(sessionInfo.terminalObservation.database, 'finalizing');
   await assert.rejects(
     withDispatch(options, () => assert.fail()),
     /settlement/
   );
   state = 'removed';
-  await action.removeCodexFork();
+  assert.equal(await action.removeCodexFork(), true);
+  assert.equal(sessionInfo.terminalObservation.database, 'settled');
   assert.equal(await dispatchHold(options), undefined);
   assert.equal(await mergeTaskDatabases({ sessionId, sqlite }), false);
   assert.deepEqual((await reconcile(['--apply', sessionId], { homeDir })).verified, [sessionId]);
@@ -232,4 +233,61 @@ test('legacy screen launcher checks pending settlement before starting the worke
   assert.equal(result.success, false);
   assert.equal(result.capacity, true);
   assert.match(result.error, /settlement/);
+});
+
+import { readFile } from 'node:fs/promises';
+import { withEditReceipt } from './helpers/telegram-receipt.mjs';
+import { initI18n } from '../src/lib/i18n/i18n.mjs';
+import { monitorSessions, trackSession, resetSessionMonitorForTests } from '../src/lib/sessions/monitor/index.mjs';
+
+test('Box keeps its original card finishing through removal and late import, then retries only delivery', { timeout: 20000 }, async t => {
+  const options = await fixture(t);
+  const { homeDir, sqlite, sessionId } = options;
+  await initI18n();
+  resetSessionMonitorForTests();
+  t.after(() => resetSessionMonitorForTests());
+  const id = 'a'.repeat(64),
+    uuid = 'f1256b35-b57a-4c96-a956-0aa9aafd98a7';
+  const startTime = new Date(Date.now() - 120000),
+    endTime = new Date(Date.now() - 10000).toISOString();
+  const root = join(sqlite + '-forks', sessionId);
+  const archive = join(sqlite + '-archive', sessionId);
+  await prepareTaskDatabases({ sqlite, sessionId, env: { HIVE_MIND_CODEX_SQLITE_MODE: 'changes' }, owner: 7 });
+  trackSession(sessionId, { sessionId, executionUuid: uuid, observedContainerId: id, tool: 'codex', privateCodex: true, requesterUserId: 7, isolationBackend: 'docker', launchAttempt: 1, chatId: 11, messageId: 17, messageThreadId: 8, startTime, command: 'solve', resolvedPullRequestUrl: 'https://github.com/example/repo/pull/2' });
+  let state = 'exited',
+    attempts = 0;
+  const events = [];
+  const telegram = {
+    editMessageText: withEditReceipt((chat, message, _, text) => {
+      events.push([chat, message, text.includes('Merging codex data...') ? 'merging' : 'other']);
+      return { message_thread_id: 8 };
+    }),
+    deliverCompletion: async (_, info, message) => {
+      if (!message) return { pending: 'missing' };
+      const receipt = JSON.parse(await readFile(join(archive, 'receipt.json')));
+      const late = await readFile(join(archive, receipt.digest, 'output', 'late'), 'utf8').catch(() => 'missing');
+      events.push([info.chatId, info.messageId, info.messageThreadId, info.terminalObservation.database, late, await dispatchHold(options)]);
+      if (++attempts === 1) return { pending: 'verify' };
+      return { message_id: info.messageId };
+    },
+  };
+  const tick = () =>
+    monitorSessions({ telegram }, false, {
+      homeDir,
+      isolationRunner: { inspectDockerContainerState: async () => state, listRunningDockerNames: async () => [] },
+      statusProvider: async () => ({ exists: true, uuid, sessionName: sessionId, status: 'executed', exitCode: 0, dockerState: state, endTime, processIds: { containerId: id } }),
+      dockerPreservationRun: async (_, args) => ({ stdout: args[1] === 'diff' ? '' : JSON.stringify([id, '/' + sessionId, state, 0, startTime, endTime, uuid, sessionId, 'task-image']) }),
+      removeDockerContainer: async target => {
+        events.push(['removal', target, Boolean(await dispatchHold(options))]);
+        await writeFile(join(root, 'private', 'output', 'late'), 'preserved');
+        state = 'removed';
+        return { success: true };
+      },
+      lookupLinkedPullRequest: async () => null,
+      lookupPullRequestState: async () => null,
+    });
+  await tick();
+  await tick();
+  await tick();
+  assert.deepEqual(events, [[11, 17, 'merging'], ['removal', id, true], ...[1, 2].map(() => [11, 17, 8, 'settled', 'preserved', undefined])]);
 });

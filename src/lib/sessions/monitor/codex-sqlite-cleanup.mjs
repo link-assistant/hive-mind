@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { unlink } from 'node:fs/promises';
+import { lstat, unlink } from 'node:fs/promises';
 import { databaseBytes } from '../../../codex-state/capacity.mjs';
 import { writeEvidence } from '../../../recovery/evidence-file.mjs';
 /** Codex SQLite fork settlement for retained and launch-unobserved tasks. */
@@ -23,14 +23,19 @@ export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, s
     logEvent?.('session_history_finalized', { ...identity, ...timing });
   };
   const options = { owner: sessionInfo?.privateCodex ? sessionInfo.requesterUserId : undefined, homeDir, onTiming, sessionId: action.containerName, verbose: verbose || process.env.HIVE_MIND_CODEX_SQLITE_DEBUG === '1' };
+  const observed = sessionInfo?.terminalObservation;
   const root = await dockerForkRoot(options);
   if (!root) {
-    if (!sessionInfo?.privateCodex || launchUnobserved) return;
+    if ((!sessionInfo?.privateCodex && !observed?.historyRemoval) || launchUnobserved) return;
     const { confirmedRemoval } = await import('../../../codex-state/receipt.mjs');
     const { codexStatePaths } = await import('../../../codex-state/shared.mjs');
     const { homedir } = await import('node:os');
     const sessionId = action.containerName.replace(/(?:-resume-\d+)+$/u, '');
-    if (options.owner && (await confirmedRemoval(codexStatePaths(homeDir ?? homedir()).sqlite, sessionId, undefined, options.owner))) return true;
+    if ((!sessionInfo.privateCodex || options.owner) && (await confirmedRemoval(codexStatePaths(homeDir ?? homedir()).sqlite, sessionId, observed?.historyRemoval, options.owner))) {
+      action.applies = false;
+      if (observed) observed.database = 'settled';
+      return true;
+    }
     logEvent?.('session_history_blocked', { ...identity, cause: 'MISSING_PRIVATE_RECEIPT' });
     await onFinalizing?.('Merging codex data... Private storage missing. Verify the archive and run hive-manager sqlite-reconcile --dry-run ' + sessionId);
     return false;
@@ -54,22 +59,39 @@ export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, s
     // The callback can run after a long delivery wait, across a restart
     // or after another container claimed the name.
     if ((await inspect().catch(() => null)) !== 'removed' || (await writerMayBeAlive(action.containerName, runner))) return action.deferCodexFork();
-    return finishCodexTask({ ...options, verifyWriter: async () => (await inspect()) === 'removed' && !(await writerMayBeAlive(action.containerName, runner, true)) });
+    const verifyRemoved = async current => current.dev === dev && current.ino === ino && (await inspect()) === 'removed' && !(await writerMayBeAlive(action.containerName, runner, true));
+    if (observed) {
+      observed.database = 'waiting';
+      observed.waitStartedAt = Date.now();
+      delete observed.waitMs;
+      await persist?.();
+    }
+    await withProgress(() =>
+      finishCodexTask({
+        ...options,
+        verifyWriter: async current => {
+          await acquired();
+          return verifyRemoved(current);
+        },
+      })
+    );
+    // A concurrent reconciliation may have finished this same fork. A
+    // missing directory alone, or a quarantined import, cannot prove it.
+    const { confirmedRemoval } = await import('../../../codex-state/receipt.mjs');
+    const { dirname } = await import('node:path');
+    const done = await confirmedRemoval(dirname(root).slice(0, -'-forks'.length), basename(root), { dev, ino }, options.owner);
+    if (observed) observed.database = done ? 'settled' : 'unconfirmed';
+    await persist?.();
+    return done;
   };
-  if (launchUnobserved || !['created', 'exited', 'dead', 'removed'].includes(state)) return false;
-  if (!sessionInfo?.privateCodex) await writeEvidence(root, '.finalizing', { sessionId: action.containerName, execution: sessionInfo?.executionUuid });
-  const owner = state === 'removed' ? undefined : { name: action.containerName, containerId: sessionInfo?.observedContainerId || statusResult?.processIds?.containerId, execution: sessionInfo?.executionUuid, state };
-  const blocked = async () => (runner.forkUnused && !(await runner.forkUnused(basename(root), undefined, owner))) || (await writerMayBeAlive(action.containerName, runner));
-  if (await blocked()) return false;
-  const previous = await readSettlement(root);
-  if (!(await settlementDue(root, previous))) return false;
   // Only edit the original task card. A monitor restart may repeat the
   // merge, but must never send another message or overwrite a final receipt.
-  const observed = sessionInfo?.terminalObservation;
+  const { dev, ino } = await lstat(root);
   const start = Date.now();
-  const bytes = await databaseBytes(join(root, 'work'));
+  let bytes;
   const update = async retry => {
     if (!observed || !sessionInfo.messageId || sessionInfo.completionNotifiedAt || sessionInfo.completionDelivery || !onFinalizing) return;
+    bytes ??= await databaseBytes(join(root, 'work')).catch(() => 'unknown');
     const now = Date.now();
     const elapsed = now - start;
     const result = 'Task exited' + (Number.isInteger(observed.exitCode) ? ' with code ' + observed.exitCode : '') + (observed.endedAt ? ' at ' + observed.endedAt : '');
@@ -83,6 +105,35 @@ export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, s
       logEvent?.('session_finalization_edit_failed', identity);
     }
   };
+  const acquired = async () => {
+    if (observed && observed.database === 'waiting') {
+      observed.database = 'finalizing';
+      observed.waitMs = Date.now() - observed.waitStartedAt;
+      await persist?.();
+    }
+  };
+  async function withProgress(operation) {
+    let pending;
+    const timer = setInterval(() => {
+      pending ??= update().finally(() => {
+        pending = null;
+      });
+    }, 30000);
+    timer.unref();
+    try {
+      return await operation();
+    } finally {
+      clearInterval(timer);
+      await pending;
+    }
+  }
+  if ((launchUnobserved && state !== 'removed') || !['created', 'exited', 'dead', 'removed'].includes(state)) return false;
+  if (!sessionInfo?.privateCodex) await writeEvidence(root, '.finalizing', { sessionId: action.containerName, execution: sessionInfo?.executionUuid });
+  const owner = state === 'removed' ? undefined : { name: action.containerName, containerId: sessionInfo?.observedContainerId || statusResult?.processIds?.containerId, execution: sessionInfo?.executionUuid, state };
+  const blocked = async () => (runner.forkUnused && !(await runner.forkUnused(basename(root), undefined, owner))) || (await writerMayBeAlive(action.containerName, runner));
+  if (await blocked()) return false;
+  const previous = await readSettlement(root);
+  if (!(await settlementDue(root, previous))) return false;
   if (!observed?.finalizationNotice) {
     await update();
     if (await blocked()) return false;
@@ -96,30 +147,17 @@ export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, s
     await persist?.();
   }
   const verifyWriter = async () => {
-    if (observed && observed.database === 'waiting') {
-      observed.database = 'finalizing';
-      observed.waitMs = Date.now() - observed.waitStartedAt;
-      await persist?.();
-    }
+    await acquired();
     return (await inspect()) === state && !(await blocked());
   };
-  let pending, merged;
-  const timer = setInterval(() => {
-    pending ??= update().finally(() => {
-      pending = null;
-    });
-  }, 30000);
-  timer.unref();
-  try {
-    merged = await finishCodexTask({ ...options, retain: true, verifyWriter });
-  } finally {
-    clearInterval(timer);
-    await pending;
-  }
+  const merged = await withProgress(() => finishCodexTask({ ...options, retain: true, verifyWriter }));
   const receipt = await readSettlement(root);
   const ready = merged && receipt?.status === 'retained' && receipt.owner === action.containerName && (await verifyWriter());
   if (observed) {
-    observed.database = ready ? 'settled' : receipt?.status === 'quarantined' ? 'quarantined' : 'unconfirmed';
+    const removing = ready && (action.shouldRemove || action.containerRemoved);
+    if (removing) observed.historyRemoval = { dev, ino };
+    else if (ready) delete observed.historyRemoval;
+    observed.database = removing ? 'finalizing' : ready ? 'settled' : receipt?.status === 'quarantined' ? 'quarantined' : 'unconfirmed';
     if (!ready) logEvent?.('session_history_blocked', { ...identity, cause: receipt?.cause, retryAt: receipt?.retryAt });
     await persist?.();
   }
@@ -138,5 +176,6 @@ export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, s
     });
     await unlink(join(root, '.finalizing'));
   }
+  if (ready && action.removeCodexFork) action.reportPending = () => update('Final removal or import unconfirmed. Check hive-manager sqlite-reconcile --dry-run ' + basename(root));
   return ready;
 }

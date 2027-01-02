@@ -91,11 +91,11 @@ export async function managerResume(info, { read = readRecord, probe = inspect, 
 
 // A response can be lost after Docker starts a task. Neither a PID lock
 // expiring nor a bot restart authorizes a second send for that generation.
-export async function resumeGeneration({ execution, containerId, name, manager = false, preview = false, explicit, replacement }, launch, { probe = identify, root = directory(), now = Date.now } = {}) {
+export async function resumeGeneration({ execution, containerId, name, manager = false, preview = false, explicit, replacement, owner }, launch, { probe = identify, root = directory(), now = Date.now, homeDir, measure } = {}) {
   if (!taskUuidPattern.test(execution)) throw new Error('Specify a verified execution UUID.');
   const before = await probe(execution);
   const verify = manager || !containerId;
-  const saved = verify && (await verifyManagerTarget(execution, before, null, explicit));
+  const saved = verify ? await verifyManagerTarget(execution, before, null, explicit) : null;
   if (!manager && !containerId && !saved) throw new Error('Missing saved Docker identity');
   if (!before && manager) return preview ? { execution, backend: 'terminal' } : launch();
   if (!before || before.execution !== execution || !/^[a-f0-9]{64}$/.test(before.containerId) || (containerId && containerId !== before.containerId) || (name && name !== before.name) || !(Date.parse(before.started) > 0)) throw new Error('Cannot verify the original Docker task identity');
@@ -113,26 +113,41 @@ export async function resumeGeneration({ execution, containerId, name, manager =
     if (claim !== null) throw new Error('Recovery already requested for this Docker generation.');
     return { execution, containerId: before.containerId, started: before.started, legacy: Boolean(legacy) };
   }
-  try {
-    await writeEvidence(attempts, key + '.json', request, { exclusive: true });
-  } catch (error) {
-    if (error.code === 'EEXIST') throw new Error('Recovery already requested for this Docker generation. Verify the launcher and worker before retrying.', { cause: error });
-    throw error;
-  }
-  let outcome = 'unconfirmed';
-  try {
-    const current = await probe(execution);
-    if (!current || ['name', 'execution', 'containerId', 'started', 'state'].some(field => current[field] !== before[field])) throw new Error('Docker identity changed while claiming recovery');
-    if (verify) {
-      const entry = await verifyManagerTarget(execution, current, saved, explicit);
-      if (legacy && (await bindLegacy(root, entry, current, { explicit, replacement })).binding !== pinned.binding) throw new Error('Legacy identity changed');
+  const { dockerForkRoot } = await import('../lib/docker/isolation/failed-launch-cleanup.mjs');
+  const { settlementHold, withDispatch, checkDispatch } = await import('../lib/queue/dispatch.mjs');
+  const hold = await settlementHold(homeDir);
+  if (hold) throw Object.assign(new Error(hold), { code: 'EAGAIN', capacity: true });
+  const fork = await dockerForkRoot({ homeDir, sessionId: before.name });
+  const privateOwner = manager ? (saved?.sessionInfo.privateCodex ? saved.sessionInfo.requesterUserId : undefined) : owner;
+  if (!fork && (privateOwner || saved?.sessionInfo.privateCodex)) throw new Error('Missing private Codex fork');
+  const restart = async () => {
+    try {
+      await writeEvidence(attempts, key + '.json', request, { exclusive: true });
+    } catch (error) {
+      if (error.code === 'EEXIST') throw new Error('Recovery already requested for this Docker generation. Verify the launcher and worker before retrying.', { cause: error });
+      throw error;
     }
-    if (manager) await recordManagerResume(execution, { probe: async () => ({ ...before, ...pinned }), now: () => request.at, root });
-    const result = await launch(before);
-    if (result?.success) outcome = 'accepted';
-    return result;
-  } finally {
-    // Keep the exclusive claim even if writing its outcome fails.
-    await writeEvidence(attempts, key + '.outcome.json', { execution, outcome, at: now() }).catch(() => console.warn('[recovery] Could not save restart response for', execution));
-  }
+    let outcome = 'unconfirmed';
+    try {
+      const current = await probe(execution);
+      if (!current || ['name', 'execution', 'containerId', 'started', 'state'].some(field => current[field] !== before[field])) throw new Error('Docker identity changed while claiming recovery');
+      if (verify) {
+        const entry = await verifyManagerTarget(execution, current, saved, explicit);
+        if (legacy && (await bindLegacy(root, entry, current, { explicit, replacement })).binding !== pinned.binding) throw new Error('Legacy identity changed');
+      }
+      if (fork) {
+        const { restartWriter } = await import('../codex-state/writer.mjs');
+        await restartWriter(fork, before, privateOwner);
+      }
+      if (manager) await recordManagerResume(execution, { probe: async () => ({ ...before, ...pinned }), now: () => request.at, root });
+      await checkDispatch(homeDir, true);
+      const result = await launch(before);
+      if (result?.success) outcome = 'accepted';
+      return result;
+    } finally {
+      // Keep the exclusive claim even if writing its outcome fails.
+      await writeEvidence(attempts, key + '.outcome.json', { execution, outcome, at: now() }).catch(() => console.warn('[recovery] Could not save restart response for', execution));
+    }
+  };
+  return fork ? withDispatch({ homeDir, measure, sessionId: execution, backend: 'docker' }, restart) : restart();
 }

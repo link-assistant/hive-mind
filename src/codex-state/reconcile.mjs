@@ -47,7 +47,7 @@ export async function reconcile(args, { homeDir = homedir(), runnerProvider = ()
     if (!fork || !eligible.includes(sessionId)) continue;
     const file = join(codexStatePaths(homeDir).sqlite, '.maintenance', 'settled', sessionId + '.json');
     const receipt = await readRecord(file).catch(() => null);
-    if (receipt?.sessionId === sessionId && receipt.dev === fork.dev && receipt.ino === fork.ino && receipt.verifiedAt >= startedAt && receipt.verifiedAt <= Date.now() && ['merged', 'unchanged'].includes(receipt.outcome)) verified.push(sessionId);
+    if (receipt?.verifiedAt >= startedAt && (await confirmedRemoval(codexStatePaths(homeDir).sqlite, sessionId, fork))) verified.push(sessionId);
   }
   const unverified = before.map(item => item.sessionId).filter(id => !verified.includes(id));
   return { applied: !unverified.length, before, after, absentAfter, verified, unverified };

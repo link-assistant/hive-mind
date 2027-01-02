@@ -33,13 +33,13 @@ async function confirmed(file, expected) {
   }
 }
 
-export async function mergeGeneration({ root, baseline, work, sqlite }, merge) {
+export async function mergeGeneration({ root, baseline, work, sqlite, writer }, merge) {
   const file = path.join(root, '.merged-generation');
   let before = await generation(work);
   const receipt = async () => {
     const base = await generation(baseline);
     const host = await generation(sqlite);
-    return before && base && host ? JSON.stringify([before, base, host]) : null;
+    return before && base && host ? JSON.stringify([before, base, host, writer]) : null;
   };
   const current = await receipt();
   if (current && (await confirmed(file, current))) return before;

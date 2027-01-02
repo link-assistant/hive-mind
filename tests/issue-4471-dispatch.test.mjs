@@ -291,3 +291,55 @@ test('Box keeps its original card finishing through removal and late import, the
   await tick();
   assert.deepEqual(events, [[11, 17, 'merging'], ['removal', id, true], ...[1, 2].map(() => [11, 17, 8, 'settled', 'preserved', undefined])]);
 });
+
+import { resumeGeneration } from '../src/recovery/manager-resume.mjs';
+import { readSettlement } from '../src/codex-state/settlement.mjs';
+import { finishCodexTask } from '../src/codex-state/forks.mjs';
+import { confirmedRemoval } from '../src/codex-state/receipt.mjs';
+
+for (const manager of [true, false])
+  test('restart rotates retained Codex receipts before ' + (manager ? 'manager' : 'Telegram') + ' launch and refuses pending settlement', { timeout: 20000 }, async t => {
+    const options = await fixture(t);
+    const { homeDir, sessionId: name, sqlite, measure } = options;
+    const root = join(sqlite + '-forks', name);
+    const execution = 'f1256b35-b57a-4c96-a956-0aa9aafd98a7',
+      containerId = 'a'.repeat(64);
+    const observed = { name, execution, containerId, state: 'exited', started: new Date(Date.now() - 120000).toISOString(), exitCode: 137 };
+    const info = { sessionId: name, dockerContainerName: name, observedContainerId: containerId, executionUuid: execution, isolationBackend: 'docker', privateCodex: true, requesterUserId: 7, retainedForResume: true, chatId: 11, messageId: 17, messageThreadId: 8, startTime: observed.started };
+    await mkdir(process.env.HIVE_MIND_STATE_DIR, { recursive: true });
+    await writeFile(join(process.env.HIVE_MIND_STATE_DIR, 'sessions.json'), JSON.stringify({ version: 1, sessions: { [name]: info } }));
+    const args = { homeDir, sessionId: name, owner: 7 };
+    await prepareTaskDatabases({ sqlite, sessionId: name, env: { HIVE_MIND_CODEX_SQLITE_MODE: 'changes' }, owner: 7 });
+    const work = join(root, 'private', 'output');
+    for (const file of ['modified1', 'modified2', 'modified3', 'untracked']) await writeFile(join(work, file), file);
+    assert.equal(await finishCodexTask({ ...args, retain: true }), true);
+    const previous = await readSettlement(root);
+    const launch = async () => {
+      assert.equal(await readSettlement(root), null);
+      await assert.rejects(readFile(join(root, '.merged-generation')), { code: 'ENOENT' });
+      for (const file of ['modified1', 'modified2', 'modified3', 'untracked']) assert.equal(await readFile(join(work, file), 'utf8'), file);
+      return { success: true };
+    };
+    const resume = (preview = false) => resumeGeneration({ execution, name, containerId, manager, preview, owner: 7 }, launch, { probe: async () => observed, homeDir, measure });
+    await resume(true);
+    assert.deepEqual(await readSettlement(root), previous);
+    await writeFile(join(root, '.finalizing'), '{}');
+    await assert.rejects(resume(), /settlement/);
+    await rm(join(root, '.finalizing'));
+    assert.equal((await resume()).success, true);
+    assert.equal(await readSettlement(root), null);
+    const events = [];
+    assert.equal(await finishCodexTask({ ...args, retain: true, onTiming: e => events.push(e.outcome) }), true);
+    const current = await readSettlement(root);
+    assert.deepEqual(events, ['merged']);
+    assert.ok(previous.writer && current.writer && current.writer !== previous.writer);
+    const receipt = await readFile(join(root, '.settlement.json'));
+    await writeFile(join(root, '.settlement.json'), JSON.stringify(previous));
+    await assert.rejects(readSettlement(root), /writer/);
+    await writeFile(join(root, '.settlement.json'), receipt);
+    assert.equal(await finishCodexTask(args), true);
+    const removal = JSON.parse(await readFile(join(sqlite, '.maintenance', 'settled', name + '.json')));
+    assert.equal(removal.writer, current.writer);
+    assert.equal(await confirmedRemoval(sqlite, name, { ...removal, writer: previous.writer }, 7), false);
+    assert.equal(await confirmedRemoval(sqlite, name, removal, 7), true);
+  });

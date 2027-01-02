@@ -1,3 +1,4 @@
+import { writerGeneration } from './writer.mjs';
 import { confirmedRemoval, receiptPath } from './receipt.mjs';
 import { privateAttempt, preparePrivate, preservePrivate } from './private.mjs';
 import { writeEvidence } from '../recovery/evidence-file.mjs';
@@ -70,6 +71,7 @@ export async function mergeTaskDatabases({ sqlite, sessionId, owner, retain = fa
     });
   const original = await exists();
   if (!original) return false;
+  const writer = await writerGeneration(root);
   let outcome = 'absent';
   let databases;
   let removalMs;
@@ -80,8 +82,8 @@ export async function mergeTaskDatabases({ sqlite, sessionId, owner, retain = fa
         sqlite,
         async ({ lockFd, assertCurrent }) => {
           const fork = await exists();
-          if (!fork) return confirmedRemoval(sqlite, sessionId, original, owner);
-          if (fork.ino !== original.ino || fork.dev !== original.dev) throw new Error('Codex fork replaced during admission');
+          if (!fork) return confirmedRemoval(sqlite, sessionId, { dev: original.dev, ino: original.ino, writer }, owner);
+          if (writer !== (await writerGeneration(root)) || fork.ino !== original.ino || fork.dev !== original.dev) throw new Error('Codex fork replaced during admission');
           for (const directory of [baseline, work]) {
             if ((await fs.realpath(directory)) !== directory || !(await fs.lstat(directory)).isDirectory()) throw new Error('Unsafe Codex SQLite fork.');
           }
@@ -97,7 +99,7 @@ export async function mergeTaskDatabases({ sqlite, sessionId, owner, retain = fa
             }
           }
           outcome = 'unchanged';
-          const merged = await mergeGeneration({ root, baseline, work, sqlite: store }, async () => {
+          const merged = await mergeGeneration({ root, baseline, work, sqlite: store, writer }, async () => {
             await databaseCapacity(store, work);
             allocated = true;
             outcome = 'merged';
@@ -108,7 +110,7 @@ export async function mergeTaskDatabases({ sqlite, sessionId, owner, retain = fa
             outcome = 'quarantined';
             warn(`Retaining ${root} for recovery of quarantined history.`);
           } else {
-            const verifyAudit = attempt && (await preservePrivate(attempt));
+            const verifyAudit = attempt && (await preservePrivate(attempt, writer));
             if (retain) return true;
             const remove = () => fs.rm(root, { recursive: true, force: true });
             if (deferCleanup) {
@@ -120,7 +122,7 @@ export async function mergeTaskDatabases({ sqlite, sessionId, owner, retain = fa
                   warn,
                   onTiming,
                   verbose,
-                  verifyWriter: async current => current.ino === fork.ino && current.dev === fork.dev && (!verifyWriter || (await verifyWriter(current))),
+                  verifyWriter: async current => writer === (await writerGeneration(root)) && current.ino === fork.ino && current.dev === fork.dev && (!verifyWriter || (await verifyWriter(current))),
                 })
               );
             } else {
@@ -130,7 +132,7 @@ export async function mergeTaskDatabases({ sqlite, sessionId, owner, retain = fa
               await assertCurrent();
               if (!merged || (verifyAudit && !(await verifyAudit())) || (await generation(work)) !== merged) throw new Error('Codex work changed before final cleanup. Retaining the fork.');
               if (attempt && (await privateAttempt(sqlite, sessionId, owner))?.identity.account !== attempt.identity.account) throw new Error('Private Codex owner changed before final cleanup.');
-              await writeEvidence(path.join(sqlite, '.maintenance', 'settled'), sessionId + '.json', { sessionId, outcome, account: attempt?.identity.account, dev: fork.dev, ino: fork.ino, verifiedAt: Date.now() });
+              await writeEvidence(path.join(sqlite, '.maintenance', 'settled'), sessionId + '.json', { sessionId, outcome, writer, account: attempt?.identity.account, dev: fork.dev, ino: fork.ino, verifiedAt: Date.now() });
               const started = Date.now();
               await remove();
               removalMs = Date.now() - started;

@@ -1,3 +1,4 @@
+import { writerGeneration } from './writer.mjs';
 import { databaseCapacity } from './capacity.mjs';
 import { historyBusy } from './maintenance/queue.mjs';
 import path from 'node:path';
@@ -19,6 +20,8 @@ export async function readSettlement(root) {
     if (!stat.isFile() || stat.nlink !== 1 || stat.size > 4096) throw new Error('Unsafe settlement receipt');
     const record = JSON.parse(await handle.readFile('utf8'));
     if (!Number.isSafeInteger(record.attempt) || record.attempt < 1 || !['docker', 'local'].includes(record.kind) || !['pending', 'failed', 'exhausted', 'retained', 'quarantined'].includes(record.status) || !Number.isFinite(record.retryAt)) throw new Error('Invalid settlement receipt');
+    const current = await writerGeneration(root);
+    if (record.writer === undefined ? !current.includes(':') : record.writer !== current) throw new Error('Stale Codex writer receipt');
     return record;
   } finally {
     await handle.close();
@@ -54,6 +57,7 @@ export async function settlementDue(root, record, now = Date.now()) {
 }
 
 async function write(root, record) {
+  if (record.writer !== (await writerGeneration(root))) throw new Error('Codex writer changed during settlement');
   const temporary = path.join(root, '.settlement-' + randomUUID());
   try {
     await fs.writeFile(temporary, JSON.stringify(record), { flag: 'wx', mode: 0o600, flush: true });
@@ -69,7 +73,7 @@ export async function settle(root, owner, kind, operation, legacyIdentity) {
   if ((await fs.realpath(root)) !== root) throw new Error('Unsafe settlement directory');
   const previous = await readSettlement(root);
   const attempt = (previous?.status === 'retained' ? 0 : (previous?.attempt ?? 0)) + 1;
-  const record = { kind, owner, attempt, legacyIdentity, firstSeenAt: previous?.firstSeenAt ?? previous?.startedAt ?? Date.now(), startedAt: Date.now(), status: 'pending', retryAt: Date.now() + 60000 };
+  const record = { kind, owner, writer: await writerGeneration(root), attempt, legacyIdentity, firstSeenAt: previous?.firstSeenAt ?? previous?.startedAt ?? Date.now(), startedAt: Date.now(), status: 'pending', retryAt: Date.now() + 60000 };
   await write(root, record);
   try {
     const result = await operation();
@@ -104,7 +108,7 @@ export async function settlementHealth(homeDir = os.homedir(), active = new Set(
       try {
         if ((await fs.realpath(root)) !== root) throw new Error('Unsafe fork');
         const { dev, ino } = await fs.lstat(root);
-        identities?.set(entry.name, { dev, ino });
+        if (identities) identities.set(entry.name, { dev, ino, writer: await writerGeneration(root) });
         const record = await readSettlement(root);
         const started = record?.firstSeenAt ?? record?.startedAt ?? (await fs.stat(root)).mtimeMs;
         const { bytes, storage } = await forkStorage(root);

@@ -1,9 +1,10 @@
-import { join } from 'node:path';
+import { join, basename, dirname } from 'node:path';
+import { confirmedRemoval } from '../../../codex-state/receipt.mjs';
 import { lstat, unlink } from 'node:fs/promises';
+import { writerGeneration } from '../../../codex-state/writer.mjs';
 import { databaseBytes } from '../../../codex-state/capacity.mjs';
 import { writeEvidence } from '../../../recovery/evidence-file.mjs';
 /** Codex SQLite fork settlement for retained and launch-unobserved tasks. */
-import { basename } from 'node:path';
 import { readSettlement, settlementDue } from '../../../codex-state/settlement.mjs';
 import { finishCodexTask } from '../../../codex-state/forks.mjs';
 import { awaitForkRemoval, dockerForkRoot, writerMayBeAlive } from '../../docker/isolation/failed-launch-cleanup.mjs';
@@ -27,7 +28,6 @@ export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, s
   const root = await dockerForkRoot(options);
   if (!root) {
     if ((!sessionInfo?.privateCodex && !observed?.historyRemoval) || launchUnobserved) return;
-    const { confirmedRemoval } = await import('../../../codex-state/receipt.mjs');
     const { codexStatePaths } = await import('../../../codex-state/shared.mjs');
     const { homedir } = await import('node:os');
     const sessionId = action.containerName.replace(/(?:-resume-\d+)+$/u, '');
@@ -42,7 +42,6 @@ export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, s
   }
   if (sessionInfo?.privateCodex) {
     const { privateAttempt } = await import('../../../codex-state/private.mjs');
-    const { dirname } = await import('node:path');
     await writeEvidence(root, '.finalizing', { sessionId: action.containerName, execution: sessionInfo.executionUuid });
     if (!sessionInfo.requesterUserId || !(await privateAttempt(dirname(root).slice(0, -'-forks'.length), basename(root), sessionInfo.requesterUserId).catch(() => null))) {
       logEvent?.('session_history_blocked', { ...identity, cause: 'UNVERIFIED_PRIVATE_OWNER' });
@@ -50,6 +49,7 @@ export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, s
       return false;
     }
   }
+  const writer = await writerGeneration(root);
   const inspect = async () => runner.inspectDockerContainerState?.(action.containerName, verbose);
   const state = await inspect().catch(() => null);
   // A stale footer or an observation timestamp alone cannot prove removal.
@@ -59,7 +59,7 @@ export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, s
     // The callback can run after a long delivery wait, across a restart
     // or after another container claimed the name.
     if ((await inspect().catch(() => null)) !== 'removed' || (await writerMayBeAlive(action.containerName, runner))) return action.deferCodexFork();
-    const verifyRemoved = async current => current.dev === dev && current.ino === ino && (await inspect()) === 'removed' && !(await writerMayBeAlive(action.containerName, runner, true));
+    const verifyRemoved = async current => current.dev === dev && current.ino === ino && writer === (await writerGeneration(root)) && (await inspect()) === 'removed' && !(await writerMayBeAlive(action.containerName, runner, true));
     if (observed) {
       observed.database = 'waiting';
       observed.waitStartedAt = Date.now();
@@ -77,9 +77,7 @@ export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, s
     );
     // A concurrent reconciliation may have finished this same fork. A
     // missing directory alone, or a quarantined import, cannot prove it.
-    const { confirmedRemoval } = await import('../../../codex-state/receipt.mjs');
-    const { dirname } = await import('node:path');
-    const done = await confirmedRemoval(dirname(root).slice(0, -'-forks'.length), basename(root), { dev, ino }, options.owner);
+    const done = await confirmedRemoval(dirname(root).slice(0, -'-forks'.length), basename(root), { dev, ino, writer }, options.owner);
     if (observed) observed.database = done ? 'settled' : 'unconfirmed';
     await persist?.();
     return done;
@@ -148,14 +146,14 @@ export async function prepareCodexForkCompletionCleanup({ action, sessionInfo, s
   }
   const verifyWriter = async () => {
     await acquired();
-    return (await inspect()) === state && !(await blocked());
+    return writer === (await writerGeneration(root)) && (await inspect()) === state && !(await blocked());
   };
   const merged = await withProgress(() => finishCodexTask({ ...options, retain: true, verifyWriter }));
   const receipt = await readSettlement(root);
-  const ready = merged && receipt?.status === 'retained' && receipt.owner === action.containerName && (await verifyWriter());
+  const ready = merged && receipt?.status === 'retained' && receipt.writer === writer && receipt.owner === action.containerName && (await verifyWriter());
   if (observed) {
     const removing = ready && (action.shouldRemove || action.containerRemoved);
-    if (removing) observed.historyRemoval = { dev, ino };
+    if (removing) observed.historyRemoval = { dev, ino, writer };
     else if (ready) delete observed.historyRemoval;
     observed.database = removing ? 'finalizing' : ready ? 'settled' : receipt?.status === 'quarantined' ? 'quarantined' : 'unconfirmed';
     if (!ready) logEvent?.('session_history_blocked', { ...identity, cause: receipt?.cause, retryAt: receipt?.retryAt });

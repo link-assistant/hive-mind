@@ -257,7 +257,8 @@ export async function resumeKilledSessionInPlace({ sessionName, sessionInfo, pla
         return runner.resumeIsolatedSession(decision.identifier, { command, verbose, executionUuid: sessionInfo.executionUuid, containerName: decision.containerName, ...(requireRetained || preserve || retainedWrapper || (runner.resumeGeneration && !sessionInfo.observedContainerId) ? { requireRetained: true } : {}) });
       };
       if (!runner.resumeGeneration) return dispatch();
-      return runner.resumeGeneration({ execution: sessionInfo.executionUuid, name: decision.containerName, containerId: sessionInfo.observedContainerId, explicit: requireRetained ? sessionInfo.explicitResumePending : undefined }, dispatch).catch(() => {
+      return runner.resumeGeneration({ execution: sessionInfo.executionUuid, ...(sessionInfo.privateCodex && { owner: sessionInfo.requesterUserId }), name: decision.containerName, containerId: sessionInfo.observedContainerId, explicit: requireRetained ? sessionInfo.explicitResumePending : undefined }, dispatch).catch(error => {
+        if (error.capacity) throw error;
         // Another controller may already own the generation. Keep the no-replay
         // result even when this request never reached the launcher.
         if (verbose) console.log('[VERBOSE] Retained resume failed ' + (dispatched ? 'after dispatch' : 'before dispatch during generation verification'));

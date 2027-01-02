@@ -130,7 +130,8 @@ async function resumeCandidate({ task: { uuid: id }, attempt, container: contain
   const launch = () => resumeIsolatedSession(id, { command, requireRetained: true, executionUuid: id, containerName });
   const result = await withCapacity(capacity(id, snapshot), async () => {
     if (!snapshot.generation) {
-      if (await readState('current')) throw new Error('Cannot verify Docker generation');
+      const { dockerForkRoot } = await import('../../lib/docker/isolation/failed-launch-cleanup.mjs');
+      if ((await readState('current')) || (await dockerForkRoot({ sessionId: containerName }))) throw new Error('Cannot verify Docker generation');
       return launch();
     }
     const task = { ...snapshot.generation, name: containerName, execution: id };

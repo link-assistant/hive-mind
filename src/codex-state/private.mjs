@@ -94,7 +94,7 @@ async function inventory(root, hash = true, database = false) {
 
 // A replay verifies the stored bytes, even if a prior process died between
 // the atomic rename and publishing the receipt. A changed source stays live.
-export async function preservePrivate(attempt) {
+export async function preservePrivate(attempt, writer) {
   const { archive, data, identity, store } = attempt;
   const before = await inventory(data, false);
   const manifest = await inventory(data);
@@ -140,7 +140,7 @@ export async function preservePrivate(attempt) {
   }
   if ((await fs.realpath(dest)) !== dest || (await inventory(dest)) !== manifest || before !== (await inventory(data, false))) throw unsafe();
   const databaseDigest = sha(await inventory(store, true, true));
-  const receipt = { ...identity, digest, bytes, databaseDigest };
+  const receipt = { ...identity, writer, digest, bytes, databaseDigest };
   await writeEvidence(archive, 'receipt.json', receipt);
   if (JSON.stringify(await readRecord(join(archive, 'receipt.json'))) !== JSON.stringify(receipt)) throw unsafe();
   // Only retire an abandoned staging copy if its complete contents are
@@ -161,7 +161,7 @@ export async function verifiedArchive(sqlite, removal, owner) {
   if ((await fs.realpath(archive)) !== archive) return false;
   const identity = await readRecord(join(archive, 'owner.json'));
   const receipt = await readRecord(join(archive, 'receipt.json'));
-  if (!identity || !receipt || !/^[a-f0-9]{64}$/u.test(receipt.digest) || !/^[a-f0-9]{64}$/u.test(identity.account)) return false;
+  if (!identity || !receipt || receipt.writer !== removal.writer || !/^[a-f0-9]{64}$/u.test(receipt.digest) || !/^[a-f0-9]{64}$/u.test(identity.account)) return false;
   for (const key of ['sessionId', 'dev', 'ino', 'account']) {
     if (identity[key] !== receipt[key] || identity[key] !== removal[key]) return false;
   }

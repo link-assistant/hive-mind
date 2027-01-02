@@ -65,9 +65,11 @@ export async function requireCapacity(options) {
 // The outer launch owns its nested database preparation. Keep the sampler
 // outside this lock so fresh evidence can arrive during a long allocation.
 export async function withCapacity(options, operation) {
-  if (options?.recovery && !options.unpause && !options.paced && (await readState('managed'))) {
-    const { withDispatch } = await import('../lib/queue/dispatch.mjs');
-    return withDispatch({ sessionId: options.execution, backend: 'docker' }, () => withCapacity({ ...options, paced: true }, operation));
+  if (options?.recovery && !options.unpause && !options.paced) {
+    const { withDispatch, settlementHold } = await import('../lib/queue/dispatch.mjs');
+    const hold = await settlementHold();
+    if (hold) throw Object.assign(new Error(hold), { code: 'EAGAIN', capacity: true });
+    if (await readState('managed')) return withDispatch({ sessionId: options.execution, backend: 'docker' }, () => withCapacity({ ...options, paced: true }, operation));
   }
   const check = async () => {
     await requireCapacity(options);

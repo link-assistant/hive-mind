@@ -83,3 +83,16 @@ The same command at e41b9267075ccb002ea2eac23d06c9bfc4b38475 passed 215 tests wi
 - 924ae8327 exercised an hour of measured cgroup freeze, absent counters and hard deadlines. The controller uses the cumulative frozen time only where a task cgroup can be identified. No deduction is possible from unavailable counters. A hard wall deadline still applies.
 - 1e99e3eb5 ran `node experiments/issue-4471-upgrade.mjs LEGACY RELEASED` with disposable source trees at e77820aea1fd382d4010a8e39187dda1e7440ffb and 2d8499940bd2ad0c64cee934f79ffe0fbd0c54c5 and shared candidate dependencies. Published and candidate transitions and both isolated rollbacks preserved all five states, original message IDs, synthetic credentials and staged and unstaged edits. The controller lock rejected a second owner. This exercises local stores without starting live containers.
 - b4adbe429 fixed two reproduced dispatch defects. The fallback screen launcher previously bypassed the settlement hold. A verified deliberately kept Docker fork incorrectly restored the hold after cleanup. Both regression tests failed before the change. The retained receipt still supports settlement after eventual removal.
+
+### Repeated settlement and remote mutation failures
+
+At 7ce8c2f45a39074c37ada0b0da64b9de2d2272e2 the candidate replay above passed 222 tests. The following overlapping hosting, intake and transport set passed 228 tests. Both ran on Linux with Node 26.15.1, with no skips.
+
+```sh
+node --test --test-concurrency=1 tests/{issue-4471-hosting.test,issue-4461-{task,hosting,upload}-receipts.test,issue-4452-{adapters,network}.test,git-hosting-{router,forks,pipelines,review-state}.test,test-git-hosting-{workflows,providers}}.mjs tests/issue-{4461-ready,4439-discovery,4452-ci}.test.mjs
+(ulimit -d 524288 && node --max-old-space-size=96 experiments/issue-4471-lifecycle.mjs)
+```
+
+- Before c84a2048f all three providers accepted an ID alone for issue creation. Check native issue and PR receipts against the expected repository and number. GitLab forks submit to the source endpoint and verify against the destination. Prior organizer, ready and assignee tests now return native provider identities.
+- issue-4471-hosting exercised eight mutations per provider across GitHub, GitLab and Bitbucket. Each issue, PR, issue comment and PR comment create and edit received timeout before acceptance, timeout after acceptance, reset, truncation, HTTP 401, 403 and 429. The 168 simulated failures each made one mutation request. issue-4452-adapters also demonstrated journal recovery across reopened stores, a delayed issue listing, throttling and a truncated creation response. This does not prove live effects or cover every operation in the full inventory.
+- At b16097146 four bounded batches each contained one normal settlement, retained replay with late WAL writes, wrong owner, cancelled admission and interrupted final writer verification. Recovery preserved the expected rows and integrity checks. The 5, 10, 15 and 20 archived attempts occupied 475136, 925696, 1376256 and 1826816 allocated bytes including control data. Descriptors stayed at 19 and controller RSS rose from 72024064 to 78962688 bytes. No fork directories remained between batches. This measured a short local run. Longer observations on both production backends are still needed.

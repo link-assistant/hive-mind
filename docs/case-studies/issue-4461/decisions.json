@@ -1532,7 +1532,7 @@
     "test": "tests/issue-4356-codex-failure.test.mjs"
   },
   "src/codex-state/forks.mjs": {
-    "digest": "36b2d64d38fa504418982624",
+    "digest": "5df3db31dfee39e82f921227",
     "reason": "Verify settlement before dropping forks. Preserve incompatible databases, bound transient recovery and avoid replaying already published changes. Revalidate the last writer and directory under the history lock before a legacy merge. Refusal retains work. Check task generation under the lock even for deferred cleanup, accept only a completed worker generation and leave ambiguous changes recoverable. Identify the fork and distinguish reused generations from real merges, absent roots and failures in post-lock observations. #4468 Gate recovery on a writer-verified settlement. Respect backoff and avoid invalidating fresh samples for an unchanged merge. #4471 Require verified task identity and isolated mounts. Preserve private history before deleting any fork.",
     "test": "tests/issue-4468-settlement.test.mjs",
     "regression": "tests/issue-4471-private.test.mjs"
@@ -1559,9 +1559,10 @@
     "regression": "tests/issue-4471-private.test.mjs"
   },
   "src/codex-state/maintenance/queue.mjs": {
-    "digest": "1b833e6597c9cbebab69b768",
-    "reason": "Order live waiters under a short admission flock. Wait on older descriptors including after predecessor cancellation, then take the persistent history lock within one deadline. Release only owned tickets.",
-    "test": "tests/issue-4461-history-queue.test.mjs"
+    "digest": "40f0b84d6cb6969323c7fbda",
+    "reason": "Order live waiters under a short admission flock. Wait on older descriptors including after predecessor cancellation, then take the persistent history lock within one deadline. Release only owned tickets. #4471 Probe existing history locks without creating or unlinking files before dispatch and hold fallback launches during settlement. Release only verified intentional retentions.",
+    "test": "tests/issue-4461-history-queue.test.mjs",
+    "regression": "tests/issue-4471-dispatch.test.mjs"
   },
   "src/codex-state/maintenance/run.mjs": {
     "digest": "14a956de70095c324846834e",
@@ -1600,12 +1601,12 @@
     "test": "tests/issue-4356-codex-sqlite.test.mjs"
   },
   "src/codex-state/private.mjs": {
-    "digest": "366d665b4d86f3e086b09eb9",
+    "digest": "69974f6ca42654910f0da15c",
     "reason": "Require verified task identity and isolated mounts. Preserve private history before deleting any fork.",
     "test": "tests/issue-4471-private.test.mjs"
   },
   "src/codex-state/receipt.mjs": {
-    "digest": "f2ee29904fc7b1a05fe2755c",
+    "digest": "10fe3fcc82c828fdd21d50d4",
     "reason": "Identify settled forks by durable matching receipts and keep unverified storage for inspection.",
     "test": "tests/issue-4471-dispatch.test.mjs"
   },
@@ -1631,7 +1632,7 @@
     "test": "tests/issue-4461-storage.test.mjs"
   },
   "src/codex-state/settlement.mjs": {
-    "digest": "c5bb5f09687b2bf79ec470da",
+    "digest": "67d1bc28ef84e70305c777a8",
     "reason": "Verify settlement before dropping forks. Preserve incompatible databases, bound transient recovery and avoid replaying already published changes. Unknown owners degrade health. Preserve immutable legacy ownership on locked retries independent of task success. #4468 Keep incomplete pairs visible. Check the original fork identity and require a fresh generation receipt for each CLI settlement. Shorten backoff only after a known admission barrier clears. Keep full delay on uncertain writes. #4471 Identify settled forks by durable matching receipts and keep unverified storage for inspection.",
     "test": "tests/issue-4468-settlement.test.mjs",
     "regression": "tests/issue-4471-dispatch.test.mjs"
@@ -2933,9 +2934,10 @@
     "test": "tests/issue-3785-claude-docker-auth-projection.test.mjs"
   },
   "src/lib/auth/shared-auth-refresh-lock.mjs": {
-    "digest": "52bd80e3768f423cbe8f6821",
-    "reason": "Treat lock errors as storage failures and retain the cause code without exposing credential paths. Only private history.lock permits a thirty minute wait. Distinguish deadline from caller cancellation after reaping flock. Credential deadlines are unchanged. Dispose deadlines and caller listeners on every exit, including synchronous spawn failure.",
-    "test": "tests/issue-3785-shared-refresh-lock.test.mjs"
+    "digest": "1dbaf94cd8ca02d6be3af1a4",
+    "reason": "Treat lock errors as storage failures and retain the cause code without exposing credential paths. Only private history.lock permits a thirty minute wait. Distinguish deadline from caller cancellation after reaping flock. Credential deadlines are unchanged. Dispose deadlines and caller listeners on every exit, including synchronous spawn failure. #4471 Probe existing history locks without creating or unlinking files before dispatch and hold fallback launches during settlement. Release only verified intentional retentions.",
+    "test": "tests/issue-3785-shared-refresh-lock.test.mjs",
+    "regression": "tests/issue-4471-dispatch.test.mjs"
   },
   "src/lib/automation/auto-iteration-limits.mjs": {
     "digest": "a6f86ffd0434cf8dbddd1123",
@@ -4649,8 +4651,8 @@
     "test": "tests/issue-4461-branch-proof.test.mjs"
   },
   "src/lib/github/repositories/clone-transfer.mjs": {
-    "digest": "313406a3e3ecd46c633b1906",
-    "reason": "Keep a bounded tail on truncated capture, publish counters only and preserve interrupted destinations before the next transfer. Propagate cancellation across rate waits. Treat a lost clone response as a remote read with one transfer before checkout verification. #4471 Sample pack growth when Git output is silent. Keep progress and deadline on the same attempt.",
+    "digest": "0e03ccf810cd2d786a0b968a",
+    "reason": "Keep a bounded tail on truncated capture, publish counters only and preserve interrupted destinations before the next transfer. Propagate cancellation across rate waits. Treat a lost clone response as a remote read with one transfer before checkout verification. #4471 Charge active clone time excluding measured cgroup freezes and preserve hard deadlines.",
     "test": "tests/issue-4461-checkout.test.mjs",
     "regression": "tests/issue-4471-audit.test.mjs"
   },
@@ -4705,8 +4707,8 @@
     "test": "tests/issue-4461-fork-evidence.test.mjs"
   },
   "src/lib/github/repositories/repository.mjs": {
-    "digest": "fc4a93accc0a3e607f895fc9",
-    "reason": "Keep the existing guidance for a fork of a fork. Validate the checkout root and HEAD after the bounded transfer and preserve partial work on cancellation or interruption. Deny replacement on unknown identity, failed parent lookup, redirect or incomplete read even with a force flag. Verify the login, provider namespace and fork parent before accepting a new fork. A deletion acknowledgement alone is not a replacement receipt. On verified recovery, keep a single bounded sanitized first cause and the distinct retry categories in the session log. #4468 Distinguish an empty repository from a denied fork. Require a first commit and offer setup advice only on verified permissions. #4471 Use the checkout retry window for progress reporting without extending the retry budget.",
+    "digest": "6c4dcd68e379d72b2028d79a",
+    "reason": "Keep the existing guidance for a fork of a fork. Validate the checkout root and HEAD after the bounded transfer and preserve partial work on cancellation or interruption. Deny replacement on unknown identity, failed parent lookup, redirect or incomplete read even with a force flag. Verify the login, provider namespace and fork parent before accepting a new fork. A deletion acknowledgement alone is not a replacement receipt. On verified recovery, keep a single bounded sanitized first cause and the distinct retry categories in the session log. #4468 Distinguish an empty repository from a denied fork. Require a first commit and offer setup advice only on verified permissions. #4471 Charge active clone time excluding measured cgroup freezes and preserve hard deadlines.",
     "localPolicy": true,
     "test": "tests/issue-4468-audit.test.mjs",
     "regression": "tests/issue-4471-audit.test.mjs"
@@ -5128,9 +5130,10 @@
     "test": "tests/issue-4461-retry.test.mjs"
   },
   "src/lib/network/retry-window.mjs": {
-    "digest": "0e9012a538353245765eb1ab",
-    "reason": "All users of the shared window reserve transport backoff against the earliest budget and task deadline. Invalid budgets and clocks close the window. Carry forward elapsed time and scheduled waits across early sleepers and clock rollback. Aborts and expired windows deny another attempt.",
-    "test": "tests/network-window-4419.test.mjs"
+    "digest": "3b3b73c489729f36c1f39a95",
+    "reason": "All users of the shared window reserve transport backoff against the earliest budget and task deadline. Invalid budgets and clocks close the window. Carry forward elapsed time and scheduled waits across early sleepers and clock rollback. Aborts and expired windows deny another attempt. #4471 Charge active clone time excluding measured cgroup freezes and preserve hard deadlines.",
+    "test": "tests/network-window-4419.test.mjs",
+    "regression": "tests/issue-4471-audit.test.mjs"
   },
   "src/lib/network/retry.mjs": {
     "digest": "336f6ff82ef0e3a5df4f1744",
@@ -5303,7 +5306,7 @@
     "test": "tests/issue-4461-queue-retry.test.mjs"
   },
   "src/lib/queue/dispatch.mjs": {
-    "digest": "536990a943b64377414aff39",
+    "digest": "3f3e659b940e87877a0b6342",
     "reason": "Gate launch on confirmed startup pacing, backing storage and settlement. Keep intake and status independent.",
     "test": "tests/issue-4471-dispatch.test.mjs"
   },
@@ -5681,8 +5684,8 @@
     "test": "tests/issue-4461-memory-evidence.test.mjs"
   },
   "src/lib/sessions/monitor/codex-sqlite-cleanup.mjs": {
-    "digest": "d04ba91c10322a68cd51594c",
-    "reason": "The monitor may merge stopped history for resume while retaining the fork. Reinspect the original container after delivery and check for resume writers before final disposal. On unavailable evidence persist the removal marker and retry from the monitor. Attach the original terminal attempt, launch and execution to both the retained and post-removal merge observations. #4468 Allow a retained merge only with the exact stopped owner. Block other bind aliases and require removal before retirement. Shorten backoff only after a known admission barrier clears. Keep full delay on uncertain writes. #4471 Report command exit on the original card during settlement and count confirmed phases separately.",
+    "digest": "b02eab676d5357924845e38b",
+    "reason": "The monitor may merge stopped history for resume while retaining the fork. Reinspect the original container after delivery and check for resume writers before final disposal. On unavailable evidence persist the removal marker and retry from the monitor. Attach the original terminal attempt, launch and execution to both the retained and post-removal merge observations. #4468 Allow a retained merge only with the exact stopped owner. Block other bind aliases and require removal before retirement. Shorten backoff only after a known admission barrier clears. Keep full delay on uncertain writes. #4471 Probe existing history locks without creating or unlinking files before dispatch and hold fallback launches during settlement. Release only verified intentional retentions.",
     "test": "tests/issue-4468-settlement.test.mjs",
     "regression": "tests/issue-4471-dispatch.test.mjs"
   },
@@ -6085,8 +6088,8 @@
     "test": "tests/issue-4461-command-routing.test.mjs"
   },
   "src/lib/telegram/messages/telegram-command-execution.mjs": {
-    "digest": "757cc40675bf0110178b28bb",
-    "reason": "Keep launch and recovery state across handover. Distinguish an expired gate from a running worker before acknowledging startup. Keep the command and business IDs for recovery even if the starting message exists. Rejected edits cannot create extra task messages. Do not announce an unknown worker after a tentative screen message or a rejected isolation call. Edit the status and leave the intake reservation for the monitor on missing evidence. Bind exit status files to the confirmed session. #4471 Gate launch on confirmed startup pacing, backing storage and settlement. Keep intake and status independent.",
+    "digest": "89a56d93c397260967986ad5",
+    "reason": "Keep launch and recovery state across handover. Distinguish an expired gate from a running worker before acknowledging startup. Keep the command and business IDs for recovery even if the starting message exists. Rejected edits cannot create extra task messages. Do not announce an unknown worker after a tentative screen message or a rejected isolation call. Edit the status and leave the intake reservation for the monitor on missing evidence. Bind exit status files to the confirmed session. #4471 Probe existing history locks without creating or unlinking files before dispatch and hold fallback launches during settlement. Release only verified intentional retentions.",
     "test": "tests/issue-4461-queue-evidence.test.mjs",
     "regression": "tests/issue-4471-dispatch.test.mjs"
   },

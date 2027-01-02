@@ -1,9 +1,15 @@
+import { prepareStorageDirectory } from '../lib/runtime/storage-directory.mjs';
 import { verifiedArchive } from './private.mjs';
 import fs from 'node:fs/promises';
 import { join } from 'node:path';
 import { readRecord } from '../recovery/evidence-file.mjs';
 
 export const receiptPath = (sqlite, id) => join(sqlite, '.maintenance', 'settled', id + '.json');
+export async function clearRemoval(sqlite, id) {
+  await prepareStorageDirectory(join(sqlite, '.maintenance', 'settled'));
+  await fs.rm(receiptPath(sqlite, id), { force: true });
+}
+
 export async function confirmedRemoval(sqlite, id, identity, owner) {
   const absent = async () =>
     fs.lstat(join(sqlite + '-forks', id)).then(

@@ -343,3 +343,21 @@ for (const manager of [true, false])
     assert.equal(await confirmedRemoval(sqlite, name, { ...removal, writer: previous.writer }, 7), false);
     assert.equal(await confirmedRemoval(sqlite, name, removal, 7), true);
   });
+
+test('manual retirement refuses a stale inventory and direct merge cannot bypass retained Docker ownership', { timeout: 15000 }, async t => {
+  const { execFileSync } = await import('node:child_process');
+  const { settleRemovedForks } = await import('../src/lib/docker/isolation/failed-launch-cleanup.mjs');
+  const { homeDir, sessionId, sqlite } = await fixture(t);
+  const root = join(sqlite + '-forks', sessionId);
+  await prepareTaskDatabases({ sqlite, sessionId, env: { HIVE_MIND_CODEX_SQLITE_MODE: 'changes' }, owner: 7 });
+  const identity = JSON.parse(await readFile(join(root, '.private.json')));
+  await finishCodexTask({ homeDir, sessionId, owner: 7, retain: true });
+  const receipt = await readSettlement(root);
+  const runner = { inspectDockerContainerState: async () => 'removed', listRunningDockerNames: async () => [], forkUnused: async () => true };
+  await settleRemovedForks({ homeDir, runnerProvider: async () => runner, identities: new Map([[sessionId, { ...identity, writer: 'prior' }]]) });
+  assert.deepEqual(await readSettlement(root), receipt);
+  assert.throws(() => execFileSync(process.execPath, ['src/codex-state/forks.mjs', 'merge', sessionId], { env: { HOME: homeDir, PATH: homeDir }, stdio: 'pipe' }), /sqlite-reconcile/);
+  assert.deepEqual(await readSettlement(root), receipt);
+  const result = await reconcile(['--apply', sessionId], { homeDir, runnerProvider: async () => runner });
+  assert.deepEqual(result.verified, [sessionId]);
+});

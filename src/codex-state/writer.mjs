@@ -1,3 +1,4 @@
+import { clearRemoval } from './receipt.mjs';
 // The host owns this identity. Containers can see work and private data,
 // never the generation record or the settlement and removal receipts.
 import { randomUUID } from 'node:crypto';
@@ -39,7 +40,7 @@ export async function restartWriter(root, before, owner) {
     // Invalidate before handing off even if no SQLite bytes changed.
     // Keep the previous durable archive, baseline, owner and all task files.
     for (const name of ['.merged-generation', '.settlement.json']) await rm(join(root, name), { force: true });
-    await rm(join(sqlite, '.maintenance', 'settled', basename(root) + '.json'), { force: true });
+    await clearRemoval(sqlite, basename(root));
     await writeEvidence(root, file, { id: randomUUID(), dev, ino, execution: before.execution, containerId: before.containerId, previousStart: before.started });
   });
 }

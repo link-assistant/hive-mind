@@ -1,5 +1,5 @@
 import { writerGeneration } from './writer.mjs';
-import { confirmedRemoval, receiptPath } from './receipt.mjs';
+import { confirmedRemoval, clearRemoval } from './receipt.mjs';
 import { privateAttempt, preparePrivate, preservePrivate } from './private.mjs';
 import { writeEvidence } from '../recovery/evidence-file.mjs';
 import { databaseCapacity, allocate } from './capacity.mjs';
@@ -54,7 +54,7 @@ export async function prepareTaskDatabases({ sqlite, sessionId, env = process.en
           }
         );
         await databaseCapacity(sqlite);
-        await fs.rm(receiptPath(sqlite, sessionId), { force: true });
+        await clearRemoval(sqlite, sessionId);
         await runMaintenance({ operation: 'prepare', sqlite, root, baseline, work, sessionId, verbose: options.verbose }, lockFd, warn, { worker, signal });
       },
       { signal }
@@ -170,7 +170,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const [action, sessionId] = process.argv.slice(2);
   const { sqlite } = codexStatePaths(os.homedir());
   if (action === 'merge' && sessionId) {
-    if (!(await mergeTaskDatabases({ sqlite, sessionId, verbose: true })) && !(await confirmedRemoval(sqlite, sessionId))) throw new Error('No matching Codex SQLite fork.');
+    // The low-level command is also used for detached offline snapshots.
+    // A controller-owned fork needs the manager's Docker and writer probes.
+    const { root } = forkPaths(sqlite, sessionId);
+    const { readState } = await import('../pressure/state.mjs');
+    const verifyWriter = async () => {
+      const files = await fs.readdir(root);
+      if (sessionId.startsWith('local-') || (await readState('managed')) || ['.private.json', '.writer-generation.json', '.settlement.json', '.await-removal', '.finalizing'].some(file => files.includes(file))) throw new Error('Managed Codex fork. Check hive-manager sqlite-reconcile --dry-run ' + sessionId);
+      return true;
+    };
+    if (!(await mergeTaskDatabases({ sqlite, sessionId, verbose: true, verifyWriter })) && !(await confirmedRemoval(sqlite, sessionId))) throw new Error('No matching Codex SQLite fork.');
   } else if (['check', 'repair'].includes(action)) {
     await ensureCodexHistory(sqlite, { checkOnly: action === 'check', verbose: true });
     const { auditStores } = await import('./maintenance/schedule.mjs');

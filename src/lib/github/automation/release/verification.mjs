@@ -1,3 +1,4 @@
+import { verifyReleaseAccess } from './access.mjs';
 import { ghApi, ghList } from '../actions.mjs';
 
 export function validateRelease(repository, tag, id) {
@@ -22,11 +23,13 @@ export async function readRelease(repository, tag, id, { allowMissing = false } 
   } catch (error) {
     if (!allowMissing || id !== undefined || error.killed || error.signal || error.code !== 1 || !/\(HTTP 404\)/.test(error.stderr ?? '')) throw error;
     // A private repository also answers 404 when access is denied.
-    const repo = await ghApi('repos/' + repository);
-    if (repo?.full_name?.toLowerCase() !== repository.toLowerCase() || repo.permissions?.push !== true || repo.message || repo.errors || repo.error) throw new Error('Release creation access not verified', { cause: error });
+    await verifyReleaseAccess(repository);
     return null;
   }
-  if (!Number.isSafeInteger(data?.id) || data.id < 1 || (id !== undefined && data.id !== Number(id)) || data.tag_name !== tag || data.draft !== false || data.message || data.errors || data.error || data.url?.toLowerCase() !== 'https://api.github.com/' + base.toLowerCase() + data.id || (data.body !== null && typeof data.body !== 'string')) throw new Error('Release identity or content not verified');
+  if (data?.tag_name !== tag) throw new Error('Release tag name mismatch');
+  if (data.draft !== false) throw new Error('Expected a published release');
+  if (data.body !== null && typeof data.body !== 'string') throw new Error('Invalid release notes');
+  if (!Number.isSafeInteger(data?.id) || data.id < 1 || (id !== undefined && data.id !== Number(id)) || data.message || data.errors || data.error || data.url?.toLowerCase() !== 'https://api.github.com/' + base.toLowerCase() + data.id) throw new Error('Release identity or content not verified');
   return data;
 }
 

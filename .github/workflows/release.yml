@@ -590,6 +590,11 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.gh.outputs.token }}
         run: node scripts/check-release-needed.mjs
+      - name: Verify resolved release access before publication
+        if: steps.check_changesets.outputs.should_release == 'true'
+        env:
+          GH_TOKEN: ${{ steps.gh.outputs.token }}
+        run: node src/lib/github/cli/check-release-access.mjs
       - name: Harmonize changeset bump types
         if: steps.check_changesets.outputs.has_changesets == 'true' && steps.check_changesets.outputs.changeset_count > 1
         run: |
@@ -620,6 +625,7 @@ jobs:
         if: steps.publish.outputs.published == 'true'
         env:
           GH_TOKEN: ${{ steps.gh.outputs.token }}
+          RELEASE_FROM_NPM: 'true'
         run: node scripts/create-github-release.mjs --release-version "${{ steps.publish.outputs.published_version }}" --repository "${{ github.repository }}"
       - name: Format GitHub release notes
         if: steps.publish.outputs.published == 'true'
@@ -935,6 +941,10 @@ jobs:
         # Remove the deprecated always-auth entry setup-node writes, which npm 11
         # warns about on every command (issue #2028).
         run: node scripts/sanitize-npm-userconfig.mjs
+      - name: Verify resolved release access before publication
+        env:
+          GH_TOKEN: ${{ steps.gh.outputs.token }}
+        run: node src/lib/github/cli/check-release-access.mjs
       - name: Version packages and commit to main
         id: version
         # Commits the bump directly to main, like the release job (issue #2402).
@@ -961,6 +971,7 @@ jobs:
         if: steps.publish.outputs.published == 'true'
         env:
           GH_TOKEN: ${{ steps.gh.outputs.token }}
+          RELEASE_FROM_NPM: 'true'
         run: node scripts/create-github-release.mjs --release-version "${{ steps.publish.outputs.published_version }}" --repository "${{ github.repository }}"
       - name: Format GitHub release notes
         if: steps.publish.outputs.published == 'true'

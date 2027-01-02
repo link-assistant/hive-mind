@@ -76,3 +76,10 @@ On 1e359bcfd111fa31ba479b019e27068599f528ae, Linux Node 26.15.1 passed 211 tests
 ```sh
 node --test --test-concurrency=1 tests/issue-{4471-*,4468-*,4356-codex-sqlite,4461-preflight,4461-checkout,4452-events,4452-inventory,4461-inventory}.test.mjs
 ```
+
+The same command at e41b9267075ccb002ea2eac23d06c9bfc4b38475 passed 215 tests with zero skips in 16.903 seconds. Additional Linux checks included the following.
+
+- 617f71912 and ad3bd605d checked live advisory locks and queued tickets without creating probe files. Missing or altered private archives cannot be confirmed by a stale receipt. Duplicate launches preserve existing work.
+- 924ae8327 exercised an hour of measured cgroup freeze, absent counters and hard deadlines. The controller uses the cumulative frozen time only where a task cgroup can be identified. No deduction is possible from unavailable counters. A hard wall deadline still applies.
+- 1e99e3eb5 ran `node experiments/issue-4471-upgrade.mjs LEGACY RELEASED` with disposable source trees at e77820aea1fd382d4010a8e39187dda1e7440ffb and 2d8499940bd2ad0c64cee934f79ffe0fbd0c54c5 and shared candidate dependencies. Published and candidate transitions and both isolated rollbacks preserved all five states, original message IDs, synthetic credentials and staged and unstaged edits. The controller lock rejected a second owner. This exercises local stores without starting live containers.
+- b4adbe429 fixed two reproduced dispatch defects. The fallback screen launcher previously bypassed the settlement hold. A verified deliberately kept Docker fork incorrectly restored the hold after cleanup. Both regression tests failed before the change. The retained receipt still supports settlement after eventual removal.
